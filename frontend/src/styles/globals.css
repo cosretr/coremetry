@@ -2361,10 +2361,7 @@ tbody td.dt-state.dt-state--loading, [data-density] tbody td.dt-state.dt-state--
 /* v0.10.2508 — hareketi azalt kipinde (VDI) animasyon anında biter ve söz hiç görünmezdi: düz durur, süre dolunca kalkar. */
 @media (prefers-reduced-motion: reduce) { .login-egg-quote { animation: none; } }
 .login-veil {
-  background: radial-gradient(ellipse at 50% 50%,
-    color-mix(in srgb, var(--bg0) 10%, transparent) 0%,
-    color-mix(in srgb, var(--bg0) 30%, transparent) 55%,
-    color-mix(in srgb, var(--bg0) 45%, transparent) 100%);
+  background: radial-gradient(ellipse at 50% 50%, transparent 55%, color-mix(in srgb, var(--bg0) 30%, transparent) 100%);
 }
 /* Pinned action column (v0.8.573 — Endpoints "Traces"). Wide tables
    overflow .table-wrap's horizontal scroll and the scrollbar renders

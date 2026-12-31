@@ -6,7 +6,7 @@ import { mulberry32 } from './prng';
 import { syntheticGraph, SYNTHETIC_SEED } from './synthetic';
 import {
   buildGalaxy, depthOf, flowPos, flowSpeed, isDarkColor, nodeAlpha, nodeRadius, paceFrom, pickBackendLabels, pickLabelSet, project,
-  sizeOf, spinRate, wantsLabel, DENSE_NODES, DENSE_SIZE_K, MAX_STARS, MIN_DUST, placeLabels, labelBox, LABEL_CARD_MARGIN, rebalanceArms, edgeVisible, MIN_ARMS, TILT0, DUST_ARM, DUST_CORE, FLOW_EDGES, type GNode,
+  sizeOf, spinRate, wantsLabel, DENSE_NODES, DENSE_SIZE_K, MAX_STARS, MIN_DUST, placeNames, nameBox, boxHit, discHit, cardFade, CARD_FADE, LABEL_GAP, LABEL_CARD_MARGIN, LABEL_EDGE, MAX_NAMES, LINK_EDGES, NODE_GAP, rebalanceArms, edgeVisible, MIN_ARMS, TILT0, DUST_ARM, DUST_CORE, FLOW_EDGES, alongArm, LEAD_R0, LEAD_R1, type GNode,
 } from './galaxy';
 import type { LoginSummaryEdge, LoginSummaryNode } from '@/lib/types';
 
@@ -37,13 +37,25 @@ describe('galaksi kurulumu', () => {
       }
     }
   });
-  it('gateway çekirdeğe yakın, BFF orta, servis ve veri dışta', () => {
+  // Ağır düğümler (gateway dahil) kartın arkasında değil, çevresindeki görünen halkada durur.
+  it('gateway\'ler ve kolun en yoğun düğümleri görünen halkada; hiçbir düğüm diskten taşmaz', () => {
     const gx = synth();
-    const mean = (t: string) => { const xs = gx.nodes.filter(n => n.tier === t).map(n => n.r); return xs.reduce((a, b) => a + b, 0) / xs.length; };
-    expect(mean('gw')).toBeLessThan(mean('bff'));
-    expect(mean('bff')).toBeLessThan(mean('svc'));
-    expect(mean('bff')).toBeLessThan(mean('db'));
+    const gws = gx.nodes.filter(n => n.tier === 'gw');
+    expect(gws.every(n => n.r >= LEAD_R0 && n.r <= LEAD_R1)).toBe(true);
+    for (let a = 0; a < gx.arms; a++) {
+      const top = gx.nodes.filter(n => n.arm === a && n.tier === 'svc').sort((x, y) => y.weight - x.weight).slice(0, 3);
+      expect(top.every(n => n.r >= LEAD_R0 && n.r <= LEAD_R1)).toBe(true);
+    }
     expect(gx.nodes.every(n => n.r > 0 && n.r <= 1.01 && Number.isFinite(n.th))).toBe(true);
+  });
+  it('akan noktalar yalnız aynı koldaki bağlarda; alongArm iki uçta düğümün kendisi', () => {
+    const gx = synth();
+    expect(gx.flows.length).toBeGreaterThan(0);
+    for (const i of gx.flows) expect(gx.nodes[gx.edges[i].a].arm).toBe(gx.nodes[gx.edges[i].b].arm);
+    const e = gx.edges[gx.flows[0]], a = gx.nodes[e.a], b = gx.nodes[e.b];
+    const p = alongArm(gx, a, b, 0), q = alongArm(gx, a, b, 1);
+    expect(p.r).toBeCloseTo(a.r); expect(p.th).toBeCloseTo(a.th);
+    expect(q.r).toBeCloseTo(b.r); expect(q.th).toBeCloseTo(b.th);
   });
   it('gateway yoksa en ağır düğümler kol başı olur (en az MIN_ARMS)', () => {
     const nodes: LoginSummaryNode[] = Array.from({ length: 30 }, (_, i) => ({ id: `s${i}`, tier: 'svc', weight: i / 30 }));
@@ -114,26 +126,11 @@ describe('izdüşüm ve tempo', () => {
 });
 
 describe('etiketler', () => {
-  it('veri katmanı yalnız kümedeyse ve önde etiket alır (v0.10.1931); adı olmayan hiç', () => {
-    const db = { tier: 'db', name: 'ordersdb1', weight: 1 } as GNode;
-    const q = { tier: 'queue', name: 'orders.events', weight: 1 } as GNode;
-    expect(wantsLabel(db, 1, true)).toBe(true);
-    expect(wantsLabel(db, 1, false)).toBe(false);
-    expect(wantsLabel(q, 0.6, true)).toBe(true);
-    expect(wantsLabel(q, 0.3, true)).toBe(false);
-    expect(wantsLabel({ tier: 'gw', weight: 1 } as GNode, 1, true)).toBe(false);
-  });
-  it('gateway önde, BFF yakın önde, servis yalnız rastgele kümede ve önde', () => {
-    const gw = { tier: 'gw', name: 'api-gateway', weight: 1 } as GNode;
-    const bff = { tier: 'bff', name: 'bff-web', weight: 1 } as GNode;
-    const svc = { tier: 'svc', name: 'orders-api', weight: 1 } as GNode;
-    expect(wantsLabel(gw, 0.5, false)).toBe(true);
-    expect(wantsLabel(gw, 0.2, false)).toBe(false);
-    expect(wantsLabel(bff, 0.7, false)).toBe(true);
-    expect(wantsLabel(bff, 0.5, false)).toBe(false);
-    expect(wantsLabel(svc, 0.8, true)).toBe(true);
-    expect(wantsLabel(svc, 0.8, false)).toBe(false);
-    expect(wantsLabel(svc, 0.6, true)).toBe(false);
+  it('gateway ve BFF aday; servis ve veri katmanı yalnız kümedeyse; adı olmayan hiç', () => {
+    const nd = (tier: string, name?: string) => ({ tier, name, weight: 1 }) as GNode;
+    expect(['gw', 'bff'].every(t => wantsLabel(nd(t, 'a'), false))).toBe(true);
+    for (const t of ['svc', 'db', 'queue']) { expect(wantsLabel(nd(t, 'a'), true)).toBe(true); expect(wantsLabel(nd(t, 'a'), false)).toBe(false); }
+    expect(wantsLabel(nd('gw'), true)).toBe(false);
   });
   it('veri katmanı etiketleri (v0.10.1931): her ad bir kez, en ağırında; "db"/"queue" yedek adı hiç', () => {
     const nodes = [
@@ -193,30 +190,61 @@ describe('tüm servisler: adsız yıldızlar (v0.10.1937)', () => {
   });
 });
 
-describe('etiket yerleşimi (v0.10.1943)', () => {
-  const c = (i: number, x: number, y: number, tier: string, weight = 0.5, w = 60) => ({ i, x, y, w, tier, weight });
-  it('kartın altına (pay dahil) giren etiket çizilmez', () => {
+describe('ad yerleşimi (v0.10.1943)', () => {
+  const c = (i: number, x: number, y: number, tier: string, weight = 0.5, w = 60) => ({ i, x, y, rad: 4, w, tier, weight });
+  const base = { w: 1440, h: 860, card: null, quiet: [], discs: [] };
+  const ids = (cs: Parameters<typeof placeNames>[0], o: Partial<Parameters<typeof placeNames>[1]> = {}) => placeNames(cs, { ...base, ...o }).map(p => p.i);
+  it('ad kendi noktasından LABEL_GAP uzakta, kartın payına girmez', () => {
+    for (let s = 0; s < 8; s++) expect(discHit(nameBox(c(0, 300, 300, 'svc'), s), { i: 0, x: 300, y: 300, r: 4 }, LABEL_GAP - 0.5)).toBe(false);
     const card = { l: 400, r: 1000, t: 200, b: 700 };
-    // 0: kutu sağı 330+70=400 > 400-10 (paya uzanır) · 1: içinde · 2: kutu solu 1000+6 < 1000+10 (payda) · 3: dışarıda
-    const out = placeLabels([c(0, 330, 300, 'svc'), c(1, 500, 300, 'svc'), c(2, 1000, 300, 'svc'), c(3, 1100, 300, 'svc')], card);
-    expect(out.sort()).toEqual([3]);
-    expect(placeLabels([c(0, 300, 300, 'svc')], card)).toEqual([0]); // kutu sağı 370 < 390
+    const out = placeNames([c(0, 380, 300, 'svc'), c(1, 700, 450, 'svc')], { ...base, card });
+    expect(out.map(p => p.i)).toEqual([0]); // kartın ortasındaki yazılmaz, kenardaki boş yana geçer
+    expect(boxHit(out[0].box, card, LABEL_CARD_MARGIN)).toBe(false);
   });
-  it('çakışmada öncelik: gateway > BFF > veri > servis, sonra ağırlık', () => {
-    expect(placeLabels([c(0, 100, 100, 'svc', 1), c(1, 110, 102, 'gw', 0.1)], null)).toEqual([1]);
-    expect(placeLabels([c(0, 100, 100, 'svc', 0.2), c(1, 110, 102, 'svc', 0.9)], null)).toEqual([1]);
-    expect(placeLabels([c(0, 100, 100, 'db'), c(1, 110, 102, 'bff')], null)).toEqual([1]);
+  it('başka noktaya değen yer seçilmez; hiçbir yer yoksa ad yazılmaz, odağınki hep yazılır', () => {
+    const ring = { i: 9, x: 340, y: 300, r: 5 };
+    expect(discHit(placeNames([c(0, 300, 300, 'gw')], { ...base, discs: [ring] })[0].box, ring, 6)).toBe(false);
+    const wall = { i: 9, x: 300, y: 300, r: 200 };
+    expect(ids([c(0, 300, 300, 'gw')], { discs: [wall] })).toEqual([]);
+    expect(ids([{ ...c(0, 300, 300, 'svc'), pri: 0 }], { discs: [wall] })).toEqual([0]);
+  });
+  it('gateway çevresinde yalnız kendi adı; ikincil adlar aralıklı ve yan kenardan uzak', () => {
+    expect(ids([c(0, 300, 300, 'svc', 1), c(1, 380, 300, 'gw', 0.1)])).toEqual([1]);
+    expect(ids([c(0, 300, 300, 'svc', 0.2), c(1, 400, 300, 'svc', 0.9)])).toEqual([1]);
+    expect(ids([c(0, 300, 300, 'db'), c(1, 400, 300, 'bff')])).toEqual([1]);
+    expect(ids([c(0, LABEL_EDGE - 5, 300, 'db')])).toEqual([]);
+    expect(ids(Array.from({ length: 60 }, (_, i) => c(i, 100 + (i % 10) * 130, 100 + Math.floor(i / 10) * 130, ['bff', 'db', 'queue', 'svc'][i % 4]))).length).toBeLessThanOrEqual(MAX_NAMES);
   });
   // v0.10.2508 — odaktaki nokta (pri 0) ve bağlıları (pri 1) tür sırasının önünde yer tutar.
-  it('çakışmada odak ve bağlıları her türün önünde', () => {
-    expect(placeLabels([c(0, 100, 100, 'gw', 1), { ...c(1, 110, 102, 'svc', 0.1), pri: 1 }], null)).toEqual([1]);
-    expect(placeLabels([{ ...c(0, 100, 100, 'gw', 1), pri: 1 }, { ...c(1, 110, 102, 'svc', 0.1), pri: 0 }], null)).toEqual([1]);
-    expect(placeLabels([{ ...c(0, 100, 100, 'svc'), pri: 1 }, c(1, 400, 100, 'gw')], null)).toEqual([0, 1]);
+  it('odak ve bağlıları her türün önünde; önceki yer uygun kaldıkça korunur', () => {
+    expect(ids([c(0, 300, 300, 'gw', 1), { ...c(1, 310, 302, 'svc', 0.1), pri: 1 }])[0]).toBe(1);
+    expect(ids([{ ...c(0, 300, 300, 'gw', 1), pri: 1 }, { ...c(1, 310, 302, 'svc', 0.1), pri: 0 }])[0]).toBe(1);
+    expect(placeNames([{ ...c(0, 300, 300, 'svc'), slot: 3 }], base)[0].slot).toBe(3);
   });
-  it('çakışmayanların hepsi kalır', () => {
-    const out = placeLabels([c(0, 100, 100, 'svc'), c(1, 100, 140, 'svc'), c(2, 400, 100, 'svc')], null);
-    expect(out.sort()).toEqual([0, 1, 2]);
-    expect(labelBox(c(0, 100, 100, 'svc'))).toEqual({ l: 106, r: 170, t: 91, b: 106 });
+});
+
+describe('kart kenarı, kademeler ve bağ bandı', () => {
+  it('karta değen nokta görünmez, CARD_FADE ötesinde tam', () => {
+    const card = { l: 400, r: 1000, t: 200, b: 700 };
+    expect(cardFade(500, 300, 4, card)).toBe(0);
+    expect(cardFade(1004, 300, 4, card)).toBe(0);
+    expect(cardFade(1000 + 4 + 2 + CARD_FADE, 300, 4, card)).toBe(1);
+    expect(cardFade(500, 300, 4, null)).toBe(1);
+  });
+  it('en sakin gateway bile en iri diğer noktadan büyük; yoğun servis sakin servisin iki katından büyük', () => {
+    const nd = (tier: string, weight: number) => ({ tier, weight, size: sizeOf(weight, 0.5) }) as GNode;
+    for (const d of [0, 0.5, 1]) {
+      expect(nodeRadius(nd('gw', 0), d, false)).toBeGreaterThan(nodeRadius(nd('db', 1), d, false) * 1.25);
+      expect(nodeRadius(nd('svc', 0.8), d, false)).toBeGreaterThan(nodeRadius(nd('svc', 0.2), d, false) * 2);
+    }
+  });
+  it('çizilen bağlar kol bandında ve sınırlı; akışlar bunların alt kümesi; iri noktalar aralıklı', () => {
+    const gx = synth();
+    expect(gx.links.length).toBeGreaterThan(0); expect(gx.links.length).toBeLessThanOrEqual(LINK_EDGES);
+    expect(gx.flows.every(i => gx.links.includes(i))).toBe(true);
+    const gws = gx.nodes.filter(n => n.tier === 'gw');
+    const near = gx.nodes.filter(n => n.tier !== 'gw' && n.weight > 0.5 && gws.some(g => Math.hypot(n.r * Math.cos(n.th) - g.r * Math.cos(g.th), n.r * Math.sin(n.th) - g.r * Math.sin(g.th)) < NODE_GAP));
+    expect(near).toEqual([]);
   });
 });
 
@@ -275,7 +303,7 @@ describe('tüm servisler düğüm (v0.10.1947)', () => {
   it('üzerine gelince yalnız ad: kart ve tür satırı yok; isabet adsız yıldızı atlar', () => {
     const src = readFileSync(resolve(__dirname, '../../pages/login/TopologyBackdrop.tsx'), 'utf8');
     expect(src).not.toMatch(/hoverCard|roundRect|trafficLevel|kinds\[/);
-    expect(src).toContain('label(ctx, hn, hp.x + 9, hp.y + 4, col);');
+    expect(src).toContain("if (hs && hn) want(hover, hn, hs.x, hs.y, 3, 'svc', 1, 0);");
     expect(src).toContain('if (!q || !galaxy.starNames[k] || gone.has(pos.length + k)) continue;'); // v0.10.1989 — patlayan atlanır
   });
 });

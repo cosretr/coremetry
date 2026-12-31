@@ -2,7 +2,8 @@
 // SAF yardımcılar: sayı biçimleri, satır metinleri, düşüş kararı. React/DOM yok;
 // çevirmen `t` dışarıdan gelir. Sözleşme: login-summary uç cevabı (lib/types.ts
 // `LoginSummary*`).
-import { fmtBytes, fmtFixed } from '@/lib/utils';
+import { fmtFixed } from '@/lib/utils';
+import { fmtStorage } from '@/pages/login/statusLine'; // sol alt satırla aynı birim (TB)
 import { activeLang } from '@/lib/format/lang';
 import { fmtInt } from '@/lib/format/number';
 import type {
@@ -137,7 +138,7 @@ export function nowParts(s: LoginSummary, t: (k: string) => string): RowPart[] {
 }
 
 /**
- * Bileşen satırı. `ok`: "Tüm bileşenler çalışıyor · ClickHouse 4.20 TiB · son
+ * Bileşen satırı. `ok`: "Tüm bileşenler çalışıyor · ClickHouse 4,6 TB · son
  * kontrol 20:34"; `degraded`: "Bazı bileşenler sorunlu · ayrıntı giriş sonrasında".
  * `ok` değeri anlamlı DEĞİL ise (bilinmeyen durum) satır yok.
  */
@@ -147,7 +148,7 @@ export function componentsLine(c: LoginSummaryComponents | undefined, t: (k: str
   if (c.state !== 'ok') return null;
   const parts = [t('login.sum.allOk')];
   if (c.clickhouse_uncompressed_bytes != null && c.clickhouse_uncompressed_bytes > 0) {
-    parts.push(`ClickHouse ${fmtBytes(c.clickhouse_uncompressed_bytes)}`);
+    parts.push(`ClickHouse ${fmtStorage(c.clickhouse_uncompressed_bytes)}`);
   }
   if (c.checked_at) parts.push(`${t('login.sum.checked')} ${fmtClock(c.checked_at)}`);
   return parts.join(' · ');

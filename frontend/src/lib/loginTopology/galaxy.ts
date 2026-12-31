@@ -8,6 +8,8 @@
 //   - Düğüm boyutu ve parlaklığı = trafik (ağırlık); boyut geniş aralıkta
 //     (0,45×–1,95×) — operatör: "gezegenlerin bir kısmı küçük bir kısmı büyük".
 //   - Dönüş ve akan noktaların hızı = toplam throughput (`pace`, 0..1).
+//   - Galaksi merkezi kartın ARKASINDA; gateway'ler ve ağır düğümler kartın çevresindeki görünen
+//     halkada (LEAD_R0–LEAD_R1). Bağlar ve akan ışıklar kolu izler (alongArm), boşluğu kesmez.
 //   - Disk eğik (TILT0); dönüş + eğim izdüşümü derinlik verir (öndekiler büyük
 //     ve parlak). Sürükleme bütün galaksiyi BİRLİKTE döndürür / eğer.
 //   - Kolların ve çekirdeğin çevresinde yıldız tozu (yalnız nokta; ad / kenar yok).
@@ -19,16 +21,37 @@ const TAU = Math.PI * 2;
 
 export const MIN_ARMS = 3;
 export const MAX_ARMS = 8;
-export const TWIST = 2.3;
+/** Sarmal sıkılığı kol sayısıyla ters orantılı: görünen halkada (r 0,6–1) kaç kol olursa olsun ~1,5 geçiş
+ * kalır; kollar kopuk şerit değil kesintisiz sarmal okunur. */
+export const TWIST_ARMS = 21;
+/** Görünen halka: ağır düğümler (gateway dahil) bu yarıçap aralığında, kartın çevresinde durur. */
+export const LEAD_R0 = 0.63;
+export const LEAD_R1 = 0.98;
+/** Kol başının (gateway) yarıçapı. */
+const HUB_R = LEAD_R0 + (LEAD_R1 - LEAD_R0) * 0.62;
+/** Kol başına halkaya dizilen ağır düğüm sayısı. */
+export const LEADS_PER_ARM = 16;
+/** Kol başının iki yanında boş bırakılan yarıçap payı. */
+export const HUB_CLEAR = 0.03;
+/** İri noktalar arası en az uzaklık (R biriminde). */
+export const NODE_GAP = 0.045;
+/** Açılışta en ağır gateway'in açısı (radyan): kartın sağ altı, önde. */
+export const LEAD_ANGLE = 0.95;
 export const DUST_ARM = 4200;
 export const DUST_CORE = 900;
-export const FLOW_EDGES = 48;
+export const FLOW_EDGES = 40;
+/** Sürekli çizilen en ağır bağ sayısı: kolu toz taşır, çizgiler yalnız dokudur. */
+export const LINK_EDGES = 90;
+/** Bağın iki ucunun kol çizgisinden en çok sapması (kollar arası açının oranı): dışarı taşan ya da kırılan bağ çizilmez. */
+export const LINK_BAND = 0.1;
+/** Kol boyunca çizilen bağ / akışın en uzun yayı (radyan). */
+export const MAX_ARC = 1.9;
 /** Varsayılan eğim (~62°) ve sürüklemede izin verilen aralık (radyan). */
 export const TILT0 = 1.08;
 export const TILT_MIN = 0.5;
 export const TILT_MAX = 1.35;
 /** Gateway / BFF / veri / servis taban yarıçapı (css px). */
-export const BASE_R: Readonly<Record<string, number>> = { gw: 6.5, bff: 4, db: 3.4, queue: 3.4, svc: 2.4 };
+export const BASE_R: Readonly<Record<string, number>> = { gw: 7.2, bff: 4.6, db: 4, queue: 3.9, svc: 3 };
 
 /**
  * v0.10.1934 (operatör: 360 düğüm) — çizilen düğüm DENSE_NODES'u aşınca noktalar
@@ -62,10 +85,14 @@ export interface Galaxy {
   nodes: GNode[];
   edges: GEdge[];
   arms: number;
+  /** Sarmal: kol k'nin r yarıçapındaki açısı = phase + k/arms·2π + ln(0,18+r)·twist. */
+  twist: number; phase: number;
   /** Toz: parçacık başına 5 değer (r, th, h, parlaklık, pırıltı evresi). */
   dust: Float32Array;
   /** Akan nokta çizilecek kenarlar (ağırlığa göre ilk FLOW_EDGES) ve evreleri. */
   flows: number[];
+  /** Sürekli çizilen bağlar (kol bandında kalan en ağır LINK_EDGES); `flows` bunun alt kümesi. */
+  links: number[];
   flowPh: number[];
   adj: number[][];
   /** v0.10.1937 — adsız servis yıldızları: yıldız başına 5 değer (r, th, h, yoğunluk, pırıltı evresi). */
@@ -89,6 +116,20 @@ const clamp01 = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v))
 /** Boyut çarpanı: trafik geniş aralığa yayılır (0,45×–1,95×), `jitter` ∈ [0,1) düğüme özgü sapma (±%15). */
 export function sizeOf(weight: number, jitter: number): number {
   return (0.45 + 1.5 * Math.pow(clamp01(weight), 0.9)) * (0.85 + 0.3 * jitter);
+}
+
+/** SAF: kol çizgisinin (sapmasız) açısı. */
+export const armAngle = (g: Pick<Galaxy, 'arms' | 'twist' | 'phase'>, arm: number, r: number) =>
+  g.phase + (arm / g.arms) * TAU + Math.log(0.18 + r) * g.twist;
+
+/**
+ * SAF: bağ boyunca t ∈ [0,1] noktasının (r, th, h) konumu. Aynı koldaki iki uç arasında düz kiriş yerine
+ * KOL İZLENİR: r ve kol çizgisinden sapma doğrusal karışır, açı sarmaldan gelir.
+ */
+export function alongArm(g: Galaxy, a: GNode, b: GNode, t: number): { r: number; th: number; h: number } {
+  const r = a.r + (b.r - a.r) * t;
+  const oa = a.th - armAngle(g, a.arm, a.r), ob = b.th - armAngle(g, b.arm, b.r);
+  return { r, th: armAngle(g, a.arm, r) + oa + (ob - oa) * t, h: a.h + (b.h - a.h) * t };
 }
 
 export function buildGalaxy(
@@ -136,22 +177,50 @@ export function buildGalaxy(
   const hubSet = new Set(hubs);
   const sizeK = n > DENSE_NODES ? DENSE_SIZE_K : 1;
 
+  const armOf = nodes.map((_, i) => (arm[i] >= 0 ? arm[i] : i % arms)); // bağlantısız: dizine göre kol
+  // Ağır düğümler GÖRÜNEN halkada: kol başına en önemli LEADS_PER_ARM düğüm (önce kol başı, sonra trafik),
+  // altın oran dizisiyle halkaya eşit aralıklı; kalanlar kol boyunca rastgele. Merkez kartın arkasında kalır.
+  const lead = new Map<number, number>();
+  const seen = new Array<number>(arms).fill(0);
+  const rank = nodes.map((nd, i) => ({ i, p: (hubSet.has(i) ? 10 : nd.tier === 'gw' ? 5 : nd.tier === 'bff' ? 0.2 : 0) + clamp01(nd.weight) }))
+    .sort((x, y) => y.p - x.p || x.i - y.i);
+  for (const { i } of rank) {
+    const k = seen[armOf[i]]++;
+    if (k < LEADS_PER_ARM) lead.set(i, (0.62 + k * 0.6180339887) % 1);
+  }
+  const twist = TWIST_ARMS / Math.max(MIN_ARMS, arms);
+  const gap = TAU / Math.max(MIN_ARMS, arms); // iki kol arası açı: saçılma bunun oranı
+  const shape = { arms, twist, phase: LEAD_ANGLE - Math.log(0.18 + HUB_R) * twist };
   const gnodes: GNode[] = nodes.map((nd, i) => {
-    const a = arm[i] >= 0 ? arm[i] : i % arms; // bağlantısız: dizine göre kol
-    const tier = nd.tier;
-    let t: number;
-    if (hubSet.has(i)) t = 0.02 + rand() * 0.05;
-    else if (tier === 'gw') t = 0.08 + rand() * 0.06;
-    else if (tier === 'bff') t = 0.14 + rand() * 0.18;
-    else if (isBackendTier(tier)) t = 0.55 + rand() * 0.4;
-    else t = Math.min(0.98, 0.3 + Math.min(hop[i], 4) * 0.06 + Math.pow(rand(), 0.85) * 0.45);
-    const r = 0.05 + t * 0.95;
+    const a = armOf[i], u = lead.get(i);
+    let r = u !== undefined ? LEAD_R0 + (LEAD_R1 - LEAD_R0) * u
+      : isBackendTier(nd.tier) ? 0.45 + rand() * 0.53 : 0.26 + Math.pow(rand(), 0.7) * 0.72;
+    // kol başının dibi boş kalsın: yakındakiler sınıra yığılmadan dışarı kayar
+    const dr = r - HUB_R;
+    if (!hubSet.has(i) && Math.abs(dr) < 2 * HUB_CLEAR) r = HUB_R + (dr < 0 ? -1 : 1) * (HUB_CLEAR + Math.abs(dr) / 2);
     return {
-      id: nd.id, tier, weight: clamp01(nd.weight), name: nd.name, arm: a,
-      r, th: (a / arms) * TAU + Math.log(0.18 + r) * TWIST + gauss() * (0.12 + t * 0.1),
-      h: gauss() * 0.03 * (1 - t * 0.5), ph: rand() * TAU, size: sizeOf(nd.weight, rand()) * sizeK,
+      id: nd.id, tier: nd.tier, weight: clamp01(nd.weight), name: nd.name, arm: a,
+      r, th: armAngle(shape, a, r) + gauss() * gap * (u !== undefined ? 0.16 : 0.24),
+      h: gauss() * 0.02, ph: rand() * TAU, size: sizeOf(nd.weight, rand()) * sizeK,
     };
   });
+
+  // İri noktalar üst üste binmesin: önemliden başlayarak her biri, yer bulana dek kol boyunca kaydırılır.
+  const apart = (a: GNode, b: GNode) => Math.sqrt(Math.max(0, a.r * a.r + b.r * b.r - 2 * a.r * b.r * Math.cos(a.th - b.th)));
+  const settled: GNode[] = [];
+  for (const { i } of rank) {
+    const nd = gnodes[i];
+    if (!lead.has(i) && nd.weight < 0.3) continue;
+    if (!hubSet.has(i)) {
+      const r0 = nd.r, side = nd.th - armAngle(shape, nd.arm, r0), lo = lead.has(i) ? LEAD_R0 : 0.26;
+      const clear = () => settled.every(o => apart(nd, o) >= (o.tier === 'gw' ? NODE_GAP * 1.8 : NODE_GAP));
+      for (let k = 1; k <= 24 && !clear(); k++) {
+        const r = r0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.008;
+        if (r >= lo && r <= LEAD_R1) { nd.r = r; nd.th = armAngle(shape, nd.arm, r) + side; }
+      }
+    }
+    settled.push(nd);
+  }
 
   // v0.10.1937 — gerçek servis yıldızları sentetik tozun yerini alır: toplam nokta ~aynı (en az MIN_DUST toz).
   const nStars = Math.min(MAX_STARS, starsIn.length);
@@ -164,19 +233,26 @@ export function buildGalaxy(
   const dust = new Float32Array((dustArm + dustCore) * 5);
   let o = 0;
   for (let k = 0; k < dustArm; k++) {
-    const r = Math.pow(rand(), 0.75) * 1.2;
-    const sp = (rand() < 0.7 ? 0.13 : 0.4) + r * 0.18;
+    const r = 0.14 + Math.pow(rand(), 0.62) * 0.92;
+    const spine = rand() < 0.72; // çoğunluk kolun omurgasında yoğun, kalanı çevresinde ince pus
+    const tail = Math.min(1, (1.08 - r) / 0.14); // kol ucu kesilmez, söner
     dust[o++] = r;
-    dust[o++] = ((k % arms) / arms) * TAU + Math.log(0.18 + r) * TWIST + gauss() * sp;
-    dust[o++] = gauss() * 0.05; dust[o++] = 0.3 + rand() * 0.7; dust[o++] = rand() * TAU;
+    dust[o++] = armAngle(shape, k % arms, r) + gauss() * gap * (spine ? 0.24 : 0.62);
+    dust[o++] = gauss() * 0.025; dust[o++] = (spine ? 0.45 + rand() * 0.55 : 0.25 + rand() * 0.35) * tail; dust[o++] = rand() * TAU;
   }
   for (let k = 0; k < dustCore; k++) {
     dust[o++] = Math.abs(gauss()) * 0.22; dust[o++] = rand() * TAU;
     dust[o++] = gauss() * 0.06; dust[o++] = 0.45 + rand() * 0.55; dust[o++] = rand() * TAU;
   }
 
-  const flows = gedges.map((e, i) => ({ i, w: e.w })).sort((x, y) => y.w - x.w || x.i - y.i)
-    .slice(0, FLOW_EDGES).map(x => x.i);
+  // Akan ışıklar kolu izler: yalnız iki ucu aynı kolda ve makul yaylı bağlar (boşlukta süzülen nokta yok).
+  const arc = (e: GEdge) => Math.abs(gnodes[e.a].th - gnodes[e.b].th);
+  const off = (i: number) => gnodes[i].th - armAngle(shape, gnodes[i].arm, gnodes[i].r);
+  const inBand = (e: GEdge) => Math.max(Math.abs(off(e.a)), Math.abs(off(e.b)), Math.abs(off(e.a) - off(e.b))) < gap * LINK_BAND;
+  const links = gedges.map((e, i) => ({ i, w: e.w, ok: gnodes[e.a].arm === gnodes[e.b].arm && arc(e) > 0.12 && arc(e) < MAX_ARC && inBand(e) }))
+    .filter(x => x.ok).sort((x, y) => y.w - x.w || x.i - y.i)
+    .slice(0, LINK_EDGES).map(x => x.i);
+  const flows = links.slice(0, FLOW_EDGES);
   const flowPh = gedges.map(() => rand());
   // Adsız servis yıldızları: bağlı olduğu düğümün kolunda, ona yakın yarıçapta; bağsızsa rastgele kol.
   const stars = new Float32Array(nStars * 5);
@@ -186,15 +262,15 @@ export function buildGalaxy(
   for (let k = 0; k < nStars; k++) {
     const st = starsIn[k], base = st.near >= 0 ? gnodes[st.near] : undefined;
     let a: number, r: number;
-    if (base) { a = base.arm; r = Math.min(1.18, Math.max(0.08, base.r + gauss() * 0.07)); }
-    else { a = Math.floor(rand() * arms); r = 0.05 + (0.3 + Math.pow(rand(), 0.85) * 0.68) * 0.95; }
+    if (base) { a = base.arm; r = Math.min(1.04, Math.max(0.2, base.r + gauss() * 0.07)); }
+    else { a = Math.floor(rand() * arms); r = 0.26 + Math.pow(rand(), 0.7) * 0.76; }
     stars[so++] = r;
-    stars[so++] = (a / arms) * TAU + Math.log(0.18 + r) * TWIST + gauss() * (0.12 + r * 0.12);
-    stars[so++] = gauss() * 0.035; stars[so++] = clamp01(st.w); stars[so++] = rand() * TAU;
+    stars[so++] = armAngle(shape, a, r) + gauss() * gap * 0.3;
+    stars[so++] = gauss() * 0.02; stars[so++] = clamp01(st.w); stars[so++] = rand() * TAU;
     starNames.push(st.name || undefined);
     starNear.push(base ? st.near : -1);
   }
-  return { nodes: gnodes, edges: gedges, arms, dust, flows, flowPh, adj, stars, sizeK, starNames, starNear };
+  return { nodes: gnodes, edges: gedges, ...shape, dust, flows, links, flowPh, adj, stars, sizeK, starNames, starNear };
 }
 
 export interface View { angle: number; tilt: number; cx: number; cy: number; R: number }
@@ -211,34 +287,48 @@ export function project(v: View, r: number, th: number, h: number): Pt {
 /** Derinlik ∈ [0,1] (0 arka, 1 ön). */
 export const depthOf = (z: number) => Math.min(1, Math.max(0, (z + 1) / 2));
 
+/** Gateway'in en küçük, diğer noktaların en büyük yarıçapı: kademeler birbirine karışmaz. */
+export const GW_MIN_R = 9;
+export const NODE_MAX_R = 6.4;
+/** Yoğun servis orta kademeye çıkar (ağırlık 0,4 → 0,7 arası yumuşak geçiş, en çok ×1,75). */
+const heavyK = (w: number) => { const u = clamp01((w - 0.4) / 0.3); return 1 + 0.75 * u * u * (3 - 2 * u); };
+
+/** Üç kademe: gateway (tabanlı) > yoğun servis / BFF / veri > sakin servis; kademe içinde trafikle büyür. */
 export function nodeRadius(nd: GNode, depth: number, focus: boolean): number {
-  return (BASE_R[nd.tier] ?? BASE_R.svc) * (0.55 + 0.6 * depth) * nd.size * (focus ? FOCUS_SCALE : 1);
+  const persp = 0.75 + 0.35 * depth;
+  const r = (BASE_R[nd.tier] ?? BASE_R.svc) * persp * nd.size * (nd.tier === 'svc' ? heavyK(nd.weight) : 1);
+  return (nd.tier === 'gw' ? Math.max(GW_MIN_R * (0.94 + 0.1 * depth), r) : Math.min(NODE_MAX_R * persp, r)) * (focus ? FOCUS_SCALE : 1);
 }
 
-/** Opaklık: derinlik × trafik (sakin servis soluk); odakta tam. */
+/** Opaklık: derinlik × trafik (sakin servis soluk); arkadaki kol da öndeki kadar okunur. Odakta tam. */
 export function nodeAlpha(nd: GNode, depth: number, focus: boolean): number {
   if (focus) return 1;
-  return (0.2 + 0.7 * depth) * (0.55 + 0.45 * (0.35 + 0.65 * nd.weight));
+  return (0.8 + 0.2 * depth) * (nd.tier === 'gw' ? 1 : 0.66 + 0.34 * Math.sqrt(clamp01(nd.weight)));
+}
+
+/** Kart kenarında kesilen nokta olmasın: karta değen ya da arkasında kalan 0, `CARD_FADE` px ötesinde 1. */
+export const CARD_FADE = 12;
+export function cardFade(x: number, y: number, r: number, card: Box | null): number {
+  if (!card) return 1;
+  const d = Math.hypot(Math.max(card.l - x, 0, x - card.r), Math.max(card.t - y, 0, y - card.b));
+  const u = clamp01((d - r - 2) / CARD_FADE);
+  return u * u * (3 - 2 * u);
 }
 
 /**
- * Etiket kuralı (isimli kip): gateway önde (derinlik > 0,35), BFF yakın önde
- * (> 0,62), servis yalnız RASTGELE etiket kümesindeyse (v0.10.1918) ve önde
- * (> 0,72). Veri katmanı (db/kuyruk) v0.10.1931'den beri kendi adıyla
- * (veritabanı adı / konu) etiketlenir, ama yalnız `pickBackendLabels`
- * kümesindeyse — her ad BİR kez (v0.10.1926'daki tekrar şikâyeti) — ve önde (> 0,45).
+ * Etiket kuralı (isimli kip): gateway ve BFF her yerde aday; servis yalnız RASTGELE etiket kümesindeyse
+ * (v0.10.1918), veri katmanı yalnız `pickBackendLabels` kümesindeyse (her ad BİR kez, v0.10.1931).
+ * Derinlik koşulu yok: üst kollar da ad taşır; sayıyı ve aralığı `placeNames` tutar.
  */
-export function wantsLabel(nd: GNode, depth: number, inLabelSet: boolean): boolean {
-  if (!nd.name) return false;
-  if (isBackendTier(nd.tier)) return inLabelSet && depth > 0.45;
-  if (nd.tier === 'gw') return depth > 0.35;
-  if (nd.tier === 'bff') return depth > 0.62;
-  return inLabelSet && depth > 0.72;
+export function wantsLabel(nd: GNode, inLabelSet: boolean): boolean {
+  return !!nd.name && (nd.tier === 'gw' || nd.tier === 'bff' || inLabelSet);
 }
 
 /** Rastgele etiket kümesi: adı olan servislerden en çok `max` (Fisher–Yates; her açılışta farklı). */
 export function pickLabelSet(g: Galaxy, max: number, rand: () => number): Set<number> {
-  const idx = g.nodes.map((nd, i) => ({ nd, i })).filter(x => x.nd.tier === 'svc' && !!x.nd.name).map(x => x.i);
+  // Aday havuzu: en yoğun servisler (tavanın iki katı) — ad, gözün zaten gördüğü noktaya düşsün.
+  const idx = g.nodes.map((nd, i) => ({ nd, i })).filter(x => x.nd.tier === 'svc' && !!x.nd.name)
+    .sort((a, b) => b.nd.weight - a.nd.weight || a.i - b.i).slice(0, max * 2).map(x => x.i);
   for (let k = idx.length - 1; k > 0; k--) {
     const j = Math.floor(rand() * (k + 1));
     [idx[k], idx[j]] = [idx[j], idx[k]];
@@ -282,33 +372,86 @@ export function edgeVisible(armA: number, armB: number, focus: boolean): boolean
 
 /** Ekran kutusu (px): sol, sağ, üst, alt. */
 export interface Box { l: number; r: number; t: number; b: number }
-/** Etiket adayı: düğüm dizini, ekran konumu, metin genişliği (px), katman, ağırlık. */
-/** `pri`: yerleşim önceliği, küçük olan önce (0 = odaktaki nokta, 1 = onun bağlıları); yoksa tür sırası. */
-export interface LabelCand { i: number; x: number; y: number; w: number; tier: string; weight: number; pri?: number }
+/**
+ * Etiket adayı: düğüm dizini, ekran konumu, görünen yarıçap (halka dahil, px), metin genişliği, katman, ağırlık.
+ * `pri`: 0 = odaktaki nokta (hep yazılır), 1 = onun bağlıları, yok = kendiliğinden ad. `slot`: önceki karedeki yeri.
+ */
+export interface NameCand { i: number; x: number; y: number; rad: number; w: number; tier: string; weight: number; pri?: number; slot?: number }
+export interface NamePlace { i: number; slot: number; box: Box }
+export interface Disc { i: number; x: number; y: number; r: number }
 
 const LABEL_PRI: Readonly<Record<string, number>> = { gw: 0, bff: 1, db: 2, queue: 2, svc: 3 };
-/** Kartın çevresinde etiket konmayan pay (px) ve etiketler arası boşluk. */
+/** Kartın çevresinde etiket konmayan pay, ad ile kendi noktasının halkası arası boşluk, adlar arası boşluk (px). */
 export const LABEL_CARD_MARGIN = 10;
+export const LABEL_GAP = 9;
+export const LABEL_SPACE = 12;
+/** Adı yazılan noktanın ekran yan kenarına en az uzaklığı. */
+export const LABEL_EDGE = 70;
+export const LABEL_EDGE_GW = 24;
+/** Gateway'in çevresinde yalnız kendi adı; ikincil adlar birbirinden de uzak durur. */
+export const LABEL_GW_CLEAR = 130;
+export const LABEL_MIN_DIST = 190;
+/** Aynı anda en çok bu kadar kendiliğinden ad; tür ve ekran çeyreği başına pay (adlar bir yere yığılmaz). */
+export const MAX_NAMES = 10;
+const TIER_QUOTA: Readonly<Record<string, number>> = { gw: 8, bff: 2, db: 2, queue: 2, svc: 2 };
+const QUADRANT_QUOTA = 2;
+const LABEL_H = 14;
+const SLOTS = [0, 1, 2, 3, 4, 5, 6, 7];
+/** Yan yana ad en açık okunur; çapraz ancak belirgin biçimde boşsa. */
+const SLOT_COST = [0, 0.1, 0.3, 0.4, 1.6, 1.7, 1.8, 1.9];
 
-/** Etiket kutusu: metin noktanın sağında (x+8), taban çizgisi y+3. */
-export const labelBox = (c: LabelCand): Box => ({ l: c.x + 6, r: c.x + 10 + c.w, t: c.y - 9, b: c.y + 6 });
+/** Adın kutusu: 0 sağ, 1 sol, 2 üst, 3 alt (ortalı), 4–7 çaprazlar. Kendi noktasından hep LABEL_GAP uzakta. */
+export function nameBox(c: Pick<NameCand, 'x' | 'y' | 'rad' | 'w'>, slot: number): Box {
+  const g = c.rad + LABEL_GAP, d = g * 0.72;
+  const l = slot === 0 ? c.x + g : slot === 1 ? c.x - g - c.w : slot < 4 ? c.x - c.w / 2 : slot % 2 === 0 ? c.x + d : c.x - d - c.w;
+  const t = slot < 2 ? c.y - LABEL_H / 2 : slot === 2 ? c.y - g - LABEL_H : slot === 3 ? c.y + g : slot < 6 ? c.y - d - LABEL_H : c.y + d;
+  return { l, r: l + c.w, t, b: t + LABEL_H };
+}
+/** İki kutu (pay `m` ile) kesişiyor mu? */
+export const boxHit = (a: Box, b: Box, m = 0) => a.r > b.l - m && a.l < b.r + m && a.b > b.t - m && a.t < b.b + m;
+/** Nokta (yarıçapı ve payıyla) kutuya değiyor mu? */
+export const discHit = (b: Box, d: Disc, m = 0) =>
+  Math.hypot(Math.max(b.l - d.x, 0, d.x - b.r), Math.max(b.t - d.y, 0, d.y - b.b)) < d.r + m;
 
 /**
- * SAF (v0.10.1943, operatör: prod'da etiketler kartın altına giriyor ve üst üste
- * biniyordu). Öncelik: gateway > BFF > veri > servis, eşitlikte ağırlık. Kartın
- * (avoid, LABEL_CARD_MARGIN payıyla) altına giren ya da yerleşmiş bir etikete
- * binen aday çizilmez. Çizilecek düğüm dizinlerini öncelik sırasıyla döner.
+ * SAF ad yerleşimi. Sıra: odak > bağlıları > gateway > (görünen) > BFF > veri > servis, eşitlikte ağırlık. Her ad
+ * sekiz yeri dener ve başka nokta, halka, ad, kart, sakin kutu ve ekran kenarına değmeyenlerden çevresi en boş
+ * olanı alır; önceki yer uygun kaldıkça korunur (dönerken titremez). Hiçbiri uymazsa ad yazılmaz (odak hariç).
  */
-export function placeLabels(cands: readonly LabelCand[], avoid: Box | null): number[] {
-  const sorted = [...cands].sort((a, b) => (a.pri ?? 2) - (b.pri ?? 2) || (LABEL_PRI[a.tier] ?? 9) - (LABEL_PRI[b.tier] ?? 9) || b.weight - a.weight || a.i - b.i);
-  const placed: Box[] = [];
-  const out: number[] = [];
-  const M = LABEL_CARD_MARGIN;
+export function placeNames(cands: readonly NameCand[], o: { w: number; h: number; card: Box | null; quiet: readonly Box[]; discs: readonly Disc[] }): NamePlace[] {
+  const sorted = [...cands].sort((a, b) => (a.pri ?? 2) - (b.pri ?? 2) || Number(b.tier === 'gw') - Number(a.tier === 'gw')
+    || Number(b.slot !== undefined) - Number(a.slot !== undefined) || (LABEL_PRI[a.tier] ?? 9) - (LABEL_PRI[b.tier] ?? 9) || b.weight - a.weight || a.i - b.i);
+  const gws = cands.filter(c => c.tier === 'gw');
+  const out: NamePlace[] = [];
+  const free: NameCand[] = [];
+  const used: Record<string, number> = {}, quad = [0, 0, 0, 0];
+  let auto = 0;
   for (const c of sorted) {
-    const bx = labelBox(c);
-    if (avoid && bx.r > avoid.l - M && bx.l < avoid.r + M && bx.b > avoid.t - M && bx.t < avoid.b + M) continue;
-    if (placed.some(q => bx.l < q.r + 4 && bx.r > q.l - 4 && bx.t < q.b + 2 && bx.b > q.t - 2)) continue;
-    placed.push(bx); out.push(c.i);
+    const own = c.pri === undefined, second = own && c.tier !== 'gw';
+    const q = (c.x < o.w / 2 ? 0 : 1) + (c.y < o.h / 2 ? 0 : 2);
+    const slack = c.slot === undefined ? 1 : 0.8; // görünen ad sınırda gidip gelmesin
+    if (own && (auto >= MAX_NAMES || (used[c.tier] ?? 0) >= (TIER_QUOTA[c.tier] ?? 2) || Math.min(c.x, o.w - c.x) < (second ? LABEL_EDGE : LABEL_EDGE_GW))) continue;
+    if (second && (quad[q] >= QUADRANT_QUOTA
+      || gws.some(g => Math.hypot(g.x - c.x, g.y - c.y) < LABEL_GW_CLEAR * slack)
+      || free.some(p => Math.hypot(p.x - c.x, p.y - c.y) < LABEL_MIN_DIST * slack))) continue;
+    const open = (b: Box) => b.l > 8 && b.r < o.w - 8 && b.t > 4 && b.b < o.h - 6
+      && !(o.card && boxHit(b, o.card, LABEL_CARD_MARGIN)) && !o.quiet.some(x => boxHit(b, x, 6)) && !out.some(p => boxHit(b, p.box, own ? LABEL_SPACE : 3));
+    const hits = (b: Box, m: number) => { let n = 0; for (const d of o.discs) if (d.i !== c.i && discHit(b, d, m)) n++; return n; };
+    let best = -1, cost = Infinity;
+    if (c.slot !== undefined) { const b = nameBox(c, c.slot); if (open(b) && hits(b, 3) === 0) best = c.slot; }
+    if (best < 0) for (const s of SLOTS) {
+      const b = nameBox(c, s);
+      if (!open(b)) { if (c.pri === 0 && cost > 1e5 + s) { best = s; cost = 1e5 + s; } continue; }
+      const near = hits(b, 6);
+      if (near > 0 && own) continue;
+      const k = near * 100 + hits(b, 18) + SLOT_COST[s];
+      if (k < cost) { cost = k; best = s; }
+    }
+    if (best < 0) continue;
+    out.push({ i: c.i, slot: best, box: nameBox(c, best) });
+    if (!own) continue;
+    auto++; used[c.tier] = (used[c.tier] ?? 0) + 1;
+    if (second) { quad[q]++; free.push(c); }
   }
   return out;
 }
