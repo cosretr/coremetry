@@ -28,7 +28,7 @@ Profil 10 saniyede bir gönderilir; ilk veri bir dakika içinde görünür.
 | `GET /report` | alloc: `ReportBuilder.build` |
 | `GET /transfer` | lock: `Ledger.post`; istekler birbirini bekler |
 | `GET /wait` | 400 ms sürer ama CPU harcamaz; profil çoğunlukla boştur |
-| `GET /fail` | HTTP 500 |
+| `GET /fail` | HTTP 500 ve `IllegalStateException`. Bilerek hata verir; her 10 istekten biri budur |
 
 - **Profiling:** `coremetry-sample-app` servisini seçin; `cpu`, `alloc` ve `lock` profilleri listelenir.
 - **Trace → profil:** Traces'te bir `GET /orders` açın ve ilk span'i seçin. "Top methods" yalnız o isteğin

@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: app
-          image: registry.example.com/coremetry-sample-app:1.0.0
+          image: registry.example.com/coremetry-sample-app:1.0.1
           env:
             # Coremetry'nin kendi adresi. Ayrı ingest rolü varsa onun servisi.
             - name: COREMETRY_URL
@@ -23,6 +23,13 @@ spec:
             # Trace'ler collector'dan geçecekse aç (OTLP/HTTP portu). Profil yine COREMETRY_URL'ye gider.
             # - name: OTEL_EXPORTER_OTLP_ENDPOINT
             #   value: http://otel-collector:4318
+            # Pod adı ve namespace trace'e yazılır; span'den pod sayfasına bununla gidilir. Sıra önemli.
+            - name: POD_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - name: POD_NAMESPACE
+              valueFrom: { fieldRef: { fieldPath: metadata.namespace } }
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: k8s.pod.name=$(POD_NAME),k8s.namespace.name=$(POD_NAMESPACE)
             - name: SAMPLE_RPS
               value: "3"
             - name: JAVA_OPTS

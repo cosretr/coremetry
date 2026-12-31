@@ -26,7 +26,7 @@ import java.util.concurrent.ThreadLocalRandom;
  *   /report   bellek: ReportBuilder.build
  *   /transfer kilit: Ledger.post, bütün istekler aynı kilidi bekler
  *   /wait     bekleme: süre uzun ama CPU yok; CPU profilinde neredeyse hiç görünmez
- *   /fail     HTTP 500
+ *   /fail     HTTP 500 ve span'de exception; bilerek hata verir
  *
  * Bağımlılık yok. Trace'i OpenTelemetry ajanı, profili onun Pyroscope uzantısı üretir.
  */
@@ -61,6 +61,9 @@ public final class App {
             } catch (Exception e) {
                 System.err.println(path + " failed: " + e);
                 reply(x, 500, String.valueOf(e.getMessage()));
+                // Cevap gitti; hata ajana kadar çıksın ki span'e exception olarak yazılsın.
+                if (e instanceof RuntimeException r) throw r;
+                throw new IOException(e);
             }
         });
     }

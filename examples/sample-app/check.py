@@ -1,18 +1,20 @@
-"""CI denemesi: Coremetry yerine dinler, trace ve dolu profil gelince 0 ile çıkar (en çok 90 sn)."""
+"""CI denemesi: Coremetry yerine dinler, trace, exception ve dolu profil gelince 0 ile çıkar (en çok 90 sn)."""
 import sys, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-traces, profiles, done = 0, 0, threading.Event()
+traces, profiles, errors, done = 0, 0, 0, threading.Event()
 
 
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
-        global traces, profiles
+        global traces, profiles, errors
         body = self.read_body()
         url = urlparse(self.path)
         if url.path == "/v1/traces" and b"/orders" in body and b"pyroscope.profile.id" in body:
             traces += 1
+        if url.path == "/v1/traces" and b"exception.stacktrace" in body and b"IllegalStateException" in body:
+            errors += 1
         if url.path == "/ingest":
             name = parse_qs(url.query).get("name", [""])[0]
             print("profile", name.split("{")[0], len(body), "bytes", flush=True)
@@ -22,7 +24,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Length", "0")
         self.end_headers()
-        if traces and profiles >= 2:
+        if traces and errors and profiles >= 2:
             done.set()
 
     def read_body(self):
@@ -42,5 +44,5 @@ class Handler(BaseHTTPRequestHandler):
 server = ThreadingHTTPServer(("127.0.0.1", 18088), Handler)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 ok = done.wait(90)
-print("traces", traces, "profiles", profiles, "OK" if ok else "MISSING")
+print("traces", traces, "profiles", profiles, "exceptions", errors, "OK" if ok else "MISSING")
 sys.exit(0 if ok else 1)
