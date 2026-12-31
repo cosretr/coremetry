@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en" data-theme="legacy" data-sade-shell><meta charset="utf-8"><title>Ask CoSRE düğmesinin yeri: bugün ve öneri</title>
+<!-- Gerçek önyüz stilleri: önce `cd frontend && npx vite build`; CSS yolu ?css= ile verilir. Sayfalar özet çizilmiştir. -->
+<script>document.write('<link rel="stylesheet" href="'+(new URLSearchParams(location.search).get('css')||'')+'">')</script>
+<style>
+html,body{height:auto;overflow:visible}body{display:block;padding:20px 24px;width:1500px}
+h2{font-size:15px;margin:22px 0 8px}.cift{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.et{font-size:12px;color:var(--text2);margin-bottom:6px}.sf{border:1px solid var(--border);border-radius:12px;background:var(--bg0);padding:14px 16px;height:300px;overflow:hidden}
+.kutu{border:1px solid var(--border);border-radius:10px;background:var(--bg1);padding:10px 12px;margin-top:10px;font-size:12.5px;color:var(--text2)}.kutu b{display:block;color:var(--text);margin-bottom:5px}
+.sat{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.bas{font-weight:600;font-size:15px;margin:10px 0 6px}.meta{font-size:12px;color:var(--text2);margin-bottom:10px}
+.iki{display:grid;grid-template-columns:1.5fr 1fr;gap:12px}.graf{height:54px;border-radius:6px;background:var(--bg2);margin-top:8px}
+</style>
+<script>
+const Q='<button class="sm">✦ Ask CoSRE</button>',b=x=>`<button class="sec sm">${x}</button>`;
+const prob=y=>`<div class="sat"><button class="sec sm">← Inbox</button><span class="badge b-gray">Critical</span><span class="badge b-err">Open</span></div><div class="bas">P1 · odeme-servisi hata oranı %12'ye çıktı</div><div class="meta">Servis odeme-servisi · Ekip Ödeme · 14 dakikadır</div><div class="sat">${y?Q:''}${b('Üstlen')}${b('Çözüldü')}</div><div class="iki"><div><div class="kutu"><b>Ne oluyor</b>İsteklerin %12'si hata alıyor, normali %0,4.</div></div><div class="kutu"><b>Ne yapılabilir</b>Hatalı trace'ler →<br>Hata logları →<br>Servis sayfası →${y?'':`<div style="margin-top:8px">${Q}</div>`}</div></div>`;
+const ano=y=>`<div class="sat"><button class="sec sm">← Anomalies</button></div><div class="bas">belge-servisi yanıt süresi olağan dışı</div><div class="meta">Servis belge-servisi · Ekip Belge · 6 dakikadır</div><div class="sat">${y?Q:''}${b('Üstlen')}${b('Yanlış alarm')}</div><div class="kutu"><b>Yanıt süresi</b><div class="graf"></div></div><div class="kutu" style="padding:8px 12px"><b style="margin:0">▸ Teknik ayrıntı ${y?'':'<span style="font-weight:400;color:var(--text3)">(kapalı; düğme bunun içinde)</span>'}</b></div>`;
+const srv=y=>`<div class="sat"><span style="font-size:18px;font-weight:600">odeme-servisi</span></div><div class="sat" style="margin-top:8px;justify-content:space-between"><span class="meta" style="margin:0">Sağlıklı · Ekip Ödeme · cluster-a</span><span class="sat">${y?Q:''}${b('Sağlık kontrolü')}${b('Stack ▾')}${b('Logs')}${b('Traces')}</span></div><div class="iki"><div class="kutu"><b>İstek</b><div class="graf"></div></div><div class="kutu"><b>Hata</b><div class="graf"></div></div></div><div class="kutu"><b>Yanıt süresi</b><div class="graf"></div></div>`;
+document.write([['Problem',prob],['Anomali (kök neden güveni düşük)',ano],['Servis',srv]].map(([t,f])=>`<h2>${t}</h2><div class="cift"><div><div class="et">Bugün</div><div class="sf">${f(0)}</div></div><div><div class="et">Öneri</div><div class="sf">${f(1)}</div></div></div>`).join(''));
+</script></html>

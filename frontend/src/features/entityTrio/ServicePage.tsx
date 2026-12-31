@@ -7,7 +7,9 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { useLang } from '@/lib/i18n';
+import { useLang, useT } from '@/lib/i18n';
+import { AIExplainButton } from '@/components/ai/AIExplainButton';
+import { IconSparkles } from '@/components/icons';
 import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import type { NeighborStat } from '@/lib/types';
@@ -40,7 +42,6 @@ import { ServiceMessagingTab, } from '@/pages/service/ServiceMessagingTab';
 import { ServiceLogsTab } from '@/pages/service/ServiceSignalTabs';
 import { DbCard } from '@/pages/service/OverviewTables';
 import { TopEndpointsCard } from '@/pages/service/TopEndpointsCard';
-import { useT } from '@/lib/i18n';
 import { ServiceAttentionStrip } from '@/components/ServiceAttentionStrip';
 import { ServiceCatalogPill } from '@/components/ServiceCatalogPill';
 import { ServiceHealthcheckButton } from '@/components/coremetry/ServiceHealthcheck';
@@ -78,6 +79,7 @@ const KNOWN_LANGS: ReadonlySet<string> = new Set(['java', 'kotlin', 'dotnet', 'c
 
 export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
   const s = useS();
+  const tr = useT();
   const lang = useLang();
   const tl = useT();
   const w = useTrioWindow();
@@ -375,6 +377,8 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
         catalog: <ServiceCatalogPill service={service} />,
         actions: (
           <>
+            <AIExplainButton subject={{ kind: 'service-health', id: service, fromNs: w.from, toNs: w.to }} emphasis="strong"
+              title={tr('ai.askCosreServiceHint')} label={<><IconSparkles /> <span>{tr('ai.askCosre')}</span></>} />
             <Button type="button" variant="ghost" size="icon-sm" aria-label={s(pinned ? 'h.unpin' : 'h.pin')} title={s(pinned ? 'h.unpin' : 'h.pin')}
               aria-pressed={pinned} onClick={() => setPinned(toggleServicePin(service))}>{pinned ? '★' : '☆'}</Button>
             <ServiceHealthcheckButton service={service} env={w.env} />

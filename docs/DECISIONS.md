@@ -19749,3 +19749,10 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - Ortak `LogTable` (Logs sayfası, trace, servis, pod): satırlar arayüz yazısıyla; gövde bütünüyle JSON ise satırda `message` / `msg`
   (`logMessageText`), ham gövde ipucunda ve satır açılınca. Aranan sözcük yalnız başka alandaysa ham gövde. Bozuk / kesik JSON aynen.
   Stack ve açılan ayrıntı mono kalır. Mockup: `docs/frontend/mockups/trace-loglari-yazi.html`.
+
+## 2026-12-31 — "CoSRE'ye sor" başlığın altında, ilk sırada (operatör onayı)
+
+- Problem ve anomali: triyaj satırının ilk düğmesi (kutunun ve kapalı "Teknik ayrıntı"nın içinden çıktı); "Ben ilgileniyorum" ikincil görünümde.
+  Profil: kendi satırında, karşılaştırma seçicisiyle. Servis: başlık eylemlerinin ilki (`service-health`).
+  Veritabanı: hazır açıklama türü yok; soru sohbete yazılır, kullanıcı gönderir (pod emsali).
+  Mockup: `docs/frontend/mockups/cosre-dugmesi-yeri.html`.

@@ -924,6 +924,7 @@ function ProblemTriage({ problem, isAdmin, onBack, onChanged }: {
   const qc = useQueryClient();
   const { user } = useAuth();
   const lang = useLang(); // v0.10.2284
+  const tr = useT();
   const [busy, setBusy] = useState<'claim' | 'assign' | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const assignee = problem.assignee ?? '';
@@ -956,8 +957,11 @@ function ProblemTriage({ problem, isAdmin, onBack, onChanged }: {
   };
   return (
     <div className="pd-triage" role="group" aria-label={tl('pd.triage.aria', lang)}>
+      {/* Operatör, 2026-12-31: CoSRE'ye sor başlığın hemen altında, ilk sırada. */}
+      <AIExplainButton subject={{ kind: 'problem', id: problem.id }} emphasis="strong" title={tr('ai.askCosre')}
+        label={<><IconSparkles /> <span>{tr('ai.askCosre')}</span></>} />
       {canClaim && (
-        <Button variant="primary" size="sm" loading={busy === 'claim'} disabled={busy !== null}
+        <Button variant="secondary" size="sm" loading={busy === 'claim'} disabled={busy !== null}
           onClick={() => { void onClaim(); }}>
           {tl('pd.triage.claim', lang)}
         </Button>
@@ -1121,10 +1125,6 @@ function AlertDetailBoxes({ problem, std, window: win, dbHealthLinks, svcSlowLin
         {problem.runbookUrl && (
           <SafeHref href={problem.runbookUrl} className="pd-act-link">{tl('probD.runbookLink', lang)}</SafeHref>
         )}
-        <div className="pd-act-row">
-          <AIExplainButton subject={{ kind: 'problem', id: problem.id }}
-            label={<><IconSparkles /> <span>{tr('ai.askCosre')}</span></>} />
-        </div>
       </Sect>
     </>
   );

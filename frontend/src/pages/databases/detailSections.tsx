@@ -10,7 +10,9 @@ import { useChartExplore } from '@/lib/chart/useChartExplore';
 import type { SpanChartAgg } from '@/pages/explore/spanChartHref';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { navHref } from '@/lib/navHref';
-import { Turtle } from 'lucide-react';
+import { Sparkles, Turtle } from 'lucide-react';
+import { emitAiPrefill } from '@/components/ai/aiEvents';
+import { useCopilotEnabled } from '@/components/ai/useCopilotEnabled';
 import { Card, PanelTitle, StatTile } from '@/components/ui';
 import { Button } from '@/components/shadcn/button';
 import { HelpTip } from '@/components/coremetry/HelpTip'; // 2026-12-19 (D4)
@@ -110,6 +112,7 @@ export function DatabaseIdentityHeader({ refObj, env, range, physicalAddrs }: {
 }) {
   const tr = useT(); // v0.10.1525 — "All statements" / "Tüm sorgular"
   const lang = useLang();
+  const cosreOn = useCopilotEnabled();
   // v0.10.19 — `instance` bir MAKİNE DEĞİL, peer.service etiketi. Aynı
   // etiketi paylaşan adresler MV'de tek satıra çöküyor ve Scope satırı
   // bunu söylemiyordu (addressScope.ts).
@@ -152,7 +155,14 @@ export function DatabaseIdentityHeader({ refObj, env, range, physicalAddrs }: {
             olsun"), yine EndpointDetail ile aynı adımda: `.sec` → `.accent`.
             İki sayfa aynı anda taşınıyor; birini bırakmak, kardeş detay
             sayfalarını farklı görsel dile ayırırdı. */}
-        <span style={{ marginLeft: 'auto', display: 'flex', gap: 8, fontSize: 12 }}>
+        <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
+          {/* Operatör, 2026-12-31: veritabanı için hazır açıklama türü yok; soru sohbete yazılır, operatör gönderir (pod emsali). */}
+          {cosreOn === true && (
+            <Button size="sm" title={tr('ai.askCosreDatabaseHint')}
+              onClick={() => emitAiPrefill({ question: tf('dbDetail.ask.q', lang, { db: refObj.dbName || refObj.instance, system: refObj.system, instance: refObj.instance }) })}>
+              <Sparkles aria-hidden="true" /> {tr('ai.askCosre')}
+            </Button>
+          )}
           <Link className="accent" style={{ fontSize: 12, padding: '3px 10px' }}
             to={dbTracesHref({
               window: range, system: refObj.system,

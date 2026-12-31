@@ -1962,6 +1962,9 @@ export const EN: Record<string, string> = {
   // v0.10.1435 — panelden "Bu grafiği açıkla"
   'ai.askCosreMetricPanelHint': 'Explain this chart in the CoSRE chat (brushed range and selected series included)',
   // v0.10.1435 END
+  'ai.askCosreServiceHint': 'Ask CoSRE about the health of this service.',
+  'ai.askCosreDatabaseHint': 'Ask CoSRE about this database.',
+  'dbDetail.ask.q': 'What is the status of database {db}, is there a problem? ({system}, {instance})',
   'ai.askCosreProfileHint': 'Ask CoSRE about this profile.',
   'ai.askCosreTraceHint': 'Ask CoSRE about this trace.',
   // v0.10.1338 (operatör) — log satırı / log artışı düğmeleri de "Ask CoSRE"; ipucu ayırır.

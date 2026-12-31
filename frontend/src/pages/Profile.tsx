@@ -150,7 +150,7 @@ function ProfileDetailInner() {
     <>
       <Topbar title={tn('page.profile')} />
       <PageShell>
-        <div style={{ marginBottom: 12, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div style={{ marginBottom: 8, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
           <Button variant="secondary" onClick={() => navigate(-1)}>{uiT('ui.m.back2')}</Button>
           {data && (
             <>
@@ -163,46 +163,50 @@ function ProfileDetailInner() {
               <span style={{ fontSize: 12, color: 'var(--text2)' }}>
                 {tsLong(data.meta.startTime)} · {data.meta.durationMs > 0 ? uiT('ui.m.sWindow', { a: fmtMs(data.meta.durationMs) }) : '—'}
               </span>
-              {/* Operatör, 2026-12-31: trace başlığındaki düğmeyle aynı görünüm. */}
-              <AIExplainButton subject={{ kind: 'profile', id: data.meta.profileId }} emphasis="strong"
-                title={tn('ai.askCosreProfileHint')}
-                label={<><IconSparkles /> <span>{tn('ai.askCosre')}</span></>} />
-              {/* Compare picker — when no baseline is set we
-                  show "Compare with…" which opens the picker;
-                  with a baseline set we show the baseline ID
-                  + a clear button. Same UX shape as the trace
-                  comparison entry on /trace. */}
-              {!baselineId && (
-                <Button variant="secondary"
-                  onClick={() => {
-                    // v0.10.954 — hata sonrası yeniden açış: null → undefined;
-                    // tablo "okunuyor" gösterir, efekt yeniden çeker (bayat
-                    // hata satırı kalmaz).
-                    if (recentProfiles === null) setRecentProfiles(undefined);
-                    setPickerOpen(o => !o);
-                  }}>
-                  {pickerOpen ? uiT('ui.m.cancel') : uiT('ui.m.compareWith')}
-                </Button>
-              )}
-              {baselineId && (
-                <span style={{
-                  display: 'inline-flex', alignItems: 'center', gap: 6,
-                  fontSize: 11, color: 'var(--text2)',
-                  background: 'var(--bg2)',
-                  border: '1px solid var(--border)',
-                  borderRadius: 4, padding: '2px 8px',
-                }}>
-                  {uiT('ui.m.vsBaseline2')} <code>{baselineId.slice(0, 12)}…</code>
-                  <Button variant="ghost" size="sm" onClick={() => setBaseline('')}
-                    title={uiT('ui.m.clearBaseline')}>✕</Button>
-                </span>
-              )}
               <span style={{ fontSize: 12, color: 'var(--text3)', marginLeft: 'auto' }}>
                 {fmtNum(data.meta.sampleCount)} {uiT('ui.m.samples')}
               </span>
             </>
           )}
         </div>
+        {data && (
+          /* Operatör, 2026-12-31: CoSRE'ye sor kendi satırında, ilk sırada. */
+          <div style={{ marginBottom: 12, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <AIExplainButton subject={{ kind: 'profile', id: data.meta.profileId }} emphasis="strong"
+              title={tn('ai.askCosreProfileHint')}
+              label={<><IconSparkles /> <span>{tn('ai.askCosre')}</span></>} />
+            {/* Compare picker — when no baseline is set we
+                show "Compare with…" which opens the picker;
+                with a baseline set we show the baseline ID
+                + a clear button. Same UX shape as the trace
+                comparison entry on /trace. */}
+            {!baselineId && (
+              <Button variant="secondary"
+                onClick={() => {
+                  // v0.10.954 — hata sonrası yeniden açış: null → undefined;
+                  // tablo "okunuyor" gösterir, efekt yeniden çeker (bayat
+                  // hata satırı kalmaz).
+                  if (recentProfiles === null) setRecentProfiles(undefined);
+                  setPickerOpen(o => !o);
+                }}>
+                {pickerOpen ? uiT('ui.m.cancel') : uiT('ui.m.compareWith')}
+              </Button>
+            )}
+            {baselineId && (
+              <span style={{
+                display: 'inline-flex', alignItems: 'center', gap: 6,
+                fontSize: 11, color: 'var(--text2)',
+                background: 'var(--bg2)',
+                border: '1px solid var(--border)',
+                borderRadius: 4, padding: '2px 8px',
+              }}>
+                {uiT('ui.m.vsBaseline2')} <code>{baselineId.slice(0, 12)}…</code>
+                <Button variant="ghost" size="sm" onClick={() => setBaseline('')}
+                  title={uiT('ui.m.clearBaseline')}>✕</Button>
+              </span>
+            )}
+          </div>
+        )}
 
         {/* Picker — datalist of recent profiles for the same
             service. Disabled when baseline already set. The

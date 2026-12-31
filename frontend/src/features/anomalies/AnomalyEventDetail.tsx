@@ -226,11 +226,7 @@ export function AnomalyEventDetail({ event, isAdmin, onBack, backLabel = uiT('ui
   const rcInSummary = showRootCauseInSummary(event.rootCause?.confidence);
   const rootCause = (
     <RootCauseRibbon anchor="anomaly" id={event.id} summary={event.rootCause}
-      window={win}
-      trailing={(
-        <AIExplainButton subject={{ kind: 'anomaly', id: event.id }}
-          label={<><IconSparkles /> <span>{tr('ai.askCosre')}</span></>} />
-      )} />
+      window={win} />
   );
 
   // v0.10.2027 — TEK düzen (ML grup sayfasıyla aynı; mockup anomaly-unified.html):
@@ -500,6 +496,7 @@ function AnomalyTriage({ event, isAdmin, onBack }: {
   const qc = useQueryClient();
   const [durationSec, setDurationSec] = useState<number>(60 * 60);
   const lang = useLang();
+  const tr = useT();
   const muteMut = useMutation({
     mutationFn: () => {
       const body = anomalyEventSilenceBody(
@@ -515,6 +512,9 @@ function AnomalyTriage({ event, isAdmin, onBack }: {
   });
   return (
     <div className="pd-triage" role="group" aria-label={t('pd.triage.aria', lang)}>
+      {/* Operatör, 2026-12-31: CoSRE'ye sor başlığın hemen altında, ilk sırada. */}
+      <AIExplainButton subject={{ kind: 'anomaly', id: event.id }} emphasis="strong" title={tr('ai.askCosre')}
+        label={<><IconSparkles /> <span>{tr('ai.askCosre')}</span></>} />
       {isAdmin && (
         <>
           <select value={durationSec}

@@ -2024,6 +2024,9 @@ export const TR: Record<string, string> = {
   // v0.10.1435 — panelden "Bu grafiği açıkla"
   'ai.askCosreMetricPanelHint': 'Bu grafiği CoSRE sohbetinde açıkla (seçili aralık ve seri dahil)',
   // v0.10.1435 END
+  'ai.askCosreServiceHint': 'Bu servisin sağlığını CoSRE’ye sor.',
+  'ai.askCosreDatabaseHint': 'Bu veritabanını CoSRE’ye sor.',
+  'dbDetail.ask.q': "{db} veritabanının durumu nedir, bir sorun var mı? ({system}, {instance})",
   'ai.askCosreProfileHint': 'Bu profili CoSRE’ye sor.',
   'ai.askCosreTraceHint': 'Bu trace hakkında CoSRE’ye soru sor.',
   // v0.10.1338
