@@ -32,8 +32,8 @@ export function useRowExpand() {
 
 const clock = (ns: number) => fmtClock(new Date(ns / 1e6)).slice(0, 5);
 
-export function ProblemSignalsRow({ id, open, problemId, service, href, colSpan }: {
-  id: string; open: boolean; problemId: string; service: string; href: string | null; colSpan: number;
+export function ProblemSignalsRow({ id, open, problemId, service, href, state, colSpan }: {
+  id: string; open: boolean; problemId: string; service: string; href: string | null; /** Gezinme durumu (listeden açıldı işareti). */ state?: unknown; colSpan: number;
 }) {
   const lang = useLang();
   const q = useProblemEvents(problemId, true);
@@ -58,7 +58,7 @@ export function ProblemSignalsRow({ id, open, problemId, service, href, colSpan 
                 </ul>
               )}
         {href && total > 0 && (
-          <Link to={href} className="ib-sig-all">{total > lines.length ? tf('inbox.sig.allN', lang, { n: total }) : t('inbox.sig.all', lang)}</Link>
+          <Link to={href} state={state} className="ib-sig-all">{total > lines.length ? tf('inbox.sig.allN', lang, { n: total }) : t('inbox.sig.all', lang)}</Link>
         )}
       </td>
     </tr>

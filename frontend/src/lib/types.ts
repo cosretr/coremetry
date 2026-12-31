@@ -12376,6 +12376,8 @@ export interface AnnotationItem {
 export interface AnnotationsResponse {
   items: AnnotationItem[] | null;
   truncated: boolean;
+  changesPending?: boolean; // deploy okuması sunucuda sürüyor: birazdan yeniden sor
+  changesFailed?: boolean;  // deploy ya da rollout okunamadı: liste eksik
 }
 
 // v0.9.638 — /traces "Toplamı göster" sayısı.

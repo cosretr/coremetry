@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"sort"
@@ -18,13 +19,16 @@ import (
 //
 // GET /api/annotations?service=&from=&to=
 // → {items: [{ts, kind, title, service, targetType, targetId, link}],
-//    truncated}
+//    truncated, changesPending, changesFailed}
 // kind: deploy | rollout | alert_fired | alert_resolved | anomaly | event
 //
 // Bugüne dek her chart kendi marker fetch'ini yapıyordu (EventMarkers tile
 // başına /api/operator-events!); şerit sayfa başına TEK bounded çağrı ister.
 // Beş kaynak paralel goroutine'de, her biri BEST-EFFORT (bundle sözleşmesi:
 // tek kaynak hatası şeridi düşürmez, eksik kaynak items'a girmez).
+// Değişiklik kaynakları (deploy + rollout) eksikse yanıt bunu söyler
+// (2026-12-31): changesPending = deploy okuması arka planda sürüyor, birazdan
+// yeniden sorulmalı; changesFailed = biri okunamadı.
 
 // AnnotationItem — şeridin tek olay modeli (beş marker mekanizmasının
 // hedef birleşimi; Ş3 emeklilikleri bunun üstüne).
@@ -66,26 +70,23 @@ func (s *Server) getAnnotations(w http.ResponseWriter, r *http.Request) {
 	key := fmt.Sprintf("annotations:v2:svc=%s:src=%s:w=%s", service, s.serviceRolloutsSrc(), cacheBucket(from, to))
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
 		type src struct {
-			items []AnnotationItem
+			items           []AnnotationItem
+			pending, failed bool
 		}
 		results := make([]src, 4)
 		done := make(chan int, 4)
 
 		// (a) deploys + rollouts — mevcut okumalar.
 		go func() {
-			var its []AnnotationItem
-			for _, d := range s.serviceDeploysNonBlocking(ctx, service, from, to) {
-				its = append(its, AnnotationItem{
-					TS: d.TimeUnixNs, Kind: "deploy", Service: service,
-					Title: "deploy " + d.Version, TargetType: "rollout", Version: d.Version,
-				})
+			deps, st := s.serviceDeploysWithState(ctx, service, from, to, q.Get("refresh") == "1")
+			res, err := s.serviceRolloutsFor(ctx, service, from, to)
+			if err != nil {
+				log.Printf("[annotations] rollouts %s: %v", service, err)
 			}
-			if res, err := s.serviceRolloutsFor(ctx, service, from, to); err == nil && res != nil {
-				for _, ro := range res.Rollouts {
-					its = append(its, rolloutAnnotation(ro, service))
-				}
+			results[0] = src{
+				items:   changeAnnotations(service, deps, res),
+				pending: st == deploysPending, failed: st == deploysFailed || err != nil,
 			}
-			results[0] = src{its}
 			done <- 0
 		}()
 
@@ -114,7 +115,7 @@ func (s *Server) getAnnotations(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
-			results[1] = src{its}
+			results[1] = src{items: its}
 			done <- 1
 		}()
 
@@ -135,7 +136,7 @@ func (s *Server) getAnnotations(w http.ResponseWriter, r *http.Request) {
 					its = append(its, anomalyAnnotation(e))
 				}
 			}
-			results[2] = src{its}
+			results[2] = src{items: its}
 			done <- 2
 		}()
 
@@ -157,7 +158,7 @@ func (s *Server) getAnnotations(w http.ResponseWriter, r *http.Request) {
 					})
 				}
 			}
-			results[3] = src{its}
+			results[3] = src{items: its}
 			done <- 3
 		}()
 
@@ -174,8 +175,40 @@ func (s *Server) getAnnotations(w http.ResponseWriter, r *http.Request) {
 			items = items[:annotationCap]
 			truncated = true
 		}
-		return map[string]any{"items": items, "truncated": truncated}, nil
+		return annotationsBody(items, truncated, results[0].pending, results[0].failed), nil
 	})
+}
+
+// annotationsBody — SAF: yanıt gövdesi. Deploy okuması sürerken önbelleğe
+// yazılmaz: yoksa sonraki istek 30 sn boyunca deploysuz yanıtı alırdı. Hatalı
+// yanıt yazılır (ağır rollout sorgusu her istekte yinelenmesin); refresh=1 aşar.
+func annotationsBody(items []AnnotationItem, truncated, pending, failed bool) any {
+	body := map[string]any{"items": items, "truncated": truncated}
+	if failed {
+		body["changesFailed"] = true
+	}
+	if pending {
+		body["changesPending"] = true
+		return uncacheable(body)
+	}
+	return body
+}
+
+// changeAnnotations — SAF: deploy + rollout satırları (res nil olabilir).
+func changeAnnotations(service string, deps []chstore.Deploy, res *chstore.RolloutsResult) []AnnotationItem {
+	var its []AnnotationItem
+	for _, d := range deps {
+		its = append(its, AnnotationItem{
+			TS: d.TimeUnixNs, Kind: "deploy", Service: service,
+			Title: "deploy " + d.Version, TargetType: "rollout", Version: d.Version,
+		})
+	}
+	if res != nil {
+		for _, ro := range res.Rollouts {
+			its = append(its, rolloutAnnotation(ro, service))
+		}
+	}
+	return its
 }
 
 // anomalyAnnotation — SAF (v0.10.2081): anomali olayı → şerit öğesi. ML

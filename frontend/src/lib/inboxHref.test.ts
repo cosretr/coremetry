@@ -206,7 +206,7 @@ describe('attentionRows', () => {
 
 // v0.10.1414 (tablo satırları gerçek link) — satır kararının bağlantı hâli.
 // Adresler eski openRow / applyOpen ile AYNI: tam sayfa push (incident'te geri
-// dönüş durumu), yerinde detay withInboxDetail'in kuyruk adresi (replace).
+// dönüş durumu), yerinde detay withInboxDetail'in kuyruk adresi (2026-12-31: push).
 describe('inboxRowLink — v0.10.1414 satırın gerçek link hedefi', () => {
   const Q = '?prio=P1%2CP2&item=problem%3Aold&env=prod';
   it('tam sayfa (exception): o.href, push, durum yok', () => {
@@ -217,9 +217,9 @@ describe('inboxRowLink — v0.10.1414 satırın gerçek link hedefi', () => {
     expect(inboxRowLink({ to: 'page', href: '/incident?id=i1' }, '/inbox', Q))
       .toEqual({ to: '/incident?id=i1', replace: false, state: incidentBackState('/inbox' + Q) });
   });
-  it('yerinde detay: withInboxDetail adresi (yabancı param kalır, ?item= ve öteki detay silinir), replace', () => {
+  it('yerinde detay: withInboxDetail adresi (yabancı param kalır, ?item= ve öteki detay silinir), push + liste durumu', () => {
     const l = inboxRowLink({ to: 'detail', param: 'anomaly', id: 'e1' }, '/inbox', Q + '&problem=p0');
-    expect(l).toEqual({ to: '/inbox?prio=P1%2CP2&env=prod&anomaly=e1', replace: true });
+    expect(l).toEqual({ to: '/inbox?prio=P1%2CP2&env=prod&anomaly=e1', replace: false, state: { listSteps: 1 } });
     const sp = new URLSearchParams(l!.to.split('?')[1]);
     expect(sp.get('prio')).toBe('P1,P2');
     expect(sp.has('problem')).toBe(false);

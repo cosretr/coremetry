@@ -25,7 +25,8 @@ export function withErrorRate(h: Health, pct: number | null | undefined, fromSpa
   return h.state === 'none' && pct != null && errorTone(pct) === 'err' ? { ...h, chronicPct: pct, ...(fromSpans ? { chronicFromSpans: true } : {}) } : h;
 }
 
-const isOpen = (p: Problem) => p.status === 'open';
+/** Üstlenilmiş (acknowledged) Problem de açıktır; yalnız çözülen sayılmaz (2026-12-31). */
+const isOpen = (p: Problem) => p.status !== 'resolved';
 const isServiceSubject = (p: Problem) => !p.kind || p.kind === 'service';
 
 export function healthFromProblems(problems: Problem[] | null | undefined, kind: Kind, id: string, services: string[] = []): Health {

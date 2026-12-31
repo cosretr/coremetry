@@ -63,6 +63,7 @@ import { StatusBadge } from '@/components/coremetry/StatusBadge';
 import type { ClusterPodRow, ClusterNodeRow, ClusterNamespaceRow, ClusterDeploymentRow, ClusterSummary, ClusterFleetSummary, TimeRange } from '@/lib/types';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { FROM_LIST, useBackToList } from '@/lib/backToList';
 import { nodeHref } from '@/lib/entityHref';
 
 // /clusters — uzak OpenShift cluster'larının Thanos metrikleri.
@@ -202,13 +203,14 @@ export default function ClustersPage() {
   // cluster'a uygulanıyor, ?ns kalıntısı drawer'ı genel görünümün
   // üstünde bırakıyordu. Detaya ait TÜM paramlar temizlenir (tw
   // bilinçli kalır — drawer pencere tercihi, görünümü değiştirmez).
-  const backToOverview = () => setParams(prev => {
+  // 2026-12-31 — cluster listeden açıldıysa bir adım geri (lib/backToList).
+  const backToOverview = useBackToList(clusterParam || null, () => setParams(prev => {
     const next = new URLSearchParams(prev);
     for (const k of ['cluster', 'namespace', 'pod', 'service', 'q', 'section', 'ns', 'deployment', 'cvGroup', 'cvPage']) {
       next.delete(k);
     }
     return next;
-  }, { replace: true });
+  }, { replace: true }));
 
   // "telemetride görülmüyor" rozeti — Settings sekmesiyle aynı dil,
   // aynı kaynak (son 24h gözlenen cluster adları).
@@ -779,7 +781,7 @@ export default function ClustersPage() {
                 const inTelemetry = observed.has(name);
                 const nameEl = <span lang="en" className="cluster-name">{name}</span>;
                 // v0.10.928 (Y1) — kartı açmak gerçek link: Tab+Enter, ⌘/orta tık
-                // yeni sekme; `replace` eski geçmiş davranışı.
+                // yeni sekme. Yeni geçmiş adımı (2026-12-31): tarayıcı Geri listeye döner.
                 const detail = { search: clusterSearch(params, name) };
                 if (state === 'unreachable') {
                   // D1 — yanıt vermeyen cluster: düz cümle + bağlantı ayarı. Kart
@@ -789,7 +791,7 @@ export default function ClustersPage() {
                   return (
                     <div key={name} className="card cl-card">
                       <div className="cl-card__head">
-                        <Link className="cl-card__name" to={detail} replace>{nameEl}</Link>
+                        <Link className="cl-card__name" to={detail} state={FROM_LIST}>{nameEl}</Link>
                         <span className="cl-status cl-status--down">{t('clusters.state.unreachable', lang)}</span>
                       </div>
                       <p className="cl-card__note" title={q?.error instanceof Error ? q.error.message : undefined}>
@@ -811,7 +813,7 @@ export default function ClustersPage() {
                   [t('clustersP.memory', lang), memUsageText(sum.memUsedBytes, sum.memCapacityBytes, lang), memP],
                 ] as const).filter(([, text]) => text != null) : [];
                 return (
-                  <Link key={name} to={detail} replace
+                  <Link key={name} to={detail} state={FROM_LIST}
                     className={state === 'critical' ? 'card card-link cl-card cl-card--crit' : 'card card-link cl-card'}>
                     <div className="cl-card__head">
                       <span className="cl-card__name">{nameEl}</span>

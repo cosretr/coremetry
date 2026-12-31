@@ -368,6 +368,11 @@ export interface AlertCause {
   text: string;
   /** "%72 güven" */
   confidence: string;
+  /** Şüphelinin ham kimliği ve cümlenin adın önündeki / arkasındaki parçaları (ad bağlantı olabilsin). */
+  suspect: string;
+  label: string;
+  before: string;
+  after: string;
 }
 
 /** "Olası neden" — hipotez yoksa ya da güven eşiğin altındaysa null (kutu yok). */
@@ -375,12 +380,13 @@ export function alertCause(p: BoxProblem, lang: Lang = 'tr'): AlertCause | null 
   const rc = p.rootCause;
   const suspect = rc?.topSuspect?.trim() ?? '';
   if (!rc || !suspect || !showRootCauseInSummary(rc.confidence)) return null;
-  let text = p.service && suspect === p.service
-    ? tf('pd.text.causeSelf', lang, { s: subjectLabel(suspect) })
-    : tf('pd.text.causeOther', lang, { s: subjectLabel(suspect) });
+  const label = subjectLabel(suspect);
+  const slot = '\u0000';
+  const [before, rest] = tf(p.service && suspect === p.service ? 'pd.text.causeSelf' : 'pd.text.causeOther', lang, { s: slot }).split(slot);
+  let after = rest;
   const d = p.recentDeploy;
   if (d?.version) {
-    text += tf('pd.text.causeDeploy', lang, { m: Math.max(1, Math.round(d.ageSeconds / 60)), v: d.version });
+    after += tf('pd.text.causeDeploy', lang, { m: Math.max(1, Math.round(d.ageSeconds / 60)), v: d.version });
   }
-  return { text, confidence: tf('pd.text.conf', lang, { p: Math.round(rc.confidence * 100) }) };
+  return { text: before + label + after, confidence: tf('pd.text.conf', lang, { p: Math.round(rc.confidence * 100) }), suspect, label, before, after };
 }

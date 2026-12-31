@@ -9,6 +9,7 @@ import { EntityViewGate } from './components/coremetry/EntityViewGate';
 import { PerfMeter } from './components/perf/PerfMeter';
 import { usePrefetchOnHover, prefetchRoute } from './lib/perf/routePrefetch';
 import { INCIDENTS_RETIRED_HOME } from './lib/incidentsRetired'; // v0.10.1828
+import { problemsRedirect } from './lib/problemsRedirect';
 import { useDocumentLang } from './lib/i18n';
 import { AnomaliesListRedirect } from './components/AnomaliesListRedirect'; // v0.10.2481
 
@@ -130,6 +131,11 @@ function QueryRedirect({ to }: { to: string }) {
   const loc = useLocation();
   return <Navigate to={`${to}${loc.search}`} replace />;
 }
+// 2026-12-31 — /problems?problem=<id> → /inbox?problem=<id> (lib/problemsRedirect).
+function ProblemsRoute() {
+  const to = problemsRedirect(useLocation().search);
+  return to ? <Navigate to={to} replace /> : <Problems />;
+}
 // v0.10.201 — /deployment-report emekli: eski linkler (?since=&owner=&sre=)
 // sorgu dizesiyle /rollouts'a iner (TopologyRedirect deseni; statik Navigate
 // paylaşılan linki boş sayfaya düşürürdü).
@@ -229,7 +235,7 @@ export default function App() {
             <Route path="/inbox"          element={<Inbox />} />
             <Route path="/now"            element={<Now />} />
             <Route path="/shift"          element={<Shift />} />
-            <Route path="/problems"       element={<Problems />} />
+            <Route path="/problems"       element={<ProblemsRoute />} />
             <Route path="/anomalies"      element={<AnomaliesListRedirect />} />
             <Route path="/anomalies/ml/:id" element={<MLReplayPage />} />
             <Route path="/anomalies/:id"  element={<AnomalyEventPage />} />

@@ -63,15 +63,23 @@ export function useClusterRef(ref: string): ClusterRef & { loading: boolean } {
 }
 
 // ── açık Problem'ler (sağlık noktası + şerit) ──
+/** SAF: durum başına okunan listeler tek listede; iki okuma arasında üstlenilen satır bir kez (üstlenilmiş hâli), en yeni önce. */
+export function mergeOpen(lists: (Problem[] | null | undefined)[]): Problem[] {
+  const byId = new Map<string, Problem>();
+  for (const p of lists.flatMap(l => l ?? [])) byId.set(p.id, p);
+  return [...byId.values()].sort((a, b) => b.startedAt - a.startedAt);
+}
 export function useOpenProblems(services: string[]) {
   const qs = useQueries({
     queries: services.map(s => ({
       queryKey: ['trio-problems', s],
-      queryFn: () => api.problems({ status: 'open', service: s, limit: 50 }),
+      // Birinin üstlendiği Problem de açıktır; sunucu tek durum süzer → iki okuma.
+      queryFn: () => Promise.all((['open', 'acknowledged'] as const).map(status => api.problems({ status, service: s, limit: 50 })))
+        .then(rs => mergeOpen(rs.map(r => r?.items))),
       staleTime: 30_000, retry: 1, enabled: !!s,
     })),
   });
-  const items: Problem[] = qs.flatMap(q => q.data?.items ?? []);
+  const items: Problem[] = qs.flatMap(q => q.data ?? []);
   return { items, pending: qs.some(q => q.isPending), error: qs.some(q => q.isError), refetch: () => qs.forEach(q => { void q.refetch(); }) };
 }
 

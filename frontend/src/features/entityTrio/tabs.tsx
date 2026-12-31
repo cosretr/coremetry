@@ -26,6 +26,8 @@ import { useS, type TrioKey } from './i18n';
 export function ProblemsTab({ health, kind }: { health: Health; kind: Kind }) {
   const s = useS();
   const rows = health.problems;
+  // Üstlenilmiş Problem açık kalır; satır kimin ilgilendiğini söyler.
+  const onIt = (r: Problem) => r.status !== 'acknowledged' ? '' : r.assignee ? s('pr.onIt', { who: r.assignee.split('@')[0] }) : s('pr.someoneOnIt');
   const cols: ColumnDef<Problem>[] = [
     { id: 'name', label: s('col.problem'), width: 360, sortValue: r => r.ruleName, naturalDir: 'asc' },
     { id: 'sev', label: s('col.sev'), width: 110, keepWidth: true, sortValue: r => r.severity },
@@ -40,7 +42,7 @@ export function ProblemsTab({ health, kind }: { health: Health; kind: Kind }) {
         // Okunamayan ya da henüz bilinmeyen liste "açık problem yok" diye çizilmez.
         state={health.state === 'unknown' ? { kind: 'empty', message: s('hd.unknown') } : { kind: 'empty', message: `${s('pr.empty')} — ${s('pr.emptyBody', { kind: s(`kindl.${kind}` as TrioKey) })}` }}
         // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
-        renderCell={(r, c) => c.id === 'name' ? <RowLink to={`/problems?problem=${encodeURIComponent(r.id)}`} className="trio-el">{r.ruleName}</RowLink>
+        renderCell={(r, c) => c.id === 'name' ? <><RowLink to={`/problems?problem=${encodeURIComponent(r.id)}`} className="trio-el">{r.ruleName}</RowLink>{onIt(r) && <span className="cell-faint"> · {onIt(r)}</span>}</>
           // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
           : c.id === 'sev' ? <span className={r.severity === 'critical' ? 'badge b-err' : 'badge b-warn'}>{stateText(r.severity)}</span>
           // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil

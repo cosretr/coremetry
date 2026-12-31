@@ -78,7 +78,7 @@ export function indexProblems<P extends ProblemRef>(problems: readonly P[]): Pro
   const ix: ProblemIndex<P> = { byPod: new Map(), byService: new Map() };
   const add = (m: Map<string, P[]>, k: string, p: P) => { const l = m.get(k); if (l) l.push(p); else m.set(k, [p]); };
   for (const p of problems) {
-    if (p.status && p.status !== 'open') continue;
+    if (p.status === 'resolved') continue; // üstlenilmiş Problem de açıktır
     if (p.pod) add(ix.byPod, p.pod, p);
     else if (!p.kind || p.kind === 'service') add(ix.byService, p.service, p);
   }

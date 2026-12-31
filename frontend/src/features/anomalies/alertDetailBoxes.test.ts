@@ -59,13 +59,13 @@ describe('alertCause', () => {
   });
   it('eşikte (0.5) başka servis', () => {
     expect(alertCause({ ...base, rootCause: { topSuspect: 'payments', topScore: 1, confidence: 0.5 } }))
-      .toEqual({ text: 'En olası kaynak: payments.', confidence: '%50 güven' });
+      .toEqual({ text: 'En olası kaynak: payments.', confidence: '%50 güven', suspect: 'payments', label: 'payments', before: 'En olası kaynak: ', after: '.' });
   });
   it('kendisi + deploy', () => {
     expect(alertCause({
       ...base, rootCause: { topSuspect: 'checkout', topScore: 1, confidence: 0.724 },
       recentDeploy: { version: 'v2.0.0', timeUnixNs: 1, ageSeconds: 600 },
-    })).toEqual({ text: 'Sorun büyük olasılıkla checkout servisinin kendisinde. Başlangıçtan 10 dk önce v2.0.0 deploy edildi.', confidence: '%72 güven' });
+    })).toMatchObject({ suspect: 'checkout', before: 'Sorun büyük olasılıkla ', text: 'Sorun büyük olasılıkla checkout servisinin kendisinde. Başlangıçtan 10 dk önce v2.0.0 deploy edildi.', confidence: '%72 güven' });
   });
 });
 

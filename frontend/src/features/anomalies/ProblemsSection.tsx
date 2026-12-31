@@ -1,11 +1,10 @@
 // ProblemsSection.tsx — the ?problem=<id> full-page host (AlertProblemHost)
-// that resolves a notification deep link. Mounted by /problems
-// (AnomaliesPage) and /inbox (Problems).
+// that resolves a notification deep link. Mounted by /inbox (Problems).
 //
-// The ?problem= page-level host STAYS mounted on /problems as well:
-// every notification e-mail links to /problems?problem=<id>
-// (notify.problemURL / api.problemLink), and that contract is locked
-// by problem_url_test.go / email_html_test.go / webhook_template_test.go.
+// Notification e-mails still link to /problems?problem=<id>
+// (notify.problemURL / api.problemLink; locked by problem_url_test.go /
+// email_html_test.go / webhook_template_test.go). Since 2026-12-31 that
+// address redirects to /inbox?problem=<id> (App.tsx ProblemsRoute).
 //
 // v0.10.2170 (Problems S10, docs/frontend/problems-page-plan.md) — the
 // "Alert rules" table component (ProblemsSection) lost its last mount in
@@ -16,9 +15,9 @@
 // the barrel re-exports AnomaliesPage, which would drag the whole
 // Exceptions page into the /inbox chunk.
 //
-// v0.10.2170 — the "Problem" Topbar is drawn by the mounting page (Inbox,
-// AnomaliesPage), next to this host: env-picker honesty (envApplies.test)
-// is judged per file and those pages read env; the host itself does not.
+// v0.10.2170 — the "Problem" Topbar is drawn by the mounting page (Inbox),
+// next to this host: env-picker honesty (envApplies.test) is judged per
+// file and that page reads env; the host itself does not.
 import { useMemo } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Spinner, Empty } from '@/components/Spinner';
@@ -48,9 +47,6 @@ import { t, useLang } from '@/lib/i18n'; // v0.10.2284 — boş / hata metinleri
 // GERÇEKTEN yokken. Çözülmüş kayıt tam detayıyla, RESOLVED rozeti ve
 // çözülme damgasıyla açılıyor (AlertProblemDetail).
 // v0.9.837 — `backLabel` names the surface the host was opened FROM.
-// Both /problems and /inbox render it now, and an "← Exceptions"
-// button on the Problems queue would send the operator somewhere they
-// were never standing.
 export function AlertProblemHost({ id, isAdmin, onBack, backLabel = 'Exceptions' }: {
   id: string;
   isAdmin: boolean;

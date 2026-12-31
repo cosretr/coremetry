@@ -154,7 +154,7 @@ export function ServiceAttentionStrip({ service, fallbackProblems, sloHref }: {
   // api.inbox 204/boş gövdede null dönebilir — "yok" ile "okunamadı" ayrı.
   const degraded = q.isError || !q.data;
   const items = !q.data
-    ? fallbackProblems.filter(p => p.status === 'open').map(problemToItem)
+    ? fallbackProblems.filter(p => p.status !== 'resolved').map(problemToItem)
       // Inbox sırası: önce öncelik, sonra en yeni (yedek liste yalnız başlangıca göre gelir).
       .sort((a, b) => a.priority.localeCompare(b.priority) || b.startedAt - a.startedAt)
     : filterByVerdictView(q.data.items, verdictIndex(verdictsQ.data?.verdicts), 'triage');

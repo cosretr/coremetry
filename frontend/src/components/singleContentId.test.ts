@@ -106,11 +106,12 @@ describe('D3 — tek #content', () => {
     expect(bad, 'aynı return ağacında iki #content — geçersiz HTML').toEqual([]);
   });
 
-  // D3.1'in ta kendisi. Bu iki sayfa detay açıkken liste kabını
+  // D3.1'in ta kendisi. Bu sayfa detay açıkken liste kabını
   // UNMOUNT ETMİYOR (bilinçli: facet/seçim/scroll state'i korunuyor),
   // dolayısıyla kabın id taşımaması YAPISAL bir gereklilik.
   it('gizlenen liste kapları id değil SINIF taşıyor', () => {
-    for (const file of ['pages/Inbox.tsx', 'features/anomalies/AnomaliesPage.tsx']) {
+    // 2026-12-31 — /problems artık Problem detayı barındırmıyor (/inbox'a yönlenir); tek gizlenen liste Inbox.
+    for (const file of ['pages/Inbox.tsx']) {
       const src = FILES.find(f => f.p === file)?.src
         ?? stripComments(readFileSync(join(SRC, file), 'utf8'));
       expect(src, `${file}: gizlenen kap id="content"a geri dönmüş — çift id`)
