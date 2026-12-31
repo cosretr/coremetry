@@ -64,7 +64,7 @@ vi.mock('./IncidentCaseCard', () => ({ IncidentCaseCard: () => null }));
 import { ProblemDetail } from './ProblemDetail';
 import { FacetMultiSelect, facetSummary } from '@/components/ui/FacetMultiSelect';
 import { emptySamplesNote } from './exceptionSamples';
-import { occRegion } from './occRegion';
+import { occSummary } from './occBars';
 import { exceptionOpenForLine } from './detailSummary';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -155,9 +155,9 @@ describe('Exception detayı ve filtre özeti — İngilizce arayüz (v0.10.2287)
     expect(exceptionOpenForLine(g, 1e18 + 3 * 3600e9, () => 'T')).toBe('3 saattir açık · ilk T');
     expect(exceptionOpenForLine(g, 1e18 + 3 * 3600e9, () => 'T', 'en')).toBe('open for 3 hours · first T');
     const now = 1_700_000_000;
-    const reg = (lang?: 'en' | 'tr') => occRegion({ firstSeenNs: (now - 600) * 1e9, lastSeenNs: now * 1e9, stateLabel: 'NEW', occTimes: [now - 600, now - 540, now - 480], nowSec: now, lang });
-    expect(reg()?.label).toBe('NEW · sürüyor');
-    expect(reg('en')?.label).toBe('NEW · ongoing');
+    const sum = (lang: 'en' | 'tr') => occSummary(9, [{ time: (now - 600) * 1e9, count: 9 }], { firstSeenNs: (now - 600) * 1e9, lastSeenNs: now * 1e9, rawStep: 60, nowSec: now, lang });
+    expect(sum('tr')).toMatch(/^9 kez · son .* · sürüyor$/);
+    expect(sum('en')).toMatch(/^9 total · last .* · ongoing$/);
   });
 });
 

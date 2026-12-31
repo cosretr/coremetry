@@ -78,9 +78,9 @@ describe('Occurrences over time — kenar payı', () => {
     expect(src).toContain('Math.max((to - from) * OCC_EDGE_PAD, (occTimes[1] - occTimes[0]) * 2)');
     expect(src).toContain('xRange={occXRange}');
   });
-  it('zaman ekseni: 140 px + her tik tarih+saat (fmtOccTick)', () => {
+  it('zaman ekseni: 160 px + her tik tarih+saat (fmtOccTick)', () => {
     const src = read('./ProblemDetail.tsx');
-    expect(src).toContain('height={140} regions={probRegions}');
+    expect(src).toContain('height={160} xMarks={occXMarks}');
     expect(src).toContain('fmtX={fmtOccTick}');
   });
   it('fmtOccTick saf: gün.ay saat:dakika', async () => {

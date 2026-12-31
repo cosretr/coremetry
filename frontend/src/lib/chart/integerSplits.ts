@@ -7,3 +7,11 @@ export function integerSplits(max: number): number[] {
   }
   return out;
 }
+
+/** Yuvarlak sayım tikleri: 0 / 200 / 400 (en çok üç); tepe değere yapışmaz. */
+export function roundCountSplits(max: number): number[] {
+  if (max < 2) return integerSplits(max);
+  const mag = 10 ** Math.floor(Math.log10(max / 2));
+  const step = Math.max(1, ([5, 2.5, 2, 1].find(m => m * mag <= max / 2 && Number.isInteger(m * mag)) ?? 1) * mag);
+  return [0, step, 2 * step];
+}

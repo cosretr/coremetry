@@ -3,7 +3,7 @@ import { useEscLayer } from '@/lib/escLayer';
 import uPlot from 'uplot';
 import { useThemeTick } from '@/lib/useThemeTick';
 import { fmtXTicks, fmtAxisTick, fmtTooltipTime, isByteUnit } from '@/lib/chartFmt';
-import { integerSplits } from '@/lib/chart/integerSplits';
+import { integerSplits, roundCountSplits } from '@/lib/chart/integerSplits';
 import { iecTickPlan, measuredAxisSize } from '@/lib/chart/axisSize';
 import { timeChartBuildSignature } from '@/lib/chartBuildSig';
 import { resolveVar, chartMonoFont } from '@/lib/chart/resolveVar';
@@ -18,6 +18,7 @@ import { sortedTooltipRows, capTooltipRows } from '@/lib/chart/tooltipModel';
 import { decidePinClick, applyPinStyle, clearPinStyle } from '@/lib/chart/tooltipPin';
 import { toggleSeriesVisibility, isolateSeriesVisibility, resetSeriesVisibility } from '@/lib/chart/legendVisibility';
 import { drawPlayhead, drawThresholds, drawTimeRegions, regionAt, type ChartPlayhead, type ChartThreshold, type ChartTimeRegion } from '@/lib/chart/overlays';
+import { drawXMarks, X_MARK_PAD, type ChartXMark } from '@/lib/chart/xMarks';
 import { placeTooltip } from '@/lib/chartTooltip';
 import { escapeHTML } from '@/lib/utils';
 import { stackMatrix } from '@/lib/chart/timeStack';
@@ -135,6 +136,15 @@ interface Props {
   // başına sabit verilir (leftInteger emsali, yapı imzasına girmez);
   // verilmezse eksen bayt bayt eski (üst şerit).
   yAxisLeft?: boolean;
+  // 2026-12-31 (ADDITIVE; exception oluşum grafiği, operatör "Öneri A") —
+  // sayım çubuğu: `minPx` sıfırdan büyük en küçük çubuğun boyu (büyük dalganın
+  // yanındaki tek hata görünür kalır; ipucu ham sayıyı yazar), `maxPx` genişlik
+  // tavanı. Sol eksen yuvarlak tik alır. Mount başına sabit.
+  countBars?: { minPx: number; maxPx: number };
+  // Dikey işaretler (ilk/son görülme); etiket çizim alanının üstünde.
+  xMarks?: ChartXMark[];
+  // İpucunun zaman satırı (varsayılan fmtTooltipTime) — toplanmış çubuk aralık yazar.
+  fmtTipX?: (tsSec: number) => string;
 }
 
 // v0.9.75 (chart-consolidation Adım 0) — cssVar/yRange lib/chart/'a çıkarıldı
@@ -148,6 +158,7 @@ export function TimeChart({
   times, series, height = 150, leftUnit = '', rightUnit = '',
   deployMarkers, thresholds, regions, onBrush, onZoomReset, syncKey, fmtLeft, fmtRight, fmtX, xRange, leftInteger = false,
   legendCollapsed, hideLegend, barSize = 0.86, onSeriesPick, seriesPickable, playhead, onRegionClick, yAxisLeft = false,
+  countBars, xMarks, fmtTipX,
 }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const ttRef = useRef<HTMLDivElement>(null);
@@ -160,6 +171,7 @@ export function TimeChart({
   const fmtLeftRef = useRef(fmtLeft); fmtLeftRef.current = fmtLeft;
   const fmtRightRef = useRef(fmtRight); fmtRightRef.current = fmtRight;
   const fmtXRef = useRef(fmtX); fmtXRef.current = fmtX;
+  const fmtTipXRef = useRef(fmtTipX); fmtTipXRef.current = fmtTipX;
   const playheadRef = useRef(playhead); playheadRef.current = playhead;
   const regionClickRef = useRef(onRegionClick); regionClickRef.current = onRegionClick;
   const regionsRef = useRef(regions); regionsRef.current = regions;
@@ -237,7 +249,7 @@ export function TimeChart({
     renderable: times.length >= 2 && series.length > 0,
     // Grafana-parite M3 — overlay plugin dizileri build anında closure'lar;
     // değer değişimi (yeni eşik / problem penceresi) rebuild ister.
-    thresholds, regions,
+    thresholds, regions, xMarks,
   });
 
   // buildOptions — renkleri REBUILD ANINDA çöz (tema flip'te motor yeniden
@@ -256,7 +268,16 @@ export function TimeChart({
     // maxBarWidth ile aynı tavanı koyar. Oran (0.86) korunuyor, yani bucket
     // yoğunken davranış birebir aynı — tavan yalnız seyrek bucket'ta devreye
     // girer.
-    const barPath = uPlot.paths.bars!({ size: [barSize, MAX_BAR_PX], align: 0 });
+    const barPath = uPlot.paths.bars!(countBars ? {
+      size: [barSize, countBars.maxPx], align: 0, radius: 0.12,
+      disp: {
+        y0: { unit: 1, values: (u, si) => (u.data[si] as (number | null)[]).map(() => 0) },
+        y1: { unit: 1, values: (u, si) => {
+          const floor = countBars.minPx * (u.scales.y.max ?? 0) * (window.devicePixelRatio || 1) / Math.max(1, u.bbox.height);
+          return (u.data[si] as (number | null)[]).map(v => (v ? Math.max(v, floor) : v));
+        } },
+      },
+    } : { size: [barSize, MAX_BAR_PX], align: 0 });
     // v0.10.1871 — gölge çubuk: biraz daha geniş (yığının arkasında görünür).
     const faintPath = uPlot.paths.bars!({ size: [Math.min(1, barSize + 0.1), MAX_BAR_PX + 4], align: 0 });
     // v0.10.1871 — yığın katmanı: y0 = kümülatif taban, y1 = kümülatif üst.
@@ -275,6 +296,7 @@ export function TimeChart({
       hooks: {
         draw: u => {
           if (regions?.length) drawTimeRegions(u, regions);
+          if (xMarks?.length) drawXMarks(u, xMarks);
           if (playheadRef.current) drawPlayhead(u, playheadRef.current);
           if (thresholds?.length) {
             drawThresholds(u, thresholds.map(th => ({
@@ -325,7 +347,7 @@ export function TimeChart({
       // plan 72 px kartta yalnız "0" bırakıyordu (tarayıcıda görüldü).
       splits: u => {
         const mx = (u.scales[scale].max ?? 1);
-        if (integer) return integerSplits(mx);
+        if (integer) return countBars ? roundCountSplits(mx) : integerSplits(mx);
         if (side !== 0 && isByteUnit(unit)) return iecTickPlan(u.scales[scale].min ?? 0, mx, u.bbox.height / (window.devicePixelRatio || 1));
         return [0, mx / 2, mx];
       },
@@ -373,6 +395,7 @@ export function TimeChart({
     return {
       width,
       height,
+      ...(xMarks?.length ? { padding: [X_MARK_PAD, null, null, null] as uPlot.Padding } : {}),
       cursor: {
         // v0.10.656 (operatör: "süre çizgisinde kayan nokta olsun, diğer
         // grafiklerdeki gibi") — `show: true` YAZILMAZ: uPlot points.show'u
@@ -391,7 +414,10 @@ export function TimeChart({
       },
       legend: { show: false },
       scales: {
-        x: { time: true, range: (u, mn, mx) => xRangePinned(u.data[0] as number[], xRangeRef.current, mn, mx) },
+        // countBars: kenar payı GERÇEKTEN uygulanır (xRangePinned etkisiz; v0.10.734
+        // payı hiç çizilmiyor, ilk ve son çubuğun yarısı kesiliyordu).
+        x: { time: true, range: (u, mn, mx) => countBars && xRangeRef.current
+          ? [xRangeRef.current.from, xRangeRef.current.to] : xRangePinned(u.data[0] as number[], xRangeRef.current, mn, mx) },
         y: { range: yRangeHeadroom },
         ...(hasRight ? { y2: { range: yRangeHeadroom } } : {}),
       },
@@ -452,7 +478,7 @@ export function TimeChart({
           // "burada ay gün yıl yazmıyor"): tarih artık KOŞULSUZ — OVC ile
           // aynı fmtTooltipTime, saniye çözünürlüğü adımdan türer.
           const stepSec = xs.length > 1 ? Math.abs((xs[1] as number) - (xs[0] as number)) : null;
-          const ts = fmtTooltipTime(tSec, stepSec);
+          const ts = fmtTipXRef.current ? escapeHTML(fmtTipXRef.current(tSec)) : fmtTooltipTime(tSec, stepSec);
           // v0.9.101 (Grafana-parity Adım 1) — sorted "all series" tooltip via
           // the shared model: value desc + fmtSmart units (per-axis left/right
           // unit); was naive in-order kfmt with 0-for-gap. Per-series snapped

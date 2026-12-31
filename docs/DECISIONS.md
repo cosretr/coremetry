@@ -19668,3 +19668,7 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - Satır yalnız yer kesinse gösterilir: çalışan sürümün commit'i bulundu, dizin tam tuttu, depo ağacı eksiksiz okundu, satır dosyada var ve boş değil.
   Değilse nedeni yazılır, bağlantı kalır. Yolu telemetri gönderen belirlediği için yapılandırma ve sır dosyaları gösterilmez (`ClassifySourcePath`).
 - Satırlar çizilince DevOps sekmesi kendiliğinden açılmaz, düğme "DevOps'ta aç" olur. Satır yoksa eskisi gibi açılır.
+
+## 2026-12-31 — Exception oluşum grafiği: Öneri A (operatör)
+- En çok 60 çubuk: komşu dakikalar toplanır, uzun pencerede kıl gibi çizgiler kalmaz. Kırmızı bant kalktı; ilk / son / çözüldü anları
+  kesikli çizgi. Toplam ve en yoğun an başlıkta; tek serilik Son/Min/Maks/Ort tablosu kaldırıldı.

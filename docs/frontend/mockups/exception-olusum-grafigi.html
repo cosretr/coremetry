@@ -1,0 +1,34 @@
+<!doctype html><html lang="tr"><meta charset="utf-8"><title>Oluşum grafiği: bugün ve öneri</title>
+<style>
+body{margin:0;padding:20px;background:#f2f4f7;color:#151515;font:14px/1.45 "Red Hat Text",system-ui,sans-serif;width:1100px}
+h2{font-size:15px;margin:22px 0 8px}h2:first-child{margin-top:0}
+.c{background:#fff;border:1px solid #d9dde3;border-radius:10px;padding:14px 16px}
+.h{display:flex;align-items:baseline;gap:10px;margin-bottom:8px}.h b{font-size:14px}.m{color:#5b6470;font-size:12.5px}
+svg{display:block;width:100%}text{font:11px system-ui,sans-serif;fill:#5b6470}
+rect.bar:hover{filter:brightness(.85)}
+</style>
+<h2>Bugün (yaklaşık çizim)</h2><div class="c"><div class="h"><b>Occurrences over time</b><span class="m" id="t0"></span></div><svg id="s0" viewBox="0 0 1066 160"></svg></div>
+<h2>Öneri A: sarı kalır, sadeleşir</h2><div class="c"><div class="h"><b>Occurrences over time</b><span class="m t"></span></div><svg id="s1" viewBox="0 0 1066 178"></svg></div>
+<h2>Öneri B: aynı sadelik, mavi</h2><div class="c"><div class="h"><b>Occurrences over time</b><span class="m t"></span></div><svg id="s2" viewBox="0 0 1066 178"></svg></div>
+<script>
+// Örnek veri: 3 gün, 10 dakikalık dilim; iki dalga, sonra susuyor.
+let r=7;const rnd=()=>(r=(r*16807)%2147483647)/2147483647;
+const N=432,d=[];for(let i=0;i<N;i++){const g=(c,w,a)=>a*Math.exp(-((i-c)**2)/(2*w*w));let v=g(95,14,46)+g(262,24,88)+(i>40&&i<340?3:0);v*=.55+.9*rnd();d.push(i<40||i>=340?0:Math.round(v))}
+const tot=d.reduce((a,b)=>a+b,0),f=n=>n.toLocaleString('tr-TR');
+const lab=i=>{const t=new Date(2026,9,12,0,0);t.setMinutes(i*10);const p=n=>String(n).padStart(2,'0');return p(t.getDate())+'.'+p(t.getMonth()+1)+' '+p(t.getHours())+':'+p(t.getMinutes())};
+const L=44,W=1010,H=120;
+function axis(max,y0,n){let o='';for(let k=0;k<=n;k++){const v=max*k/n,y=y0+H-H*k/n;o+=`<line x1="${L}" x2="${L+W}" y1="${y}" y2="${y}" stroke="${k?'#e8ebef':'#b8bfc9'}"/><text x="${L-6}" y="${y+4}" text-anchor="end">${f(Math.round(v))}</text>`}return o}
+{const max=160,w=W/N;let o=axis(max,10,4);const a=L+40*w,b=L+340*w;
+o+=`<rect x="${a}" y="10" width="${b-a}" height="${H}" fill="#c9190b" opacity=".13"/><rect x="${a}" y="10" width="${b-a}" height="3" fill="#c9190b"/><text x="${a+5}" y="25" style="fill:#c9190b;font-weight:600">NEW · son görülme 14.10 08:30</text>`;
+d.forEach((v,i)=>{const h=H*v/max;o+=`<rect x="${L+i*w}" y="${10+H-h}" width="${w*.7}" height="${h}" fill="#f5a800"/>`});
+for(let i=0;i<N;i+=48)o+=`<text x="${L+i*w}" y="148">${lab(i)}</text>`;s0.innerHTML=o;t0.textContent=f(tot)+' total'}
+const K=6,g=[];for(let i=0;i<N;i+=K)g.push(d.slice(i,i+K).reduce((a,b)=>a+b,0));
+const pk=g.indexOf(Math.max(...g));
+document.querySelectorAll('.t').forEach(e=>e.textContent=`${f(tot)} kez · en yoğun ${lab(pk*K)}, bir saatte ${f(g[pk])} · son 14.10 08:30`);
+function draw(el,col){const max=Math.ceil(g[pk]/200)*200,w=W/g.length;let o=axis(max,22,2);
+g.forEach((v,i)=>{if(!v)return;const h=Math.max(2,H*v/max);o+=`<rect class="bar" x="${L+i*w+1}" y="${22+H-h}" width="${w-2}" height="${h}" rx="2" fill="${col}"><title>${lab(i*K)}: ${f(v)}</title></rect>`});
+const mk=(i,s,an)=>{const x=L+i*W/N;return `<line x1="${x}" x2="${x}" y1="16" y2="${22+H}" stroke="#5b6470" stroke-dasharray="3 3"/><text x="${x+(an=='end'?-5:5)}" y="13" text-anchor="${an}">${s}</text>`};
+o+=mk(40,'ilk '+lab(40),'start')+mk(340,'son '+lab(339),'start');
+for(let i=0;i<N;i+=72)o+=`<text x="${L+i*W/N}" y="160">${lab(i)}</text>`;el.innerHTML=o}
+draw(s1,'#f5a800');draw(s2,'#4a86c5');
+</script></html>

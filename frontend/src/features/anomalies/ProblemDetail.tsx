@@ -32,7 +32,7 @@ import { emptySamplesNote } from './exceptionSamples';
 import { ExceptionPodsPanel } from './ExceptionPodsPanel';
 import { fmtOccTick } from './occTick'; // v0.10.734
 import { exceptionHeadline } from './exceptionHeadline'; // v0.10.1398
-import { occRegion } from './occRegion'; // v0.10.1365
+import { occBars, occMarks, occRawStep, occSpanText, occSummary } from './occBars'; // 2026-12-31
 import { StackTrace } from '@/components/StackTrace'; // v0.10.735
 import { useStackFrameLinks } from '@/lib/queries'; // v0.10.735
 import { useAlertRuleSeries } from '@/lib/queries'; // v0.10.1091
@@ -267,6 +267,7 @@ const STACK_FOLD_AT = 20;
 const STACK_FOLD_SHOW = 12;
 // v0.10.734 — Occurrences grafiğinde iki yanda pay (aralığın oranı).
 const OCC_EDGE_PAD = 0.05;
+const OCC_COUNT_BARS = { minPx: 3, maxPx: 36 };
 
 
 // v0.9.740 (operatör) — ug/sy ekip rozetleri: service_metadata
@@ -514,7 +515,10 @@ export function ProblemDetail({ group, isAdmin, onBack, onChanged }: {
   // uPlot on EVERY state change (e.g. the Copy button's `copied` flip) —
   // the v0.5.184 unstable-input class. x ticks use TimeChart's default
   // house day-boundary formatter (v0.8.402 fix), same as classic.
-  const occTimes = useMemo(() => occ.map(p => p.time / 1e9), [occ]);
+  // 2026-12-31 (operatör, "Öneri A") — en çok 60 çubuk: komşu dilimler toplanır,
+  // yakınlaşınca ince dilim geri gelir (occBars, saf). x = çubuğun ORTASI.
+  const bars = useMemo(() => occBars(occ), [occ]);
+  const occTimes = useMemo(() => bars.starts.map(s => s + bars.step / 2), [bars]);
   // v0.10.734 (operatör: "başladığı bitti net gözükebilir, sağdan soldan
   // bir margin kalabilir") — x ekseni veri aralığına DEĞİL, iki yanda payla
   // mıhlanır: ilk ve son bar kenara yapışmaz, "burada başladı / burada bitti"
@@ -529,28 +533,16 @@ export function ProblemDetail({ group, isAdmin, onBack, onChanged }: {
   // sarısında yine öyle olsun") — renk tema uyarısı (--warn, açık temada
   // koyu zeytin) DEĞİL, sabit OTel sarısı; sayım bir durum rengi değildir.
   const occSeries = useMemo(() => [{
-    key: 'occ', label: 'occurrences', data: occ.map(p => p.count),
+    key: 'occ', label: 'occurrences', data: bars.counts,
     color: OTEL_YELLOW, type: 'bar' as const,
-  }], [occ]);
-  // Grafana-parite M3 — problemin penceresi (firstSeen → resolvedAt | grafik
-  // sonu) histograma x-bölgesi olarak biner: kırmızı gölge + üst şerit +
-  // durum etiketi (mockup "P1 problem penceresi" dili). Çözülmüş grupta bölge
-  // resolvedAt'te BİTER — kuyruktaki temiz kesim "burada çözüldü" okunur.
-  // Açık grupta uç, grafiğin son bucket'ına sabit ('now' imza churn'ü yok);
-  // memo'lu — Copy/state re-render'ı TimeChart rebuild'i tetiklemez.
-  // v0.10.1365 (operatör: "Devam etmiyorsa bittiyse kapanır, resolve onu
-  // gösterir") — bant artık grafiğin sonuna körlemesine uzanmaz: sürüyorsa
-  // sona, sustuysa son görülmede kapanır, resolved'da resolvedAt'te biter
-  // (occRegion, saf). "· pencere boyu" eki bu bantta basılmaz.
-  const probRegions = useMemo<ChartTimeRegion[] | undefined>(() => {
-    const r = occRegion({
-      firstSeenNs: group.firstSeen, lastSeenNs: group.lastSeen,
-      resolvedAtNs: group.resolvedAt || undefined,
-      stateLabel: stateText(STATE_LABEL[state] ?? 'OPEN', true),
-      occTimes, nowSec: Date.now() / 1000, lang,
-    });
-    return r ? [r] : undefined;
-  }, [occTimes, group.firstSeen, group.lastSeen, group.resolvedAt, state, lang]);
+  }], [bars]);
+  // 2026-12-31 — kırmızı bant yerine nötr işaretler: ilk / son görülme, çözülme.
+  // Durum başlıktaki rozette; cümle "sürüyor"u söyler.
+  const occState = useMemo(() => ({
+    firstSeenNs: group.firstSeen, lastSeenNs: group.lastSeen, resolvedAtNs: group.resolvedAt || undefined,
+    rawStep: occRawStep(occAll), nowSec: Date.now() / 1000, lang,
+  }), [occAll, group.firstSeen, group.lastSeen, group.resolvedAt, lang]);
+  const occXMarks = useMemo(() => occMarks(occState), [occState]);
 
   // Representative stack = the first sample that carries one.
   // v0.10.1048 (operatör: "Exception sayfasındaki dosya bağlantıları hâlâ
@@ -754,7 +746,7 @@ export function ProblemDetail({ group, isAdmin, onBack, onChanged }: {
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="ov-card-h">
           <h3>{tl('probD.occ.title', lang)}</h3>
-          <span className="ov-sub">{tf('probD.occ.total', lang, { n: fmtInt(group.occurrences) })}</span>
+          <span className="ov-sub">{occAll.length ? occSummary(group.occurrences, occAll, occState) : tf('probD.occ.total', lang, { n: fmtInt(group.occurrences) })}</span>
         </div>
         <div className="ov-card-b">
           {occ.length === 0 ? (
@@ -774,8 +766,10 @@ export function ProblemDetail({ group, isAdmin, onBack, onChanged }: {
             /* v0.10.734 (operatör: "histogramda da zaman olsun, zaman çizelgesi
                yok gibi") — 110 → 140 px: x ekseni etiketlerine yer; her tik
                tarih+saat (fmtOccTick), gün sınırı beklemez. */
-            <TimeChart times={occTimes} series={occSeries} height={140} regions={probRegions}
+            <TimeChart times={occTimes} series={occSeries} height={160} xMarks={occXMarks}
+              countBars={OCC_COUNT_BARS} yAxisLeft hideLegend
               xRange={occXRange} fmtX={fmtOccTick} leftInteger
+              fmtTipX={sec => occSpanText(sec - bars.step / 2, bars.step)}
               onBrush={(fromMs, toMs) => setZoomMs({ from: fromMs, to: toMs })}
               onZoomReset={() => setZoomMs(null)} />
           )}

@@ -95,6 +95,7 @@ export interface TimeChartSigInput {
   // Overlay plugin build anında dizileri closure'lar; değer değişimi rebuild.
   thresholds?: ChartSigColorThreshold[];
   regions?: ChartSigRegion[];
+  xMarks?: { sec: number; label: string }[];
 }
 export function timeChartBuildSignature(p: TimeChartSigInput): string {
   return JSON.stringify([
@@ -112,6 +113,7 @@ export function timeChartBuildSignature(p: TimeChartSigInput): string {
     p.renderable,
     colorThresholdsDigest(p.thresholds),
     regionsDigest(p.regions),
+    ...(p.xMarks?.length ? [p.xMarks.map(m => [m.sec, m.label])] : []),
   ]);
 }
 
