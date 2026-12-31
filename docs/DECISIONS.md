@@ -19738,3 +19738,8 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
   tanımını kullanır (kind server/consumer, `http_route` boş). Bedeli HTTP sekmesinin süzgeçli okumasıyla aynı: sınırlı ham span taraması.
 - **`url.full` / `http.url`:** giden HTTP / RPC çağrısında `/external/host` sayfasına gider (`spanExternalHost`, sunucunun `outboundHostSQL` sırası;
   `scope=all`, iç adresler de açılsın). Yol odağı verilmez: yol normalleştirmesi yalnız sunucuda.
+
+## 2026-12-31 — CoSRE düğmesi tek renk (operatör: "bazı yerlerde mavi bazı yerlerde siyah o buton")
+
+- Yazılı "Ask CoSRE" düğmesi her yerde dolu birincil (`--pri`: Coremetry ve Legacy'de siyah); başlıkta normal, kutu ve çekmecede küçük boy.
+  Tablo satırındaki simge / "AI" düğmesi nötr (`emphasis="row"`). Mavi tonlu (`accent`) hâli kalktı.

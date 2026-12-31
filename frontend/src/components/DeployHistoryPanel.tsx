@@ -206,7 +206,7 @@ export function DeployHistoryPanel({ service, onZoomWindow, cluster = '', range 
                         onClick={e => e.stopPropagation()}>
                         {st.kind === 'busy' && <AiThinking variant="row" label={t('ui.t.cosreThinking', lang)} />}
                         {(st.kind === 'idle' || st.kind === 'err') && (
-                          <Button variant="accent" size="sm"
+                          <Button variant="primary" size="sm"
                             onClick={() => askCopilot(r)}
                             title={uiT('ui.m.askCosreWhetherThisRolloutLooks')}>
                             ✨ {st.kind === 'err' ? uiT('ui.m.reAsk') : uiT('ui.m.explain')} rollout

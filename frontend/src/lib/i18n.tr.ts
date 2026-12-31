@@ -2024,6 +2024,7 @@ export const TR: Record<string, string> = {
   // v0.10.1435 — panelden "Bu grafiği açıkla"
   'ai.askCosreMetricPanelHint': 'Bu grafiği CoSRE sohbetinde açıkla (seçili aralık ve seri dahil)',
   // v0.10.1435 END
+  'ai.askCosreProfileHint': 'Bu profili CoSRE’ye sor.',
   'ai.askCosreTraceHint': 'Bu trace hakkında CoSRE’ye soru sor.',
   // v0.10.1338
   'ai.askCosreLogHint':      'CoSRE’ye sor · log — bu log satırını açıkla.',

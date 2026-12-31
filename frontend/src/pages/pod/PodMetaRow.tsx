@@ -32,7 +32,7 @@ export interface PodMeta {
 export function PodCosreButton({ cluster, namespace, pod, service }: { cluster: string; namespace: string; pod: string; service?: string }) {
   const lang = useLang();
   return (
-    <Button variant="outline" size="sm"
+    <Button variant="default" size="sm"
       onClick={() => emitAiPrefill({ question: podCosreQuestion({ cluster, namespace, pod, service }, lang) })}>
       <Sparkles aria-hidden="true" /> {t('podpage.meta.ask', lang)}
     </Button>

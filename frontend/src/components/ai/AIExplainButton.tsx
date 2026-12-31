@@ -15,17 +15,20 @@ import { useCopilotEnabled } from './useCopilotEnabled';
 // Korunanlar:
 //   • copilot kapalıysa buton HİÇ görünmez (eski self-hide davranışı),
 //   • ilk kullanıma dek nabız atar (v0.9.409, operatör isteği),
-//   • Button atomu + variant="accent" (tek tasarım dili).
+//   • Button atomu (tek tasarım dili).
 
 // v0.10.1342 (K3 dilim B) — ağırlık basamağı bir ARAMA TABLOSU, `strong ?
 // 'primary' : …` üçlüsü değil. `strong` bir durum anahtarı değil, çağrı
 // yerinde beyan edilen vurgu; buttonStateRatchet koşullu-birincil deseninin
-// sıfırda kalmasını çiviliyor. Görsel sonuç aynı: strong = sayfanın tek dolu
-// birincili (md), normal = accent tint (sm).
+// sıfırda kalmasını çiviliyor.
+// Operatör, 2026-12-31 ("bazı yerlerde mavi bazı yerlerde siyah o buton"):
+// yazılı düğmenin rengi HER yerde aynı (primary); normal ile strong yalnız
+// boyda ayrılır. row = tablo satırı: her satıra dolu düğme konmaz, nötr.
 const EMPHASIS_LOOK = {
-  normal: { variant: 'accent',  size: 'sm' },
-  strong: { variant: 'primary', size: 'md' },
-} as const satisfies Record<'normal' | 'strong', { variant: ButtonProps['variant']; size: NonNullable<ButtonProps['size']> }>;
+  normal: { variant: 'primary',   size: 'sm' },
+  strong: { variant: 'primary',   size: 'md' },
+  row:    { variant: 'secondary', size: 'sm' },
+} as const satisfies Record<'normal' | 'strong' | 'row', { variant: ButtonProps['variant']; size: NonNullable<ButtonProps['size']> }>;
 
 export function AIExplainButton({ subject, label, size, emphasis = 'normal', title, className, onAsk }: {
   subject: AISubject;
@@ -38,11 +41,12 @@ export function AIExplainButton({ subject, label, size, emphasis = 'normal', tit
   // varsayılan iki farklı işi taşıyamıyordu: kart başlığındaki ✨ satır
   // yüksekliğini büyütmemeli, sayfanın TEK ana eylemi ise göze çarpmalı.
   // Serbest `variant` prop'u AÇMIYORUZ — her yüzey kendi ağırlığını
-  // seçerse atomun varlık nedeni (tek affordance görünümü) biter; iki
+  // seçerse atomun varlık nedeni (tek affordance görünümü) biter; üç
   // isimli basamak denetlenebilir kalır.
-  //   normal → accent + sm (tüm mevcut çağrılar; davranış değişmedi)
-  //   strong → primary + md (dolu aksan; grubun tek birincili olmalı)
-  emphasis?: 'normal' | 'strong';
+  //   normal → primary + sm (kutu / çekmece içi)
+  //   strong → primary + md (sayfa başlığı)
+  //   row    → secondary + sm (tablo satırı)
+  emphasis?: 'normal' | 'strong' | 'row';
   title?: string;
   className?: string;
   // v0.10.1435 — özne yazılmadan HEMEN önce (panel açıklaması: panelin

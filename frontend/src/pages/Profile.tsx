@@ -163,7 +163,9 @@ function ProfileDetailInner() {
               <span style={{ fontSize: 12, color: 'var(--text2)' }}>
                 {tsLong(data.meta.startTime)} · {data.meta.durationMs > 0 ? uiT('ui.m.sWindow', { a: fmtMs(data.meta.durationMs) }) : '—'}
               </span>
-              <AIExplainButton subject={{ kind: 'profile', id: data.meta.profileId }}
+              {/* Operatör, 2026-12-31: trace başlığındaki düğmeyle aynı görünüm. */}
+              <AIExplainButton subject={{ kind: 'profile', id: data.meta.profileId }} emphasis="strong"
+                title={tn('ai.askCosreProfileHint')}
                 label={<><IconSparkles /> <span>{tn('ai.askCosre')}</span></>} />
               {/* Compare picker — when no baseline is set we
                   show "Compare with…" which opens the picker;

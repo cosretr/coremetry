@@ -125,11 +125,17 @@ describe('AIExplainButton — `?ai=` gidiş-dönüşü', () => {
   // sınıfı YOK = dolu aksan. Kaynak taramasıyla ölçülemez, çünkü ikisi de
   // aynı JSX'ten çıkıyor; regresyon "strong sessizce accent'e döndü"
   // şeklinde gelir ve gözle fark edilmesi zordur.
-  it('varsayılan ağırlık accent + sm (mevcut çağrılar değişmedi)', async () => {
+  it('varsayılan ağırlık dolu birincil + sm: renk trace başlığıyla aynı', async () => {
     await mount('/service/x', <AIExplainButton subject={CHARTS_SUBJECT} />);
     const cls = button()!.className.split(/\s+/);
-    expect(cls).toContain('accent');
+    expect(cls).not.toContain('accent');
+    expect(cls).not.toContain('sec');
     expect(cls).toContain('sm');
+  });
+
+  it('emphasis="row" nötr ikincil: tablo satırında dolu düğme yok', async () => {
+    await mount('/anomalies', <AIExplainButton subject={CHARTS_SUBJECT} emphasis="row" />);
+    expect(button()!.className.split(/\s+/)).toContain('sec');
   });
 
   it('emphasis="strong" dolu birincil + md üretir', async () => {

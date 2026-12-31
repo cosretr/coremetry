@@ -422,7 +422,7 @@ function AnomalyTable({ rows, storageKey, rowRefs, highlight, title, state }: {
                       satırı şişiriyordu; cevap artık sağ AI çekmecesinde. */}
                   {/* v0.10.1338 (operatör) — görünür metin kompakt "AI" kalır;
                       erişilebilir ad + ipucu "Ask CoSRE · anomaly". */}
-                  <AIExplainButton subject={{ kind: 'anomaly', id: e.id }} title={askCosreName}
+                  <AIExplainButton subject={{ kind: 'anomaly', id: e.id }} emphasis="row" title={askCosreName}
                     label={<><span aria-hidden="true">AI</span><span className="sr-only">{askCosreName}</span></>} />
                 </td>
               </tr>

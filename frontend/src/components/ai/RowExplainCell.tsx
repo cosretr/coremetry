@@ -10,7 +10,7 @@ import type { AISubject } from '@/lib/aiSubject';
 export function RowExplainCell({ subject, title }: { subject: AISubject | null; title: string }) {
   return (
     <td className="cm-row-ai" data-row-ai="">
-      {subject && <AIExplainButton subject={subject} size="xs" title={title} label={<IconSparkles />} />}
+      {subject && <AIExplainButton subject={subject} emphasis="row" size="xs" title={title} label={<IconSparkles />} />}
     </td>
   );
 }
