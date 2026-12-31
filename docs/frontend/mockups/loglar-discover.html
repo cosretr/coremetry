@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="tr" data-theme="legacy">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Mockup — Loglar</title>
+<style>
+/* Belirteçler: frontend/src/styles/globals.css (legacy, dark). Örnek veri uydurmadır. */
+[data-theme="legacy"]{--bg0:#f3f4f5;--bg1:#fff;--bg3:#e6e8ea;--border:#dfe2e5;--divider:#e8eaec;--border-control:#b2b6ba;--border-strong:#868c94;--text:#17191c;--text2:#43474d;--text3:#585d64;--accent:#0b5fd0;--accent2:#0b5fd0;--err:#b3182a;--warn:#7a4a00;--ok:#0f783a;--err-bg:#fbe4e4;--warn-bg:#fbeccb;--info-bg:#e8f0fc;--pri:#17191c;--on:#fff}
+[data-theme="dark"]{--bg0:#09090b;--bg1:#18181b;--bg3:#27272a;--border:#3f3f46;--divider:#2c2c31;--border-control:#52525b;--border-strong:#71717a;--text:#fafafa;--text2:#d4d4d8;--text3:#a6a6ae;--accent:#2d73d8;--accent2:#6ba6fb;--err:#fe7f73;--warn:#f3b94c;--ok:#4db96b;--err-bg:#3e3234;--warn-bg:#3d392f;--info-bg:#253040;--pri:var(--accent);--on:#fff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg0);color:var(--text);font:12.5px/1.45 Inter,system-ui,sans-serif}
+.top{display:flex;align-items:center;gap:10px;height:58px;padding:0 24px}.top .s{flex:1;max-width:560px;height:32px;border-radius:16px;background:var(--bg1);padding:7px 14px;color:var(--text3)}
+.logo{width:196px;font-weight:700;font-size:15px}.logo b{color:#E30613}
+.shell{display:grid;grid-template-columns:220px minmax(0,1fr)}
+nav{background:#17191c;color:#d5d8dc;border-radius:0 18px 0 0;padding:14px 12px;min-height:900px}nav div{padding:6px 14px;border-radius:16px}nav .on{background:#22324a;color:#73bcf7}nav small{display:block;padding:12px 14px 2px;color:#9aa0a6;font-size:12px}
+main{background:var(--bg1);border-radius:18px 18px 0 0;margin-right:12px;padding:0 24px 30px;min-width:0}h1{font-size:16px;margin:0 -24px 16px;padding:11px 24px;border-bottom:1px solid var(--divider)}
+button{font:500 12.5px Inter,system-ui,sans-serif;color:var(--text);height:32px;padding:0 13px;border-radius:16px;border:1px solid var(--border-strong);background:color-mix(in srgb,var(--text) 8%,transparent);cursor:pointer;white-space:nowrap}
+button:hover{background:color-mix(in srgb,var(--text) 14%,transparent)}button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pri{background:var(--pri);color:var(--on);border-color:transparent;width:104px}.pri:hover{background:var(--pri);opacity:.85}.q{border-color:transparent;background:none;color:var(--accent2);padding:0 6px}
+.row{display:flex;align-items:center;gap:8px;margin-bottom:10px;min-width:0}.grow{flex:1;min-width:0}
+.f{height:32px;border:1px solid var(--border-control);border-radius:10px;background:var(--bg1);display:flex;align-items:center;padding:0 10px;gap:8px;color:var(--text3)}
+.f code{color:var(--text);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kql{font-weight:600;color:var(--text);border-right:1px solid var(--divider);padding-right:8px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{height:26px;padding:3px 10px;border-radius:13px;background:var(--info-bg);color:var(--accent2);font-weight:500}.chip.no{background:var(--err-bg);color:var(--err)}
+.body{display:grid;grid-template-columns:264px minmax(0,1fr);gap:16px}.body.dar{grid-template-columns:minmax(0,1fr)}.body.dar aside{display:none}
+aside{border:1px solid var(--border);border-radius:10px;padding:10px;align-self:start}aside h4{margin:12px 0 4px;font-size:12px;color:var(--text2);display:flex}aside h4 i{margin-left:auto;font-style:normal;color:var(--text3)}
+.fld{display:flex;align-items:center;height:26px;border-radius:6px;padding:0 4px;gap:8px}.fld:hover{background:var(--bg3)}.fld em{font-style:normal;width:16px;text-align:center;font:600 12px ui-monospace,monospace;color:var(--text3)}.fld button{margin-left:auto;height:20px;width:22px;padding:0;border-radius:10px;opacity:.35}.fld:hover button,.fld button:focus-visible{opacity:1}
+.lv{height:26px;border-radius:13px;padding:0 9px}.lv.e{color:var(--err)}.lv.w{color:var(--warn)}.lv.i{color:var(--accent2)}
+.bars{height:96px;display:flex;align-items:flex-end;gap:2px;margin-bottom:12px;border-bottom:1px solid var(--border)}.bars i{flex:1;background:linear-gradient(to top,var(--err) var(--e),var(--border-control) var(--e));border-radius:2px 2px 0 0}
+.seg{display:inline-flex;background:var(--bg3);border-radius:16px;padding:3px}.seg button{height:26px;border:0;background:none;padding:0 12px}.seg .on{background:var(--bg1);font-weight:600}
+table{width:100%;border-collapse:collapse;table-layout:fixed}th{text-align:left;font-size:12px;color:var(--text2);padding:7px 8px;border-bottom:1px solid var(--border)}td{padding:7px 8px;border-bottom:1px solid var(--divider);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.er>td{background:color-mix(in srgb,var(--err) 7%,transparent)}tr.r{cursor:pointer}td a{color:var(--accent2)}.t{font-variant-numeric:tabular-nums}
+.det td{white-space:normal;background:var(--bg0);padding:12px}.det .kv{display:grid;grid-template-columns:150px 1fr auto;gap:4px 10px;align-items:center}.det .kv button{height:22px;padding:0 8px}
+.menu{position:relative}.menu>div{display:none;position:absolute;right:0;top:36px;z-index:3;background:var(--bg1);border:1px solid var(--border);border-radius:10px;padding:8px;width:220px;box-shadow:0 6px 20px rgba(0,0,0,.18)}.menu.on>div{display:block}.menu label{display:block;padding:5px 6px}
+.mut{color:var(--text3)}.ok{color:var(--ok)}[hidden]{display:none!important}
+@media(max-width:1350px){.uzun{display:none}}
+</style>
+<div class="top"><div class="logo"><b>Core</b>metry</div><div class="s">Servis, trace ID, sayfa veya ayar ara…</div><span class="grow"></span><button>Son 3 saat ▾</button><button id="tema">Koyu tema</button></div>
+<div class="shell"><nav><small>Olay yönetimi</small><div>Problemler</div><div>Hatalar</div><small>Servisler</small><div>Servisler</div><div>Endpoint'ler</div><div>Cluster'lar</div><small>Sinyaller</small><div>İzler</div><div class="on">Loglar</div><div>Metrikler</div></nav>
+<main><h1>Loglar</h1>
+<div class="row"><div class="f grow"><span class="kql">KQL ▾</span><code>level:ERROR and message:"cevap vermedi"</code></div><div class="f" style="width:150px">odeme-servisi ▾</div><div class="f" style="width:130px">Tüm cluster ▾</div><button>+ Filtre</button><button class="pri" id="ara">Ara</button></div>
+<div class="row"><div class="chips grow"><span class="chip">ortam: prod ×</span><span class="chip no">değil logger: Saglik ×</span><button class="q">Tümünü temizle</button></div><button>Kayıtlı ▾</button><button>Canlı</button><button>Doğal dille</button><button>Paylaş ▾</button><button>Sıfırla</button></div>
+<div class="body" id="body"><aside><div class="f">Alan ara…</div><div id="flds"></div></aside>
+<section style="min-width:0">
+<div class="row"><b>12.480 kayıt</b><button class="lv e">ERROR 312</button><button class="lv w">WARN 1.040</button><button class="lv i">INFO 11.128</button><span class="grow"></span><span class="mut uzun">çubuk = 2 dk</span><button class="lv">Kırılım: seviye ▾</button><button class="lv" id="gz">Grafiği gizle</button></div>
+<div class="bars" id="bars" title="Sürükle = zaman seç"></div>
+<div class="row"><button class="lv" id="al" aria-label="Alan listesini aç ya da kapat">☰</button><span class="seg"><button class="on">Loglar</button><button>Desenler</button><button>Şablonlar</button></span><span class="grow"></span><button>✦ Açıkla<span class="uzun"> logları</span></button><button>Sütunlar ▾</button><span class="menu" id="mn"><button>Görünüm ▾</button><div><b>Sıra</b><label><input type="radio" name="s" checked> Önce yeni</label><label><input type="radio" name="s"> Önce eski</label><b>Gruplama</b><label><input type="checkbox"> Trace'e göre grupla</label><b>Satır</b><label><input type="checkbox"> Sık satırlar</label></div></span><button>Dışa aktar ▾</button></div>
+<div class="row"><div class="f" style="width:300px">Yüklü satırlarda süz…</div><span class="grow"></span><span class="ok">✓ 0,4 sn</span><button class="lv" title="/ sorgu · j k satır · Enter ayrıntı · f süz · e hariç · t trace">⌨</button></div>
+<table><colgroup><col style="width:172px"><col><col style="width:130px"><col style="width:90px"></colgroup><thead><tr><th>Zaman ↓</th><th>Mesaj</th><th>Servis</th><th>Trace</th></tr></thead><tbody id="tb"></tbody></table>
+</section></div></main></div>
+<script>
+const $=i=>document.getElementById(i);
+const F={'Seçili':[['t','message',1],['k','service.name',1]],'Popüler':[['k','level'],['k','cluster'],['#','sure_ms']],'Yüklü satırlarda görülenler':[['k','pod'],['k','logger'],['k','trace.id'],['#','http.status']],'Diğer alanlar':[['k','host.os'],['d','ingest_time']]};
+$('flds').innerHTML=Object.entries(F).map(([h,l])=>`<h4>${h}<i>${l.length}</i></h4>`+l.map(([t,n,on])=>`<div class="fld"><em>${t}</em>${n}<button aria-label="${n} sütunu">${on?'−':'+'}</button></div>`).join('')).join('');
+$('flds').onclick=e=>{if(e.target.tagName==='BUTTON')e.target.textContent=e.target.textContent==='+'?'−':'+'};
+$('bars').innerHTML=[30,34,28,40,38,33,42,45,39,36,44,48,41,52,86,95,78,60,47,43,40,38,42,45,37,35,39,41,36,34,38,40].map((h,i)=>`<i style="height:${h}%;--e:${i>12&&i<18?45:6}%"></i>`).join('');
+const M=['Belge servisi cevap vermedi, yeniden denenecek','Ödeme onayı gecikti, sıraya alındı','Belge servisi cevap vermedi, 3. deneme','Bağlantı havuzu dolu, istek bekliyor'];
+$('tb').innerHTML=[...Array(12)].map((_,i)=>`<tr class="r ${i%2?'':'er'}"><td class="t">31.12 14:05:${String(57-i*2)}.${String(913-i*61).padStart(3,'0')}</td><td>${M[i%4]}</td><td>odeme-servisi</td><td><a>4be${i}</a></td></tr>`).join('');
+$('tb').onclick=e=>{const r=e.target.closest('tr.r');if(!r)return;const n=r.nextElementSibling;if(n&&n.className==='det')return n.remove();const d=document.createElement('tr');d.className='det';d.innerHTML=`<td colspan="4"><div class="row"><span class="seg"><button class="on">Tablo</button><button>JSON</button></span><div class="f" style="width:240px">Alan ara…</div><span class="grow"></span><button>Çevre loglar</button><button>Bağlantıyı kopyala</button></div><div class="kv">${[['Zaman','2026-12-31 '+r.cells[0].textContent.slice(6)],['message',r.cells[1].textContent],['level',r.classList.contains('er')?'ERROR':'INFO'],['pod','odeme-servisi-7d9-x2'],['logger','com.acme.Belge']].map(([k,v])=>`<span class="mut">${k}</span><span>${v}</span><span><button>Süz</button> <button>Hariç</button> <button>Alan var</button> <button>+ Sütun</button></span>`).join('')}</div></td>`;r.after(d)};
+$('gz').onclick=()=>{const b=$('bars');b.hidden=!b.hidden;$('gz').textContent=b.hidden?'Grafiği göster':'Grafiği gizle'};
+$('al').onclick=()=>$('body').classList.toggle('dar');
+$('mn').firstChild.onclick=()=>$('mn').classList.toggle('on');
+$('tema').onclick=()=>{const h=document.documentElement,d=h.dataset.theme==='dark';h.dataset.theme=d?'legacy':'dark';$('tema').textContent=d?'Koyu tema':'Açık tema'};
+</script>
+</html>
