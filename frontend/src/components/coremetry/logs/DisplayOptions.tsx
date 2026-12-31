@@ -11,6 +11,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/coremetry/overlay';
 import { SegmentedControl, type SegmentedOption } from '@/components/coremetry/SegmentedControl';
 import { Button } from '@/components/shadcn/button';
+import { Checkbox } from '@/components/shadcn/checkbox';
 import { Input } from '@/components/shadcn/input';
 import type { LogsDisplay, LogsLines, LogsDensity, LogsPageSize } from '@/lib/types';
 import { count } from '@/lib/format/number';
@@ -39,9 +40,13 @@ export interface DisplayOptionsProps {
   note?: ReactNode;
   /** v0.10.1831 (dilim 1.8) — örnek boyutu (URL `smp`); üst sınır Settings'ten. */
   sample?: { value: number; min: number; max: number; onChange(n: number): void };
+  /** 2026-12-31 — sıra yönü (URL `asc`); yön değişince ilk sayfaya dönülür. Canlı kuyrukta verilmez. */
+  order?: { asc: boolean; onToggleAsc(): void };
+  /** 2026-12-31 — "Trace'e göre grupla" (URL `group=trace`; yüklenen örnek içinde). */
+  group?: { on: boolean; disabled?: boolean; onChange(on: boolean): void };
 }
 
-export function DisplayOptions({ value, onChange, children, note, sample }: DisplayOptionsProps) {
+export function DisplayOptions({ value, onChange, children, note, sample, order, group }: DisplayOptionsProps) {
   const [open, setOpen] = useState(false);
   const lang = useLang();
   const LINES = lines(lang);
@@ -50,7 +55,23 @@ export function DisplayOptions({ value, onChange, children, note, sample }: Disp
       <PopoverTrigger asChild>
         <Button variant="secondary" size="sm" aria-haspopup="dialog" data-testid="logs-display-trigger">{t('logs.do.trigger', lang)} ▾</Button>
       </PopoverTrigger>
-      <PopoverContent align="end" aria-label={t('logs.do.aria', lang)} className="grid w-80 gap-3 text-sm">
+      <PopoverContent align="end" aria-label={t('logs.do.aria', lang)} className="grid max-h-(--radix-popover-content-available-height) w-80 gap-3 overflow-y-auto text-sm">
+        {order && (
+          <Group label={t('logs.do.order', lang)}>
+            <SegmentedControl size="sm" aria-label={t('logs.do.order', lang)} value={order.asc ? 'asc' : 'desc'}
+              onChange={v => { if ((v === 'asc') !== order.asc) order.onToggleAsc(); }}
+              options={[
+                { value: 'desc', label: t('logs.tb.desc', lang), title: t('logs.tb.orderTitle', lang) },
+                { value: 'asc', label: t('logs.tb.asc', lang), title: t('logs.tb.orderTitle', lang) },
+              ]} />
+          </Group>
+        )}
+        {group && (
+          <label className="flex items-center gap-2" title={t('logs.tb.groupTitle', lang)}>
+            <Checkbox checked={group.on} disabled={group.disabled} onCheckedChange={v => group.onChange(v === true)} data-testid="logs-group-trace" />
+            {t('logs.tb.group', lang)}
+          </label>
+        )}
         <Group label={t('logs.do.bodyLines', lang)}>
           <SegmentedControl size="sm" aria-label={t('logs.do.bodyAria', lang)} options={LINES}
             value={String(value.rowLines)} onChange={v => onChange({ rowLines: toLines(v) })} />

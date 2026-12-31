@@ -23,6 +23,10 @@ export type KibanaQueryContext = {
   toNs?: number;
   // KQL string. Empty / undefined → no query filter.
   kql?: string;
+  // `kql` metninin dili; verilmezse KQL ('kuery'). Lucene kipinde 'lucene'.
+  language?: 'kuery' | 'lucene';
+  // Discover tablosunun sütunları (indeksteki alan adları); boş = Kibana varsayılanı.
+  columns?: string[];
 };
 
 export function buildKibanaURL(
@@ -38,14 +42,21 @@ export function buildKibanaURL(
     time: { from: fromIso, to: toIso },
   };
   const a: Record<string, unknown> = {
-    query: { language: 'kuery', query: ctx.kql ?? '' },
+    query: { language: ctx.language ?? 'kuery', query: ctx.kql ?? '' },
   };
+  if (ctx.columns && ctx.columns.length > 0) a.columns = ctx.columns;
   if (cfg.dataView) {
     a.index = cfg.dataView;
   }
 
   const base = cfg.baseUrl.replace(/\/+$/, '');
-  return `${base}/app/discover#/?_g=${rison(g)}&_a=${rison(a)}`;
+  return `${base}/app/discover#/?_g=${urlState(g)}&_a=${urlState(a)}`;
+}
+
+// Rison metni sorgu parçasına gömülür: `&`, `#`, `%`, `+` kaçırılmazsa Kibana
+// durumu yarım okur. Rison'un kendi ayraçları okunur kalır.
+function urlState(v: unknown): string {
+  return encodeURIComponent(rison(v)).replace(/%(3A|2C|40|2F|24)/g, m => decodeURIComponent(m));
 }
 
 function nsToIso(ns: number): string {
@@ -56,9 +67,8 @@ function nsToIso(ns: number): string {
 
 // rison — Kibana's compact URL state format. We only need the
 // subset that handles plain objects, strings, numbers, booleans,
-// nulls, and arrays. Strings are quoted with single quotes and
-// inner single quotes are doubled; everything else folds to a
-// reasonable encoding via JSON-style printing.
+// nulls, and arrays. Strings are quoted with single quotes; inside
+// them `!` is the escape character (`'` → `!'`, `!` → `!!`).
 function rison(v: unknown): string {
   if (v === null) return '!n';
   if (v === undefined) return '!u';
@@ -80,15 +90,20 @@ function rison(v: unknown): string {
 
 function risonString(s: string): string {
   // No special chars? bare identifier; else quoted with `'` and
-  // doubled inner `'` escapes.
+  // rison's `!` escapes.
   if (/^[A-Za-z_][A-Za-z0-9_-]*$/.test(s) && s.length > 0) return s;
-  return "'" + s.replace(/'/g, "''") + "'";
+  return "'" + s.replace(/[!']/g, '!$&') + "'";
 }
 
 function risonKey(k: string): string {
   // Same logic as risonString — keys can be bare identifiers
   // when they're alphanumeric, else quoted.
   return risonString(k);
+}
+
+/** Seviye tabanı (OTel numarası) → seviye adları; eşik altı = boş (süzgeç yok). */
+export function levelsAtLeast(min: number): string[] {
+  return min >= 21 ? ['FATAL'] : min >= 17 ? ['FATAL', 'ERROR'] : min >= 13 ? ['FATAL', 'ERROR', 'WARN'] : [];
 }
 
 // buildKQLFromFilter — Coremetry filtresi → Kibana KQL.
@@ -120,11 +135,7 @@ export function buildKQLFromFilter(f: {
     // OTel severity numarası → seviye ADI kümesi. Seviye alanının adı da
     // pipeline'a göre değişiyor (log.level / level / severity / …), o
     // yüzden alan × değer çapraz çarpımı.
-    const min = f.severity;
-    const levels = min >= 21 ? ['FATAL']
-      : min >= 17 ? ['FATAL', 'ERROR']
-      : min >= 13 ? ['FATAL', 'ERROR', 'WARN']
-      : [];
+    const levels = levelsAtLeast(f.severity);
     if (levels.length > 0) parts.push(kqlAnyField(LEVEL_FIELDS, levels));
   }
   if (f.search.trim()) parts.push(f.search.trim());

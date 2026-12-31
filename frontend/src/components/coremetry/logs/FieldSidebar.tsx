@@ -4,7 +4,12 @@
 //
 // Bölümler (yukarıdan aşağı): alan ara · İş alanları (sabit, en üstte —
 // `system_settings['logs_search'].businessFields`; eşlemede çözülen yoksa bölüm
-// GİZLİ) · Seçili alanlar (tablo kolonları) · Popüler alanlar · Mevcut alanlar.
+// GİZLİ) · Seçili alanlar (tablo kolonları) · Popüler alanlar (kişinin kullandığı,
+// lib/logFieldUsage) · Yüklü satırlarda görülenler · Diğer alanlar.
+// 2026-12-31 (Discover düzeni 3, 10, 11, 12): satır sonunda + / − ile tek tıkla
+// sütun; liste kesilmişse yazınca sunucuda arama; okunamayan listede sebep +
+// "Yeniden dene"; değeri sayılamayan alanda (düz metin) istek yok, yüklü
+// satırlardan örnek.
 // Satıra tık = üst değerler (yalnız açılınca TEK fieldstats isteği; liste
 // boyunca ön-yükleme yok, 60 sn staleTime = sunucu TTL'i — ES-maliyet
 // sözleşmesi). Değer satırında + filtrele / − hariç tut; altta kolon ekle,
@@ -14,6 +19,7 @@
 // ui/ importu ve tamamen statik satır içi stil YOK (yüzde çubuğunun genişliği
 // hesaplanmış değer). Paylaşılan bileşik: servis Logs sekmesi kompakt kipi
 // (dilim 3.10) aynısını takacak.
+import './fieldSidebar.css';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight, Minus, Plus } from 'lucide-react';
@@ -21,10 +27,14 @@ import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
 import { StatusBadge } from '@/components/coremetry/StatusBadge';
 import { api } from '@/lib/api';
-import { logFieldGlyph } from '@/lib/logFieldTypes';
+import { isTextFieldType, logFieldGlyph } from '@/lib/logFieldTypes';
+import { SHORT_FIELDS } from '@/lib/logFieldAliases';
 import { liftBadge } from '@/lib/logFieldLift';
 import { fieldStatsEst, fieldSampleLabel } from '@/lib/logFieldSample';
 import { getRaw, setRaw } from '@/lib/storage';
+import { popularFields, readFieldUse, sampleFieldValues, seenFields } from '@/lib/logFieldUsage';
+import { useLogFieldSearch, type LogFieldsStatus } from '@/lib/queries/logs';
+import type { LogRow } from '@/lib/types';
 import { useMediaQuery, WIDE_QUERY } from '@/lib/useMediaQuery';
 import type { ResolvedBusinessField } from '@/lib/logBusinessFields';
 import { count } from '@/lib/format/number';
@@ -71,7 +81,8 @@ export function fieldsPanelOpen(stored: string | null, wide: boolean): boolean {
 
 const H5 = 'mx-1 mt-2.5 mb-1 text-[length:var(--fs-xs)] font-semibold text-(--text3)';
 const NOTE = 'px-1 text-[length:var(--fs-xs)] text-(--text3)';
-const ROW = 'h-auto w-full justify-start gap-1.5 rounded-sm px-1.5 py-1 font-normal [content-visibility:auto] [contain-intrinsic-size:0_24px]';
+const ROW = 'fs-name h-auto justify-start gap-1.5 rounded-sm px-1.5 py-1 font-normal';
+const NO_ROWS: readonly LogRow[] = [];
 
 interface FieldActions {
   onToggleColumn: (id: string) => void;
@@ -80,8 +91,11 @@ interface FieldActions {
   onExists?: (key: string, negated: boolean) => void;
 }
 
-function FieldValues({ field, scope, isColumn, lift, windowTotal, actions, paused }: {
+function FieldValues({ field, scope, isColumn, lift, windowTotal, actions, paused, noValues, rows }: {
   field: string;
+  /** Eşlemeye göre sayılamaz: istek atılmaz. */
+  noValues?: 'text' | 'type';
+  rows: readonly LogRow[];
   paused?: boolean;
   scope: FieldStatsScope;
   isColumn: boolean;
@@ -100,16 +114,25 @@ function FieldValues({ field, scope, isColumn, lift, windowTotal, actions, pause
     queryFn: ({ signal }) => api.logsFieldStats({ field, ...scope, ...(size !== 5 ? { size } : {}), ...(lift ? { errorLift: 1 as const } : {}), ...(est !== undefined ? { est } : {}) }, signal),
     staleTime: 60_000,
     retry: 1,
-    enabled: !paused, // v0.10.1857 — /logs kapsam kapısı (servis seçilmeden ES isteği yok)
+    enabled: !paused && !noValues, // v0.10.1857 — /logs kapsam kapısı (servis seçilmeden ES isteği yok)
   });
   const d = q.data;
   const sampled = fieldSampleLabel(d);
+  const none = noValues ?? d?.noValues;
+  const examples = none ? sampleFieldValues(rows, field) : [];
   return (
     <div className="mx-0.5 mt-0.5 mb-1.5 grid gap-1 rounded-sm border bg-(--bg2) px-2 pt-1.5 pb-2 text-[length:var(--fs-xs)]" data-testid={`fs-values-${field}`}>
-      {paused && <div className="text-(--text3)" data-testid="fs-paused">{t('logs.x.fsPaused', lang)}</div>}
+      {none && (
+        <div className="grid gap-1 text-(--text3)" data-testid="fs-no-values">
+          <span>{t(none === 'text' ? 'logs.x.fsText' : none === 'type' ? 'logs.x.fsNoAgg' : 'logs.x.fsUnknown', lang)}</span>
+          <span>{t(examples.length > 0 ? 'logs.x.fsSamples' : 'logs.x.fsNoSamples', lang)}</span>
+          {examples.map(v => <span key={v} className="truncate font-mono text-(--text2)" title={v}>{v}</span>)}
+        </div>
+      )}
+      {paused && !none && <div className="text-(--text3)" data-testid="fs-paused">{t('logs.x.fsPaused', lang)}</div>}
       {q.isLoading && <div className="text-(--text3)">{t('logs.x.fsLoading', lang)}</div>}
       {q.isError && <div className="text-status-critical">{t('logs.x.fsError', lang)}</div>}
-      {lift && d?.errorLift && (
+      {lift && !none && d?.errorLift && (
         <div className="text-(--text3)" title={t('logs.x.liftValuesTitle', lang)}>
           {d.errorLift.degraded
             ? <StatusBadge status="warn" size="sm">{t('logs.x.baselineFailed', lang)}</StatusBadge>
@@ -120,7 +143,7 @@ function FieldValues({ field, scope, isColumn, lift, windowTotal, actions, pause
       {d?.partial && (
         <div className="text-status-warn">{t('logs.x.fsPartial', lang)}{d.shardsFailed ? tf('logs.x.shards', lang, { n: d.shardsFailed }) : ''}</div>
       )}
-      {d && !d.degraded && d.values.length === 0 && <div className="text-(--text3)">{t('logs.x.fsNoValue', lang)}</div>}
+      {d && !none && !d.degraded && d.values.length === 0 && <div className="text-(--text3)">{t('logs.x.fsNoValue', lang)}</div>}
       {/* v0.9.1217 — kapsama: alanın pencere dokümanlarının yüzde kaçında olduğu. */}
       {d && windowTotal != null && windowTotal > 0 && d.total > 0 && !d.sampled && (
         <div className="text-(--text3)">
@@ -188,6 +211,14 @@ export interface FieldSidebarProps extends FieldActions {
   fieldsTotal?: number;
   /** Alan → eşleme tipi (glif). */
   types?: Record<string, string>;
+  /** Eşlemeye göre üst değeri sayılamayan alanlar (düz metin …). */
+  noValues?: readonly string[];
+  /** Listenin durumu: yükleniyor, okunamadı (sebep) ve yeniden deneme. */
+  status?: LogFieldsStatus;
+  /** Tabloda yüklü satırlar — "görülenler" bölümü ve metin alanı örnekleri. */
+  rows?: readonly LogRow[];
+  /** false → alanın + / − düğmesi çizilmez (Mesaj kaldırılamaz). */
+  canToggleColumn?: (id: string) => boolean;
   /** Tablonun etkin dinamik kolonları. */
   columns: string[];
   scope: FieldStatsScope;
@@ -202,16 +233,27 @@ export interface FieldSidebarProps extends FieldActions {
    *  davranış (yerel tercih, geniş ekranda açık). */
   open?: boolean;
   onOpenChange?(open: boolean): void;
+  /** 2026-12-31 (/logs Discover düzeni) — aç/kapa düğmesi panelin DIŞINDA:
+   *  kapalıyken hiçbir şey çizilmez, açıkken « yok. Arama metni korunur. */
+  externalToggle?: boolean;
+}
+
+/** Panelin hatırlanan açık/kapalı hâli (tercih yoksa geniş ekranda açık). */
+export function useFieldsPanel(): [open: boolean, setOpen: (open: boolean) => void] {
+  const wide = useMediaQuery(WIDE_QUERY);
+  const [stored, setStored] = useState<string | null>(() => getRaw(OPEN_KEY));
+  const setOpen = (open: boolean) => { const v = open ? '1' : '0'; setRaw(OPEN_KEY, v); setStored(v); };
+  return [fieldsPanelOpen(stored, wide), setOpen];
 }
 
 export function FieldSidebar({
   fields, fieldsTotal, types, columns, scope, windowTotal, businessFields = [], paused,
-  onToggleColumn, onPillAdd, onPillExclude, onExists, open: openProp, onOpenChange,
+  noValues, status, rows = NO_ROWS, canToggleColumn,
+  onToggleColumn, onPillAdd, onPillExclude, onExists, open: openProp, onOpenChange, externalToggle,
 }: FieldSidebarProps) {
   const lang = useLang();
-  const wide = useMediaQuery(WIDE_QUERY);
-  const [stored, setStored] = useState<string | null>(() => getRaw(OPEN_KEY));
-  const open = openProp ?? fieldsPanelOpen(stored, wide);
+  const [ownOpen, setOwnOpen] = useFieldsPanel();
+  const open = openProp ?? ownOpen;
   // v0.10.509 (C5) — "Hatalıyı ayıran": kalıcı; açıkken genişletilen alan için
   // iki fieldstats (hata seçimi + taban). Kapalıyken ek istek yok.
   const [lift, setLift] = useState<boolean>(() => getRaw(LIFT_KEY) === '1');
@@ -220,7 +262,7 @@ export function FieldSidebar({
   const [expanded, setExpanded] = useState<string | null>(null);
   const toggleOpen = () => {
     if (openProp !== undefined) { onOpenChange?.(!openProp); return; } // v0.10.1900 — kontrollü kip
-    const next = open ? '0' : '1'; setRaw(OPEN_KEY, next); setStored(next);
+    setOwnOpen(!open);
   };
   const actions: FieldActions = { onToggleColumn, onPillAdd, onPillExclude, onExists };
 
@@ -235,18 +277,37 @@ export function FieldSidebar({
   const selected = useMemo(() => columns.filter(f => !businessSet.has(f) && match(f)),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- match = needle
     [columns, businessSet, n]);
+  const cut = typeof fieldsTotal === 'number' && fieldsTotal > fields.length;
+  const search = useLogFieldSearch(needle, open && cut);
+  const found = search.data;
+  // Bilinen alanlar: liste + (kesilmişse) aramanın bulduğu.
+  const known = useMemo(() => [...new Set([...fields, ...(found?.fields ?? [])])], [fields, found]);
+  const typeOf = (f: string) => types?.[f] ?? found?.types?.[f];
+  const uncounted = useMemo(() => new Set([...(noValues ?? []), ...(found?.noValues ?? [])]), [noValues, found]);
+  // Sayaç bir kez okunur: tıklanan alan o an listede yer değiştirmesin.
+  const [use] = useState(readFieldUse);
   const popular = useMemo(() => {
-    const set = new Set(fields);
-    return POPULAR_FIELDS.filter(f => set.has(f) && !selectedSet.has(f) && !businessSet.has(f) && match(f));
+    const set = new Set(known);
+    // Kesilmiş listede olmayan alan yine de gerçek olabilir (aramayla bulunup
+    // kullanılmış): kişinin sayacındaki ad kabul edilir, kısa adlar hariç.
+    const usable = (f: string) => set.has(f) || (cut && Object.hasOwn(use, f) && !Object.hasOwn(SHORT_FIELDS, f.toLowerCase()));
+    return popularFields(use, POPULAR_FIELDS, f => usable(f) && !selectedSet.has(f) && !businessSet.has(f)).filter(match);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- match = needle
-  }, [fields, selectedSet, businessSet, n]);
+  }, [use, known, cut, selectedSet, businessSet, n]);
+  const seenAll = useMemo(() => seenFields(rows), [rows]);
+  const seen = useMemo(() => {
+    const pop = new Set(popular);
+    return seenAll.filter(f => !selectedSet.has(f) && !businessSet.has(f) && !pop.has(f) && match(f));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- match = needle
+  }, [seenAll, popular, selectedSet, businessSet, n]);
   const available = useMemo(() => {
-    const pop = new Set(POPULAR_FIELDS);
-    return fields.filter(f => !selectedSet.has(f) && !businessSet.has(f) && !pop.has(f) && match(f));
+    const above = new Set([...popular, ...seen]);
+    return known.filter(f => !selectedSet.has(f) && !businessSet.has(f) && !above.has(f) && match(f));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- match = needle
-  }, [fields, selectedSet, businessSet, n]);
+  }, [known, popular, seen, selectedSet, businessSet, n]);
 
   if (!open) {
+    if (externalToggle) return null;
     return (
       <Button variant="outline" size="xs" onClick={toggleOpen} title={t('logs.x.showFields', lang)}
         className="h-21 w-6 self-start p-0 [writing-mode:vertical-rl]">
@@ -256,10 +317,13 @@ export function FieldSidebar({
   }
 
   const row = (f: string, label?: ReactNode, chosen?: boolean) => {
-    const g = logFieldGlyph(types?.[f]);
+    const g = logFieldGlyph(typeOf(f));
     const isOpen = expanded === f;
+    const isCol = selectedSet.has(logColumnIdOf(f));
+    const colLabel = tf(isCol ? 'logs.x.colRemoveF' : 'logs.x.colAddF', lang, { field: f });
     return (
       <div key={f}>
+        <div className="fs-row">
         <Button variant="ghost" size="xs" aria-expanded={isOpen} title={tf('logs.x.fieldTitle', lang, { field: f })}
           data-testid={`fs-field-${f}`}
           className={ROW + (isOpen ? ' bg-(--accent-soft)' : '') + (chosen ? ' text-(--accent2)' : ' text-(--text2)')}
@@ -269,13 +333,25 @@ export function FieldSidebar({
           <span className="min-w-0 flex-1 truncate text-left font-mono">{label ?? f}</span>
           {isOpen ? <ChevronDown className="text-(--text3)" /> : <ChevronRight className="text-(--text3)" />}
         </Button>
+        {(canToggleColumn?.(f) ?? true) && (
+          <Button variant="ghost" size="icon-xs" className={isCol ? 'fs-col is-on' : 'fs-col'} aria-label={colLabel} title={colLabel}
+            data-testid={`fs-col-${f}`} onClick={() => onToggleColumn(f)}>
+            {isCol ? <Minus /> : <Plus />}
+          </Button>
+        )}
+        </div>
         {isOpen && (
           <FieldValues field={f} scope={scope} lift={lift} windowTotal={windowTotal} paused={paused}
-            isColumn={selectedSet.has(logColumnIdOf(f))} actions={actions} />
+            isColumn={isCol} actions={actions} rows={rows}
+            noValues={uncounted.has(f) ? (isTextFieldType(typeOf(f)) ? 'text' : 'type') : undefined} />
         )}
       </div>
     );
   };
+
+  const head = (label: string, size: number, title?: string) => (
+    <h5 className={H5} title={title}>{label}{size > 0 ? ` (${count(size, lang)})` : ''}</h5>
+  );
 
   return (
     <aside className="ld-fields" aria-label={t('logs.x.fieldsAria', lang)} data-testid="field-sidebar">
@@ -287,7 +363,7 @@ export function FieldSidebar({
           title={t('logs.x.liftTitle', lang)}>
           {t('logs.x.liftBtn', lang)}
         </Button>
-        <Button variant="outline" size="icon-xs" aria-label={t('logs.x.hideFields', lang)} title={t('logs.x.hideFields', lang)} onClick={toggleOpen}>«</Button>
+        {!externalToggle && <Button variant="outline" size="icon-xs" aria-label={t('logs.x.hideFields', lang)} title={t('logs.x.hideFields', lang)} onClick={toggleOpen}>«</Button>}
       </div>
 
       {business.length > 0 && (
@@ -297,20 +373,53 @@ export function FieldSidebar({
         </section>
       )}
 
-      <h5 className={H5}>{t('logs.x.selFields', lang)}</h5>
+      {status?.error && (
+        <div role="alert" className="mx-1 my-2 grid justify-items-start gap-1.5 text-[length:var(--fs-xs)] text-status-critical"
+          data-testid="fs-list-error">
+          <span>{t(`logs.x.fieldsErr.${status.error.kind}`, lang)}</span>
+          {status.error.message && <span className="max-w-full break-words text-(--text3)">{status.error.message}</span>}
+          <Button variant="outline" size="xs" onClick={status.onRetry} disabled={status.loading}>{t('logs.x.fieldsRetry', lang)}</Button>
+        </div>
+      )}
+
+      {head(t('logs.x.selFields', lang), selected.length)}
       {selected.length === 0 && <div className={NOTE}>—</div>}
       {selected.map(f => row(f, undefined, true))}
 
       {popular.length > 0 && (
-        <>
-          <h5 className={H5}>{t('logs.x.popFields', lang)}</h5>
+        <section data-testid="fs-popular">
+          {head(t('logs.x.popFields', lang), popular.length)}
           {popular.map(f => row(f))}
-        </>
+        </section>
       )}
-      <h5 className={H5}>{t('logs.x.available', lang)}{fields.length > 0 ? ` (${count(fieldsTotal ?? fields.length, lang)})` : ''}</h5>
-      {fields.length === 0 && <div className={NOTE}>{t('logs.x.noMapping', lang)}</div>}
+      {seen.length > 0 && (
+        <section data-testid="fs-seen">
+          {head(t('logs.x.seenFields', lang), seen.length, t('logs.x.seenTitle', lang))}
+          {seen.map(f => row(f))}
+        </section>
+      )}
+      {head(t('logs.x.available', lang), available.length)}
+      {fields.length === 0 && !status?.error && (
+        <div className={NOTE}>{t(status?.loading ? 'logs.x.fieldsLoading' : 'logs.x.noMapping', lang)}</div>
+      )}
       {available.map(f => row(f))}
-      {typeof fieldsTotal === 'number' && fieldsTotal > fields.length && (
+      {search.loading && <div className={NOTE} role="status">{t('logs.x.fieldsSearching', lang)}</div>}
+      {search.failed && (
+        <div className={NOTE} role="alert" data-testid="fs-search-error">
+          {t('logs.x.fieldsSearchErr', lang)}{' '}
+          <Button variant="outline" size="xs" onClick={search.retry}>{t('logs.x.fieldsRetry', lang)}</Button>
+        </div>
+      )}
+      {found && found.matched > found.fields.length && (
+        <div className={NOTE + ' pt-1.5'}>
+          {tf('logs.x.fieldsMatched', lang, { total: count(found.matched, lang), shown: count(found.fields.length, lang) })}
+        </div>
+      )}
+      {n && !search.loading && !search.failed && fields.length > 0
+        && business.length + selected.length + popular.length + seen.length + available.length === 0 && (
+        <div className={NOTE}>{t('logs.x.fieldsNoMatch', lang)}</div>
+      )}
+      {cut && !search.active && (
         <div className={NOTE + ' pt-1.5'}
           title={tf('logs.x.clipped', lang, { total: count(fieldsTotal, lang) })}>
           {tf('logs.x.firstOf', lang, { shown: count(fields.length, lang), total: count(fieldsTotal, lang) })}

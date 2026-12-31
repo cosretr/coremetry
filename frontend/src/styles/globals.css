@@ -6736,8 +6736,6 @@ a.cell-link--block { display: block; overflow: hidden; text-overflow: ellipsis; 
    Sorgu çubuğu: KQL kalan genişliği doldurur, eylem yuvası (.pc-actions)
    sağda. Süzgeç satırı: tüm etkin süzgeçler tek sarılan satırda çip. */
 /* Liste şablonu FAZ 4 — çubuk coremetry/ListPage (`.controls`); kök sınıf yok, kanca KQL kutusu. */
-.controls .ld-kql { flex: 1 1 320px; min-width: 240px; }
-.controls .ld-cluster { width: 160px; }
 .ld-addf { position: relative; display: inline-flex; }
 .ld-addf-label { display: grid; gap: var(--sp-2); color: var(--text2); font-size: var(--fs-xs); }
 .ld-addf-trace { width: 100%; font-size: var(--fs-sm); }
@@ -6745,20 +6743,6 @@ a.cell-link--block { display: block; overflow: hidden; text-overflow: ellipsis; 
 .ld-menu-sep { height: 1px; margin: var(--sp-1) 0; background: var(--divider); }
 .ld-menu-head { padding: var(--sp-2) var(--sp-3) var(--sp-1); color: var(--text3); font-size: var(--fs-xs); font-weight: 600; }
 .ld-menu-tip { font-size: var(--fs-xs); white-space: normal; }
-.ld-frow {
-  display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3);
-  margin-bottom: var(--sp-4); min-width: 0;
-}
-.ld-frow > .trace-lock { margin-bottom: 0; padding: 2px var(--sp-4); }
-.ld-pill {
-  position: relative; display: inline-flex; align-items: center; gap: var(--sp-2);
-  padding: 2px var(--sp-2) 2px var(--sp-4); border-radius: var(--radius-xs); font-size: var(--fs-sm);
-  border: 1px solid var(--border); background: var(--accent-soft);
-}
-.ld-pill.is-neg { border-color: var(--err); background: transparent; }
-.ld-pill.is-off { opacity: .5; }
-.ld-pill-text { font-family: var(--font-mono); }
-.ld-kql-btn { margin-left: auto; font-family: var(--font-mono); }
 .ld-kql-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); color: var(--text2); font-size: var(--fs-xs); }
 .ui-popover code { font-family: var(--font-mono); font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--accent2); }
 .ld-notices { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-4); }
@@ -6770,21 +6754,8 @@ a.cell-link--block { display: block; overflow: hidden; text-overflow: ellipsis; 
 .ld-saved-row > .ld-saved-del { flex: 0 0 auto; width: auto; }
 .ld-saved-apply .kbd { margin-left: var(--sp-3); }
 .ld-saved-share { display: flex; align-items: center; gap: var(--sp-2); color: var(--text2); }
-.controls:has(.ld-kql) > .pc-actions { flex-wrap: wrap; }
-.controls:has(.ld-kql) > .pc-actions > * { white-space: nowrap; }
-/* v0.10.24xx (CLS) — 1440 px'te eylem yuvası zaten ikinci satıra sarılıyordu,
-   ama ancak küme seçici / yazı yüzü gelince: satır SONRADAN kırılıp tüm
-   sayfayı 40 px itiyordu (CLS 0,22–0,39). Sarma yazı yüzüne bağlı olduğundan
-   (eşik kümesi {640,1024,1280} 1440'ı kapsamaz) yuva HER genişlikte baştan
-   kendi satırında, sağa yaslı. */
-.controls:has(.ld-kql) > .pc-actions { flex: 1 0 100%; justify-content: flex-end; margin-left: 0; }
-@media (max-width: 640px) {
-  .controls .ld-kql { flex-basis: 100%; min-width: 0; }
-  .ld-kql-btn { margin-left: 0; }
-}
 /* v0.10.1499 (dilim 2) — görünüm anahtarı (Logs | Desenler | Şablonlar) ve
    tablonun yerine oturan gömülü desen paneli (LogPatternsPanel embedded). */
-.ld-viewbar { display: flex; align-items: center; gap: var(--sp-4); margin: 0 0 var(--sp-4); }
 /* v0.10.1889 (Log Search 3.6) — birleşik trace + log görünümü (coremetry/logs/TraceLogsView). */
 .ld-trace-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); margin: 0 0 var(--sp-4); }
 .ld-trace-pill { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; max-width: 100%; padding: 0 var(--sp-1) 0 var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg2); font-size: var(--fs-sm); }
@@ -6819,11 +6790,6 @@ a.cell-link--block { display: block; overflow: hidden; text-overflow: ellipsis; 
   border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg1); padding: var(--sp-4);
 }
 .lh-left { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-4); min-width: 0; }
-/* v0.10.24xx (CLS) — başlık sol öbeği (isabet + seviye çipleri) veri gelince
-   genişler; ipucu o an alt satıra düşüp grafiği ve tabloyu itiyordu. İpucu
-   baştan kendi satırında, sağa yaslı. */
-.lh-hint { font-family: var(--font-mono); }
-.lh-left + .lh-hint { flex-basis: 100%; text-align: right; }
 .ld-hits { font-size: var(--fs-sm); font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ld-levels { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); }
 .ld-levels-note { font-size: var(--fs-xs); color: var(--text3); }
@@ -6833,15 +6799,6 @@ a.cell-link--block { display: block; overflow: hidden; text-overflow: ellipsis; 
   .ld-fields { width: auto; position: static; max-height: 50vh; }
 }
 /* v0.10.1502 (dilim 4) — tablo araç satırı + Columns ▾ seçicisi. */
-.ld-tbar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-4); margin-bottom: var(--sp-4); font-size: var(--fs-sm); }
-.ld-narrow {
-  flex: 0 1 340px; min-width: 160px; font-size: var(--fs-sm); padding: 3px var(--sp-4);
-  background: var(--field-bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-xs);
-}
-.ld-tbar-note { color: var(--text2); }
-.ld-tbar-note.is-warn { color: var(--warn); }
-.ld-tbar-right { margin-left: auto; display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); }
-.ld-tbar-status { flex-basis: 100%; display: flex; justify-content: flex-end; }
 /* v0.10.1516 — ui/ColumnsPicker (Sütunlar ▾; /logs v0.10.1502'den genelleştirildi,
    /traces de kullanır). Eski ad `.ld-cols-*`. */
 .colpick-head { font-size: var(--fs-xs); color: var(--text2); }
@@ -6852,10 +6809,6 @@ a.cell-link--block { display: block; overflow: hidden; text-overflow: ellipsis; 
 .colpick-cand { font-family: var(--font-mono); }
 .colpick-none { color: var(--text3); font-size: var(--fs-xs); }
 .colpick-fixed { display: inline-block; width: 22px; text-align: center; color: var(--text3); font-size: var(--fs-xs); }
-@media (max-width: 640px) {
-  .ld-narrow { flex-basis: 100%; }
-  .ld-tbar-right { margin-left: 0; }
-}
 /* ── v0.10.1498 END ──────────────────────────────────────────────────── */
 
 /* ── v0.10.1511 — /traces header column filter (tcf-*, pages/traces/ColumnFilter.tsx) ── */

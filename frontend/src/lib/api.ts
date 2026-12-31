@@ -1248,8 +1248,10 @@ export const api = {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ items }), signal,
     }),
-  logsFields: (signal?: AbortSignal) => get<{ fields: string[]; total?: number; types?: Record<string, string>; backend: string }>(
-    `/api/logs/fields`, signal),
+  logsFields: (signal?: AbortSignal) => get<import('./types').LogFieldsResponse>(`/api/logs/fields`, signal),
+  // Yalnız liste kesilmişse ve yazınca (useLogFieldSearch); belge aranmaz.
+  logsFieldSearch: (q: string, signal?: AbortSignal) =>
+    get<import('./types').LogFieldSearchResponse>(`/api/logs/fields/search?${qs({ q })}`, signal),
   // Top values of one keyword field prefix-matched against `q`.
   // Backs the /logs search box autocomplete (v0.5.464). Returns
   // an empty list on CH backend or invalid field — caller tolerates.

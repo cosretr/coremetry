@@ -110,15 +110,21 @@ describe('/logs trace çipi + önizleme (v0.10.1883)', () => {
 describe('/logs trace\'e göre grupla (v0.10.1884)', () => {
   it('group=trace: başlıklar ilk görülme sırasıyla, trace\'siz en sonda; özet önizlemeden; not', async () => {
     await mountLogs();
-    await act(async () => { (host!.querySelector('[data-testid="logs-group-trace"]') as HTMLButtonElement).click(); }); await settle();
+    // 2026-12-31 — anahtar Görünüm ▾'de; açıkken satırda kaldırılabilir çip.
+    await act(async () => { [...host!.querySelectorAll('button')].find(b => b.textContent?.startsWith('Display'))!.click(); }); await settle();
+    await act(async () => { (document.querySelector('[data-testid="logs-group-trace"]') as HTMLButtonElement).click(); }); await settle();
     expect(new URLSearchParams(window.location.search).get('group')).toBe('trace');
     const heads = [...host!.querySelectorAll('[data-testid="log-group-head"]')].map(h => h.textContent ?? '');
     expect(heads).toHaveLength(3);
     expect(heads[0]).toContain('1.84 s · ✕ has errors · root POST /api/orders · 2 logs (in this sample)');
     expect(heads[1]).toContain('sampling at the Collector'); // v0.10.2467 — çip düz kimlik; durum özet metninde
     expect(heads[2]).toBe('no trace_id · 1 logs (in this sample)');
-    expect(host!.querySelector('[data-testid="logs-group-note"]')!.textContent).toBe('within 4 loaded rows');
+    const chip = host!.querySelector<HTMLElement>('[data-testid="logs-group-chip"]')!;
+    expect(chip.title).toBe('within 4 loaded rows');
     expect(m.previews).toHaveLength(1); // gruplama yeni istek atmaz
+    await act(async () => { chip.querySelector('button')!.click(); }); await settle();
+    expect(new URLSearchParams(window.location.search).get('group')).toBeNull();
+    expect(host!.querySelector('[data-testid="logs-group-chip"]')).toBeNull();
   });
 });
 

@@ -67,7 +67,29 @@ describe('logsToCSV', () => {
   });
 });
 
+describe('logsToCSV — ekrandaki sütunlar', () => {
+  const l = row({
+    body: 'm', attributes: { 'http.route': '/pay', body: 'attr-body' },
+    resourceAttributes: { 'kubernetes.pod_name': 'pay-1', 'k8s.cluster.name': 'eu-1' },
+  });
+  it('zaman, tablodaki sıra, sonra eksik sabit alanlar', () => {
+    const [head, line] = logsToCSV([l], ['cluster', 'message', 'service', 'pod', 'http.route']).split('\n');
+    expect(head).toBe('time,cluster,body,service,pod,http.route,severity,traceId,spanId');
+    expect(line).toBe('2023-11-14T22:13:20.123Z,eu-1,m,checkout,pay-1,/pay,ERROR,abc123,def456');
+  });
+  it('sabit alanla aynı adlı öznitelik ayrı başlık alır; olmayan alan boş hücre', () => {
+    const [head, line] = logsToCSV([l], ['message', 'body', 'yok']).split('\n');
+    expect(head).toBe('time,body,attributes.body,yok,severity,service,traceId,spanId');
+    expect(line).toContain(',m,attr-body,,ERROR');
+  });
+});
+
 describe('logsToNDJSON', () => {
+  it('satırda yüklü bütün alanları taşır', () => {
+    const p = JSON.parse(logsToNDJSON([row({ attributes: { a: '1' }, resourceAttributes: { r: '2' } })]));
+    expect(p).toMatchObject({ body: 'connection timeout', attributes: { a: '1' }, resourceAttributes: { r: '2' } });
+  });
+
   it('emits one parseable object per line', () => {
     const lines = logsToNDJSON([row(), row({ serviceName: 'auth' })]).split('\n');
     expect(lines).toHaveLength(2);

@@ -4,6 +4,8 @@ import { fmtPct } from '@/lib/utils';
 import { api } from '@/lib/api';
 import { logsBucketSec } from '@/lib/chartStep';
 import { severityBandOf } from '@/lib/severityBand';
+import { Button } from '@/components/shadcn/button';
+import { durationCoarse } from '@/lib/format/duration';
 import { TimeChart, type TimeChartSeries } from '@/components/charts/TimeChart';
 import { seriesPalette } from '@/lib/chartFmt'; // v0.10.510 (D7)
 import { useThemeTick } from '@/lib/useThemeTick';
@@ -121,7 +123,7 @@ export function histogramFeedsChips(bd: LogsBreakdown, severityFloor: number): b
   return severityFloor === 0 && bd === 'severity';
 }
 
-export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSeries, breakdown, onBreakdown, onSeriesPick, paused, height = 140, headerLeft, onPhase, cancelToken = 0, regions, onRegionClick, source = 'logs' }: {
+export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSeries, breakdown, onBreakdown, onSeriesPick, paused, height = 140, headerLeft, onPhase, cancelToken = 0, regions, onRegionClick, source = 'logs', chartHidden, onChartHidden }: {
   // fallbackFrom/fallbackTo (karar 11) — traceId + göreli aralıkta sayfanın
   // aralığı; sunucu yalnız trace'in penceresi çözülemezse uygular.
   range: { from?: number; to?: number; fallbackFrom?: number; fallbackTo?: number };
@@ -171,6 +173,10 @@ export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSer
   // (/api/anomalies/log-chart: kova sunucuda, ES sayacında ayrı yüzey).
   // Yalnız servis + arama + seviye + pencere gider; seviye bantlı.
   source?: 'logs' | 'anomaly';
+  // 2026-12-31 (/logs Discover düzeni) — başlıktaki "Grafiği gizle". Gizliyken
+  // başlık satırı ve istek sürer (seviye çiplerinin sayıları bu istekten).
+  chartHidden?: boolean;
+  onChartHidden?: (hidden: boolean) => void;
 }) {
   const lang = useLang();
   const bd: LogsBreakdown = breakdown ?? 'severity';
@@ -295,12 +301,16 @@ export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSer
     : times.length === 0 ? t('logs.x.noSeries', lang) : '';
   if (degraded && !onBreakdown) return null;
 
-  // v0.10.1501 — "kırılım" satır etiketi kalktı (başlık tek satır); seçicinin
-  // adı aria-label + title'da. Sabit küçük küme → düz select.
-  const breakdownSelect = onBreakdown && (
+  const drag = onRangeSelect ? t(onZoomReset ? 'logs.x.dragZoom' : 'logs.x.drag', lang) : t('logs.x.hover', lang);
+  const step = tf('logs.x.barStep', lang, { d: durationCoarse(pickBucket(range), lang) });
+  const tip = `${drag} · ${step}`;
+  const rate = totals.ratePct !== null && totals.error > 0 ? tf('ui.g.errors', lang, { r: ratePct(totals.ratePct) }) : '';
+  // v0.9.287 — a severity floor narrows the denominator, so the rate isn't the
+  // error rate any more. Say that instead of printing a plausible wrong number.
+  const noRate = bd === 'severity' && totals.ratePct === null && dataFloor;
+  const select = (
     <select value={bd} aria-label={t('logs.x.histBreakdown', lang)} title={t('logs.x.histBreakdown', lang)}
-      onChange={e => onBreakdown(parseBreakdown(e.target.value))}
-      style={{ fontSize: 10, padding: '1px 4px' }}>
+      onChange={e => onBreakdown?.(parseBreakdown(e.target.value))} style={headerLeft ? undefined : { fontSize: 10, padding: '1px 4px' }}>
       {BREAKDOWNS.map(b => (
         <option key={b} value={b}>{lang === 'tr' ? BREAKDOWN_LABEL[b] : b}</option>
       ))}
@@ -308,29 +318,46 @@ export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSer
   );
 
   return (
-    <div data-testid="logs-histogram" className="soft-wait" aria-busy={busy} style={{
+    <div data-testid="logs-histogram" className="soft-wait" aria-busy={busy} style={headerLeft ? { marginBottom: 10 } : {
       background: 'var(--bg1)', border: '1px solid var(--border)',
       borderRadius: 6, padding: 8, marginBottom: 10,
     }}>
+      {headerLeft ? (
+        /* /logs — tek başlık satırı: sayı + seviye çipleri | oran, çubuk aralığı, kırılım, gizle. */
+        <div className="lh-head">
+          <div className="lh-left">{headerLeft}</div>
+          <div className="lh-right">
+            {degraded && <span role="status">{degraded}</span>}
+            {!degraded && noRate && <span title={t('logs.x.rateTitle', lang)}>{t('logs.x.noRateShort', lang)}</span>}
+            {!degraded && rate && <span>{rate}</span>}
+            {!degraded && <span className="lh-x">{step}</span>}
+            {onBreakdown && <label className="lh-bd"><span aria-hidden="true" className="lh-x">{t('logs.x.breakdownBy', lang)}</span>{select}</label>}
+            {onChartHidden && (
+              <Button variant="outline" size="xs" aria-expanded={!chartHidden} data-testid="logs-hist-toggle"
+                aria-label={t(chartHidden ? 'logs.x.histShow' : 'logs.x.histHide', lang)}
+                onClick={() => onChartHidden(!chartHidden)}>
+                <span className="lh-long">{t(chartHidden ? 'logs.x.histShow' : 'logs.x.histHide', lang)}</span>
+                <span className="lh-short">{t(chartHidden ? 'logs.x.histShowShort' : 'logs.x.histHideShort', lang)}</span>
+              </Button>
+            )}
+          </div>
+        </div>
+      ) : (
       <div style={{
-        display: 'flex', justifyContent: onBreakdown || headerLeft ? 'space-between' : 'flex-end',
+        display: 'flex', justifyContent: onBreakdown ? 'space-between' : 'flex-end',
         alignItems: 'center', marginBottom: 4, gap: 8, flexWrap: 'wrap',
         fontSize: 10, color: 'var(--text-faint)',
-        fontFamily: headerLeft ? undefined : 'var(--font-mono)',
+        fontFamily: 'var(--font-mono)',
       }}>
-        {headerLeft && <div className="lh-left">{headerLeft}{onBreakdown && breakdownSelect}</div>}
         {/* v0.9.1220 — kırılım seçicisi (Kibana "Break down by"). Sabit
             küçük küme → düz select (frontend-design-system §3 (eski frontend-conventions)); v0.9.1250'de
             4 eksene çıktı, hâlâ picker eşiğinin altında. */}
-        {!headerLeft && onBreakdown && breakdownSelect}
+        {onBreakdown && select}
         {/* The hand-drawn version's only hint that it was draggable was a
             crosshair cursor. Say it. */}
-        <span className={headerLeft ? 'lh-hint' : undefined}>
-          {totals.ratePct !== null && totals.error > 0 && `${tf('ui.g.errors', lang, { r: ratePct(totals.ratePct) })} · `}
-          {/* v0.9.287 — a severity floor narrows the denominator, so the
-              rate isn't the error rate any more. Say that instead of
-              printing a plausible wrong number (or nothing at all). */}
-          {bd === 'severity' && totals.ratePct === null && dataFloor && (
+        <span>
+          {rate && `${rate} · `}
+          {noRate && (
             <span title={t('logs.x.rateTitle', lang)}>
               {t('logs.x.sevNoRate', lang)}{' '}
             </span>
@@ -340,14 +367,13 @@ export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSer
               operatörü sessizce yarı yolda bırakıyordu. */}
           {/* v0.9.431 — "çift tık = geri" YALNIZ reset bağlıyken vaat
               edilir (dürüst ipucu sınıfı, v0.9.373 devamı). */}
-          {degraded ? degraded
-            : onRangeSelect
-              ? (onZoomReset ? t('logs.x.dragZoom', lang) : t('logs.x.drag', lang))
-              : t('logs.x.hover', lang)}
+          {degraded || drag}
         </span>
       </div>
-      {data === undefined && <div style={{ height }} aria-hidden="true" />}
-      {!degraded && (
+      )}
+      {data === undefined && !chartHidden && <div style={{ height }} aria-hidden="true" />}
+      {!degraded && !chartHidden && (
+        <div title={headerLeft ? tip : undefined}>
         <TimeChart
           times={times}
           series={series}
@@ -376,6 +402,7 @@ export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSer
           onRegionClick={onRegionClick}
           yAxisLeft // değerler solda, dikey (üst şeritte yatay dizilince zaman sanılıyordu)
         />
+        </div>
       )}
     </div>
   );

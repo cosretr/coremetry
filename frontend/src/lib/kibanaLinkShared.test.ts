@@ -138,6 +138,20 @@ describe('buildKibanaURL kapıları', () => {
     // Sondaki / tekrarlanmamalı.
     expect(href).not.toContain('k//app');
   });
+  it('dil ve sütunlar _a durumuna yazılır; verilmezse eski biçim', () => {
+    const cfg = { enabled: true, baseUrl: 'https://k', dataView: 'logs-*' };
+    expect(decodeURIComponent(buildKibanaURL(cfg, { kql: 'a~2', language: 'lucene', columns: ['message', 'http.route'] })!))
+      .toContain("_a=(query:(language:lucene,query:'a~2'),columns:!(message,'http.route'),index:'logs-*')");
+    const plain = decodeURIComponent(buildKibanaURL(cfg, { kql })!);
+    expect(plain).toContain('language:kuery');
+    expect(plain).not.toContain('columns');
+  });
+  it("tırnak ve ünlem rison kaçışıyla, & # % + adres kaçışıyla gider", () => {
+    const href = buildKibanaURL({ enabled: true, baseUrl: 'https://k' }, { kql: `"it's 100% a&b #1 +x!"` })!;
+    const a = href.slice(href.indexOf('_a=') + 3);
+    expect(a).not.toMatch(/[&#+]/);
+    expect(decodeURIComponent(a)).toContain(`query:'"it!'s 100% a&b #1 +x!!"'`);
+  });
 });
 
 // Kurucu TEK yerde kalmalı: Logs sayfası kendi kopyasını geri
@@ -148,6 +162,9 @@ describe('tek kaynak', () => {
     expect(logs).not.toMatch(/^function buildKQLFromFilter/m);
   });
   it('Logs.tsx paylaşılan kurucuyu import ediyor', () => {
-    expect(logs).toContain("buildKQLFromFilter } from '@/lib/kibanaLink'");
+    // 2026-12-31 — sayfa kibanaQuery'yi kullanır; o da servis / trace / seviye
+    // grubunu buildKQLFromFilter'dan alır (tek kaynak sürer).
+    expect(logs).toContain("buildKibanaQuery, kibanaColumns } from '@/lib/kibanaQuery'");
+    expect(readFileSync(resolve(__dirname, './kibanaQuery.ts'), 'utf8')).toContain('buildKQLFromFilter({ ...p,');
   });
 });

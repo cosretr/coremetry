@@ -1,8 +1,9 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import type { LogsParams, LogsTemplatesParams } from '@/lib/api';
-import type { LogsResponse, LogsMyTeam, LogsScope, LogPatternsResult, LogPatternsCompareResult, LogTemplate, LogsSearchSettings, LogRow } from '@/lib/types';
+import type { LogsResponse, LogsMyTeam, LogsScope, LogPatternsResult, LogPatternsCompareResult, LogTemplate, LogsSearchSettings, LogRow, LogFieldsError } from '@/lib/types';
 import { parseServerTiming } from '@/lib/serverTiming';
+import { useDebouncedValue } from '@/lib/perf/useDebouncedValue';
 
 // /api/logs query — keyed on the full filter object so a
 // pagination click or filter change caches separately.
@@ -202,10 +203,62 @@ export function useLogsFields(enabled = true) {
     queryKey: ['logs', 'fields'],
     queryFn: ({ signal }) => api.logsFields(signal),
     enabled,
-    staleTime: 300_000,
+    // Okunamayan liste taze sayılmaz: sonraki açılış yeniden sorar.
+    staleTime: q => (q.state.data?.error ? 0 : 300_000),
     retry: false,
     refetchOnWindowFocus: false,
   });
+}
+
+/**
+ * "İptal": süren log okumaları kesilir. Alan listesi ve alan araması HARİÇ:
+ * ilk okuması kesilen liste hatasız ve verisiz kalır, kendiliğinden dönmez.
+ */
+export function cancelLogSearches(qc: QueryClient): void {
+  void qc.cancelQueries({
+    queryKey: ['logs'],
+    predicate: q => q.queryKey[1] !== 'fields' && q.queryKey[1] !== 'fields-search',
+  });
+}
+
+/** Alan listesinin durumu — kenar çubuğu yükleniyor / hata + Yeniden dene çizer. */
+export interface LogFieldsStatus { loading: boolean; error: LogFieldsError | null; onRetry: () => void }
+
+export function logFieldsStatus(q: ReturnType<typeof useLogsFields>): LogFieldsStatus {
+  return {
+    loading: q.isFetching && !q.data?.fields.length,
+    error: q.isError ? { kind: 'error', message: q.error instanceof Error ? q.error.message : '' } : (q.data?.error ?? null),
+    onRetry: () => { void q.refetch(); },
+  };
+}
+
+/** Sunucu tarafı alan araması bu uzunluktan sonra başlar. */
+export const FIELD_SEARCH_MIN = 2;
+
+/**
+ * Kesilmiş listede arama: `cut` değilse ya da kutu boşken istek YOK. Sunucu
+ * saklı eşlemede arar (belge aranmaz), en çok 100 yol döner.
+ */
+export function useLogFieldSearch(needle: string, cut: boolean) {
+  const n = needle.trim().toLowerCase();
+  const settled = useDebouncedValue(n, 300);
+  const on = cut && n.length >= FIELD_SEARCH_MIN;
+  const q = useQuery({
+    queryKey: ['logs', 'fields-search', settled],
+    queryFn: ({ signal }) => api.logsFieldSearch(settled, signal),
+    enabled: on && settled === n,
+    staleTime: s => (s.state.data?.error ? 0 : 60_000),
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const current = on && settled === n;
+  return {
+    active: on,
+    data: current && !q.isError && !q.data?.error ? q.data : undefined,
+    loading: on && (!current || q.isFetching),
+    failed: current && !q.isFetching && (q.isError || !!q.data?.error),
+    retry: () => { void q.refetch(); },
+  };
 }
 
 // Kibana derin-link ayarı (v0.5.236): kapalı/eksikse buton çizilmez.

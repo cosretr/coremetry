@@ -174,14 +174,15 @@ describe('v0.10.1332 — Traces (filtre çubuğu FAZ 3)', () => {
 // (md), Enter ipucu `.kbd`.
 // Liste şablonu FAZ 4 — çubuk coremetry/ListPage yuvalarında (audit §5.1 Logs satırı):
 // arama = KQL, süzgeç = Service → Cluster → + Filter ▾, saved = Saved ▾, eylem =
-// Live tail → menüler, ana düğme = Search/↻ (tek birincil, en sağ, K1).
+// Live tail → menüler, ana düğme = Search/↻/İptal (tek birincil, en sağ, K1).
+// 2026-12-31 — saved ve eylemler 2. satırda, süzgeç çiplerinin sağında.
 describe('v0.10.1498 / v0.10.1821 / FAZ 4 — Logs sorgu çubuğu (ListPage yuvaları)', () => {
   const src = stripComments(read('pages/logs/LogsQueryBar.tsx'));
   const slot = (name: string, next: string) => src.slice(at(src, `${name}={(`), at(src, `${next}=`));
   const search = slot('search', 'filters');
-  const filters = slot('filters', 'saved');
-  const actions = slot('actions', 'primaryAction');
-  const primary = src.slice(at(src, 'primaryAction={('));
+  const filters = slot('filters', 'primaryAction');
+  const primary = src.slice(at(src, 'primaryAction={('), at(src, '<LogQueryErrorLine'));
+  const actions = src.slice(at(src, 'data-lp-slot="actions"'));
 
   it('arama yuvası yalnız KQL; süzgeç sırası Service → Cluster → + Filter', () => {
     expect(src).toContain('<ListPage');
@@ -194,18 +195,18 @@ describe('v0.10.1498 / v0.10.1821 / FAZ 4 — Logs sorgu çubuğu (ListPage yuva
     }
   });
 
-  it('Search md + ipucu; ↻ aynı yuvada, ikisi de tek birincil (varyant/boy yazılmaz)', () => {
-    // FAZ 4 — bekleyen çip taslağında düğmenin solunda "uygulanmadı" işareti (düğme değil).
-    expect(primary).toMatch(/<span className="search-go">\s*\{p\.pending && \([\s\S]*?\)\}\s*\{refreshMode \? \(\s*<Button aria-label=\{tl\('logs\.qb\.refresh', lang\)\}/);
-    expect(primary).toMatch(/: \(\s*<Button onClick=\{p\.onApply\}>\{tl\('logs\.qb\.search', lang\)\}<\/Button>\s*\)\}\s*<kbd className="kbd"/);
-    expect((primary.match(/<Button\b/g) ?? []).length).toBe(2);
+  it('ana düğme: aynı yerde ve genişlikte İptal / ↻ / Search, hepsi birincil (varyant/boy yazılmaz)', () => {
+    // 2026-12-31 (Discover düzeni) — Enter etiketi klavye ipuçlarına, "uygulanmadı" süzgeç satırına.
+    expect(primary).toMatch(/p\.longSearch && !p\.dirty \? \(\s*<Button className="w-30" onClick=\{p\.onCancel\}/);
+    expect(primary).toMatch(/: refreshMode \? \(\s*<Button className="w-30" aria-label=\{tl\('logs\.qb\.refresh', lang\)\}/);
+    expect(primary).toMatch(/: \(\s*<Button className="w-30" onClick=\{p\.onApply\}/);
+    expect((primary.match(/<Button\b/g) ?? []).length).toBe(3);
     expect(primary).not.toMatch(/<Button[^>]*\b(variant|size)=/);
   });
 
   it('sağ küme: Saved ▾ (saved) → Live tail → menüler', () => {
-    const order = ["'logs.qb.live'", '{p.menus}'].map(n => at(actions, n));
+    const order = ['{p.saved}', "'logs.qb.live'", '{p.menus}'].map(n => at(actions, n));
     expect(order).toEqual([...order].sort((x, y) => x - y));
-    expect(src).toContain('saved={p.saved}');
     const page = stripComments(read('pages/Logs.tsx'));
     expect(page).toContain('saved={<SavedViewsBar page="logs" variant="compact" />}');
     // 2026-12-31 — tek maddelik ⋯ menüsü kalktı, Sıfırla açık düğme.

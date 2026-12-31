@@ -1,0 +1,73 @@
+/* logsPage.css — /logs yerleşimi (onaylı mockup docs/frontend/mockups/loglar-discover.html,
+   2026-12-31). Sayfayla birlikte tembel yüklenir; giriş CSS'ine girmez. Sıra: sorgu satırı ·
+   süzgeç ve sayfa eylemleri · hacim grafiği başlığı · görünüm ve tablo araçları · yüklü satırlar. */
+
+/* 1. satır: sorgu kutusu kalan yeri alır, ana düğme en sağda, tek satır. */
+.controls:has(.ld-kql) { flex-wrap: nowrap; margin-bottom: 0; }
+.controls .ld-kql { flex: 1 1 0; min-width: 0; }
+.controls .ld-cluster { width: 150px; }
+
+/* 2. satır: çipler solda sarar, eylemlerin yeri sabit. */
+.ld-acts { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 10px; }
+.ld-acts-l { flex: 1 1 0; min-width: 0; }
+.ld-acts-r { flex: none; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.ld-frow { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; min-height: 32px; }
+.ld-frow > .trace-lock { margin-bottom: 0; padding: 2px 8px; }
+.ld-kql-btn { font-family: var(--font-mono); }
+
+/* 3. satır */
+/* Sığarsa tek satır; uzun bir uyarı gelirse üst üste binmek yerine alt satıra iner. */
+.lh-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 32px; font-size: 12px; color: var(--text2); }
+.lh-head .lh-left { flex: 1 1 auto; gap: 8px; }
+.lh-head .ld-levels { gap: 4px; }
+.lh-right { flex: none; display: flex; align-items: center; gap: 8px; margin-left: auto; white-space: nowrap; }
+.lh-bd { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 4px 0 10px; border: 1px solid var(--border-strong); border-radius: 13px; color: var(--text); font-weight: 500; }
+.lh-bd > select { height: 24px; padding: 0 2px; border: 0; background: transparent; color: inherit; font: inherit; }
+.lh-bd > select > option { background: var(--bg1); color: var(--text); }
+.lh-bd:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
+.lh-bd > select:focus-visible { outline: none; box-shadow: none; }
+
+.lh-right > button { height: 26px; }
+/* Seviye çipi: renkli yazı + kısa sayı (mockup); tam sayı ipucunda. */
+.btn-chip.ld-lv { height: 26px; padding: 0 8px; gap: 4px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.ld-lv-n { font-weight: 500; color: var(--text2); font-variant-numeric: tabular-nums; }
+.ld-lv-error { color: var(--err); }
+.ld-lv-warn { color: var(--warn); }
+.ld-lv-info { color: var(--info); }
+/* Yer kalmayınca önce çubuk aralığı ve "Kırılım" yazısı gider (ikisi de ipucunda), alan
+   listesi açık 1280 px'te INFO/DEBUG sayıları da ipucuna iner. Liste kapanınca geri gelir. */
+.lh-x, .lh-short { display: none; }
+@media (min-width: 1600px) { .lh-x { display: inline; } }
+@media (min-width: 1400px) { .ld-main:only-child .lh-x { display: inline; } }
+@media (max-width: 1350px) {
+  .ld-main:not(:only-child) :is(.ld-lv-n-info, .ld-lv-n-debug, .lh-long) { display: none; }
+  .ld-main:not(:only-child) .lh-short { display: inline; }
+}
+
+/* 4. satır */
+.ld-viewbar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.ld-tools { margin-left: auto; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+
+/* 5. satır */
+.ld-loaded { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 12px; }
+.ld-narrow { flex: 0 1 340px; min-width: 160px; height: 32px; font-size: 12.5px; }
+.ld-note { color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ld-note.is-warn { color: var(--warn); }
+.ld-group { flex-wrap: nowrap; margin-bottom: 0; padding: 0 2px 0 10px; white-space: nowrap; }
+.ld-loaded-r { flex: none; display: flex; align-items: center; gap: 4px; margin-left: auto; }
+
+/* Gövde: alan listesi kapalıyken tablo tam genişlik; liste kaydırırken sayfa
+   başlığının (44 px) hemen altında durur. */
+.ld-body > .ld-main:only-child { grid-column: 1 / -1; }
+@media (min-width: 641px) { .ld-body > .ld-fields { top: 52px; max-height: calc(100vh - 126px); } }
+
+@media (max-width: 1350px) {
+  .ld-wide { display: none; }
+  .ld-narrow { flex-basis: 280px; }
+}
+@media (min-width: 1351px) { .ld-slim { display: none; } }
+@media (max-width: 900px) {
+  .ld-viewbar, .ld-loaded, .ld-acts { flex-wrap: wrap; }
+  .controls:has(.ld-kql) { flex-wrap: wrap; }
+  .controls .ld-kql { flex-basis: 100%; }
+}

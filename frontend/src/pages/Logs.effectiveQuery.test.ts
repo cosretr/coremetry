@@ -26,6 +26,6 @@ describe('effective search clause chip (B7)', () => {
     expect(chip).toBeGreaterThan(barClose);
     expect(src.indexOf('{compiledSearch && (')).toBeGreaterThan(barClose);
     // satırın görünürlük kapısı da derlenmiş cümleyi sayar
-    expect(src).toContain('|| !!compiledSearch;');
+    expect(src).toContain('|| !!compiledSearch || !!p.unapplied;');
   });
 });

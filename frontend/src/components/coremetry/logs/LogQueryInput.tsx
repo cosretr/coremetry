@@ -9,8 +9,9 @@
 //   · Alanlar: imleç bir kelime konumundaysa sayfanın ZATEN çektiği alan
 //     listesi (/api/logs/fields — ek ES turu yok, v0.9.955) + operatörler.
 //   · Geçmiş: yerel son aramalar (lib/logsQueryHistory), yazılanla eşleşen.
-// Klavye: ↑↓ gez, Tab tamamla, Enter liste açıkken seç / kapalıyken ara,
-// Esc kapat (escLayer katmanı); `/` kutuya odaklanır (data-shortcut-search).
+// Klavye (2026-12-31, Kibana davranışı): liste SEÇİMSİZ açılır; Enter yazılanı
+// arar, yalnız ok tuşuyla seçilmiş öneri varsa onu yerleştirir; Tab seçili (yoksa
+// ilk) öneriyi tamamlar; fareyle üstüne gelmek seçmez, tık yerleştirir; Esc kapat (escLayer katmanı); `/` kutuya odaklanır (data-shortcut-search).
 // Dil rozeti KQL / Lucene: tık `?lang=lucene` (zorla geçiş) ⇄ otomatik.
 // Erişilebilirlik: input role=combobox + aria-expanded/-controls/
 // -activedescendant (cmdk'nin seçili öğesi), liste role=listbox; odak HEP
@@ -60,6 +61,12 @@ export interface LogQueryInputProps {
   'data-pc-lead'?: boolean;
 }
 
+// cmdk boş değerde ilk öğeyi kendisi seçer; seçimsizlik bu yüzden iki nöbetçi
+// değerle anlatılır (biri diğerine geçince cmdk'nin iç deposu da sıfırlanır).
+const NONE = ['__none_a', '__none_b'] as const;
+const isNone = (v: string) => v === NONE[0] || v === NONE[1];
+const otherNone = (v: string) => (v === NONE[0] ? NONE[1] : NONE[0]);
+
 type Row = { kind: 'value' | 'field' | 'op' | 'history'; text: string; key: string };
 
 export function LogQueryInput({
@@ -74,7 +81,11 @@ export function LogQueryInput({
   const [dismissed, setDismissed] = useState(false);
   const [values, setValues] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
-  const [selected, setSelected] = useState('');
+  const [selected, setSelected] = useState<string>(NONE[0]);
+  // Seçimi yalnız klavye değiştirir: cmdk'nin öğe eklenip çıkarken kendiliğinden
+  // yaptığı seçim yok sayılır.
+  const keyNav = useRef(false);
+  const onSelectedChange = (v: string) => setSelected(prev => (keyNav.current ? v : otherNone(prev)));
   const [activeId, setActiveId] = useState<string | undefined>(undefined);
 
   const valueTok = useMemo(() => detectFieldValueToken(value, cursor), [value, cursor]);
@@ -122,12 +133,11 @@ export function LogQueryInput({
     rows.push({ heading: t('logs.x.history', uiLang), items: hist.map((h, i) => ({ kind: 'history', text: h, key: `h:${i}:${h}` })) });
   }
   const itemCount = rows.reduce((a, r) => a + r.items.length, 0);
-  // Liste içeriği değişince (yazım / imleç) seçim İLK öğeye döner — yoksa
-  // cmdk önceki seçimi (ör. hâlâ eşleşen bir Geçmiş satırı) korur ve Enter
-  // operatörün beklemediği satırı seçerdi.
+  // Liste içeriği değişince (yazım / imleç) seçim kalkar — yoksa cmdk önceki
+  // seçimi (ör. hâlâ eşleşen bir Geçmiş satırı) korur ve Enter aramak yerine
+  // operatörün beklemediği satırı yerleştirirdi.
   const signature = rows.map(g => g.items.map(i => i.key).join('\u0001')).join('\u0002');
-  const firstKey = rows[0]?.items[0]?.key ?? '';
-  useEffect(() => { setSelected(firstKey); }, [signature]); // eslint-disable-line react-hooks/exhaustive-deps -- imza ilk anahtarı kapsar
+  useEffect(() => { setSelected(prev => (isNone(prev) ? prev : NONE[0])); }, [signature]);
   const open = focused && !dismissed && (itemCount > 0 || hint.kind === 'clipped-no-match' || (!!valueTok && loading));
   const close = () => setDismissed(true);
   useEscLayer(open, close);
@@ -172,14 +182,19 @@ export function LogQueryInput({
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (open && itemCount > 0) {
+    if (e.nativeEvent.isComposing) return; // IME onayı arama değildir
+    keyNav.current = true;
+    queueMicrotask(() => { keyNav.current = false; });
+    // Home / End imleci oynatır, listede gezmez (cmdk kökü yakalamasın).
+    if (e.key === 'Home' || e.key === 'End') { e.stopPropagation(); return; }
+    if (open && itemCount > 0 && !(e.key === 'Enter' && !rowByKey(selected))) {
       if (e.key === 'Escape') { e.preventDefault(); close(); return; }
       if (e.key === 'Tab') {
-        const r = rowByKey(selected);
+        const r = rowByKey(selected) ?? rows[0]?.items[0];
         if (r) { e.preventDefault(); pick(r); }
         return;
       }
-      // ↑ ↓ Enter: cmdk kökü işler (olay köke kabarır); Enter = seçili öğe.
+      // ↑ ↓ Enter: cmdk kökü işler (olay köke kabarır); Enter = ok tuşuyla seçili öğe.
       return;
     }
     if (e.key === 'Escape' && open) { e.preventDefault(); close(); return; }
@@ -197,7 +212,7 @@ export function LogQueryInput({
   const langLabel = lang === 'lucene' ? 'Lucene' : 'KQL';
 
   return (
-    <Command shouldFilter={false} loop value={selected} onValueChange={setSelected} label={t('logs.x.queryLabel', uiLang)}
+    <Command shouldFilter={false} loop disablePointerSelection value={selected} onValueChange={onSelectedChange} label={t('logs.x.queryLabel', uiLang)}
       className={cn('relative h-auto overflow-visible bg-transparent', className)}>
       <div className="flex w-full items-center gap-1.5">
         <Button type="button" variant="outline" size="xs" onClick={onToggleLang}
@@ -237,7 +252,7 @@ export function LogQueryInput({
         {open && rows.map(g => (
           <CommandGroup key={g.heading} heading={g.note ? `${g.heading} · ${g.note}` : g.heading}>
             {g.items.map(it => (
-              <CommandItem key={it.key} value={it.key} onSelect={() => pick(it)} className="font-mono" data-kind={it.kind}>
+              <CommandItem key={it.key} value={it.key} onSelect={() => pick(it)} className="font-mono hover:bg-accent/60" data-kind={it.kind}>
                 <span className="min-w-0 flex-1 truncate" title={it.text}>{it.text}</span>
               </CommandItem>
             ))}

@@ -5,9 +5,15 @@
 
 export interface LogFieldGlyph { glyph: string; label: string }
 
+/** Düz metin tipi mi (üst değeri sayılamaz; ES keyword alt alanı yoksa). */
+export function isTextFieldType(type: string | undefined): boolean {
+  return type === 'text' || type === 'match_only_text' || type === 'annotated_text'
+    || type === 'search_as_you_type' || type === 'semantic_text';
+}
+
 export function logFieldGlyph(type: string | undefined): LogFieldGlyph | null {
   switch (type) {
-    case 'keyword': case 'ip': case 'constant_keyword': case 'wildcard':
+    case 'keyword': case 'ip': case 'constant_keyword': case 'wildcard': case 'version':
       return { glyph: 'k', label: 'keyword' };
     case 'text': case 'match_only_text':
       return { glyph: 't', label: 'text' };

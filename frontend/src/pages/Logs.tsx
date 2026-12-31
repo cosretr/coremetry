@@ -8,7 +8,8 @@ import { Topbar } from '@/components/Topbar';
 import { SavedViewsBar } from '@/components/SavedViewsBar';
 import { Spinner } from '@/components/Spinner';
 import { Combobox } from '@/components/Combobox';
-import { LogTable, DEFAULT_LOG_COLUMNS } from '@/components/LogTable';
+import { LogTable, DEFAULT_LOG_COLUMNS, isRemovableLogColumn } from '@/components/LogTable';
+import { noteFieldUse } from '@/lib/logFieldUsage';
 import type { DataTableStateProps } from '@/components/ui/DataTable';
 import { CorrelationContextDrawer } from '@/components/CorrelationContextDrawer';
 import {
@@ -18,18 +19,21 @@ import { LogPatternsPanel } from '@/components/LogPatternsPanel';
 import { useLogsMarkers } from './logs/useLogsMarkers';
 import { logsMarkerZoom } from '@/lib/logsMarkers';
 import { parsePatternCompare, type PatternCompareMode } from '@/lib/logsPatternCompare';
+import { PanelLeft } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { Button as ShadcnButton } from '@/components/shadcn/button';
 import { Chip } from '@/components/ui/Chip';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { IconSparkles } from '@/components/icons';
 import { Pager } from '@/components/Pager';
-import { buildKibanaURL, buildKQLFromFilter } from '@/lib/kibanaLink';
+import { buildKibanaURL } from '@/lib/kibanaLink';
+import { buildKibanaQuery, kibanaColumns } from '@/lib/kibanaQuery';
 import { logsRequestWindow, type LogsRequestWindow } from '@/lib/logsTraceWindow'; // v0.10.690; karar 11 — göreli aralık geri düşüşü
 import type { KibanaSettings } from '@/lib/types';
 import { useLogs, useLogsMyTeam, useLogsScope, useLogsSearchSettings, useLogsTracePreview, logsDocQuery } from '@/lib/queries';
 import { useQueryClient } from '@tanstack/react-query';
 import { useClusters } from '@/lib/queries/services';
-import { useLogsContext, useLogsFields, useKibanaSettings, type LogsContextParams } from '@/lib/queries/logs';
+import { cancelLogSearches, logFieldsStatus, useLogsContext, useLogsFields, useKibanaSettings, type LogsContextParams } from '@/lib/queries/logs';
 import { readLogsSample, logsSourceFieldsParam, windowCountAtFloor, LOGS_SAMPLE_MAX_FALLBACK, LOGS_SAMPLE_MIN } from '@/lib/logsSample';
 import { usePageZoomRange } from '@/lib/chart/usePageZoomRange';
 import { useUrlEnv } from '@/lib/useUrlEnv';
@@ -61,7 +65,7 @@ import { parseLogQueryError, logQueryErrorMessage } from '@/lib/logQueryError';
 import { readLogsQueryHistory, recordLogsQuery } from '@/lib/logsQueryHistory';
 import { LOGS_DEFAULT_DISPLAY, readLogsDisplay, writeLogsDisplay, pageSlice } from '@/lib/logsDisplay';
 import { traceHref } from '@/lib/traceHref'; // v0.10.1968 — trace çipi trace sayfasına
-import { DisplayOptions, LoadStatus, FieldSidebar, LogDetailSheet, LogContextSection, LogExceptionSection, TraceChip, TraceLogsView, fmtTraceDuration, HistogramMarkers } from '@/components/coremetry/logs';
+import { DisplayOptions, LoadStatus, FieldSidebar, useFieldsPanel, LogDetailSheet, LogContextSection, LogExceptionSection, TraceChip, TraceLogsView, fmtTraceDuration, HistogramMarkers } from '@/components/coremetry/logs';
 import { useSheetParam } from '@/components/coremetry/DetailSheet';
 import { AIExplainButton } from '@/components/ai/AIExplainButton';
 import { logLineSubjectOf } from '@/lib/logLineSubject';
@@ -70,7 +74,7 @@ import { groupRowsByTrace, parseLogsGroup, traceGroupSummary, NO_TRACE_GROUP } f
 import { absoluteShareHref } from '@/lib/shareUrl';
 import { resolveBusinessFields } from '@/lib/logBusinessFields'; // v0.10.1853 (dilim 2.2)
 import { businessCandidates, requestColumns, smartBusinessColumns, withSmartColumns } from '@/lib/logsSmartColumns'; // v0.10.1856 (dilim 2.5)
-import { canonicalLogColumns, toggleLogColumn } from '@/lib/logColumnAlias';
+import { canonicalLogColumns, logColumnIdOf, toggleLogColumn } from '@/lib/logColumnAlias';
 import { LogsFilterRow } from './logs/LogsFilterRow';
 import { LogsNotices } from './logs/LogsNotices';
 import { LogsTraceErrorGap } from './logs/LogsTraceErrorGap'; // 2026-12-19 audit S10
@@ -79,7 +83,9 @@ import { logRowKeyAction } from './logs/logsKeys';
 import { LogsAddFilterMenu, LogsShareMenu } from './logs/LogsActionsMenus';
 import { isDraftDirty, bareTraceIdOf } from './logs/logsQuery';
 import { pendingPills, samePills } from './logs/logsChips';
-import { LogsTableToolbar } from './logs/LogsTableToolbar';
+import { LogsTableTools, LogsLoadedRow } from './logs/LogsTableToolbar';
+import { useLongSearch } from './logs/useLongSearch';
+import './logs/logsPage.css';
 import { useAutoLoadMore } from './logs/useAutoLoadMore'; // v0.10.2238
 import { LogsExplainControl } from '@/components/coremetry/logs/LogsExplainControl'; // 2026-12-19 (S16) — tek "Logları açıkla"
 import { explainRowsOf } from '@/lib/logsExplain';
@@ -87,7 +93,7 @@ import type { LogsExplainContext, LogsPatternPick } from '@/lib/logsExplainScope
 import { LogsNLToggle, LogsNLQueryRow } from './logs/LogsNLQuery'; // Log Search 6.6
 import { applyNLToDraft } from '@/lib/logsNLQuery';
 import { parseLogsView, effectiveLogsView, writeLogsView, writeTraceView, readTraceViewTarget, logsListEnabled, type LogsView } from './logs/logsView';
-import { count as countText } from '@/lib/format/number';
+import { compact as compactText, count as countText } from '@/lib/format/number';
 
 // v0.10.1498 — Share affordance (Copy link) moved into pages/logs/LogsActionsMenus.tsx (Share ▾).
 
@@ -107,6 +113,7 @@ import { count as countText } from '@/lib/format/number';
 // answer is a narrower filter, not more scrolling.
 // Sabit boş değerler: hook verisi yokken useMemo bağımlılıkları her
 // çizimde değişmesin (2026-11-21, effect-fetch → lib/queries).
+const HIST_HIDDEN_KEY = 'logs.hist.hidden';
 const EMPTY_CLUSTERS: string[] = [];
 const EMPTY_FIELDS: string[] = [];
 const EMPTY_FIELD_TYPES: Record<string, string> = {};
@@ -904,11 +911,17 @@ function LogsInner() {
     : staticQ.isError ? { state: 'error' }
     : staticQ.data && !staticQ.isPlaceholderData ? { state: 'done', timing: staticQ.data.loadTiming }
     : null;
+  // 2026-12-31 — uzun aramada ana düğme "İptal" ("daha fazla yükle" hariç: onun kendi göstergesi var).
+  const longSearch = useLongSearch(!live && ((rowsPhase?.state === 'loading' && !cursor) || histPhase?.state === 'loading'));
+  // Grafik ve alan listesi: tarayıcıda hatırlanan görünüm tercihi, URL'ye girmez.
+  const [chartHidden, setChartHidden] = useState(() => getRaw(HIST_HIDDEN_KEY) === '1');
+  const hideChart = (hidden: boolean) => { setRaw(HIST_HIDDEN_KEY, hidden ? '1' : '0'); setChartHidden(hidden); };
+  const [fieldsOpen, setFieldsOpen] = useFieldsPanel();
   const cancelAll = () => {
     if (staticQ.isFetching && !cursor) { setRowsCanceled(true); resetPaging(); }
     if (fieldStatsFetching > 0) setFieldsPhase({ state: 'canceled' });
     setHistCancel(n => n + 1);
-    void qc.cancelQueries({ queryKey: ['logs'] });
+    cancelLogSearches(qc);
   };
 
   const data: LogsResponse | undefined | null = live
@@ -961,7 +974,7 @@ function LogsInner() {
   // Feeds the left FieldSidebar's "Available fields" group. CH
   // backend returns an empty list (its shape is fixed).
   // 2026-11-21 — effect-fetch → useLogsFields (CompactLogSearch ile aynı
-  // anahtar). Hata = boş liste / tip yok / backend '' (eski davranış).
+  // anahtar). Hata = boş liste / tip yok / backend ''; sebebi panel yazar (logFieldsStatus).
   const fieldsQ = useLogsFields();
   const fieldsData = fieldsQ.isError ? undefined : fieldsQ.data;
   const fields = fieldsData?.fields ?? EMPTY_FIELDS;
@@ -972,7 +985,7 @@ function LogsInner() {
   // v0.10.280 — alan → mapping tipi (panel tip rozeti); CH'de sabit şema.
   const fieldTypes = fieldsData?.types ?? EMPTY_FIELD_TYPES;
   // v0.10.1856 — akıllı kolonlar yalnız ES log yolunda (CH'de sessizce kapalı).
-  const fieldsBackend = fieldsData?.backend ?? '';
+  const fieldsBackend = fieldsData && !fieldsData.error ? fieldsData.backend : '';
 
   // Kibana deep-link config (v0.5.236). Loaded on mount;
   // when disabled or unconfigured, buildKibanaURL returns null
@@ -1035,21 +1048,6 @@ function LogsInner() {
     const next = { ...draft, search: '', traceId: traceHint, spanId: '' };
     resetPaging(); setDraft(next); setFilter(next); writeUrl(next, filters);
   };
-  // v0.9.302 — export what is ALREADY loaded (⋯ menüsünde, v0.10.1498). Zero
-  // backend calls; exports what the operator SEES, local narrow included.
-  const exportLoaded = (kind: 'csv' | 'ndjson') => {
-    if (kind === 'csv') downloadText(logsToCSV(logs), exportFilename('csv'), 'text/csv;charset=utf-8');
-    else downloadText(logsToNDJSON(logs), exportFilename('ndjson'), 'application/x-ndjson');
-  };
-  // v0.9.574 — Kibana derin linki: servis / trace-id / arama → KQL, pencere →
-  // zaman aralığı. v0.10.1071 / v0.10.1477 — desen ve takım süzgeci KQL'e
-  // çevrilemez (yüklem/değerler sunucuda); "aynı dilim" sözü tutmayacaksa
-  // bağlantı yok. Settings → Kibana boşsa buildKibanaURL null döner.
-  const kibanaHref = (filter.pattern || filter.team || scopeParam) ? null : buildKibanaURL(kibana, {
-    fromNs: from ?? undefined,
-    toNs: to ?? undefined,
-    kql: buildKQLFromFilter({ ...filter, search: compiledSearch }),
-  });
 
   // Commit a new pill set: state + paging + URL in one step. Every
   // pill mutation (add/negate/disable/remove) is an auto-apply —
@@ -1074,10 +1072,10 @@ function LogsInner() {
   // Discover pills). Operator clicks ⊕ on any attribute → adds a
   // pill; ⊖ → adds a negated pill. Toggle semantics (same polarity
   // removes, opposite flips) live in lib/logFilters.ts.
-  const addFromRow      = (key: string, value: string) => applyPillsNow(fs => toggleFilter(fs, key, value, false));
+  const addFromRow      = (key: string, value: string) => { noteFieldUse(key); applyPillsNow(fs => toggleFilter(fs, key, value, false)); };
   // v0.9.1217 — varlık pill'i (alan paneli ∃ düğmeleri).
-  const existsFromPanel = (key: string, negated: boolean) => applyPillsNow(fs => toggleExistsFilter(fs, key, negated));
-  const excludeFromRow  = (key: string, value: string) => applyPillsNow(fs => toggleFilter(fs, key, value, true));
+  const existsFromPanel = (key: string, negated: boolean) => { noteFieldUse(key); applyPillsNow(fs => toggleExistsFilter(fs, key, negated)); };
+  const excludeFromRow  = (key: string, value: string) => { noteFieldUse(key); applyPillsNow(fs => toggleFilter(fs, key, value, true)); };
   // v0.8.406 — trace-only toggle. Auto-applies (facet-chip semantics,
   // not draft/Search): state + paging + URL in one step so Copy link
   // reproduces the view.
@@ -1222,9 +1220,36 @@ function LogsInner() {
   const viewCols = useMemo(() => canonicalLogColumns(withSmartColumns(logCols, smartCols)), [logCols, smartCols]);
   // v0.10.1856 — düzenleme GÖRÜNEN küme üzerinde (akıllı kolon kaldırılabilir).
   const removeColumn = (id: string) => changeCols(viewCols.filter(c => c !== id));
+  // Eklenen sütun "Popüler alanlar" sayacına yazılır (lib/logFieldUsage).
+  const editCols = (next: string[]) => {
+    for (const c of next) if (!viewCols.includes(c)) noteFieldUse(c);
+    changeCols(next);
+  };
   const toggleColumn = (id: string) => {
+    if (!viewCols.includes(logColumnIdOf(id))) noteFieldUse(id);
     changeCols(toggleLogColumn(viewCols, id));
   };
+  // v0.9.302 — export what is ALREADY loaded (⋯ menüsünde, v0.10.1498). Zero
+  // backend calls; exports what the operator SEES, local narrow included.
+  const exportLoaded = (kind: 'csv' | 'ndjson') => {
+    // 2026-12-31 — ekrandaki sütunlar; açılmış satırın tam dokümanı varsa o yazılır.
+    const rows = logs.map(r => { const f = fullDocs[r.id]; return f && f !== 'error' ? f : r; });
+    if (kind === 'csv') downloadText(logsToCSV(rows, viewCols), exportFilename('csv'), 'text/csv;charset=utf-8');
+    else downloadText(logsToNDJSON(rows), exportFilename('ndjson'), 'application/x-ndjson');
+  };
+  // v0.9.574 — Kibana derin linki: servis / trace-id / arama + pencere.
+  // v0.10.1071 / v0.10.1477 — desen ve takım süzgeci taşınamaz (yüklem/değerler
+  // sunucuda); "aynı dilim" sözü tutmayacaksa bağlantı yok. Settings → Kibana
+  // boşsa buildKibanaURL null döner. 2026-12-31 — bağlantının kendi yazıcısı
+  // (KQL ya da Lucene) ve tablonun sütunları; Coremetry sorgusu değişmez.
+  const kibanaHref = useMemo(() => {
+    if (filter.pattern || filter.team || scopeParam) return null;
+    const { language, query } = buildKibanaQuery({ ...filter, pills: filters, lucene: lang === 'lucene' });
+    return buildKibanaURL(kibana, {
+      fromNs: from ?? undefined, toNs: to ?? undefined, kql: query, language,
+      columns: kibanaColumns(viewCols, loadedRows, fields),
+    });
+  }, [filter, filters, scopeParam, lang, kibana, from, to, viewCols, loadedRows, fields]);
   // v0.10.1899 (Log Search Faz 5 dilim 5.2) — paylaşılan link göndericinin
   // gördüğü tabloyu taşır (URL'de olmayan görünüm anahtarları linke eklenir).
   const shareView = useMemo(() => ({ display, sample, cols: viewCols, range }), [display, sample, viewCols, range]);
@@ -1480,6 +1505,16 @@ function LogsInner() {
       returnFocusRef: narrowRef,
     };
 
+  // v0.10.1501 — "N hits": liste sorgusunun toplamı (ES track_total_hits
+  // tavanında alt sınır → "10,000+"; CH'de gerçek count()). Pager'ın `count`
+  // beyanıyla aynı kaynak. Desen görünümünde ve canlı kuyrukta liste koşmaz →
+  // sayı yok (uydurulmaz).
+  const hitsLabel = !live && staticQ.data && view === 'logs'
+    ? (windowTotal !== undefined
+      ? uiTIn(uiLang, 'ui.m.hitsN', { n: (windowTotal >= 1e6 ? compactText : countText)(windowTotal, uiLang) }) // tam sayı ipucunda
+      : `≥ ${uiTIn(uiLang, 'ui.m.hitsN', { n: countText(loadedRows.length, uiLang) })}`)
+    : '';
+
   // Level facet chips (prototype LogsView .logbar/.facet/.lvl).
   // Each chip drives the EXISTING min-severity filter
   // (filter.severity) and carries a live count from the
@@ -1518,30 +1553,24 @@ function LogsInner() {
     const levelChip = (keyName: string, count: number, title: string, children: ReactNode) => {
       const on = activeKey === keyName;
       return (
-        <Chip key={keyName} pill active={on}
-          title={title}
+        <Chip key={keyName} pill active={on} className="ld-lv"
+          title={facetLoading ? title : `${title} · ${countText(count, uiLang)}`}
           onClick={() => setSeverity(keyName === 'all' ? 0 : LVL_FACETS.find(f => f.key === keyName)!.min)}>
           {children}
-          <span style={{
-            fontFamily: 'var(--font-mono)',
-            fontSize: 10.5, color: on ? 'var(--accent2)' : 'var(--text3)',
-          }}>
-            {facetLoading ? '·' : countText(count, uiLang)}
-          </span>
+          {/* 2026-12-31 — kısa sayı (tek başlık satırı); tam sayı ipucunda. "Tümü" yanındaki kayıt sayısını yinelemez. */}
+          {!(keyName === 'all' && hitsLabel) && (
+            <span className={`ld-lv-n ld-lv-n-${keyName}`}>{facetLoading ? '·' : compactText(count, uiLang)}</span>
+          )}
         </Chip>
       );
     };
     return (
       <div role="group" aria-label={uiTIn(uiLang, 'ui.m.filterByLogLevel')} className="ld-levels">
         {levelChip('all', facetCounts.all, uiTIn(uiLang, 'ui.m.showAllSeverities'),
-          <span style={{ color: activeKey === 'all' ? 'var(--accent2)' : 'var(--text2)' }}>{uiTIn(uiLang, 'ui.m.all')}</span>)}
+          <span>{uiTIn(uiLang, 'ui.m.all')}</span>)}
         {LVL_FACETS.map(f => levelChip(f.key, facetCounts[f.key] ?? 0,
           uiTIn(uiLang, 'ui.m.showLevelAbove', { a: f.label, b: f.min }),
-          <span className={`badge ${
-            f.key === 'error' ? 'b-err'
-            : f.key === 'warn' ? 'b-warn'
-            : f.key === 'info' ? 'b-info'
-            : 'b-gray'}`}>{f.label}</span>))}
+          <span className={`ld-lv-${f.key}`}>{f.label}</span>))}
         {!volumeEnabled && (
           <span className="ld-levels-note">
             {uiTIn(uiLang, 'ui.m.countsNeedABoundedTimeRange')}
@@ -1555,16 +1584,6 @@ function LogsInner() {
       </div>
     );
   })();
-
-  // v0.10.1501 — "N hits": liste sorgusunun toplamı (ES track_total_hits
-  // tavanında alt sınır → "10,000+"; CH'de gerçek count()). Pager'ın `count`
-  // beyanıyla aynı kaynak. Desen görünümünde ve canlı kuyrukta liste koşmaz →
-  // sayı yok (uydurulmaz).
-  const hitsLabel = !live && staticQ.data && view === 'logs'
-    ? (windowTotal !== undefined
-      ? uiTIn(uiLang, 'ui.m.hitsN', { n: countText(windowTotal, uiLang) })
-      : `≥ ${uiTIn(uiLang, 'ui.m.hitsN', { n: countText(loadedRows.length, uiLang) })}`)
-    : '';
 
   return (
     <>
@@ -1587,8 +1606,28 @@ function LogsInner() {
           forcedLucene={lang === 'lucene'} onToggleLang={toggleLang}
           queryError={staticQ.isError ? queryErr : null} sentQuery={compiledSearch}
           lint={queryLint} onLint={setQueryLint}
-          onApply={apply} onRefresh={refresh} dirty={draftDirty} to={to} pending={pillsDirty}
+          onApply={apply} onRefresh={refresh} dirty={draftDirty} to={to}
           live={live} onToggleLive={toggleLive} liveGap={liveGap}
+          longSearch={longSearch} onCancel={cancelAll}
+          filterRow={(
+            <LogsFilterRow
+              filter={filter}
+              onClearTrace={clearTraceLock} onClearPattern={clearPattern} onToggleHasTrace={toggleHasTrace}
+              myTeamName={myTeamName} teamGate={scopeGate || scopeParam === 'mine'}
+              scope={scopeData?.available && scopeData.scoped && !filter.service && urlScope !== '' ? {
+                mode: scopeParam === 'mine' ? 'mine' : 'all', count: scopeData.services.length + (scopeData.trimmed ?? 0), team: scopeData.team,
+                onMine: () => setScopeMode('mine'), onAll: () => setScopeMode('all'),
+              } : undefined}
+              teamPickerOpen={teamPickerOpen} teamDraft={teamDraft} onTeamDraft={setTeamDraft}
+              onToggleTeamPicker={() => { setTeamDraft(filter.team); setTeamPickerOpen(o => !o); }}
+              onSetTeam={t => { setTeam(t); setTeamPickerOpen(false); }}
+              onClearTeam={clearTeam}
+              filters={draftPills} pending={pendingPills(draftPills, filters)} unapplied={pillsDirty} onPills={editPills} onApply={apply}
+              fields={fields} types={fieldTypes}
+              since={autocompleteSince}
+              compiledSearch={compiledSearch}
+              traceHint={traceHint} onUseTraceHint={applyTraceHint} />
+          )}
           addFilter={(
             <LogsAddFilterMenu
               traceIdDraft={draft.traceId} onTraceIdDraft={v => setDraft({ ...draft, traceId: v })}
@@ -1611,23 +1650,6 @@ function LogsInner() {
           <LogsNLQueryRow fields={fields} onClose={() => setNlOpen(false)}
             onUse={(q, sev) => setDraft(d => applyNLToDraft(d, q, sev))} />
         )}
-        <LogsFilterRow
-          filter={filter}
-          onClearTrace={clearTraceLock} onClearPattern={clearPattern} onToggleHasTrace={toggleHasTrace}
-          myTeamName={myTeamName} teamGate={scopeGate || scopeParam === 'mine'}
-          scope={scopeData?.available && scopeData.scoped && !filter.service && urlScope !== '' ? {
-            mode: scopeParam === 'mine' ? 'mine' : 'all', count: scopeData.services.length + (scopeData.trimmed ?? 0), team: scopeData.team,
-            onMine: () => setScopeMode('mine'), onAll: () => setScopeMode('all'),
-          } : undefined}
-          teamPickerOpen={teamPickerOpen} teamDraft={teamDraft} onTeamDraft={setTeamDraft}
-          onToggleTeamPicker={() => { setTeamDraft(filter.team); setTeamPickerOpen(o => !o); }}
-          onSetTeam={t => { setTeam(t); setTeamPickerOpen(false); }}
-          onClearTeam={clearTeam}
-          filters={draftPills} pending={pendingPills(draftPills, filters)} onPills={editPills} onApply={apply}
-          fields={fields} types={fieldTypes}
-          since={autocompleteSince}
-          compiledSearch={compiledSearch}
-          traceHint={traceHint} onUseTraceHint={applyTraceHint} />
         <LogsNotices live={live} env={env} team={filter.team} severity={filter.severity} hasTrace={filter.hasTrace}
           scopeFallback={scopeDecision.kind === 'fallback-all' ? scopeDecision.reason : ''} /* v0.10.1868 */
           data={live ? liveNotes : staticQ.data} />
@@ -1647,11 +1669,16 @@ function LogsInner() {
             was here before, unchanged. */}
         <div className="ld-body">
           <FieldSidebar
+            open={fieldsOpen} onOpenChange={setFieldsOpen} externalToggle /* ☰ görünüm satırında */
             paused={scopeGate} /* v0.10.1857 — servis seçilmeden alan istatistiği yok (risk #2) */
             businessFields={businessFields}
             fields={fields}
             fieldsTotal={fieldsTotal}
             types={fieldTypes}
+            noValues={fieldsData?.noValues}
+            status={logFieldsStatus(fieldsQ)}
+            rows={loadedRows}
+            canToggleColumn={isRemovableLogColumn}
             columns={viewCols}
             scope={fieldStatsScope}
             onToggleColumn={toggleColumn}
@@ -1687,14 +1714,15 @@ function LogsInner() {
           paused={scopeGate} /* v0.10.1855 — kapsam kararı beklenirken / servis seçilmeden fetch yok */
           regions={marks.regions} /* v0.10.1895 — işaretler */
           onRegionClick={rg => { const mk = marks.markers.find(x => x.key === rg.id); if (mk) zoomToMarker(mk.tsNs); }}
+          chartHidden={chartHidden} onChartHidden={hideChart}
           height={96} /* v0.10.1501 — Discover yoğunluğu; diğer çağıranlar 140 */
           headerLeft={(
             <>
-              {hitsLabel && <span className="ld-hits" data-testid="logs-hits">{hitsLabel}</span>}
+              {hitsLabel && <span className="ld-hits" data-testid="logs-hits" title={windowTotal !== undefined ? countText(windowTotal, uiLang) : undefined}>{hitsLabel}</span>}
               {levelChips}
             </>
           )} />
-        <HistogramMarkers markers={marks.markers} truncated={marks.truncated} onPick={mk => zoomToMarker(mk.tsNs)} />
+        {!chartHidden && <HistogramMarkers markers={marks.markers} truncated={marks.truncated} onPick={mk => zoomToMarker(mk.tsNs)} />}
 
         {/* v0.10.1499 (Discover dilim 2) — görünüm anahtarı: Logs | Desenler |
             Şablonlar, mevcut `?panel=` üzerinde (yeni param yok, replace:true).
@@ -1702,6 +1730,9 @@ function LogsInner() {
             o arada KOŞMAZ (logsListEnabled); histogram + seviye çipleri her
             görünümde bağlamdır. Canlı kuyrukta desen görünümleri kapalı. */}
         <div className="ld-viewbar">
+          <ShadcnButton variant="outline" size="icon-sm" aria-pressed={fieldsOpen} onClick={() => setFieldsOpen(!fieldsOpen)}
+            aria-label={t(fieldsOpen ? 'logs.x.hideFields' : 'logs.x.showFields', uiLang)} title={t(fieldsOpen ? 'logs.x.hideFields' : 'logs.x.showFields', uiLang)}
+            data-testid="logs-fields-toggle"><PanelLeft /></ShadcnButton>
           <SegmentedControl<LogsView> aria-label={t('logs.x.view', uiLang)} size="sm"
             value={view} onChange={setView}
             options={[
@@ -1711,6 +1742,21 @@ function LogsInner() {
               // v0.10.1889 (3.6) — yalnız bir trace açıkken (URL `trace=`).
               ...(traceTarget ? [{ value: 'trace' as const, label: 'Trace', title: t('logs.x.waterfall', uiLang) }] : []),
             ]} />
+          {/* Tablo araçları yalnız Logs görünümünde; desen görünümünün kendi "Açıkla"sı var. */}
+          {view === 'logs' && (
+            <LogsTableTools
+              explain={<LogsExplainControl ctx={explainCtx} surface="logs" disabled={live || scopeGate} slim />}
+              columns={viewCols} fields={fields} fieldsTotal={fieldsTotal} onColumns={editCols}
+              display={<DisplayOptions value={display} onChange={setDisplay}
+                order={live ? undefined : { asc, onToggleAsc: toggleAsc }}
+                group={live ? undefined : { on: groupMode === 'trace', disabled: !data || loadedRows.length === 0, onChange: setGroupMode }}
+                sample={{ value: sample, min: LOGS_SAMPLE_MIN, max: maxSample, onChange: n => {
+                  resetPaging();
+                  setSearchParams(prev => { const p = new URLSearchParams(prev); p.set('smp', String(n)); return p; }, { replace: true });
+                  displayPref.save(viewToPref(display, n)); // v0.10.1832
+                } }} />}
+              exportCount={data ? logs.length : 0} onExport={exportLoaded} />
+          )}
         </div>
         {view === 'trace' ? (
           traceTarget && (
@@ -1730,23 +1776,12 @@ function LogsInner() {
             )} />
         ) : (<>
 
-        {/* v0.10.1502 (Discover dilim 4) — tablonun araç satırı: yerel daraltma
-            (v0.9.294, yeni sorgu yok) · Columns ▾ · ⤶ sar · sıra · dışa aktarma ⋯.
-            Sütun değişikliği tek yoldan (changeCols). */}
-        <LogsTableToolbar
+        <LogsLoadedRow
           loadedCount={data ? loadedRows.length : 0} shownCount={data ? logs.length : 0}
           narrow={narrow} onNarrow={v => { setNarrow(v); setPage(0); }} narrowRef={narrowRef}
           critOnly={critOnly} critAvailable={hasExceptions || critOnly} onCritOnly={v => { setCritOnly(v); setPage(0); }}
-          groupByTrace={groupMode === 'trace'} onGroupByTrace={setGroupMode}
-          columns={viewCols} fields={fields} onColumns={changeCols}
-          display={<DisplayOptions value={display} onChange={setDisplay}
-            sample={{ value: sample, min: LOGS_SAMPLE_MIN, max: maxSample, onChange: n => {
-              resetPaging();
-              setSearchParams(prev => { const p = new URLSearchParams(prev); p.set('smp', String(n)); return p; }, { replace: true });
-              displayPref.save(viewToPref(display, n)); // v0.10.1832
-            } }} />}
-          live={live} asc={asc} onToggleAsc={toggleAsc}
-          status={live ? undefined : (
+          grouped={groupMode === 'trace'} onUngroup={() => setGroupMode(false)}>
+          {!live && (
             <LoadStatus onCancel={cancelAll} items={[
               { key: 'rows', label: t('logs.x.rows', uiLang), phase: rowsPhase },
               { key: 'histogram', label: 'Histogram', phase: histPhase },
@@ -1754,8 +1789,8 @@ function LogsInner() {
               { key: 'fields', label: t('logs.x.fieldStats', uiLang), phase: fieldsPhase },
             ]} />
           )}
-          explain={<LogsExplainControl ctx={explainCtx} surface="logs" disabled={live || scopeGate} />}
-          onExport={exportLoaded} />
+          <LogsKeyHints />
+        </LogsLoadedRow>
         {/* v0.10.967 — tablo HER durumda (başlık kalır); durum satırı
             logsState'ten. Pager eskisi gibi yalnız satır varken. */}
         <LogTable logs={shownLogs} nav={tableNav} state={logsState}
@@ -1798,7 +1833,7 @@ function LogsInner() {
           expandedIds={expanded}
           onToggleExpand={toggleRow}
           extraExpanded={l => (l.partial ? (
-            <span className="ld-tbar-note" role="status">
+            <span className="ld-note" role="status">
               {fullDocs[l.id] === 'error'
                 ? t('logs.x.fullPartial', uiLang)
                 : t('logs.x.fullLoadingShort', uiLang)}
@@ -1807,6 +1842,8 @@ function LogsInner() {
           onFilterAdd={addFromRow}
           onFilterExclude={excludeFromRow}
           onToggleColumn={toggleColumn}
+          discover /* 2026-12-31 — ms'li zaman, satır içi alan süzme, açık kaynak alanları */
+          onFieldExists={key => existsFromPanel(key, false)}
           onTracePeek={tid => setPeekTraceId(tid)}
           onContextOpen={openContext}
           permalink={l => buildDocPermalink(l, env)}
@@ -1870,7 +1907,6 @@ function LogsInner() {
               ) : undefined
             } />
         )}
-        {!live && <LogsKeyHints />}
         </>)}
           </div>
         </div>

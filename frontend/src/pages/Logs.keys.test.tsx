@@ -87,13 +87,16 @@ const RANGE = 'custom:1759494780000-1759497240000';
 beforeEach(() => { setUserLang('tr'); });
 
 describe('/logs klavye f / e / t (v0.10.1857)', () => {
-  it('yardım kaynağında yalnız sayfa bağlıyken; ipucu satırı tablonun altında', async () => {
+  it('yardım kaynağında yalnız sayfa bağlıyken; ipuçları klavye simgesinde', async () => {
     const before = listShortcuts().filter(s => s.group === 'Logs');
     expect(before).toHaveLength(0);
     await mountLogs(`/logs?range=${RANGE}`);
     const keys = listShortcuts().filter(s => s.group === 'Logs').map(s => s.keys).sort();
     expect(keys).toEqual(['e', 'f', 't']);
-    expect(host!.querySelector('[data-testid="logs-key-hints"]')!.textContent).toContain("trace'e git");
+    // 2026-12-31 — ipuçları klavye simgesinde açılır (satır değil).
+    expect(document.querySelector('[data-testid="logs-key-hints"]')).toBeNull();
+    await act(async () => { host!.querySelector<HTMLElement>('[data-testid="logs-keys-trigger"]')!.click(); });
+    expect(document.querySelector('[data-testid="logs-key-hints"]')!.textContent).toContain("trace'e git");
     act(() => { root?.unmount(); }); host?.remove(); root = null; host = null;
     expect(listShortcuts().filter(s => s.group === 'Logs')).toHaveLength(0);
   });

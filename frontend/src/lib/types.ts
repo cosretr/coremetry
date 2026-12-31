@@ -5067,6 +5067,29 @@ export interface NotificationLogEntry {
 // /api/logs/fieldstats (v0.8.255) — top values of one field in the
 // current slice, for the fields-panel accordion. total = docs the
 // top values were drawn from (buckets + remainder) → % denominators.
+/** Alan listesi neden okunamadı — internal/api/logs_fields_search.go logsFieldsError. */
+export interface LogFieldsError { kind: 'unauthorized' | 'timeout' | 'unreachable' | 'error'; message: string }
+
+/** GET /api/logs/fields. error doluysa liste okunamamıştır (HTTP 200, saklanmaz). */
+export interface LogFieldsResponse {
+  fields: string[];
+  total?: number;
+  types?: Record<string, string>;
+  /** Üst değeri sayılamayan alanlar (düz metin …): değer isteği atılmaz. */
+  noValues?: string[];
+  backend: string;
+  error?: LogFieldsError;
+}
+
+/** GET /api/logs/fields/search — kırpılmamış listede arama, en çok 100 sonuç. */
+export interface LogFieldSearchResponse {
+  fields: string[];
+  matched: number;
+  types?: Record<string, string>;
+  noValues?: string[];
+  error?: LogFieldsError;
+}
+
 export interface LogFieldStats {
   field: string;
   total: number;
@@ -5084,6 +5107,8 @@ export interface LogFieldStats {
   /** v0.10.1852 — ES random_sampler ile sayıldı (sayımlar örnek içi, yüzdeler tutarlı); CH yolunda hiç gelmez. */
   sampled?: boolean;
   probability?: number;
+  /** Üst değer neden hesaplanmadı (metin alanı …); boş `values` "değer yok" demek değildir. */
+  noValues?: 'text' | 'type' | 'unknown';
 }
 
 /** v0.10.415 — GET /api/logs/context. degraded: yavaş/erişilemeyen backend → 200 + boş yarılar (api_logs.go). */

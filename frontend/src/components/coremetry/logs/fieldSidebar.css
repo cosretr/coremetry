@@ -1,0 +1,7 @@
+/* FieldSidebar satırı — bileşenle birlikte (tembel) yüklenir, giriş CSS'ine girmez. */
+.fs-row { display: flex; align-items: center; content-visibility: auto; contain-intrinsic-size: 0 24px; }
+.fs-row > .fs-name { flex: 1 1 0; min-width: 0; }
+/* + / − : fareyle, klavye odağında ve dokunmatikte görünür; seçili alanda hep. */
+.fs-row > .fs-col { flex: none; opacity: 0; }
+.fs-row:hover > .fs-col, .fs-row:focus-within > .fs-col, .fs-row > .fs-col.is-on { opacity: 1; }
+@media (hover: none) { .fs-row > .fs-col { opacity: 1; } }

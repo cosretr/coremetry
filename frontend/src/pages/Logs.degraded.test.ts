@@ -37,7 +37,7 @@ describe('degraded log backend surfaces (B1)', () => {
     const src = read('../components/coremetry/logs/FieldSidebar.tsx'); // v0.10.1853
     expect(src).toContain('d?.degraded &&');
     expect(src).toContain('d?.partial &&');
-    expect(src).toContain('d && !d.degraded && d.values.length === 0');
+    expect(src).toContain('d && !none && !d.degraded && d.values.length === 0');
   });
   it('LogContextModal: degraded state okunur, sıfırlanır, çizilir', () => {
     const src = read('../components/LogContextModal.tsx');

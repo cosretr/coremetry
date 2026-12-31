@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
-  LEVEL_FIELDS, LOG_ENV_SUFFIXES, SERVICE_FIELDS, SPAN_FIELDS, TRACE_FIELDS,
+  LEVEL_FIELDS, LOG_ENV_SUFFIXES, SERVICE_FIELDS, SHORT_FIELDS, SPAN_FIELDS, TRACE_FIELDS,
   kqlAnyField, serviceValues, stripLogEnvSuffix,
 } from './logFieldAliases';
 
@@ -92,6 +92,17 @@ describe('Go ↔ TS alan adı aynası', () => {
 
   it('LEVEL_FIELDS backend alias\'ını kapsıyor', () => {
     for (const f of alias('level')) expect(LEVEL_FIELDS as readonly string[]).toContain(f);
+  });
+
+  it('SHORT_FIELDS sunucunun bütün kısa adlarını ve alanlarını kapsıyor', () => {
+    const table = es.slice(es.indexOf('aliases := map[string][]string{'), es.indexOf('existsRe.ReplaceAllStringFunc'));
+    const rows = [...table.matchAll(/^\s*"(\w+)":\s*(?:\{([^}]*)\}|esNamespaceFields)/gm)];
+    expect(rows.map(r => r[1]).sort()).toEqual(Object.keys(SHORT_FIELDS).sort());
+    for (const [, key, body] of rows) {
+      const fields = body === undefined ? quoted(block(stripGoComments(GO('es_group_fields.go')), 'esNamespaceFields = ')) : quoted(body);
+      expect(fields.length).toBeGreaterThan(0);
+      for (const f of fields) expect(SHORT_FIELDS[key], `${key} → ${f}`).toContain(f);
+    }
   });
 
   // env_suffix.go zaten "podWorkload.ts ile AYNI küme" diyor; üçüncü

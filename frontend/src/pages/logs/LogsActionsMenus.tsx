@@ -197,7 +197,7 @@ export function LogsExportMenu(p: LogsExportMenuProps) {
   // matches the screen (local narrow filter included). A synchronous
   // unbounded export is deliberately not offered.
   const exportTitle = p.exportCount > 0
-    ? `Downloads the ${n} rows currently in the page — not the whole query. Load more first if you need more, or narrow the query.`
+    ? tr('logs.dv.exportLoadedTitle').replace('{n}', n)
     : tr('logs.dv.exportNone');
   const pick = (kind: 'csv' | 'ndjson') => () => { setOpen(false); p.onExport(kind); };
   return (
@@ -217,6 +217,9 @@ export function LogsExportMenu(p: LogsExportMenuProps) {
           onClick={pick('ndjson')}>
           {uiT('ui.m.exportNdjson')}{n})
         </MenuItem>
+        <div role="presentation" className="px-3 pt-1 pb-2 text-[length:var(--fs-xs)] text-(--text3)" data-testid="logs-export-note">
+          {tr('logs.dv.exportLoadedNote')}
+        </div>
       </Popover>
     </>
   );

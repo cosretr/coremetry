@@ -30,7 +30,8 @@ describe('Logs ↻ refresh (B3)', () => {
     const j = bar.indexOf("aria-label={tl('logs.qb.refresh', lang)}");
     expect(j).toBeGreaterThan(0);
     const btn = bar.slice(j - 120, j + 400);
-    expect(btn).toContain('{refreshMode ? (');
+    // 2026-12-31 — uzun aramada aynı yerde "İptal" önce gelir.
+    expect(btn).toContain(': refreshMode ? (');
     expect(btn).toContain('onClick={p.onRefresh}');
     expect(btn).toContain('fmtClock(p.to / 1e6)');
   });
