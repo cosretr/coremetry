@@ -188,9 +188,7 @@ func (r *AlertVMReader) discover(ctx context.Context, vm REDVM, env string, vnow
 	queries := 0
 	for fi := range vmREDFamilies {
 		r.src.refreshMeta(ctx, vm, fi, lm, env, vnow)
-		queries += r.src.refreshStatusWith(ctx, vm, fi, vnow, func(c context.Context, q string, at time.Time) ([]chstore.SpanMetricSeries, error) {
-			return instantWhole(c, vm, q, at)
-		})
+		queries += r.src.refreshStatus(ctx, vm, fi, vnow)
 		queries += r.refreshPresence(ctx, vm, fi, vnow)
 	}
 	return queries

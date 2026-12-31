@@ -88,19 +88,3 @@ func TestAlertVMCutAnswerIsNotAMeasurement(t *testing.T) {
 		}
 	}
 }
-
-// Anomali dedektörünün değer okumaları hâlâ kesik: durum kümesi de aynı
-// tavanda kalır, ölçülmeyen servis VM'e geçip 0 okunmaz.
-func TestREDStatusSetKeepsDetectorCap(t *testing.T) {
-	vm := fleetFake(1400)
-	r := newTestAlertReader(vm, "auto")
-	r.Prepare(context.Background(), nil, alertTestNow)
-	if n := len(r.src.meta[0].statusSvc); n != 1400 {
-		t.Fatalf("alarm okuyucusu tam okumalı: %d", n)
-	}
-	r.src.meta[0].statusSvc = nil
-	r.src.refreshStatus(context.Background(), vm, 0, alertTestNow)
-	if n := len(r.src.meta[0].statusSvc); n != promapi.MaxSeriesParsed {
-		t.Errorf("anomali dedektörünün kümesi: %d", n)
-	}
-}

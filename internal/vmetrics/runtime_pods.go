@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/promapi"
 )
 
 // RuntimePodGroupBy — service first, then the pod identity candidates
@@ -116,8 +117,34 @@ func JoinGCSeries(sums, cnts []chstore.SpanMetricSeries, windowSec float64) ([]c
 	return pauses, acts, nil
 }
 
+// gcPodSeriesCap — one series per pod; promapi.MaxBodyBytes holds as well.
+const gcPodSeriesCap = 40_000
+
+// queryWhole — QueryMetric that is complete or promapi.ErrTooLarge. The plain
+// read keeps the first 1000 series and says nothing (v1.0.32).
+func (s *Service) queryWhole(ctx context.Context, f chstore.MetricQueryFilter) ([]chstore.SpanMetricSeries, error) {
+	cfg, err := s.ready()
+	if err != nil {
+		return nil, err
+	}
+	f = normalizeQueryWindow(f)
+	q, err := buildPromQL(f, promOptions(cfg))
+	if err != nil {
+		return nil, err
+	}
+	d, err := s.runRangeQueryDetailed(ctx, cfg, q, f)
+	if err != nil {
+		return nil, err
+	}
+	if d.Truncated {
+		return nil, promapi.TooManySeries("victoriametrics", max(f.MaxSeries, promapi.MaxSeriesParsed))
+	}
+	return d.Series, nil
+}
+
 // JVMGCPodStats — GC pause + activity per (service, pod) over [from,to]
-// from the jvm.gc.duration histogram's _sum / _count increase.
+// from the jvm.gc.duration histogram's _sum / _count increase. Every pod or an
+// error: a caller closes the problem of a pod that is missing from the answer.
 func (s *Service) JVMGCPodStats(ctx context.Context, from, to time.Time) ([]chstore.CapacitySample, []chstore.GCActivitySample, error) {
 	win := to.Sub(from)
 	if win <= 0 {
@@ -130,16 +157,17 @@ func (s *Service) JVMGCPodStats(ctx context.Context, from, to time.Time) ([]chst
 		To:            to,
 		StepSeconds:   int(win.Seconds()),
 		MaxDataPoints: 2,
+		MaxSeries:     gcPodSeriesCap,
 	}
 	sumF := base
 	sumF.Name = "jvm_gc_duration_seconds_sum"
 	cntF := base
 	cntF.Name = "jvm_gc_duration_seconds_count"
-	sums, err := s.QueryMetric(ctx, sumF)
+	sums, err := s.queryWhole(ctx, sumF)
 	if err != nil {
 		return nil, nil, fmt.Errorf("vm gc sum: %w", err)
 	}
-	cnts, err := s.QueryMetric(ctx, cntF)
+	cnts, err := s.queryWhole(ctx, cntF)
 	if err != nil {
 		return nil, nil, fmt.Errorf("vm gc count: %w", err)
 	}

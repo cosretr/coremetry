@@ -387,17 +387,10 @@ func (s *vmREDSource) resolveEnv(ctx context.Context, vm REDVM, f vmREDFamily, l
 	return matcher, "", nil
 }
 
-// refreshStatus — durum-etiketli servis kümesi (vmStatusTTL). Döner: sorgu sayısı.
+// refreshStatus — durum-etiketli servis kümesi (vmStatusTTL). Döner: sorgu
+// sayısı. Değer okumaları gibi TAM okunur: kümede olup değeri kesilen servis
+// 0 hata okunurdu (v1.0.32).
 func (s *vmREDSource) refreshStatus(ctx context.Context, vm REDVM, fi int, vnow time.Time) int {
-	return s.refreshStatusWith(ctx, vm, fi, vnow, vm.QueryPromQLInstant)
-}
-
-// refreshStatusWith — read: kümenin okuması. Alarm okuyucusu tam okur
-// (instantWhole); anomali dedektörünün DEĞER okumaları hâlâ 1.000 seride
-// kesildiği için onun kümesi de aynı tavanda kalır: ölçülmeyen servis VM'e
-// geçip 0 okunmasın (v1.0.29).
-func (s *vmREDSource) refreshStatusWith(ctx context.Context, vm REDVM, fi int, vnow time.Time,
-	read func(context.Context, string, time.Time) ([]chstore.SpanMetricSeries, error)) int {
 	m := &s.meta[fi]
 	if !m.ok || len(m.scope.StatusLabels) == 0 {
 		return 0
@@ -411,7 +404,7 @@ func (s *vmREDSource) refreshStatusWith(ctx context.Context, vm REDVM, fi int, v
 	}
 	qctx, cancel := context.WithTimeout(ctx, vmQueryTimeout)
 	defer cancel()
-	ser, err := read(qctx, q, vnow)
+	ser, err := instantWhole(qctx, vm, q, vnow)
 	if err != nil {
 		if m.statusSvc != nil && vnow.Sub(m.statusAt) < vmMetaStale {
 			return 1
@@ -492,7 +485,7 @@ func (s *vmREDSource) refreshSelection(ctx context.Context, vm REDVM, vnow time.
 	anchor := vnow.Unix()
 	qctx, cancel := context.WithTimeout(ctx, vmQueryTimeout)
 	defer cancel()
-	ser, err := vm.QueryPromQLInstant(qctx, vmEndpointSelectExpr(vmREDFamilies[0], base, s.topN, anchor), vnow)
+	ser, err := instantWhole(qctx, vm, vmEndpointSelectExpr(vmREDFamilies[0], base, s.topN, anchor), vnow)
 	if err != nil {
 		if s.sel.keys != nil && m.scope.Select != "" && vnow.Sub(s.sel.at) < vmMetaStale {
 			return 1, len(s.sel.keys) // eski seçim geçerli
@@ -557,6 +550,8 @@ type vmResult struct {
 	p   vmPlanned
 	ser []chstore.SpanMetricSeries
 	err error
+	// split — cevap sığmadı, yerine parçaları okundu (parçalar ayrı sonuç).
+	split bool
 }
 
 // execute — planı sınırlı paralellikle koşar, sonuçları TEK goroutine'de
@@ -565,7 +560,7 @@ func (s *vmREDSource) execute(ctx context.Context, vm REDVM, plan []vmPlanned, v
 	if len(plan) == 0 {
 		return 0, 0, 0, ""
 	}
-	res := make([]vmResult, len(plan))
+	res := make([][]vmResult, len(plan))
 	sem := make(chan struct{}, vmConcurrency)
 	var wg sync.WaitGroup
 	for i, p := range plan {
@@ -574,32 +569,35 @@ func (s *vmREDSource) execute(ctx context.Context, vm REDVM, plan []vmPlanned, v
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			from := time.Unix(p.group.RefStart, 0)
-			to := from.Add(time.Duration(p.group.Len*vmStepS) * time.Second)
-			qctx, cancel := context.WithTimeout(ctx, vmQueryTimeout)
-			defer cancel()
-			ser, err := vm.QueryPromQLRange(qctx, p.query, from, to, vmStepS, vmMaxPoints)
-			res[i] = vmResult{p: p, ser: ser, err: err}
+			res[i] = readGroup(ctx, vm, p, vmMaxSplits, func(offs []int64) string {
+				q, _ := vmREDQuery(vmREDFamilies[p.fam], p.kind, s.meta[p.fam].scope, offs)
+				return q
+			})
 		}(i, p)
 	}
 	wg.Wait()
-	errs, fetched := 0, 0
+	queries, errs, fetched := 0, 0, 0
 	lastErr := ""
-	for _, r := range res {
-		if r.err != nil {
-			errs++
-			lastErr = fmt.Sprintf("%s/%s: %v", vmREDFamilies[r.p.fam].ID, r.p.kind, r.err)
-			key := [2]int{r.p.fam, int(r.p.kind)}
-			s.backoff[key] = vnow.Add(vmKindBackoff)
-			s.runLen[key] = vmNextRunLen(s.runLenFor(r.p.fam, r.p.kind), false)
-			continue
+	for _, parts := range res {
+		// Koşu uzunluğu plan sorgusu başına BİR kez uyarlanır: bölünen sorgunun
+		// parçaları sığsa da sonraki tik daha kısa koşu ister.
+		key := [2]int{parts[0].p.fam, int(parts[0].p.kind)}
+		s.runLen[key] = vmNextRunLen(s.runLenFor(key[0], parts[0].p.kind), parts[0].err == nil)
+		for _, r := range parts {
+			queries++
+			switch {
+			case r.split:
+			case r.err != nil:
+				errs++
+				lastErr = fmt.Sprintf("%s/%s: %v", vmREDFamilies[r.p.fam].ID, r.p.kind, r.err)
+				s.backoff[key] = vnow.Add(vmKindBackoff)
+			default:
+				applyVMResult(s.store, r.p, r.ser, s.meta[r.p.fam].scope)
+				fetched += r.p.group.Len * len(r.p.group.Offsets)
+			}
 		}
-		key := [2]int{r.p.fam, int(r.p.kind)}
-		s.runLen[key] = vmNextRunLen(s.runLenFor(r.p.fam, r.p.kind), true)
-		applyVMResult(s.store, r.p, r.ser, s.meta[r.p.fam].scope)
-		fetched += r.p.group.Len * len(r.p.group.Offsets)
 	}
-	return len(plan), errs, fetched, lastErr
+	return queries, errs, fetched, lastErr
 }
 
 // applyVMResult — SAF-ımsı (yalnız bellek): sorgu sonucunu kovalara yazar ve

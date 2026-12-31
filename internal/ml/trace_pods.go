@@ -218,8 +218,13 @@ families:
 		var sampleTs int64 // VM'in döndürdüğü örnek damgası (bayat seri teşhisi)
 		for i, q := range []string{tq, eq, pq} {
 			t0 := time.Now()
-			rows, err := deps.VM.QueryPromQLInstant(ctx, q, to)
+			// Tam okuma (v1.0.32): 1.000 seride kesilen cevapta pod'ların çoğu hiç
+			// kıyaslanmıyor, hatası kesilen pod 0 hatalı sayılıyordu.
+			rows, cut, err := instantUpTo(ctx, deps.VM, q, to, svcSeriesCap)
 			deps.ObserveVM(time.Since(t0))
+			if err == nil && cut {
+				err = errCut()
+			}
 			if err != nil {
 				if firstErr == nil {
 					firstErr = fmt.Errorf("vm pod %s: %w", pin.ID, err)

@@ -140,7 +140,7 @@ func (s *kafkaLagSource) refreshSelection(ctx context.Context, vm REDVM, topN in
 	anchor := vnow.Unix()
 	qctx, cancel := context.WithTimeout(ctx, vmQueryTimeout)
 	defer cancel()
-	ser, err := vm.QueryPromQLInstant(qctx, kafkaLagSelectExpr(s.svcLabel, topN, anchor), vnow)
+	ser, err := instantWhole(qctx, vm, kafkaLagSelectExpr(s.svcLabel, topN, anchor), vnow)
 	if err != nil {
 		if s.sel.keys != nil && s.selExpr != "" && vnow.Sub(s.sel.at) < vmMetaStale {
 			return 1, len(s.sel.keys), nil // eski seçim geçerli (okunamadı ≠ yok)
@@ -298,18 +298,23 @@ func (d *Detector) collectKafkaLag(ctx context.Context, now time.Time, sens chst
 	sort.Slice(required, func(i, j int) bool { return required[i] > required[j] })
 	if vnow.After(src.backoff) {
 		for _, p := range src.planReads(required, plan.VMBudget-st.Queries) {
-			from := time.Unix(p.group.RefStart, 0)
-			to := from.Add(time.Duration(p.group.Len*vmStepS) * time.Second)
-			qctx, qcancel := context.WithTimeout(bctx, vmQueryTimeout)
-			ser, qerr := vm.QueryPromQLRange(qctx, p.query, from, to, vmStepS, vmMaxPoints)
-			qcancel()
-			st.Queries++
-			if qerr != nil {
-				st.LastError = qerr.Error()
+			failed := false
+			for _, part := range readGroup(bctx, vm, p, vmMaxSplits, func(offs []int64) string {
+				return kafkaLagQuery(src.svcLabel, src.selExpr, offs)
+			}) {
+				st.Queries++
+				switch {
+				case part.split:
+				case part.err != nil:
+					st.LastError, failed = part.err.Error(), true
+				default:
+					src.applyLagResult(part.p, part.ser)
+				}
+			}
+			if failed {
 				src.backoff = vnow.Add(vmKindBackoff)
 				break
 			}
-			src.applyLagResult(p, ser)
 		}
 	}
 	if len(src.store.missing(0, vmKindCount, consec)) > 0 {

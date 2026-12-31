@@ -10,11 +10,15 @@ package vmetrics
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cilcenk/coremetry/internal/promapi"
 )
 
 func podFake(t *testing.T, answers map[string]string) (*Service, *[]string) {
@@ -137,5 +141,28 @@ func TestJVMGCPodStatsUsesLastBucketNotSum(t *testing.T) {
 	}
 	if len(acts) != 1 || acts[0].SharePct != 5 || acts[0].RatePerMin != 12 || pauses[0].Usage != 250 {
 		t.Fatalf("two-point series must count the window once: %+v %+v", acts, pauses)
+	}
+}
+
+// v1.0.32 — more than 1000 pods: the plain read kept the first 1000 series, so
+// the other pods were never judged and their open problems got no sample.
+func TestJVMGCPodStatsReadsEveryPod(t *testing.T) {
+	rows := func(n int, v string) string {
+		out := make([]string, n)
+		for i := range out {
+			out[i] = fmt.Sprintf(`{"metric":{"service_name":"svc","k8s_pod_name":"p%05d"},"values":[[1700000600,"%s"]]}`, i, v)
+		}
+		return podMatrix(out...)
+	}
+	to := time.Unix(1700000600, 0)
+	s, _ := podFake(t, map[string]string{"_seconds_sum": rows(1400, "30"), "_seconds_count": rows(1400, "120")})
+	pauses, acts, err := s.JVMGCPodStats(context.Background(), to.Add(-10*time.Minute), to)
+	if err != nil || len(pauses) != 1400 || len(acts) != 1400 {
+		t.Fatalf("pauses=%d acts=%d err=%v", len(pauses), len(acts), err)
+	}
+	// Over the cap the read is an error, never a part of the fleet.
+	s, _ = podFake(t, map[string]string{"_seconds_sum": rows(1400, "30"), "_seconds_count": rows(gcPodSeriesCap+1, "120")})
+	if _, _, err := s.JVMGCPodStats(context.Background(), to.Add(-10*time.Minute), to); !errors.Is(err, promapi.ErrTooLarge) {
+		t.Fatalf("a cut answer must be an error: %v", err)
 	}
 }
