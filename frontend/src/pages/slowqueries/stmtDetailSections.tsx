@@ -390,13 +390,13 @@ export function StmtTracesPivotRow({ hash, system, range, callers }: {
   const scope = `db_stmt_hash = ${hash}${system ? `, db.system = ${system}` : ''}, ${t('stmtD.sameWindow', lang)}`;
   return (
     <div data-testid="stmt-traces-row" className="stmt-pivots">
-      <Link to={allHref} className="sec"
-        title={tf('stmtD.allTip', lang, { scope }) + callerNote}>
-        {t('stmtD.allTraces', lang)}
-      </Link>
       <Link to={errHref} className="sec stmt-pivots__err"
         title={tf('stmtD.errTracesTip', lang, { scope }) + callerNote}>
         {t('stmtD.errTraces', lang)}
+      </Link>
+      <Link to={allHref} className="sec"
+        title={tf('stmtD.allTip', lang, { scope }) + callerNote}>
+        {t('stmtD.allTraces', lang)}
       </Link>
     </div>
   );

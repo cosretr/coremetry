@@ -4,6 +4,7 @@
 import '@/styles/podStory.css';
 import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
+import { Button } from '@/components/shadcn/button';
 import { navHref } from '@/lib/navHref';
 import { t, useLang } from '@/lib/i18n';
 import { podStatusWordText, type PodStatusWord } from './podSentence';
@@ -12,11 +13,12 @@ import type { PodLead, PodTile } from './podStory';
 export interface PathItem { label: string; value: string | undefined; href?: string | null; mono?: boolean }
 
 /** "Host'lar › Cluster kume-a › Node worker-07 › …"; bilinmeyen basamak yazılmaz. */
-export function PodPath({ items }: { items: PathItem[] }) {
+export function PodPath({ items, back }: { items: PathItem[]; /** Gelinen sayfaya dönüş; yolun solunda. */ back?: { label: string; title: string; href: string } }) {
   const lang = useLang();
   const { search } = useLocation();
   return (
-    <nav className="podst-path" aria-label={t('podpage.path.aria', lang)}>
+    <nav className="podst-path row gap-2" aria-label={t('podpage.path.aria', lang)}>
+      {back && <Button asChild variant="link" size="xs"><Link to={back.href} title={back.title}>{back.label}</Link></Button>}
       <ol>
         <li><Link to={navHref('/hosts', search)}>{t('nav.hosts', lang)}</Link></li>
         {items.filter(i => i.value).map(i => (

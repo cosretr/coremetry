@@ -85,17 +85,6 @@ export default function RunbooksPage() {
     storageKey: 'runbooks', columns: RUNBOOK_COLS, rows: runbooks ?? [],
     initialSort: { id: 'updated', dir: 'desc' },
   });
-  // v0.10.954 — tablo standardı T12: yükleniyor / hata / boş tablonun
-  // İÇİNDE, başlık durur. Hata satırı varsayılan metni taşır ("bu bir hata,
-  // boş sonuç değil" — eski "boş katalog değil" cümlesi); ↻ aynı refetch.
-  const tableState: Omit<DataTableStateProps<Runbook>, 'dt'> =
-    runbooks === undefined ? { kind: 'loading' }
-    : runbooks === null ? { kind: 'error', onRetry: () => void runbooksQ.refetch() }
-    : {
-        kind: 'empty',
-        message: t(canEdit ? 'ui.g.noRunbooksRunbooksTurnTeam' : 'ui.g.noRunbooksRunbooksTurnTeam2', lang),
-      };
-
   const createRb  = useCreateRunbook();
   const deleteRb  = useDeleteRunbook();
   const enableRb  = useEnableRunbook();
@@ -111,6 +100,20 @@ export default function RunbooksPage() {
       alert(uiT('ui.m.couldNotCreateRunbook', { a: e instanceof Error ? e.message : String(e) }));
     }
   };
+
+  // v0.10.954 — tablo standardı T12: yükleniyor / hata / boş tablonun
+  // İÇİNDE, başlık durur. Hata satırı varsayılan metni taşır ("bu bir hata,
+  // boş sonuç değil" — eski "boş katalog değil" cümlesi); ↻ aynı refetch.
+  const tableState: Omit<DataTableStateProps<Runbook>, 'dt'> =
+    runbooks === undefined ? { kind: 'loading' }
+    : runbooks === null ? { kind: 'error', onRetry: () => void runbooksQ.refetch() }
+    : {
+        kind: 'empty',
+        message: t(canEdit ? 'ui.g.noRunbooksRunbooksTurnTeam' : 'ui.g.noRunbooksRunbooksTurnTeam2', lang),
+        detail: canEdit && (
+          <Button variant="primary" onClick={newRunbook} loading={createRb.isPending}>{uiT('ui.m.newRunbook')}</Button>
+        ),
+      };
 
   const remove = async (id: string, title: string) => {
     if (!await confirm({

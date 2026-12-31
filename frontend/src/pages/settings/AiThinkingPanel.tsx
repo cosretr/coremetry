@@ -2,8 +2,8 @@
 // mode configurable per surface). v0.10.2503 (operator 2026-11-29): default is
 // ON for investigation / verifier / other, OFF for narration, explanation and
 // the intent classifier; the stored table was reset once. Own GET/PUT
-// (/api/settings/ai/thinking, admin + audit settings.ai.thinking). Sits next to
-// the model profiles; "inherit" uses the profile's Thinking value. The request
+// (/api/settings/ai/thinking, admin + audit settings.ai.thinking). Sits right
+// below the connection form; "inherit" uses the profile's Thinking value. The request
 // key (chat_template_kwargs.enable_thinking) is only sent to models that accept
 // it (Qwen3 family or a profile flagged "accepts enable_thinking"); gemma and
 // other models never get it. English copy (new admin section, operator brief).

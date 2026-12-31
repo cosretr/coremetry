@@ -37,6 +37,12 @@ export function AllColumnsToggle({ value, onChange, lang = 'tr' }: { value: bool
   );
 }
 
+/** Uzun, katlanan satırı olmayan listede (Clusters node / namespace / pod) düğme tablonun
+ *  ÜSTÜNDE, sağda: altta dursa görmek için listenin sonuna kaydırmak gerekir. */
+export function AllColumnsBar(props: { value: boolean; onChange: (all: boolean) => void; lang?: Lang }) {
+  return <div className="mb-1.5 flex justify-end"><AllColumnsToggle {...props} /></div>;
+}
+
 export function TableViewBar({ foldable, expanded, onExpandedChange, allColumns, onAllColumnsChange, source, lang = 'tr' }: TableViewBarProps) {
   const hasCols = allColumns !== undefined && !!onAllColumnsChange;
   if (foldable <= 0 && !hasCols && !source) return null;

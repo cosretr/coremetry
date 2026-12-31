@@ -19756,3 +19756,11 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
   Profil: kendi satırında, karşılaştırma seçicisiyle. Servis: başlık eylemlerinin ilki (`service-health`).
   Veritabanı: hazır açıklama türü yok; soru sohbete yazılır, kullanıcı gönderir (pod emsali).
   Mockup: `docs/frontend/mockups/cosre-dugmesi-yeri.html`.
+
+## 2026-12-31 — Düğme yerleri ve ikincil düğme rengi (operatör isteği)
+
+- Renk: ikincil düğme yazı renginin saydam tonuyla dolu (%8 boşta, %14 üstünde, %22 basılı), kenar `--border-strong`; her temada ve zeminde
+  ayrılır ("bazı butonlar zeminle aynı renkte"). Tek yer: `styles/sadeControls.css`.
+- Yer: Logs "Sıfırla" ve "Dışa aktar" açıkta; Clusters "Tüm kolonlar" tablonun üstünde; ayar formlarında Kaydet sağda; Runbook'ta Kaydet hep
+  görünür ve Sil'den ayrı; boş SLO / Runbook / Pano ekranında oluşturma düğmesi; SQL ifadesinde Trace'ler grubun sonunda.
+- Dokunulmayan: Hatalar sayfaları, "Runbook AI" (kapalı Teknik kanıtta, v0.10.2127), Pano'da Sil'in yeri (v0.9.1006).

@@ -25,8 +25,10 @@ import { uiRich } from '@/lib/i18nRich';
 // taşımaz — taşıdığı şey olayın kendisi). Başlık ui/DisclosureButton
 // (aria-expanded + tek ▸/▾ glif dili); iki detay sayfası da bu TEK
 // uygulamayı kullanır.
-export function Sect({ title, accent, sub, children, collapsible, defaultOpen }: {
+export function Sect({ title, accent, sub, actions, children, collapsible, defaultOpen }: {
   title: string; accent?: boolean; sub?: React.ReactNode; children: React.ReactNode;
+  /** Başlık satırında `sub`ın sağındaki eylem (sağa yaslamayı `sub` yapar). */
+  actions?: React.ReactNode;
   collapsible?: boolean; defaultOpen?: boolean;
 }) {
   const [open, setOpen] = useState(!collapsible || !!defaultOpen);
@@ -37,6 +39,7 @@ export function Sect({ title, accent, sub, children, collapsible, defaultOpen }:
         <div className={accent ? 'h accent' : 'h'}>
           {title}
           {subNode}
+          {actions}
         </div>
         <div className="b">{children}</div>
       </div>
@@ -49,6 +52,7 @@ export function Sect({ title, accent, sub, children, collapsible, defaultOpen }:
           {title}
         </DisclosureButton>
         {subNode}
+        {actions}
       </div>
       {open && <div className="b">{children}</div>}
     </div>

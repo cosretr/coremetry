@@ -4,6 +4,7 @@ import { Button } from '@/components/shadcn/button';
 import { Badge } from '@/components/shadcn/badge';
 import { Field, SelectField } from '@/components/coremetry/Field';
 import { StatusBadge } from '@/components/coremetry/StatusBadge';
+import { ActionRow } from '@/components/coremetry/ActionRow';
 import { useConfirm } from '@/components/coremetry/Confirm';
 import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
 import { api } from '@/lib/api';
@@ -217,11 +218,9 @@ export function NotifyPolicyTab() {
           {num(uiT('ui.m.npFlDrop'), pol.impactFloors.trafficDropPct, v => setFloor('trafficDropPct', v))}
           {num(uiT('ui.m.npFlDropCalls'), pol.impactFloors.trafficMinBaselineCalls5m, v => setFloor('trafficMinBaselineCalls5m', v))}
         </div>
-        <div className={`mt-3 ${ACTIONS}`}>
-          <Button onClick={() => { void save(); }} loading={busy}>{uiT('ui.m.save')}</Button>
-          {pol.updatedBy && <span className="field-hint">{uiT('ui.m.lastChange')} {pol.updatedBy}{pol.updatedAt ? ` · ${tsCompact(pol.updatedAt)}` : ''}</span>}
-        </div>
+        {pol.updatedBy && <div className="field-hint mt-3">{uiT('ui.m.lastChange')} {pol.updatedBy}{pol.updatedAt ? ` · ${tsCompact(pol.updatedAt)}` : ''}</div>}
         {msg && <FlashBox kind={msg.kind}>{msg.text}</FlashBox>}
+        <ActionRow confirm={<Button onClick={() => { void save(); }} loading={busy}>{uiT('ui.m.save')}</Button>} />
       </SettingsSection>
 
       {/* v0.10.2473 — liste birleştirmesinin görünüm kipi (bildirimi değiştirmez; ayrı kayıt). */}

@@ -193,6 +193,7 @@ describe('/logs liste şablonu pini (FAZ 4)', () => {
     `);
   });
 
+  // 2026-12-31 — ⋯ içindeki Reset açık düğme, dışa aktarma ⋯'i yazılı ("Export ▾"): işlev aynı.
   it('kontrol envanteri (hiçbir işlev kaybolmaz)', async () => {
     await mount(`/logs?service=svc-a&filters=${encodeURIComponent(PILLS)}&range=${RANGE}`);
     const names = new Set<string>();
@@ -216,13 +217,12 @@ describe('/logs liste şablonu pini (FAZ 4)', () => {
         "button:Density: Comfortable — click to cycle",
         "button:Display ▾",
         "button:ERROR0",
-        "button:Export loaded rows",
+        "button:Export ▾",
         "button:Filter menu: http.status",
         "button:Group by trace",
         "button:INFO0",
         "button:KQL ⓘ",
         "button:Logs",
-        "button:More actions",
         "button:Operator: equals",
         "button:Patterns",
         "button:Pod — not sorted. Click: sort by this field; Shift+click: add a sort key",
@@ -233,6 +233,7 @@ describe('/logs liste şablonu pini (FAZ 4)', () => {
         "button:Remove the Pod column",
         "button:Remove the Service column",
         "button:Remove: http.status equals 500",
+        "button:Reset",
         "button:Saved ▾",
         "button:Search — opens the command palette (⌘K)",
         "button:Service — not sorted. Click: sort by this field; Shift+click: add a sort key",

@@ -11,8 +11,8 @@ import { toast } from '@/lib/toast';
  *  Liste CSV'sini sunucu üretir (ekrandaki süzgeçler, sayfalama yok); onExport true dönerse
  *  satır sınırı aşılmıştır ve eksik dosya sessiz geçilmez. `full` (yalnız admin): süzgeçsiz
  *  30 günlük paket de menüde; uç zaten admin ister. */
-export function ExportButton({ onExport, full, variant = 'outline' }: {
-  onExport(): Promise<boolean>; full: boolean; variant?: 'outline' | 'link';
+export function ExportButton({ onExport, full }: {
+  onExport(): Promise<boolean>; full: boolean;
 }) {
   const lang = useLang();
   const [busy, setBusy] = useState(false);
@@ -25,10 +25,7 @@ export function ExportButton({ onExport, full, variant = 'outline' }: {
       toast.error(tf('export.failed', lang, { err: e instanceof Error ? e.message : String(e) }));
     } finally { setBusy(false); }
   };
-  const props = {
-    variant, size: 'sm', disabled: busy, 'aria-busy': busy,
-    className: variant === 'link' ? 'h-auto p-0' : undefined,
-  } as const;
+  const props = { variant: 'outline', size: 'sm', disabled: busy, 'aria-busy': busy } as const;
   if (!full) {
     return (
       <Button {...props} title={tl('export.list', lang)} onClick={() => void list()}>

@@ -3,6 +3,7 @@ import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
 import { Label } from '@/components/shadcn/label';
 import { NativeSelect } from '@/components/shadcn/native-select';
+import { ActionRow } from '@/components/coremetry/ActionRow';
 import { cn } from '@/lib/cn';
 import { api } from '@/lib/api';
 import { humanize } from './shared';
@@ -86,14 +87,12 @@ export function RetentionTab() {
       <RetentionRow label="Profiles" row={profiles} setRow={setProfiles} />
       <RetentionRow label="Server logs" row={serverLogs} setRow={setServerLogs} />
 
-      <div className="mt-3.5 flex items-center gap-2">
-        <Button type="submit" loading={busy}>Apply</Button>
-        {msg && (
-          <span className={cn('text-[length:var(--fs-sm)]', msg.kind === 'ok' ? 'text-(--ok)' : 'text-(--err)')}>
-            {msg.text}
-          </span>
-        )}
-      </div>
+      {msg && (
+        <div className={cn('mt-3.5 text-[length:var(--fs-sm)]', msg.kind === 'ok' ? 'text-(--ok)' : 'text-(--err)')}>
+          {msg.text}
+        </div>
+      )}
+      <ActionRow confirm={<Button type="submit" loading={busy}>Apply</Button>} />
 
       <p className="mt-[18px] text-[length:var(--fs-xs)] text-(--text3)">
         Hour-precision TTL is supported (e.g. <code>36h</code>) but ClickHouse

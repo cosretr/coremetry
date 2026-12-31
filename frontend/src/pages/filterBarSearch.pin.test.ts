@@ -208,8 +208,9 @@ describe('v0.10.1498 / v0.10.1821 / FAZ 4 — Logs sorgu çubuğu (ListPage yuva
     expect(src).toContain('saved={p.saved}');
     const page = stripComments(read('pages/Logs.tsx'));
     expect(page).toContain('saved={<SavedViewsBar page="logs" variant="compact" />}');
+    // 2026-12-31 — tek maddelik ⋯ menüsü kalktı, Sıfırla açık düğme.
     const menus = page.slice(at(page, 'menus={('));
-    const m = ['<LogsNLToggle', '<LogsShareMenu', '<LogsMoreMenu'].map(n => at(menus, n));
+    const m = ['<LogsNLToggle', '<LogsShareMenu', 'onClick={reset}'].map(n => at(menus, n));
     expect(m).toEqual([...m].sort((x, y) => x - y));
     expect(page).toContain('addFilter={(\n            <LogsAddFilterMenu');
   });

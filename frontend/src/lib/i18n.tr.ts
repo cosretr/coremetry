@@ -14,7 +14,6 @@ export const TR: Record<string, string> = {
   'logs.dv.share':            'Paylaş',
   'logs.dv.copyLink':         'Bağlantıyı kopyala',
   'logs.dv.linkCopied':       'Bağlantı kopyalandı — zaman penceresi mutlak zamana sabitlendi',
-  'logs.dv.more':             'Diğer eylemler',
   'logs.autoLoad.capped':     'otomatik yükleme durdu — düğmeyi kullanın',
   'logs.autoLoad.cappedTitle':'Kaydırma sonraki sayfayı 2.000 satıra kadar kendiliğinden yükler; sonrası tık başına bir sayfa, uzun bir kaydırma log backend\'ine çok sorguya dönüşmesin.',
   // 2026-12-19 (S16) — tek "Logları açıkla" (lib/logsExplainScope, LogsExplainControl)

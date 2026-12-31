@@ -1091,9 +1091,10 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
         // Closed · Ignored bağlantıları kalktı (Durum süzgecinin kopyası).
         actions={(
           <>
-            <Link to="/alerts" className="sec">{tl('inbox.foot.rules', lang)}</Link>
-            <ExportButton variant="link" full={user?.role === 'admin'} onExport={() => api.exportInboxCSV(listFilter)} />
+            <ExportButton full={user?.role === 'admin'} onExport={() => api.exportInboxCSV(listFilter)} />
             <ProblemSourceBreakdownEntry />{/* v0.10.2478 — kaynak dökümü (?view=breakdown) */}
+            {/* 2026-12-31 — sayfadan çıkaran bağlantı sayfa içi eylemlerden sonra. */}
+            <Link to="/alerts" className="sec">{tl('inbox.foot.rules', lang)}</Link>
           </>
         )}
         resultInfo={(

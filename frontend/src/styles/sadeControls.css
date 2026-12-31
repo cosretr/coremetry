@@ -72,15 +72,17 @@
 [data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) td.row-cell:first-child > .row-link { padding-left: 4px; }
 [data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) thead th { font-size: 11px; }
 [data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) .dt-menu .dt-hidden-cols { font-size: 10.5px; padding: 0 2px; }
-/* Düğmeler (mockup .gb): ikincil nötr çerçeve, basılı nötr dolgu, ana düğme --pri; hepsi hap. */
+/* Düğmeler (mockup .gb): ikincil nötr dolgu + çerçeve, basılı daha koyu dolgu, ana düğme --pri; hepsi hap.
+   Dolgu yazı renginin saydam tonu (operatör, 2026-12-31: "bazı butonlar zeminle aynı renkte"): gri sayfada da
+   beyaz kartta da zeminden ayrılır. %8 boşta · %14 üstünde · %22 basılı; kenar --border-strong. */
 [data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) :is([data-lp-slot="saved"], [data-lp-slot="actions"], [data-lp-slot="primaryAction"]) button:not([role="radio"]),
 [data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-slot="viewOptions"] button:not([role="radio"]) {
-  height: 32px; padding: 0 14px; border: 1px solid var(--pill-border); border-radius: var(--pill-r);
-  background: transparent; color: var(--text); font-size: 12.5px; font-weight: 500; box-shadow: none;
+  height: 32px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: var(--pill-r);
+  background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); font-size: 12.5px; font-weight: 500; box-shadow: none;
 }
 [data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) :is([data-lp-slot="saved"], [data-lp-slot="actions"]) button:not([role="radio"]):hover:not(:disabled),
-[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-slot="viewOptions"] button:not([role="radio"]):hover { background: var(--bg2); border-color: var(--border-strong); }
-[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-slot="viewOptions"] button:not([role="radio"])[aria-pressed="true"] { background: var(--bg3); border-color: var(--border-strong); font-weight: 600; }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-slot="viewOptions"] button:not([role="radio"]):hover:not(:disabled) { background: color-mix(in srgb, var(--text) 14%, transparent); }
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-slot="viewOptions"] button:not([role="radio"])[aria-pressed="true"] { background: color-mix(in srgb, var(--text) 22%, transparent); font-weight: 600; }
 [data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) [data-lp-slot="primaryAction"] button:not([role="radio"]),
 [data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) [data-lp-slot="primaryAction"] button:not([role="radio"]):hover:not(:disabled) {
   border-color: var(--pri); background: var(--pri); color: var(--on-accent);
@@ -122,27 +124,27 @@
 [data-sade-shell] :is(button, a):is([data-variant="outline"][data-size], [data-variant="secondary"][data-size], .sec),
 [data-sade-shell] .btn-icon.ib-sec,
 [data-sade-shell] .fsel-btn {
-  --accent-bg: transparent; --accent2: var(--text); --accent-border: var(--border-control);
+  --accent-bg: color-mix(in srgb, var(--text) 8%, transparent); --accent2: var(--text); --accent-border: var(--border-strong);
 }
 [data-sade-shell] :is(button, a):is([data-variant="outline"][data-size], [data-variant="secondary"][data-size], .sec, .ib-sec):hover:not(:disabled) {
-  --accent-bg: var(--hover); --accent2: var(--text); border-color: var(--border-strong);
+  --accent-bg: color-mix(in srgb, var(--text) 14%, transparent); --accent2: var(--text); border-color: var(--border-strong);
 }
 /* Basılı ton anında gelir: geri bildirim beklemez. */
 [data-sade-shell] :is(button, a):is([data-variant="outline"][data-size], [data-variant="secondary"][data-size], .sec, .ib-sec):active:not(:disabled) { --accent-bg: var(--press); transition-duration: 0ms; }
 [data-sade-shell] :is(.btn-icon, .fsel-btn, #topbar .trp-btn, [data-variant="ghost"][data-size], [role="tab"][aria-selected="false"]):active:not(:disabled) { background: var(--press); transition-duration: 0ms; }
 [data-sade-shell] :is(button, a):is([data-variant="default"], [data-variant="accent"])[data-size]:active:not(:disabled) { opacity: .8; transition-duration: 0ms; }
-[data-sade-shell] :is(button, a)[data-variant="secondary"][data-size] { box-shadow: inset 0 0 0 1px var(--border-control); }
+[data-sade-shell] :is(button, a)[data-variant="secondary"][data-size] { box-shadow: inset 0 0 0 1px var(--border-strong); }
 /* Ana düğmenin mavi gölgesi yok. */
 [data-sade-shell] :is(button, a):is([data-variant="default"], [data-variant="accent"])[data-size]:not([data-slot="toggle-group-item"]) { --accent-border: transparent; }
 /* Basılı / açık: dolu siyah yalnız ana eylemde kalır. */
 [data-sade-shell] :is(button, a)[data-variant][data-size][aria-pressed="true"]:not([data-slot="toggle-group-item"]) {
-  --primary: var(--bg3); --primary-foreground: var(--text); border-color: var(--border-strong);
+  --primary: color-mix(in srgb, var(--text) 22%, transparent); --primary-foreground: var(--text); border-color: var(--border-strong);
 }
 [data-sade-shell] :is(button.sec, button.ghost).is-active {
-  --accent: var(--bg3); --accent-hover: var(--bg3); --on-accent: var(--text); border-color: var(--border-strong);
+  --accent: color-mix(in srgb, var(--text) 22%, transparent); --accent-hover: color-mix(in srgb, var(--text) 22%, transparent); --on-accent: var(--text); border-color: var(--border-strong);
 }
 /* Tonlu mavi 'accent' düğmesi: nötr dolgu (mavi yalnız bağlantı ve odakta). */
-[data-sade-shell] :is(button, a).accent:not([data-variant]) { --accent-bg: var(--bg3); --accent2: var(--text); border-color: var(--border-strong); }
+[data-sade-shell] :is(button, a).accent:not([data-variant]) { --accent-bg: color-mix(in srgb, var(--text) 8%, transparent); --accent2: var(--text); border-color: var(--border-strong); }
 /* Aç/kapa süzgeci ("Errors only", "Live tail"): alanlarla aynı köşe, basılıyken nötr dolgu. */
 [data-sade-shell] [data-slot="toggle"] { --radius: 10px; --radius-sm: 10px; --radius-lg: 10px; --input: var(--border-control); }
 [data-sade-shell] [data-slot="toggle"][data-state="on"] { --primary: var(--bg3); --primary-foreground: var(--text); }
@@ -206,7 +208,7 @@
 /* ── trace başlığı ── çerçevesiz; işlem adı sayfanın başlığıdır */
 /* Sayfa başlığı her yoğunlukta 16px: globals.css'te olsa `[data-density="dense"] h1, h2` (13px) yenerdi. */
 [data-sade-shell] :is(.trace-hdr__title, .pd-title) { font-size: 16px; }
-[data-sade-shell] .trace-hdr__actrow button.accent { --accent-bg: transparent; height: 31px; padding: 0 14px; border-color: var(--border-control); font-size: 12.5px; font-weight: 500; }
+[data-sade-shell] .trace-hdr__actrow button.accent { --accent-bg: color-mix(in srgb, var(--text) 8%, transparent); height: 31px; padding: 0 14px; border-color: var(--border-strong); font-size: 12.5px; font-weight: 500; }
 
 /* ── servis, endpoint ve pod ── başlık çerçevesiz; kart içinde kart yok */
 [data-sade-shell] :is(.trio-card, .trio-tb--surface, .trio-curbar) { border-radius: var(--card-r); padding: 14px 16px; box-shadow: none; }
@@ -223,7 +225,7 @@
 [data-sade-shell] .trio .dtl-sech { font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--text2); }
 
 /* ── topoloji ── bağlantı hapı (.sec düğme rengini yener) */
-[data-sade-shell] .topo-golink { border-color: var(--border-control); border-radius: 999px; background: var(--bg1); }
+[data-sade-shell] .topo-golink { border-color: var(--border-strong); border-radius: 999px; background: var(--bg1); }
 
 /* ── problem ve hata ayrıntısı ── düzen aynı; kart ve yazı dili ortak */
 [data-sade-shell] #content .card:has(> .ov-card-h) { border-radius: var(--card-r); }

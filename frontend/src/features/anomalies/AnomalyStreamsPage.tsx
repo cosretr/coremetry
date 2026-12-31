@@ -108,8 +108,10 @@ export default function AnomalyStreamsPage() {
   return (
     <div className="ib-signals" data-testid="inbox-signals">
       <p className="ib-signals__hint">{tr('signals.hint')}</p>
-      <SavedViewsBar page="anomalies" viewQuery={withSignalsTab} />
-      {viewSwitch}
+      <div className="row row-wrap row-between gap-2">
+        {viewSwitch}
+        <SavedViewsBar page="anomalies" variant="compact" viewQuery={withSignalsTab} />
+      </div>
       {serviceFilter}
       {labelQueue ? (
         <MLLabelQueue />

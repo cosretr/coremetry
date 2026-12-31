@@ -89,7 +89,7 @@ async function mount(): Promise<HTMLElement> {
   // Her kartın summary'si (hata dahil, bir yeniden deneme ile) otursun.
   await until(() => host!.querySelectorAll('.cl-card').length === m.sources.length
     && !host!.querySelector('.cl-card .spinner, .cl-card [role="progressbar"]')
-    && !(host!.querySelector('.cl-fleet')?.textContent ?? '').includes('yükleniyor'), 'kartlar yüklendi');
+    && !(host!.querySelector('.cl-fleet [role="status"]')?.textContent ?? '').includes('yükleniyor'), 'kartlar yüklendi');
   return host!;
 }
 const card = (el: HTMLElement, name: string) =>
@@ -122,7 +122,7 @@ describe('Clusters S4 — filo cümlesi', () => {
   it('alarm şeridi yok; kart durumlarından tek cümle', async () => {
     ui.lang = 'tr';
     const el = await mount();
-    expect(el.querySelector('.cl-fleet')!.textContent)
+    expect(el.querySelector('.cl-fleet [role="status"]')!.textContent)
       .toBe("4 cluster: 2 sağlıklı, 1'inde kritik alarm var, 1'i yanıt vermiyor.");
     expect(el.textContent).not.toContain('firing across the fleet');
     expect(el.querySelector('.pulse-dot')).toBeNull();
@@ -132,7 +132,7 @@ describe('Clusters S4 — filo cümlesi', () => {
     ui.lang = 'tr';
     m.sources = ['prod-b', 'prod-c'];
     const el = await mount();
-    expect(el.querySelector('.cl-fleet')!.textContent).toBe('2 cluster: hepsi sağlıklı.');
+    expect(el.querySelector('.cl-fleet [role="status"]')!.textContent).toBe('2 cluster: hepsi sağlıklı.');
   });
 });
 
@@ -202,7 +202,7 @@ describe('Clusters — CPU metni arayüz dilinde', () => {
 describe('Clusters — İngilizce arayüz: tüm metin İngilizce', () => {
   it('filo cümlesi, kart durumları ve yanıt vermeyen kart', async () => {
     const el = await mount();
-    expect(el.querySelector('.cl-fleet')!.textContent)
+    expect(el.querySelector('.cl-fleet [role="status"]')!.textContent)
       .toBe('4 clusters: 2 healthy, 1 with a critical alert, 1 not responding.');
     expect(card(el, 'prod-a').querySelector('.cl-status')!.textContent).toBe('2 critical alerts');
     expect(card(el, 'prod-b').querySelector('.cl-status')!.textContent).toBe('healthy');

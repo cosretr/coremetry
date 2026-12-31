@@ -53,7 +53,7 @@ import { pushZoom, popZoom } from '@/lib/chart/zoomHistory';
 import { DataTable as CmDataTable, type ColumnDef, type DataTableStateInput } from '@/components/coremetry/DataTable';
 import { podStatusWord as nsPodStatusWord, podRestartText } from '@/pages/clusters/nsDetailModel';
 import { podCpuText, podMemText, podLimitHint, podStatusText, podReadyText, podReadyTone, podReadySortValue, podReadyTimeText, podReadyTimeSortValue } from '@/pages/clusters/podUsage';
-import { TableViewBar } from '@/components/coremetry/TableViewBar';
+import { AllColumnsBar } from '@/components/coremetry/TableViewBar';
 import {
   NODE_COLS, NODE_COMPACT, NODE_SORT_IDS, nodeStatus, nodePodsText, nodeCpuText, nodeMemText, nodeCpuPct,
   nodeMemPct, nodeAllocText, nodeRequestText, nodeLimitsText, nodeVersionText, nodeVersionTitle,
@@ -761,15 +761,15 @@ export default function ClustersPage() {
         )}
         {!isDetail && sources.length > 0 && section !== 'coverage' && (
           <NamespaceSearch>
-            <p className="cl-fleet" role="status">
-              {fleetSentence(summaryQs.map(clusterState), lang)}
-              {fleetStaleMin != null && <span className="cl-fleet__age"> · {tf('clusters.fleet.ago', lang, { n: fleetStaleMin })}</span>}
-              {/* v0.10.2567 — filo toplamı; birden çok cluster'ı
-                  kapsadığı için bağlantı değil (kart → detay → başlık satırı). */}
-              {fleetSchedLine && <span className="cl-fleet__age"> · {fleetSchedLine}</span>}
-            </p>
-            <div className="cl-fleet">
-              <Button variant="link" size="xs" onClick={() => setSection('coverage')}>{t('coverage.title', lang)}</Button>
+            <div className="cl-fleet row row-between gap-3">
+              <span role="status">
+                {fleetSentence(summaryQs.map(clusterState), lang)}
+                {fleetStaleMin != null && <span className="cl-fleet__age"> · {tf('clusters.fleet.ago', lang, { n: fleetStaleMin })}</span>}
+                {/* v0.10.2567 — filo toplamı; birden çok cluster'ı
+                    kapsadığı için bağlantı değil (kart → detay → başlık satırı). */}
+                {fleetSchedLine && <span className="cl-fleet__age"> · {fleetSchedLine}</span>}
+              </span>
+              <Button variant="outline" size="sm" onClick={() => setSection('coverage')}>{t('coverage.title', lang)}</Button>
             </div>
             <div className="cl-cards">
               {sources.map((name, i) => {
@@ -944,6 +944,7 @@ export default function ClustersPage() {
 
                 {section === 'nodes' && <>
                   {nodeErr && nodeRows.length > 0 && staleErrNote(NODE_ERR)}
+                  <AllColumnsBar value={nodeAllCols} onChange={setNodeAllCols} lang={lang} />
                   <div className="table-wrap">
                     <CmDataTable<ClusterNodeRow> storageKey="clusternodes" columns={nodeCols} rows={nodeRows}
                       sort={{ initial: { id: 'status', dir: 'desc' }, ids: NODE_SORT_IDS }}
@@ -952,8 +953,6 @@ export default function ClustersPage() {
                       getRowHref={r => nodeHrefOf(r.cluster, r.node) ?? undefined}
                       renderCell={(r, c) => nodeCellContent(r, c.id, lang)} />
                   </div>
-                  <TableViewBar foldable={0} expanded onExpandedChange={() => {}}
-                    allColumns={nodeAllCols} onAllColumnsChange={setNodeAllCols} lang={lang} />
                 </>}
 
                 {/* v0.8.588 — namespace rollup: TAM toplamlar (pod
@@ -985,6 +984,7 @@ export default function ClustersPage() {
                     onZoom={chartZoom} onZoomReset={chartZoomReset} />
                 )}
                 {section === 'namespaces' && !nsView && <>
+                  <AllColumnsBar value={nsAllCols} onChange={setNsAllCols} lang={lang} />
                   <div className="table-wrap">
                     <CmDataTable<ClusterNamespaceRow> storageKey="clusternamespaces" columns={nsCols} rows={nsRows}
                       sort={{ initial: { id: 'cpuCores', dir: 'desc' } }}
@@ -1013,8 +1013,6 @@ export default function ClustersPage() {
                         }
                       }} />
                   </div>
-                  <TableViewBar foldable={0} expanded onExpandedChange={() => {}}
-                    allColumns={nsAllCols} onAllColumnsChange={setNsAllCols} lang={lang} />
                 </>}
 
                 {section === 'pods' && !nsView && <>
@@ -1028,6 +1026,7 @@ export default function ClustersPage() {
                       {podSearching ? tf('clusters.pods.searching', lang, { q: podQ }) : t('clusters.pods.cut', lang)}
                     </p>
                   )}
+                  <AllColumnsBar value={podAllCols} onChange={setPodAllCols} lang={lang} />
                   <div className="table-wrap">
                     <CmDataTable<ClusterPodRow> storageKey="clusterpods" columns={podCols} rows={rows}
                       sort={{ initial: { id: 'cpuCores', dir: 'desc' }, ids: POD_COLS.map(c => c.id) }}
@@ -1036,8 +1035,6 @@ export default function ClustersPage() {
                       renderHeader={c => podHeaderLabel(c, lang)}
                       renderCell={(r, c) => podCellContent(r, c.id, range, lang)} />
                   </div>
-                  <TableViewBar foldable={0} expanded onExpandedChange={() => {}}
-                    allColumns={podAllCols} onAllColumnsChange={setPodAllCols} lang={lang} />
                 </>}
 
                 {/* Clusters S7 (plan §0 D2, onaylı mockup) — sade Overview:

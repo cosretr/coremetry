@@ -125,20 +125,36 @@ export default function StatementDetailPage() {
             title={tf('stmtD.hashTip', lang, { hash: refObj.hash })}>
             #{stmtShortId(refObj.hash)}
           </span>
-          {/* v0.10.1093 — sınıfın tüm trace'leri (operatör: "traces alanı
-              yok"). Kimlik URL'den; detail yüklenirken de tıklanabilir.
-              v0.10.1530 (operatör: "sağ üst köşede Alarm oluştur'da buton
-              olarak gözüksün") — başlık satırında, düğme olarak, sağa yaslı. */}
-          <StmtTracesPivotRow hash={refObj.hash} system={refObj.system || undefined}
-            range={range} callers={detail?.callers} />
-          {/* v0.10.331 — bu ifade için hedefli alarm kuralı (editör/admin).
-              v0.10.516 (operatör: "Alarm oluştur yazısı çok küçük") — xs → sm. */}
-          {canEditRules && (
-            <Button variant="secondary" size="sm" onClick={() => setAlertOpen(true)}
-              title={t('stmtD.alarmTip', lang)}>
-              {t('stmtD.alarm', lang)}
-            </Button>
-          )}
+          {/* 2026-12-31 — sağ grup kardeş detay sayfalarıyla aynı sırada: Alarm oluştur, sonra
+              trace düğmeleri; Trace'ler en sağda. */}
+          <div className="stmt-pivots">
+            {/* v0.10.331 — bu ifade için hedefli alarm kuralı (editör/admin).
+                v0.10.516 (operatör: "Alarm oluştur yazısı çok küçük") — xs → sm. */}
+            {canEditRules && (
+              <Button variant="secondary" size="sm" onClick={() => setAlertOpen(true)}
+                title={t('stmtD.alarmTip', lang)}>
+                {t('stmtD.alarm', lang)}
+              </Button>
+            )}
+            {/* v0.10.1093 — sınıfın tüm trace'leri (operatör: "traces alanı
+                yok"). Kimlik URL'den; detail yüklenirken de tıklanabilir.
+                v0.10.1530 (operatör: "sağ üst köşede Alarm oluştur'da buton
+                olarak gözüksün") — başlık satırında, düğme olarak, sağa yaslı. */}
+            <StmtTracesPivotRow hash={refObj.hash} system={refObj.system || undefined}
+              range={range} callers={detail?.callers} />
+          </div>
+        </div>
+
+        <StmtText
+          statement={detail?.statement || ''}
+          sample={detail?.summary?.sampleStatement || ''} />
+        {alertOpen && (
+          <StatementAlertModal open onClose={() => setAlertOpen(false)}
+            target={{ kind: 'db_statement', dbSystem: dbSystem || refObj.system || '', dbName: dbName === 'default' ? '' : dbName, stmtHash: refObj.hash, sample: (detail?.statement || detail?.summary?.sampleStatement || '').slice(0, 300) }} />
+        )}
+
+        {/* Kıyas özet karolarını, trendi ve çağıranları birlikte etkiler: üçünün de üstünde. */}
+        <div className="row row-end">
           <label style={{
             fontSize: 11, display: 'flex', alignItems: 'center', gap: 4,
             cursor: 'pointer', whiteSpace: 'nowrap',
@@ -149,14 +165,6 @@ export default function StatementDetailPage() {
             {t('stmtD.vsPrior', lang)}
           </label>
         </div>
-
-        <StmtText
-          statement={detail?.statement || ''}
-          sample={detail?.summary?.sampleStatement || ''} />
-        {alertOpen && (
-          <StatementAlertModal open onClose={() => setAlertOpen(false)}
-            target={{ kind: 'db_statement', dbSystem: dbSystem || refObj.system || '', dbName: dbName === 'default' ? '' : dbName, stmtHash: refObj.hash, sample: (detail?.statement || detail?.summary?.sampleStatement || '').slice(0, 300) }} />
-        )}
 
         {detail === undefined && <Spinner />}
         {detail === null && (

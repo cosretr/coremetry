@@ -45,7 +45,7 @@ describe('StmtTracesPivotRow', () => {
           { service: 'billing-worker', calls: 4, errors: 1, avgMs: 1, p95Ms: 2, totalMs: 4 }]} />,
     );
     const links = [...el.querySelectorAll('[data-testid="stmt-traces-row"] a')] as HTMLAnchorElement[];
-    expect(links.map(a => a.textContent)).toEqual(['Traces →', 'Failed traces →']);
+    expect(links.map(a => a.textContent)).toEqual(['Failed traces →', 'Traces →']); // 2026-12-31 — Trace'ler en sağda
     for (const a of links) {
       const href = a.getAttribute('href')!;
       expect(href.startsWith('/traces?')).toBe(true);
@@ -61,8 +61,8 @@ describe('StmtTracesPivotRow', () => {
       expect(a.title).toContain('checkout-api, billing-worker');
       expect(a.title).toContain(`db_stmt_hash = ${HASH}`);
     }
-    expect(q(links[0].getAttribute('href')).get('hasError')).toBeNull();
-    expect(q(links[1].getAttribute('href')).get('hasError')).toBe('true');
+    expect(q(links[1].getAttribute('href')).get('hasError')).toBeNull();
+    expect(q(links[0].getAttribute('href')).get('hasError')).toBe('true');
   });
 
   it('çağıran yokken de çizilir (detail yüklenirken)', () => {
@@ -84,7 +84,7 @@ describe('StmtTracesPivotRow', () => {
 
   // v0.10.1530 — Operator-reported (prod): "Trace'ler ve hatalı trace'ler
   // yazıları gözükmüyor. Sağ üst köşede Alarm oluştur'da buton olarak gözükse
-  // daha iyi olur." Pivotlar düğme (a.sec) ve başlık satırında, Alarm'ın solunda.
+  // daha iyi olur." Pivotlar düğme (a.sec) ve başlık satırında, Alarm'ın yanında.
   it('v0.10.1530 — pivotlar a.sec düğmesi; satır sağa yaslı', () => {
     const el = render(<StmtTracesPivotRow hash={HASH} range={{ preset: '1h' }} />);
     const row = el.querySelector('[data-testid="stmt-traces-row"]')!;
@@ -94,16 +94,21 @@ describe('StmtTracesPivotRow', () => {
     expect(css).toMatch(/\.stmt-pivots \{[^}]*margin-left: auto/);
   });
 
-  it('v0.10.1530 — StatementDetail: pivotlar başlık satırında, Alarm oluştur\'dan ÖNCE', () => {
+  it('v0.10.1530 — StatementDetail: pivotlar başlık satırında, Alarm oluştur\'dan SONRA', () => {
     const src = readFileSync(resolve(__dirname, '../StatementDetail.tsx'), 'utf8');
     const title = src.indexOf("t('stmtD.title', lang)");
     const row = src.indexOf('<StmtTracesPivotRow');
     const alarm = src.indexOf("t('stmtD.alarm', lang)");
     expect(title).toBeGreaterThan(0);
-    expect(row).toBeGreaterThan(title);
-    expect(alarm).toBeGreaterThan(row);
-    // Alarm düğmesi kendi marginLeft:auto'sunu taşımaz (sağ grup pivotlarla başlar).
-    expect(src.slice(row, alarm + 40)).not.toContain("marginLeft: 'auto'");
+    // 2026-12-31 — kardeş detay sayfalarıyla aynı sıra: alarm önce, Trace'ler en sağda.
+    expect(alarm).toBeGreaterThan(title);
+    expect(row).toBeGreaterThan(alarm);
+    // Sağa yaslamayı grup yapar.
+    expect(src.slice(title, alarm)).toContain('className="stmt-pivots"');
+    // Kıyas kutusu etkilediği üç bölümün üstünde.
+    const cmp = src.indexOf("t('stmtD.vsPrior', lang)");
+    expect(cmp).toBeGreaterThan(row);
+    expect(cmp).toBeLessThan(src.indexOf('<StmtSummarySection'));
   });
 
   it('StatementDetail satırı başlıkta, kimlikle ve sayfa penceresiyle monte eder', () => {

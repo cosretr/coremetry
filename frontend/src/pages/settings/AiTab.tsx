@@ -326,11 +326,7 @@ function AiProviderSettings() {
           if (d) { setProvider(d.provider); setModel(d.model ?? ''); setBaseUrl(d.baseUrl ?? ''); setHasKey(d.hasKey); setSkipTls(!!d.skipTls); }
         }} />
       )}
-      <AiThinkingPanel />
-      <AiBudgetPanel />
-      <AiChatRetentionPanel />
-      <AiTurnLimitsPanel />
-      <AiGeneralQuestionsPanel />
+      {/* Bağlantı formu durum bandının ("… below") ve profillerin hemen altında; ince ayar panelleri ondan sonra. */}
       <div className="max-w-[640px]">
       <form onSubmit={save} className="mt-[18px] flex flex-col gap-3 rounded-lg border border-(--border) bg-(--bg2) p-4">
         {/* Master on/off toggle (wf). Disabling stops the background
@@ -479,7 +475,14 @@ function AiProviderSettings() {
             </Button>
           } />
       </form>
+      </div>
+      <AiThinkingPanel />
+      <AiBudgetPanel />
+      <AiChatRetentionPanel />
+      <AiTurnLimitsPanel />
+      <AiGeneralQuestionsPanel />
 
+      <div className="max-w-[640px]">
       {hasKey && (
         <div className="mt-[18px] rounded-lg border border-(--border) bg-(--bg2) p-4">
           <h3 className="mb-2 text-[length:var(--fs-md)] font-semibold">What it does</h3>

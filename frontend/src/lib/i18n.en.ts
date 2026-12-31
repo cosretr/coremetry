@@ -3304,7 +3304,6 @@ export const EN: Record<string, string> = {
   'logs.dv.share':            'Share',
   'logs.dv.copyLink':         'Copy link',
   'logs.dv.linkCopied':       'Link copied — the time window is pinned to absolute times',
-  'logs.dv.more':             'More actions',
   'logs.autoLoad.capped':     'auto-load stopped — use the button',
   'logs.autoLoad.cappedTitle':'Scrolling loads the next page automatically up to 2,000 rows; past that each page is one click so a long scroll cannot fan out into many log backend queries.',
   // 2026-12-19 (S16) — single "Explain logs" (lib/logsExplainScope, LogsExplainControl)

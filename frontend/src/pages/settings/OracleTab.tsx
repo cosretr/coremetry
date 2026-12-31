@@ -28,6 +28,7 @@ import { Button } from '@/components/shadcn/button';
 import { Badge } from '@/components/shadcn/badge';
 import { Field, SelectField, TextareaField, CheckboxField } from '@/components/coremetry/Field';
 import { StatusBadge } from '@/components/coremetry/StatusBadge';
+import { ActionRow } from '@/components/coremetry/ActionRow';
 import { TimeRangePicker } from '@/components/coremetry/TimeRangePicker';
 import type { Status } from '@/lib/statusTone';
 import { cn } from '@/lib/cn';
@@ -714,20 +715,19 @@ export function OracleTab() {
           );
         })}
 
-        <div className={ACTIONS}>
-          <Button type="button" variant="outline" size="sm"
-            onClick={() => setRows(rs => [...rs, { src: emptyOracleSource(), mode: 'host' }])}>
-            + Kaynak ekle
-          </Button>
-          <Button type="button" variant="ghost" size="sm" onClick={loadStatus}>
-            Durumu yenile
-          </Button>
-          {statusErr && <span className={ERR}>{statusErr}</span>}
-          <Button type="submit" size="sm" loading={busy} disabled={blocked}>
-            {uiT('ui.m.save')}
-          </Button>
-          {msg && <FlashBox kind={msg.kind}>{msg.text}</FlashBox>}
-        </div>
+        {statusErr && <div className={cn(ERR, 'mt-2.5')}>{statusErr}</div>}
+        {msg && <FlashBox kind={msg.kind}>{msg.text}</FlashBox>}
+        <ActionRow
+          secondary={<>
+            <Button type="button" variant="outline"
+              onClick={() => setRows(rs => [...rs, { src: emptyOracleSource(), mode: 'host' }])}>
+              + Kaynak ekle
+            </Button>
+            <Button type="button" variant="ghost" onClick={loadStatus}>
+              Durumu yenile
+            </Button>
+          </>}
+          confirm={<Button type="submit" loading={busy} disabled={blocked}>{uiT('ui.m.save')}</Button>} />
       </form>
     </div>
   );

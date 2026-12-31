@@ -454,35 +454,11 @@ function Inner() {
         </Button>
       )}
       <PageShell>
-        <div className="controls" style={{ marginBottom: 14 }}>
+        {/* Düzenlemede iki satır: üstte eylemler, altta metin alanları. Kaydet'in
+            yeri böylece ekran genişliğine göre değişmez (görüntülemedeki Düzenle ile aynı köşe). */}
+        <div className="controls" style={{ marginBottom: editing ? 8 : 14 }}>
           {editing ? (
             <>
-              <input value={draft.name} placeholder={uiT('ui.m.dashboardName')} aria-label={uiT('ui.m.dashboardName')}
-                onChange={e => editDraft({ ...draft, name: e.target.value }, 'name')}
-                style={{ width: 220 }} />
-              <input value={draft.description} placeholder={uiT('ui.m.description')} aria-label={uiT('ui.m.dashboardDescription')}
-                onChange={e => editDraft({ ...draft, description: e.target.value }, 'description')}
-                style={{ width: 320 }} />
-              {/* v0.9.780 — etiketler. Virgülle ayrılmış düz metin:
-                  bir rozet-editörü kurmak yerine yazmayı serbest
-                  bırakıyoruz; etiket kümesi kapalı değil ve operatör
-                  zaten kendi sözlüğünü kuruyor. Ayrıştırma kaydederken
-                  değil YAZARKEN yapılıyor ki draft tek doğru olsun. */}
-              <input value={tagsInput ?? (draft.tags ?? []).join(', ')}
-                placeholder={t('ui.t.tagsCommaSeparated', lang)} aria-label={uiT('ui.m.dashboardTags')}
-                title={t('ui.t.commaSeparatedTagsShown', lang)}
-                onChange={e => {
-                  // HAM metin ayrı tutuluyor: gösterilen değeri
-                  // ayrıştırılmış diziden türetseydik, yazılan virgül
-                  // (ve ardındaki boşluk) filtreden düşer ve operatör
-                  // ikinci etiketi hiç yazamazdı.
-                  setTagsInput(e.target.value);
-                  editDraft({
-                    ...draft,
-                    tags: e.target.value.split(',').map(t => t.trim()).filter(Boolean),
-                  }, 'tags');
-                }}
-                style={{ width: 220 }} />
               <AddPanelMenu onAdd={addPanel} />
               <span className="pc-actions">
               <Button variant="secondary" onClick={undoLast} disabled={undo.past.length === 0}
@@ -501,13 +477,13 @@ function Inner() {
               <span style={{ marginLeft: 'auto' }} />
               {/* v0.9.779 — TV modu bu sayfanın kendi şeridinde; auto-refresh
                   v0.10.1430'da Topbar'ın global RefreshPicker'ına taşındı. */}
-              <Button variant="secondary" size="sm" onClick={() => setKiosk(true)}
+              <Button variant="secondary" onClick={() => setKiosk(true)}
                 title={t('ui.t.tvKioskModeHides', lang)}>
                 ⛶ TV
               </Button>
               {/* v0.10.1998 (dilim 3.4) — pano bağlantısı: değişkenler + aralık
                   (mutlak zamana sabitlenir) + kiosk/tek panel aynı URL'de. */}
-              <ShareButton size="sm" label={t('ui.t.share', lang)} copiedLabel={t('ui.t.linkCopied', lang)}
+              <ShareButton label={t('ui.t.share', lang)} copiedLabel={t('ui.t.linkCopied', lang)}
                 title={t('ui.t.copyDashboardLinkTime', lang)} />
               {/* Export is read-only → available to every role so a
                   viewer can grab a board to share / version. */}
@@ -519,14 +495,46 @@ function Inner() {
                       kırmızı Delete, dolu mavi Edit'in yanında ikinci bir
                       ağırlıktı (`ghost-danger`a indi) ve YIKICI OLAN
                       SOLDAYDI, yani kas hafızasının birincil eylemi
-                      beklediği yerde. Sıra da düzeltildi. */}
+                      beklediği yerde. Sıra da düzeltildi. Sil, Düzenle'nin
+                      sağında kalır ama belirgin boşlukla ayrılır. */}
                   <Button variant="primary" onClick={() => setEditing(true)}>{uiT('ui.m.edit2')}</Button>
-                  <Button variant="ghost-danger" onClick={removeDashboard}>{uiT('ui.m.delete')}</Button>
+                  <Button variant="ghost-danger" style={{ marginLeft: 16 }} onClick={removeDashboard}>{uiT('ui.m.delete')}</Button>
                 </>
               )}
             </>
           )}
         </div>
+
+        {editing && (
+          <div className="controls" style={{ marginBottom: 14 }}>
+            <input value={draft.name} placeholder={uiT('ui.m.dashboardName')} aria-label={uiT('ui.m.dashboardName')}
+              onChange={e => editDraft({ ...draft, name: e.target.value }, 'name')}
+              style={{ width: 220 }} />
+            <input value={draft.description} placeholder={uiT('ui.m.description')} aria-label={uiT('ui.m.dashboardDescription')}
+              onChange={e => editDraft({ ...draft, description: e.target.value }, 'description')}
+              style={{ width: 320 }} />
+            {/* v0.9.780 — etiketler. Virgülle ayrılmış düz metin:
+                bir rozet-editörü kurmak yerine yazmayı serbest
+                bırakıyoruz; etiket kümesi kapalı değil ve operatör
+                zaten kendi sözlüğünü kuruyor. Ayrıştırma kaydederken
+                değil YAZARKEN yapılıyor ki draft tek doğru olsun. */}
+            <input value={tagsInput ?? (draft.tags ?? []).join(', ')}
+              placeholder={t('ui.t.tagsCommaSeparated', lang)} aria-label={uiT('ui.m.dashboardTags')}
+              title={t('ui.t.commaSeparatedTagsShown', lang)}
+              onChange={e => {
+                // HAM metin ayrı tutuluyor: gösterilen değeri
+                // ayrıştırılmış diziden türetseydik, yazılan virgül
+                // (ve ardındaki boşluk) filtreden düşer ve operatör
+                // ikinci etiketi hiç yazamazdı.
+                setTagsInput(e.target.value);
+                editDraft({
+                  ...draft,
+                  tags: e.target.value.split(',').map(t => t.trim()).filter(Boolean),
+                }, 'tags');
+              }}
+              style={{ width: 220 }} />
+          </div>
+        )}
 
         {editing && (
           <VariableEditor value={effVariables} onChange={setVarDefs} />
@@ -577,9 +585,13 @@ function Inner() {
               bundlePanelData={{}} />
           </SoloPanel>
         ) : panels.length === 0 ? (
-          <Empty icon="◫" title={uiT('ui.m.noPanelsYet')}>
+          // Üstte dolu düğme var → buradaki ikincil. İzleyicinin Düzenle'si
+          // yok: ona yalnız başlık (yapamayacağı eylem söylenmez).
+          <Empty icon="◫" title={uiT('ui.m.noPanelsYet')}
+            action={editing ? <AddPanelMenu onAdd={addPanel} />
+              : isAdmin && <Button variant="secondary" onClick={() => setEditing(true)}>{uiT('ui.m.edit2')}</Button>}>
             {editing ? uiT('ui.m.useAddPanelAboveToStart')
-                     : uiT('ui.m.clickEditToAddPanels')}
+                     : isAdmin && uiT('ui.m.clickEditToAddPanels')}
           </Empty>
         ) : (
           <DashboardGrid
@@ -698,7 +710,7 @@ function AddPanelMenu({ onAdd }: { onAdd: (t: PanelType) => void }) {
           position: 'absolute', top: '100%', left: 0, marginTop: 4,
           background: 'var(--bg1)', border: '1px solid var(--border)',
           borderRadius: 6, padding: 4, zIndex: 'var(--z-dropdown)', minWidth: 180,
-          boxShadow: 'var(--shadow-pop)',
+          boxShadow: 'var(--shadow-pop)', textAlign: 'left',
         }}>
           {/* v0.9.781 — this list is a HAND-MAINTAINED array behind an
               `as PanelType[]` cast, so TypeScript does NOT check it against

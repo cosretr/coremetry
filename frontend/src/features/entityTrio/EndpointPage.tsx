@@ -267,11 +267,11 @@ export default function EndpointPage({ nav }: { nav: TrioNav }) {
           ),
           actions: (
             <>
-              {canEditRules && !key.entry && (
-                <Button type="button" variant="outline" size="sm" onClick={() => setAlertOpen(true)}>{tr('ep.alertBtn')}</Button>
-              )}
               {aiSubject && (
                 <AIExplainButton subject={aiSubject} emphasis="strong" label={<><IconSparkles /> {tr('ai.askCosre')}</>} title={tr('ai.askCosreEndpointHint')} />
+              )}
+              {canEditRules && !key.entry && (
+                <Button type="button" variant="outline" size="sm" onClick={() => setAlertOpen(true)}>{tr('ep.alertBtn')}</Button>
               )}
             </>
           ),

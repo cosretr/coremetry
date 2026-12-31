@@ -75,7 +75,7 @@ import { LogsNotices } from './logs/LogsNotices';
 import { LogsTraceErrorGap } from './logs/LogsTraceErrorGap'; // 2026-12-19 audit S10
 import { LogsKeyHints } from './logs/LogsKeyHints';
 import { logRowKeyAction } from './logs/logsKeys';
-import { LogsAddFilterMenu, LogsShareMenu, LogsMoreMenu } from './logs/LogsActionsMenus';
+import { LogsAddFilterMenu, LogsShareMenu } from './logs/LogsActionsMenus';
 import { isDraftDirty, bareTraceIdOf } from './logs/logsQuery';
 import { pendingPills, samePills } from './logs/logsChips';
 import { LogsTableToolbar } from './logs/LogsTableToolbar';
@@ -1603,7 +1603,7 @@ function LogsInner() {
             <>
               <LogsNLToggle open={nlOpen} onOpenChange={setNlOpen} />
               <LogsShareMenu kibanaHref={kibanaHref} view={shareView} /* v0.10.1899 (5.2) — link alıcıda aynı tabloyu açar */ />
-              <LogsMoreMenu onReset={reset} />
+              <Button variant="secondary" onClick={reset} title={t('logs.am.resetTitle', uiLang)}>{t('logs.am.reset', uiLang)}</Button>
             </>
           )}>
         {nlOpen && !live && (

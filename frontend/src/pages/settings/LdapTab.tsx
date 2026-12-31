@@ -469,11 +469,11 @@ function GroupSyncStatus() {
             </FlashBox>
           )}
           <div className="mb-2 flex gap-2">
-            <Button size="sm" type="button" onClick={() => { void syncNow(); }} loading={busy}>
-              {uiT('ui.m.syncNow2')}
-            </Button>
             <Button variant="secondary" size="sm" type="button" disabled={busy} onClick={() => { void preview(); }}>
               {uiT('ui.m.previewDryRun')}
+            </Button>
+            <Button size="sm" type="button" onClick={() => { void syncNow(); }} loading={busy}>
+              {uiT('ui.m.syncNow2')}
             </Button>
           </div>
           {msg && <FlashBox kind={msg.kind}>{msg.text}</FlashBox>}

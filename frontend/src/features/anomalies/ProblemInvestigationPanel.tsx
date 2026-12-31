@@ -81,7 +81,12 @@ export function ProblemInvestigationPanel({ problemId }: { problemId: string }) 
 
   return (
     <Sect title={t('inv.title', lang)}
-      sub={<span><Badge tone={st.tone}>{st.label}</Badge>{inv?.finishedAt ? <span title={tsLong(inv.finishedAt)}> · {agoLang(inv.finishedAt, lang)}</span> : null}</span>}>
+      sub={<span><Badge tone={st.tone}>{st.label}</Badge>{inv?.finishedAt ? <span title={tsLong(inv.finishedAt)}> · {agoLang(inv.finishedAt, lang)}</span> : null}</span>}
+      actions={showButton && (
+        <Button variant="secondary" size="xs" onClick={enqueue} loading={busy}>
+          {t(data.state === 'none' ? 'inv.btn.run' : 'inv.btn.rerun', lang)}
+        </Button>
+      )}>
       {!data.enabled && (
         <div className="cm-callout" role="status">
           {t('inv.off', lang)}{' '}
@@ -91,13 +96,6 @@ export function ProblemInvestigationPanel({ problemId }: { problemId: string }) 
         </div>
       )}
       <StateBody data={data} status={status.data} canEdit={canEdit} />
-      {showButton && (
-        <div style={{ marginTop: 10 }}>
-          <Button variant="secondary" size="sm" onClick={enqueue} loading={busy}>
-            {t(data.state === 'none' ? 'inv.btn.run' : 'inv.btn.rerun', lang)}
-          </Button>
-        </div>
-      )}
     </Sect>
   );
 }

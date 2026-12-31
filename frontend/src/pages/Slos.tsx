@@ -7,7 +7,7 @@ import { Spinner } from '@/components/Spinner';
 import { ServicePicker } from '@/components/ServicePicker';
 import { useAuth } from '@/components/AuthProvider';
 import { IconSparkles } from '@/components/icons';
-import { Button, Field, Modal, SelectField, Stack, useConfirm } from '@/components/ui';
+import { Button, Field, Modal, Row, SelectField, Stack, useConfirm } from '@/components/ui';
 import { useSLOs, useCreateSLO, useDeleteSLO } from '@/lib/queries';
 import { api } from '@/lib/api';
 import { useQuery } from '@tanstack/react-query';
@@ -82,7 +82,19 @@ export default function SLOsPage() {
   const tableState: Omit<DataTableStateProps<SLORow>, 'dt'> =
     rs === 'loading' ? { kind: 'loading' }
     : rs === 'error' ? { kind: 'error', onRetry: () => void slosQ.refetch() }
-    : { kind: 'empty', message: t(isAdmin ? 'ui.g.noSLOsDefinedCreateOne' : 'ui.g.noSLOsDefinedAskAn', lang) };
+    : {
+        kind: 'empty',
+        message: t(isAdmin ? 'ui.g.noSLOsDefinedCreateOne' : 'ui.g.noSLOsDefinedAskAn', lang),
+        detail: isAdmin && (
+          <Row gap={2}>
+            <Button variant="secondary" onClick={() => setShowAuto(true)}
+              title={uiT('ui.m.scanRecentTelemetryAndProposeBaseline')}>
+              <IconSparkles size={13} /> {uiT('ui.m.autoCreate')}
+            </Button>
+            <Button variant="primary" onClick={() => setShowNew(true)}>{uiT('ui.m.newSlo')}</Button>
+          </Row>
+        ),
+      };
 
   const onDelete = async (id: string, name: string) => {
     if (!await confirm({

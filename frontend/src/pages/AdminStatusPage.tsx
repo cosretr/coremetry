@@ -6,6 +6,7 @@ import { IconShield } from '@/components/icons';
 import { ServicePicker } from '@/components/ServicePicker';
 import { useAuth } from '@/components/AuthProvider';
 import { Button } from '@/components/ui/Button';
+import { PageControls } from '@/components/coremetry/PageControls';
 import { SegmentedControl } from '@/components/ui'; // v0.10.914 dilim 2 (buton bütünlüğü)
 import {
   useMonitors,
@@ -125,14 +126,15 @@ function ComponentsTab() {
   );
   return (
     <>
-      <div className="controls" style={{ marginBottom: 12 }}>
-        <Button variant="primary" onClick={() => setShowNew(true)}>+ Add component</Button>
-        <span style={{ color: 'var(--text3)', fontSize: 12, marginLeft: 'auto' }}>
+      <PageControls style={{ marginBottom: 12 }}
+        actions={<Button variant="primary" onClick={() => setShowNew(true)}>+ Add component</Button>}>
+        <span style={{ color: 'var(--text3)', fontSize: 12 }}>
           {items.length} component{items.length === 1 ? '' : 's'} on the public page
         </span>
-      </div>
+      </PageControls>
       {items.length === 0 && (
-        <Empty icon="◯" title="No components yet">
+        <Empty icon="◯" title="No components yet"
+          action={<Button variant="secondary" onClick={() => setShowNew(true)}>+ Add component</Button>}>
           Add components to make them appear on the public status page. Each
           component derives its status from a monitor (HTTP probe / heartbeat)
           or from open Problems on a service.
@@ -156,9 +158,9 @@ function ComponentsTab() {
                   <span style={{ fontSize: 11, color: 'var(--text3)' }}>· {c.description}</span>
                 )}
               </div>
-              <div style={{ display: 'flex', gap: 6 }}>
+              <div style={{ display: 'flex', gap: 16 }}>
                 <Button variant="secondary" size="sm" onClick={() => setEditing(c)}>Edit</Button>
-                <Button variant="danger" size="sm" onClick={async () => {
+                <Button variant="ghost-danger" size="sm" onClick={async () => {
                   if (!await confirm({
                     title: 'Durum bileşeni kaldırılsın mı?',
                     body: <><b>{c.name}</b> bileşeni herkese açık durum
@@ -289,7 +291,7 @@ function SubsTab() {
                 </span>}
             <span style={{ color: 'var(--text3)', fontSize: 11 }}>· joined {tsLong(s.createdAt)}</span>
           </div>
-          <Button variant="danger" size="sm" onClick={async () => {
+          <Button variant="ghost-danger" size="sm" onClick={async () => {
             if (!await confirm({
               title: 'Abone kaldırılsın mı?',
               body: <><b>{s.email}</b> durum sayfası bildirimlerini artık

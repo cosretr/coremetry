@@ -3,6 +3,7 @@ import { uiT } from '@/lib/i18n';
 import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/shadcn/button';
 import { SelectField } from '@/components/coremetry/Field';
+import { ActionRow } from '@/components/coremetry/ActionRow';
 import { api } from '@/lib/api';
 import type { ProblemGraphMergeSetting } from '@/lib/types';
 import { tsCompact } from '@/lib/utils';
@@ -54,11 +55,9 @@ export function ProblemGraphMergeSection() {
           <option value="off">off — hesaplama</option>
         </SelectField>
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-2.5">
-        <Button onClick={() => { void save(); }} loading={busy} disabled={mode === cfg.mode}>{uiT('ui.m.save')}</Button>
-        {cfg.updatedBy && <span className="field-hint">Son değişiklik: {cfg.updatedBy}{cfg.updatedAt ? ` · ${tsCompact(cfg.updatedAt)}` : ''}</span>}
-      </div>
+      {cfg.updatedBy && <div className="field-hint mt-3">Son değişiklik: {cfg.updatedBy}{cfg.updatedAt ? ` · ${tsCompact(cfg.updatedAt)}` : ''}</div>}
       {msg && <FlashBox kind={msg.kind}>{msg.text}</FlashBox>}
+      <ActionRow confirm={<Button onClick={() => { void save(); }} loading={busy} disabled={mode === cfg.mode}>{uiT('ui.m.save')}</Button>} />
     </SettingsSection>
   );
 }

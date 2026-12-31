@@ -7,6 +7,7 @@ import { Input } from '@/components/shadcn/input';
 import { Textarea } from '@/components/shadcn/textarea';
 import { Field, CheckboxField } from '@/components/coremetry/Field';
 import { StatusBadge } from '@/components/coremetry/StatusBadge';
+import { ActionRow } from '@/components/coremetry/ActionRow';
 import { DataTable, type ColumnDef, type DataTableStateInput } from '@/components/coremetry/DataTable';
 import { useConfirm } from '@/components/coremetry/Confirm';
 import { cn } from '@/lib/cn';
@@ -216,7 +217,7 @@ export function KnowledgeTab() {
       case 'bytes': return `${(d.bytes / 1024).toFixed(1)} KB`;
       case 'uploadedBy': return d.uploadedBy;
       case 'actions': return (
-        <Button variant="destructive" size="sm" disabled={busy} onClick={() => { void removeDoc(d); }}>
+        <Button variant="ghost-danger" size="sm" disabled={busy} onClick={() => { void removeDoc(d); }}>
           Sil
         </Button>
       );
@@ -267,9 +268,6 @@ export function KnowledgeTab() {
         <CheckboxField className="mt-2 ml-4" checked={!!cfg.insecureSkipVerify}
           label={<>Skip TLS verify <span className="text-[length:var(--fs-xs)] italic text-(--text3)">(self-signed embedding/wiki endpoints)</span></>}
           onCheckedChange={v => setCfg({ ...cfg, insecureSkipVerify: v })} />
-        <Button className="mt-3" onClick={() => { void save(); }} loading={busy}>
-          {uiT('ui.m.save')}
-        </Button>
       </div>
 
       {/* Wiki / URL kaynakları (v0.8.442; v0.8.451 yapılandırılmış
@@ -327,18 +325,17 @@ export function KnowledgeTab() {
             </Button>
           </div>
         </div>
-        <div className="mt-1.5 flex items-center gap-2">
-          <Button variant="outline" size="sm" disabled={busy}
-            onClick={() => { void save(); }}>
-            Kaynakları kaydet
-          </Button>
-          <Button variant="outline" size="sm"
-            disabled={busy || !cfg.enabled}
-            title={cfg.endpoint ? 'Tüm kaynakları şimdi tara' : 'Tüm kaynakları tara (keyword modu — embedding yok)'}
-            onClick={() => { void syncSources(); }}>
-            ⟳ Şimdi senkronize et
-          </Button>
-        </div>
+        {/* Tek Kaydet: üstteki bağlantı alanlarını ve kaynakları birlikte yazar. */}
+        <ActionRow
+          secondary={
+            <Button variant="outline"
+              disabled={busy || !cfg.enabled}
+              title={cfg.endpoint ? 'Tüm kaynakları şimdi tara' : 'Tüm kaynakları tara (keyword modu — embedding yok)'}
+              onClick={() => { void syncSources(); }}>
+              ⟳ Şimdi senkronize et
+            </Button>
+          }
+          confirm={<Button onClick={() => { void save(); }} loading={busy}>{uiT('ui.m.save')}</Button>} />
       </div>
 
       {/* v0.10.1122 — Azure DevOps wiki bilgisi (DevOps bağlantısıyla; genel

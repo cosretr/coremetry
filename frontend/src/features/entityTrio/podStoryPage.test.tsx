@@ -129,6 +129,15 @@ describe('pod sayfası — küme metrikleri var', () => {
     expect(all).toContain("JVM 1,4 GiB · podun 1,7 GiB'ının içinde");
   });
 
+  // 2026-12-31 — geri bağlantısı eskiden düğme grubunun en sağındaydı (Traces'ten sonra).
+  it("servisten gelince geri bağlantısı yolun solunda; düğme grubu Traces ile biter", async () => {
+    const el = await mount(`/pod?cluster=kume-a&namespace=shop&pod=${POD}&range=1h&service=shop-checkout&tab=pods`);
+    const back = el.querySelector('.podst-path')!.firstElementChild as HTMLAnchorElement;
+    expect(back.textContent).toMatch(/^← /);
+    expect(back.getAttribute('href')).toContain('/service?name=shop-checkout');
+    expect(el.querySelector('.trio-eh__act')!.lastElementChild!.getAttribute('data-head')).toBe('traces');
+  });
+
   it('TEK pod okunur: ilk 500 listesi istenmez, listede olmayan pod bulunur', async () => {
     await mount();
     const pods = m.calls.filter(c => c.name === 'clusterPods');

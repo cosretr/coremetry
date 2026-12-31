@@ -116,7 +116,8 @@ export function AgentsTab() {
         {!isAdmin && <span className="text-[length:var(--fs-sm)] text-(--text3)" data-testid="agents-readonly">{TXT.readOnly}</span>}
         <SegmentedControl<Sub> className="ml-auto" aria-label={TXT.sub} size="sm" value={sub} options={subs}
           onChange={v => setU({ asub: v })} />
-        {isAdmin && <Button size="sm" onClick={() => setAdding(true)}>{TXT.add}</Button>}
+        {/* Dolu yalnız Ajanlar'da: öteki bölümlerin kendi ana eylemi var. */}
+        {isAdmin && <Button variant={sub === 'agents' ? 'default' : 'outline'} size="sm" onClick={() => setAdding(true)}>{TXT.add}</Button>}
       </div>
       {sub === 'tokens' ? <TokensSection />
         : sub === 'configs' ? <ConfigsSection isAdmin={isAdmin} />

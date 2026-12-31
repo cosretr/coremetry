@@ -68,7 +68,7 @@ export const QueryPanel = memo(function QueryPanel({
   logScale?: boolean;   // v0.8.418 (DE3) — TimeSeriesPanel's log10 y-axis
   // v0.8.419 (DE4) — pin this query to a dashboard. Absent for formula
   // panels and OR-group queries (no dashboard equivalent — see
-  // pinToDashboard.ts header), so the 📌 simply doesn't render.
+  // pinToDashboard.ts header), so the button simply doesn't render.
   onPin?: () => void;
   // v0.10.1435 — "✨ CoSRE'ye sor" (panelin ⋯ menüsünde; formül panelinde yok).
   onAsk?: () => void;
@@ -121,10 +121,10 @@ export const QueryPanel = memo(function QueryPanel({
           </span>
         )}
         {onPin && (
-          <Button variant="ghost" size="sm" onClick={onPin}
+          <Button variant="secondary" size="sm" onClick={onPin} style={{ flexShrink: 0 }}
             title={t('ui.t.pinDashboardQueryAdded', lang)}
             aria-label={uiT('ui.m.pinQueryToADashboard', { a: panel.letter })}>
-            📌
+            {uiT('ui.m.addToDashboard')}
           </Button>
         )}
       </div>

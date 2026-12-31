@@ -11,9 +11,10 @@
 //                 seçici, FilterBar ailesi; yeni çip TASLAĞA, Search ile uygulanır).
 //   • Share ▾     (menu): Copy link · ↗ Discover in Elastic (desen/takım
 //                 etkinken çizilmez — aynı dilim sözü tutmaz, bugünkü kural).
-//   • ⋯           (menu): Reset. (v0.10.1499: ✨ Desenleri anlat desen
-//                 görünümünün araç çubuğuna; v0.10.1502: Export CSV/NDJSON
-//                 tablo araç çubuğunun ⋯'ine — LogsExportMenu.)
+//   • Dışa aktar ▾ (menu): tablo araç çubuğunda, dışa aktardığı satırların
+//                 hemen üstünde (v0.10.1502). 2026-12-31: tetik "⋯" değil yazı;
+//                 tek maddesi Reset kalan sayfa "⋯" menüsü kalktı, Reset açık
+//                 düğme (Logs.tsx, Services / Traces ile aynı).
 // Saf sunum: durum ve eylemler Logs.tsx'ten prop olarak gelir.
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
@@ -181,32 +182,6 @@ export function LogsShareMenu({ kibanaHref, view }: LogsShareMenuProps) {
   );
 }
 
-export interface LogsMoreMenuProps {
-  onReset: () => void;
-}
-
-// v0.10.1502 — Export CSV/NDJSON tablo araç çubuğunun ⋯ menüsüne taşındı
-// (LogsExportMenu, dışa aktardığı satırların hemen üstünde); sayfa ⋯'i
-// sayfa düzeyi eylemleri taşır.
-export function LogsMoreMenu(p: LogsMoreMenuProps) {
-  const tr = useT();
-  const anchorRef = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button ref={anchorRef} variant="secondary" aria-haspopup="menu" aria-expanded={open}
-        aria-label={tr('logs.dv.more')} title={tr('logs.dv.more')}
-        onClick={() => setOpen(o => !o)}>
-        ⋯
-      </Button>
-      <Popover anchorRef={anchorRef} open={open} onClose={() => setOpen(false)} kind="menu"
-        ariaLabel={tr('logs.dv.more')} width={240}>
-        <MenuItem onClick={() => { setOpen(false); p.onReset(); }} title={tr('logs.am.resetTitle')}>{tr('logs.am.reset')}</MenuItem>
-      </Popover>
-    </>
-  );
-}
-
 export interface LogsExportMenuProps {
   /** Sayfada görünen (yüklenmiş + yerel daraltılmış) satır sayısı. */
   exportCount: number;
@@ -228,9 +203,9 @@ export function LogsExportMenu(p: LogsExportMenuProps) {
   return (
     <>
       <Button ref={anchorRef} variant="secondary" size="sm" aria-haspopup="menu" aria-expanded={open}
-        aria-label={tr('logs.dv.export')} title={tr('logs.dv.export')}
+        title={tr('logs.dv.export')}
         onClick={() => setOpen(o => !o)}>
-        ⋯
+        {tr('export.button')} ▾
       </Button>
       <Popover anchorRef={anchorRef} open={open} onClose={() => setOpen(false)} kind="menu"
         ariaLabel={tr('logs.dv.export')} width={260}>

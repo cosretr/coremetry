@@ -102,7 +102,7 @@ function Inner() {
               style={{ fontSize: 11, color: 'var(--accent2)' }}>{uiT('ui.m.problem2')} {exec.problemId}</a>
           )}
           {canEdit && !terminal && (
-            <Button variant="danger" size="sm" style={{ marginLeft: 'auto' }}
+            <Button variant="ghost-danger" size="sm" style={{ marginLeft: 'auto' }}
               onClick={async () => {
                 if (!await confirm({
                   title: t('ui.g.abortThisRun', lang),
@@ -179,8 +179,9 @@ function Inner() {
                     <Button variant="primary" size="sm" onClick={() => act(s.stepId, 'complete')} disabled={stepAction.isPending}>{uiT('ui.m.done')}</Button>
                     <Button variant="secondary" size="sm" onClick={() => act(s.stepId, 'skip')} disabled={stepAction.isPending}>{uiT('ui.m.skip')}</Button>
                     {/* v0.9.1006 (M4/O6) — Runbook.tsx ile aynı desen:
-                        şeridin iki ucu dolu, ortadaki Skip eziliyordu. */}
-                    <Button variant="ghost-danger" size="sm"
+                        şeridin iki ucu dolu, ortadaki Skip eziliyordu.
+                        Onay istemediği için Skip'ten belirgin boşlukla ayrı. */}
+                    <Button variant="ghost-danger" size="sm" style={{ marginLeft: 24 }}
                       onClick={() => act(s.stepId, 'fail')} disabled={stepAction.isPending}>{uiT('ui.m.fail')}</Button>
                   </div>
                 )

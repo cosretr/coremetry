@@ -19,9 +19,16 @@ import { IconSparkles } from '@/components/icons';
 import { aiErrorHint } from '@/lib/aiErrors';
 import { tsLong, fmtMs } from '@/lib/utils';
 import type { AuditEntry, Runbook, RunbookStep, RunbookStepKind, RunbookExecution } from '@/lib/types';
+import { ActionRow } from '@/components/coremetry/ActionRow';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { useT, useLang, tf, t as tl, type Lang, uiT } from '@/lib/i18n';
 import { AiGeneratedMark } from '@/components/ai/AiGeneratedMark'; // wave 3 — AI içeriği etiketi
+
+// Bağlamsal vurgu (durum anahtarı değil): satırda tek dolu düğme, sıradaki iş.
+const ACTION_EMPHASIS = {
+  dirty: { save: 'primary', run: 'secondary' },
+  clean: { save: 'secondary', run: 'primary' },
+} as const;
 
 // Runbook detail (v0.7.0) — Overview + the Steps editor (the OneUptime
 // "Runbook Steps" surface: kind cards to add, drag-to-reorder, per-step
@@ -155,6 +162,8 @@ function Inner() {
     patch({ steps });
   };
 
+  const emphasis = ACTION_EMPHASIS[dirty ? 'dirty' : 'clean'];
+
   return (
     <>
       <Topbar title={draft.title || tn('page.runbook')} />
@@ -179,28 +188,31 @@ function Inner() {
           {draft.createdBy && (
             <span style={{ color: 'var(--text3)', fontSize: 12 }}>{tf('runbookP.by', lang, { who: draft.createdBy })}</span>
           )}
-          <span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
-            {canEdit && (
-              <Button variant="primary" size="sm" onClick={run} disabled={executeRb.isPending || draft.steps.length === 0 || !draft.enabled}
-                leftIcon={<Play size={14} strokeWidth={1.75} />}
-                title={!draft.enabled ? tn('runbookP.run.disabledHint') : draft.steps.length === 0 ? tn('runbookP.run.noSteps') : tn('runbookP.run.start')}>
-                {tn('runbookP.run')}
-              </Button>
-            )}
-            {canEdit && dirty && (
-              <Button variant="secondary" size="sm"
-                onClick={() => { setErr(null); save().catch(e => setErr(tf('runbookP.err.save', lang, { msg: e instanceof Error ? e.message : String(e) }))); }} loading={updateRb.isPending}>
-                {tn('runbookP.save')}
-              </Button>
-            )}
-            {/* v0.9.1006 (M4/O6) — şeridin İKİ ucu doluydu (Run +
-                Delete) ve ortadaki gerçek ikincil (Save changes)
-                eziliyordu. `ghost-danger` tek dolu birincil bırakıyor. */}
-            {canEdit && (
-              <Button variant="ghost-danger" size="sm" loading={deleteRb.isPending}
-                onClick={() => void remove()}>{tn('runbookP.delete')}</Button>
-            )}
-          </span>
+          {/* Yerler sabit: Sil · boşluk · Kaydet · Çalıştır. Kaydet hep görünür
+              (değişiklik yokken pasif); dolu düğme tek: değişiklik varken
+              Kaydet, yokken Çalıştır (v0.9.1006 M4/O6 kuralı). */}
+          {canEdit && (
+            <span style={{ marginLeft: 'auto' }}>
+              <ActionRow inline
+                destructive={
+                  <Button variant="ghost-danger" size="sm" loading={deleteRb.isPending} style={{ marginRight: 16 }}
+                    onClick={() => void remove()}>{tn('runbookP.delete')}</Button>
+                }
+                secondary={
+                  <Button variant={emphasis.save} size="sm" disabled={!dirty} loading={updateRb.isPending}
+                    onClick={() => { setErr(null); save().catch(e => setErr(tf('runbookP.err.save', lang, { msg: e instanceof Error ? e.message : String(e) }))); }}>
+                    {tn('runbookP.save')}
+                  </Button>
+                }
+                confirm={
+                  <Button variant={emphasis.run} size="sm" onClick={run} disabled={executeRb.isPending || draft.steps.length === 0 || !draft.enabled}
+                    leftIcon={<Play size={14} strokeWidth={1.75} />}
+                    title={!draft.enabled ? tn('runbookP.run.disabledHint') : draft.steps.length === 0 ? tn('runbookP.run.noSteps') : tn('runbookP.run.start')}>
+                    {tn('runbookP.run')}
+                  </Button>
+                } />
+            </span>
+          )}
         </div>
 
         <TabStrip tab={tab} onChange={setTab} stepCount={draft.steps.length} />

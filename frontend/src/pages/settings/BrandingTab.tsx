@@ -313,15 +313,11 @@ function AnnouncementSection() {
             <option value="warn">{uiT('ui.m.importantAmber')}</option>
           </SelectField>
         </div>
-      </div>
-      <div className="mt-2.5 flex items-center gap-2.5">
         <CheckboxField label={uiT('ui.m.bannerOn')} checked={a.enabled}
           onCheckedChange={v => setA({ ...a, enabled: v })} />
-        <Button onClick={() => { void save(); }} loading={busy}>
-          {uiT('ui.m.save')}
-        </Button>
-        {msg && <span role="status" className="text-[length:var(--fs-sm)] text-(--text2)">{msg}</span>}
       </div>
+      {msg && <div role="status" className="mt-2.5 text-[length:var(--fs-sm)] text-(--text2)">{msg}</div>}
+      <ActionRow confirm={<Button onClick={() => { void save(); }} loading={busy}>{uiT('ui.m.save')}</Button>} />
     </div>
   );
 }

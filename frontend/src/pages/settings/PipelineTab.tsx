@@ -370,12 +370,8 @@ function MetricExclusionsSection({ onChanged, onSpanRule }: {
         </div>
       )}
 
-      <div className="mt-4 flex items-center gap-2">
-        <Button onClick={() => { void save(); }} loading={busy}>
-          {uiT('ui.m.save')}
-        </Button>
-        {flash && <FlashBox kind={flash.kind}>{flash.text}</FlashBox>}
-      </div>
+      {flash && <FlashBox kind={flash.kind}>{flash.text}</FlashBox>}
+      <ActionRow confirm={<Button onClick={() => { void save(); }} loading={busy}>{uiT('ui.m.save')}</Button>} />
     </div>
   );
 }

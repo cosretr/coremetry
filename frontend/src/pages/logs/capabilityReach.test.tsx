@@ -122,7 +122,8 @@ describe('/logs — her yetenek ≤ 1 tık (v0.10.1498)', () => {
     expect(btn('+ Filter')).toBeTruthy();
     expect(btn('Share')).toBeTruthy();
     expect(btn('Saved')).toBeTruthy();
-    expect(document.querySelector('button[aria-label="More actions"]')).not.toBeNull();
+    // 2026-12-31 — Reset açık düğme (tek maddelik ⋯ menüsü kalktı): 0 tık.
+    expect(buttons().some(b => b.textContent === 'Reset')).toBe(true);
     // Takımım önerisi süzgeç satırında da 0 tık (teamDefault sözleşmesi)
     expect(document.querySelector('[data-testid="logs-team-apply"]')).not.toBeNull();
     // KQL ⓘ — derlenmiş sorgu 1 tık
@@ -171,15 +172,16 @@ describe('/logs — her yetenek ≤ 1 tık (v0.10.1498)', () => {
     expect(menuItems().some(t => t.includes('Discover in Elastic'))).toBe(false);
   });
 
-  it('⋯ (1 tık): Reset', async () => {
-    await mountLogs(`/logs?range=${RANGE}`);
-    await click(document.querySelector('button[aria-label="More actions"]'));
-    expect(menuItems().some(t => t.includes('Reset'))).toBe(true);
+  it('Reset (1 tık): süzgeçleri temizler', async () => {
+    await mountLogs(`/logs?q=boom&service=orders-api&range=${RANGE}`);
+    await click(buttons().find(b => b.textContent === 'Reset'));
+    const sp = new URLSearchParams(window.location.search);
+    expect([sp.get('q'), sp.get('service')]).toEqual([null, null]);
   });
 
   // v0.10.1830 — "⤶ sar" Görünüm ▾'e katıldı: satır yüksekliği / yoğunluk /
   // sayfa başına satır 1 tıkta, seçim URL'ye (rh / den / pp) yazılır.
-  it('tablo araç satırı (v0.10.1502/1829): sıra yüzeyde; Görünüm ▾, dışa aktarma ⋯ ve Columns ▾ 1 tık', async () => {
+  it('tablo araç satırı (v0.10.1502/1829): sıra yüzeyde; Görünüm ▾, dışa aktarma ve Columns ▾ 1 tık', async () => {
     await mountLogs(`/logs?range=${RANGE}`);
     expect(btn('⤶ sar')).toBeFalsy();
     expect(btn('newest first')).toBeTruthy();
@@ -193,7 +195,9 @@ describe('/logs — her yetenek ≤ 1 tık (v0.10.1498)', () => {
     expect(new URLSearchParams(window.location.search).get('rh')).toBe('2');
     expect(document.querySelector('table.logtbl-dense.lt-rh-2')).not.toBeNull();
     await closeAll();
-    await click(document.querySelector('button[aria-label="Export loaded rows"]'));
+    // 2026-12-31 — tetik "⋯" değil yazı; "yüklenen satırlar" ipucunda kalır.
+    expect(btn('Export ▾')?.title).toBe('Export loaded rows');
+    await click(btn('Export ▾'));
     const items = menuItems();
     for (const n of ['Export CSV', 'Export NDJSON']) expect(items.some(t => t.includes(n)), n).toBe(true);
     await closeAll();

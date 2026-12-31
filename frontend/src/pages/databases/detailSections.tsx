@@ -163,16 +163,16 @@ export function DatabaseIdentityHeader({ refObj, env, range, physicalAddrs }: {
               <Sparkles aria-hidden="true" /> {tr('ai.askCosre')}
             </Button>
           )}
-          <Link className="accent" style={{ fontSize: 12, padding: '3px 10px' }}
-            to={dbTracesHref({
-              window: range, system: refObj.system,
-              instance: refObj.instance, dbName: refObj.dbName || undefined,
-            })}>{tKey('dbDetail.traces', lang)} →</Link>
           <Link className="accent" style={{ fontSize: 12, padding: '3px 10px', gap: 5 }}
             to={`/databases/slow-queries?dbsys=${encodeURIComponent(refObj.system)}`
               + (refObj.dbName ? `&dbname=${encodeURIComponent(refObj.dbName)}` : '')}>
             <Turtle size={13} strokeWidth={1.75} /> {tr('stmt.allStatements')} →
           </Link>
+          <Link className="accent" style={{ fontSize: 12, padding: '3px 10px' }}
+            to={dbTracesHref({
+              window: range, system: refObj.system,
+              instance: refObj.instance, dbName: refObj.dbName || undefined,
+            })}>{tKey('dbDetail.traces', lang)} →</Link>
         </span>
       </div>
 

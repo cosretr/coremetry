@@ -424,14 +424,11 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
         // v0.10.2529 (operatör: "Open in Logs dediğim zaman da Logs sayfasında o pod'a göre filtreli açsın") —
         // Logs / Traces sayfası düğmeleri, pod'a tam eşleşmeyle süzülü, sayfa aralığı + ortam. Log pod alanı
         // ES aday listesinin ilki (lib/logPod POD_FIELDS = Go esPodFields; klasik pod sayfasıyla aynı pil).
-        // Geri bağlantısı (servis · Pods / Infrastructure) düz bağlantı olarak kalır.
+        // Geri bağlantısı (servis · Pods / Infrastructure) düz bağlantı; sol üstte, yolun başında (PodPath back).
         tracesHref: podTracesHref({ window: w.range, service: services.length === 1 ? services[0] : undefined, cluster: key.cluster, env: w.env, pod: key.pod }),
         logsHref: entityLogsHref({ window: w.range, service: svcParam || undefined, cluster: key.cluster, env: w.env, pod: key.pod }),
-        extraLinks: [
-          ...(svcParam ? [{ label: `← ${backTab === 'pods' ? 'Pods' : uiT('ui.m.infrastructure')}`, title: `${svcParam} · ${backTab === 'pods' ? 'Pods' : uiT('ui.m.infrastructure')}`, href: serviceHref(svcParam, { range: w.range, tab: backTab }) }] : []),
-        ],
       }}
-      path={<PodPath items={[
+      path={<PodPath back={svcParam ? { label: `← ${backTab === 'pods' ? 'Pods' : uiT('ui.m.infrastructure')}`, title: `${svcParam} · ${backTab === 'pods' ? 'Pods' : uiT('ui.m.infrastructure')}`, href: serviceHref(svcParam, { range: w.range, tab: backTab }) } : undefined} items={[
         { label: t('podpage.path.cluster', lang), value: clusterName, href: clusterHref(clusterName, w.range) },
         { label: t('podpage.path.node', lang), value: node, href: nodeTo, mono: true },
         { label: t('podpage.path.ns', lang), value: resolvedNs, href: clusterName ? namespaceHref(clusterName, resolvedNs, w.range) : null },

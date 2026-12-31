@@ -6922,9 +6922,9 @@ th:hover .tcf-btn, .tcf-btn:focus-visible, .tcf-btn[aria-expanded="true"] { opac
 .trace-hdr__ids-list { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-3); }
 .trace-hdr__ids-list .idchip__val { white-space: normal; overflow-wrap: anywhere; }
 .trace-hdr__actrow { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); min-width: 0; }
-.trace-hdr__actrow .chip, .trace-hdr__compare { display: inline-flex; align-items: center; min-height: 31px; padding: 0 14px; border: 1px solid var(--border-control); border-radius: var(--pill-r); background: transparent; color: var(--text); font-size: 12.5px; font-weight: 500; text-decoration: none; }
+.trace-hdr__actrow .chip, .trace-hdr__compare { display: inline-flex; align-items: center; min-height: 31px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: var(--pill-r); background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); font-size: 12.5px; font-weight: 500; text-decoration: none; }
 .trace-hdr__actrow :is(button, a) { font-size: 12.5px; }
-.trace-hdr__actrow .chip:hover, .trace-hdr__compare:hover { background: var(--bg2); border-color: var(--border-strong); }
+.trace-hdr__actrow .chip:hover, .trace-hdr__compare:hover { background: color-mix(in srgb, var(--text) 14%, transparent); border-color: var(--border-strong); }
 .trace-hdr__ask-label { margin-left: var(--sp-2); }
 .trace-split { display: inline-flex; align-items: center; gap: var(--sp-1); }
 /* v0.10.1969 — Share menüsünde Export JSON + Kiosk bölümü. */
