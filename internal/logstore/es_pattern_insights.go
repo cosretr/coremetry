@@ -179,7 +179,7 @@ func (s *ESStore) PatternTrends(ctx context.Context, f Filter, queries []string,
 		if fq.Search == "" {
 			continue
 		}
-		idx = append(idx, s.queryIndices(ctx, fq))
+		idx = append(idx, s.bodyIndices(ctx, fq))
 		bodies = append(bodies, patternTrendBody(query, s.fields.Timestamp, f.From, f.To, bucketSec))
 		slot = append(slot, i)
 	}
@@ -231,7 +231,7 @@ func (s *ESStore) PatternsExist(ctx context.Context, f Filter, probes []PatternP
 		if fq.Search == "" {
 			continue
 		}
-		idx = append(idx, s.queryIndices(ctx, fq))
+		idx = append(idx, s.bodyIndices(ctx, fq))
 		bodies = append(bodies, patternExistBody(query))
 		slot = append(slot, i)
 	}

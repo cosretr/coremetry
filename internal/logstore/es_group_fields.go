@@ -173,7 +173,7 @@ func (s *ESStore) histogramGroupAggFields(ctx context.Context, groupBy string) [
 	defer cancel()
 	// Window-narrowed concrete indices, same as every read path — the
 	// verdict must describe the indices queries actually hit.
-	idx := s.queryIndices(fcCtx, Filter{From: now.Add(-24 * time.Hour), To: now})
+	idx := s.bodyIndices(fcCtx, Filter{From: now.Add(-24 * time.Hour), To: now})
 	caps, err := s.fieldCaps(fcCtx, idx, envFieldCapsFields(candidates))
 	var fields []string
 	if err != nil {

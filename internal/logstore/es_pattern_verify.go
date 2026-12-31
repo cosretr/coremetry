@@ -92,7 +92,7 @@ func (s *ESStore) VerifyPatterns(ctx context.Context, pats []PatternSpec, from, 
 	if len(pats) == 0 {
 		return out, nil
 	}
-	idx := s.queryIndices(ctx, Filter{From: from, To: to})
+	idx := s.bodyIndices(ctx, Filter{From: from, To: to})
 	nd := patternVerifyNDJSON(pats, idx, s.fields.Body, s.fields.Timestamp,
 		from.UTC().Format(time.RFC3339Nano), to.UTC().Format(time.RFC3339Nano),
 		esSoftTimeout(patternVerifyTimeout))

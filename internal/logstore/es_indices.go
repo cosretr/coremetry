@@ -270,7 +270,48 @@ func indexKnown(names []string, resolved string) bool {
 	return false
 }
 
+// esMaxIndexPath — adrese yazılan indeks listesinin bayt tavanı.
+// Elasticsearch istek satırını varsayılan 4096 baytta reddeder
+// (http.max_initial_line_length → 400 too_long_http_line_exception); kalan
+// pay uç adı ve sorgu parametreleri içindir.
+const esMaxIndexPath = 3000
+
+// fitIndexPath — liste adrese sığıyorsa aynen, sığmıyorsa yapılandırılmış
+// desen. Desen daha geniştir ama sonuç aynıdır: her sorgu zaman aralığını
+// gövdesinde taşır ve ES aralık dışı shard'ları ön elemeyle atlar.
+func fitIndexPath(names []string, pattern string) []string {
+	if len(strings.Join(names, ",")) > esMaxIndexPath {
+		return []string{pattern}
+	}
+	return names
+}
+
+// chunkIndexPath — listeyi her biri adrese sığan parçalara böler (sıra
+// korunur). Zaman aralığı taşımayan istekler (mapping, field_caps) için:
+// desene düşmek bütün saklama süresini okutur, eski indekslerin eşlemesi
+// bugünün kararını bozardı.
+func chunkIndexPath(names []string, limit int) [][]string {
+	var out [][]string
+	size := 0
+	for _, n := range names {
+		if len(out) == 0 || size+1+len(n) > limit {
+			out = append(out, nil)
+			size = 0
+		}
+		out[len(out)-1] = append(out[len(out)-1], n)
+		size += len(n) + 1
+	}
+	return out
+}
+
+// queryIndices — ADRESTE taşınacak liste; yalnız gövdesinde zaman aralığı
+// olan istekler (_search, _eql…) içindir. İndeksi GÖVDEDE taşıyan (_msearch,
+// ES|QL) ve parçalanan (mapping, field_caps) yollar bodyIndices'i kullanır.
 func (s *ESStore) queryIndices(ctx context.Context, f Filter) []string {
+	return fitIndexPath(s.bodyIndices(ctx, f), s.cfg.Index)
+}
+
+func (s *ESStore) bodyIndices(ctx context.Context, f Filter) []string {
 	if idx := s.templateIndex(ctx, f.Service); idx != "" {
 		// v0.8.239 — operator-reported (service-detail Logs tab empty):
 		// a template whose separator doesn't match the real index naming

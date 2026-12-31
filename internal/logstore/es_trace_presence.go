@@ -71,7 +71,7 @@ func (s *ESStore) traceFieldsPresent(ctx context.Context) bool {
 	candidates := traceFieldCandidates(s.fields.TraceID)
 	fcCtx, cancel := context.WithTimeout(ctx, envFieldCapsTimeout)
 	defer cancel()
-	idx := s.queryIndices(fcCtx, Filter{From: now.Add(-24 * time.Hour), To: now})
+	idx := s.bodyIndices(fcCtx, Filter{From: now.Add(-24 * time.Hour), To: now})
 	caps, err := s.fieldCaps(fcCtx, idx, candidates)
 	present := false
 	if err != nil {

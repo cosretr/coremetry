@@ -134,7 +134,7 @@ func (s *ESStore) termsAggField(ctx context.Context, bare string) string {
 
 	pctx, cancel := context.WithTimeout(ctx, groupFieldCapsTimeout)
 	defer cancel()
-	idx := s.queryIndices(pctx, Filter{From: now.Add(-24 * time.Hour), To: now})
+	idx := s.bodyIndices(pctx, Filter{From: now.Add(-24 * time.Hour), To: now})
 	spelling := ""
 	if caps, err := s.fieldCaps(pctx, idx, envFieldCapsFields([]string{bare})); err == nil {
 		spelling = termsAggSpellingFromCaps(bare, caps)

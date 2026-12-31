@@ -1237,7 +1237,7 @@ func (s *ESStore) fieldStats(ctx context.Context, f Filter, field string, limit 
 		return out, nil
 	}
 
-	return s.fieldStatsResolved(f, field, idx, try)
+	return s.fieldStatsResolved(f, field, s.bodyIndices(ctx, f), try)
 }
 
 // SQLResult is the wire-shape returned by ExecSQL. Mirrors the
@@ -1367,7 +1367,11 @@ func (s *ESStore) Search(ctx context.Context, f Filter) (*Page, error) {
 	if f.TraceID == "" && len(f.TraceIDs) == 0 && f.SpanID == "" {
 		f.From, f.To = clampWindow(f.From, f.To)
 	}
-	queryIdx := s.queryIndices(ctx, f)
+	narrowIdx := s.bodyIndices(ctx, f)
+	queryIdx := fitIndexPath(narrowIdx, s.cfg.Index)
+	// Liste desene düştüyse PIT açılmaz: _pit zaman aralığı taşımaz, bütün
+	// saklama süresinin shard'larını 2 dk açık tutardı (v0.8.3 olay sınıfı).
+	tooManyForPIT := len(narrowIdx) > 1 && len(queryIdx) == 1
 
 	query := s.buildQuery(f)
 	// `unmapped_type` makes the sort fail-safe: if the
@@ -1439,6 +1443,8 @@ func (s *ESStore) Search(ctx context.Context, f Filter) (*Page, error) {
 		if s.pitDenied.Load() {
 			// v0.8.237 — PIT reads 403'd on this cluster earlier; stay
 			// on plain paging rather than re-attempting a doomed PIT.
+			pitID = ""
+		} else if tooManyForPIT {
 			pitID = ""
 		} else if !f.WantCursor {
 			// v0.9.361 — a PIT exists ONLY to hand a stable cursor back to a
@@ -2371,7 +2377,7 @@ func (s *ESStore) CountPatterns(
 	// query range (patternCountBody), so the token scan is bounded twice.
 	// No Filter.Service here on purpose: patterns are evaluated across
 	// ALL services, so the template short-circuit must not apply.
-	msearchIdx := s.queryIndices(ctx, Filter{From: baseStart, To: now})
+	msearchIdx := s.bodyIndices(ctx, Filter{From: baseStart, To: now})
 	for _, pat := range pats {
 		header := map[string]any{
 			"index":              msearchIdx,

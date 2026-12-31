@@ -200,7 +200,7 @@ func (s *ESStore) termsAggFields(ctx context.Context, bares []string) []string {
 	}
 	pctx, cancel := context.WithTimeout(ctx, groupFieldCapsTimeout)
 	defer cancel()
-	idx := s.queryIndices(pctx, Filter{From: now.Add(-24 * time.Hour), To: now})
+	idx := s.bodyIndices(pctx, Filter{From: now.Add(-24 * time.Hour), To: now})
 	caps, err := s.fieldCaps(pctx, idx, envFieldCapsFields(names))
 	if err != nil {
 		for _, i := range miss {

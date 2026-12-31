@@ -153,7 +153,7 @@ func (s *ESStore) envFilterField(ctx context.Context) (string, bool) {
 	defer cancel()
 	// Window-narrowed concrete indices, same as every query path — the
 	// verdict must describe the indices queries actually hit.
-	idx := s.queryIndices(fcCtx, Filter{From: now.Add(-24 * time.Hour), To: now})
+	idx := s.bodyIndices(fcCtx, Filter{From: now.Add(-24 * time.Hour), To: now})
 	caps, err := s.fieldCaps(fcCtx, idx, envFieldCapsFields(candidates))
 	field, ok := "", false
 	if err != nil {

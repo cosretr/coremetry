@@ -33,11 +33,14 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/elastic/go-elasticsearch/v8/esapi"
+	"golang.org/x/sync/errgroup"
 )
 
 const (
@@ -262,10 +265,52 @@ func parseTraceCoverageResponse(raw []byte) (total, withTrace int64, services []
 	return decoded.Aggregations.Total.DocCount, decoded.Aggregations.WithTrace.DocCount, services, nil
 }
 
-// fieldCaps runs one field_caps request against the given indices and
-// returns the collapsed per-field capabilities. Failures funnel through
-// recordQueryError so they land on /admin/elastic's error panel.
+// fieldCaps returns the collapsed per-field capabilities of the given
+// indices. Uzun liste adrese sığmaz (es_indices.go, esMaxIndexPath): parçalar
+// hâlinde sorulur ve birleştirilir. Failures funnel through recordQueryError
+// so they land on /admin/elastic's error panel.
 func (s *ESStore) fieldCaps(ctx context.Context, indices, fields []string) (map[string]traceFieldCap, error) {
+	// Alan listesi de adrestedir (kaçışlı): indekslere ondan kalan yer düşer.
+	limit := max(esMaxIndexPath-len(url.QueryEscape(strings.Join(fields, ","))), 500)
+	parts := chunkIndexPath(indices, limit)
+	if len(parts) <= 1 {
+		return s.fieldCapsPart(ctx, indices, fields)
+	}
+	got := make([]map[string]traceFieldCap, len(parts))
+	g, gctx := errgroup.WithContext(ctx)
+	g.SetLimit(4)
+	for i, part := range parts {
+		g.Go(func() (err error) {
+			got[i], err = s.fieldCapsPart(gctx, part, fields)
+			return err
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return nil, err
+	}
+	return mergeFieldCaps(got), nil
+}
+
+// mergeFieldCaps — parçaların birleşimi: tek istekle aynı anlam (görülen
+// bütün tipler sıralı, searchable/aggregatable VEYA'lı).
+func mergeFieldCaps(parts []map[string]traceFieldCap) map[string]traceFieldCap {
+	out := map[string]traceFieldCap{}
+	for _, p := range parts {
+		for name, c := range p {
+			m := out[name]
+			m.Types = append(append([]string{}, m.Types...), c.Types...)
+			sort.Strings(m.Types)
+			m.Types = slices.Compact(m.Types)
+			m.Searchable = m.Searchable || c.Searchable
+			m.Aggregatable = m.Aggregatable || c.Aggregatable
+			out[name] = m
+		}
+	}
+	return out
+}
+
+// fieldCapsPart runs one field_caps request.
+func (s *ESStore) fieldCapsPart(ctx context.Context, indices, fields []string) (map[string]traceFieldCap, error) {
 	tru := true
 	probe := []byte(strings.Join(fields, ","))
 	req := esapi.FieldCapsRequest{
@@ -318,7 +363,7 @@ func (s *ESStore) TraceContextDiagnostics(ctx context.Context) (*TraceContextRep
 
 	fcCtx, cancelFC := context.WithTimeout(ctx, traceFieldCapsTimeout)
 	defer cancelFC()
-	caps, err := s.fieldCaps(fcCtx, idx, capsFields)
+	caps, err := s.fieldCaps(fcCtx, s.bodyIndices(ctx, Filter{From: from, To: to}), capsFields)
 	if err != nil {
 		rep.Available = false
 		rep.Reason = "field_caps failed: " + err.Error()

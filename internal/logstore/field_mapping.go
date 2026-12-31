@@ -481,7 +481,7 @@ func (s *ESStore) roleCaps(ctx context.Context, probe bool) (map[string]traceFie
 	defer cancel()
 	// Pencere-daraltılmış somut indeksler — karar, sorguların GERÇEKTEN
 	// vurduğu indeksleri tarif etmeli (env keşfiyle aynı).
-	idx := s.queryIndices(fcCtx, Filter{From: now.Add(-24 * time.Hour), To: now})
+	idx := s.bodyIndices(fcCtx, Filter{From: now.Add(-24 * time.Hour), To: now})
 	caps, err := s.fieldCaps(fcCtx, idx, esRoleProbeFields(s.fields))
 	probed := err == nil
 	if err != nil {

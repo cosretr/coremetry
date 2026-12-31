@@ -278,15 +278,29 @@ func (s *ESStore) fieldCatalog(ctx context.Context) (*esFieldCatalog, error) {
 func (s *ESStore) loadFieldCatalog(ctx context.Context) (*esFieldCatalog, error) {
 	to := time.Now()
 	from := to.Add(-esCatalogWindow)
-	req := esapi.IndicesGetMappingRequest{Index: s.queryIndices(ctx, Filter{From: from, To: to})}
-	res, err := req.Do(ctx, s.cli)
+	props := map[string]map[string]any{}
+	for _, part := range chunkIndexPath(s.bodyIndices(ctx, Filter{From: from, To: to}), esMaxIndexPath) {
+		if err := s.loadMappings(ctx, part, props); err != nil {
+			return nil, err
+		}
+	}
+	cat := buildFieldCatalog(props)
+	cat.at, cat.from = to, from
+	return cat, nil
+}
+
+// loadMappings — bir indeks parçasının mapping'ini props'a ekler.
+func (s *ESStore) loadMappings(ctx context.Context, indices []string, props map[string]map[string]any) error {
+	// Listelendikten sonra silinen tek indeks bütün kataloğu düşürmesin.
+	tru := true
+	res, err := esapi.IndicesGetMappingRequest{Index: indices, AllowNoIndices: &tru, IgnoreUnavailable: &tru}.Do(ctx, s.cli)
 	if err != nil {
-		return nil, fmt.Errorf("ES get mapping: %w", err)
+		return fmt.Errorf("ES get mapping: %w", err)
 	}
 	defer res.Body.Close()
 	if res.IsError() {
 		// 401/403 tipli döner (sourcestate.ErrUnauthorized, v0.10.944).
-		return nil, parseESError("get mapping", res, s.cfg.Index)
+		return parseESError("get mapping", res, s.cfg.Index)
 	}
 	var body map[string]struct {
 		Mappings struct {
@@ -294,15 +308,12 @@ func (s *ESStore) loadFieldCatalog(ctx context.Context) (*esFieldCatalog, error)
 		} `json:"mappings"`
 	}
 	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
-		return nil, fmt.Errorf("ES get mapping: %w", err)
+		return fmt.Errorf("ES get mapping: %w", err)
 	}
-	props := make(map[string]map[string]any, len(body))
 	for n, idx := range body {
 		props[n] = idx.Mappings.Properties
 	}
-	cat := buildFieldCatalog(props)
-	cat.at, cat.from = to, from
-	return cat, nil
+	return nil
 }
 
 // peekCatalog — elde varsa katalog; ASLA istek atmaz.
@@ -382,6 +393,7 @@ func (s *ESStore) fieldStatsResolved(f Filter, field string, idx []string, try f
 			mixed = true
 		}
 	}
+	// Anahtar DAR listeden: desene düşen pencereler aynı anahtarı paylaşmasın.
 	key := esSpellingKey(field, idx)
 	if sp, ok := s.learnedSpelling(key); ok && !mixed {
 		return try(sp)

@@ -341,7 +341,7 @@ func (s *ESStore) LogExceptionGroups(ctx context.Context, q LogExceptionQuery) (
 		return nil, ErrLogExceptionsUnsupported // operatör yerleşik işareti kapattı, ek alan yok
 	}
 	f, envUnapplied := s.applyEnvResolution(ctx, f)
-	from := esqlFromClause(s.queryIndices(ctx, f), s.cfg.Index)
+	from := esqlFromClause(s.bodyIndices(ctx, f), s.cfg.Index)
 	if from == "" {
 		return nil, fmt.Errorf("%w: index adı ES|QL FROM'a yazılamıyor (%q)", ErrLogExceptionsUnsupported, s.cfg.Index)
 	}
