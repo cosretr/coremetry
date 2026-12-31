@@ -28,7 +28,7 @@ func (s *Server) registerHostProblemRoutes(mux *http.ServeMux) {
 }
 
 const (
-	hostProblemsKey = "hosts-problems:v2" // girdi yok: bütün filonun açık problemleri
+	hostProblemsKey = "hosts-problems:v3" // girdi yok: bütün filonun açık problemleri
 	hostProblemsTTL = 30 * time.Second
 	hostProblemsCap = chstore.ProblemScanCeiling
 )
@@ -55,13 +55,20 @@ func (s *Server) getHostProblems(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) readHostProblems(ctx context.Context) (any, error) {
-	rows, err := s.store.ListProblems(ctx, chstore.ProblemFilter{
-		Status: "open", SubjectKind: chstore.ProblemKindService, Limit: hostProblemsCap,
-	})
+	rows, err := s.store.ListProblems(ctx, hostProblemsFilter())
 	if err != nil {
 		return nil, err
 	}
 	return foldHostProblems(rows, hostProblemsCap), nil
+}
+
+// hostProblemsFilter — SAF: çözülmemiş her servis problemi. Üstlenilmiş
+// (acknowledged) Problem de sürer; `Status: "open"` onu listeden düşürüyordu ve
+// host sorunsuz görünüyordu.
+func hostProblemsFilter() chstore.ProblemFilter {
+	return chstore.ProblemFilter{
+		NotStatuses: []string{"resolved"}, SubjectKind: chstore.ProblemKindService, Limit: hostProblemsCap,
+	}
 }
 
 // foldHostProblems — SAF: ince satır, sıra korunur.

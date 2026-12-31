@@ -115,3 +115,14 @@ func TestHostListOfTenThousandFitsTheSharedCache(t *testing.T) {
 		t.Logf("%s: gövde %d KB, Redis'te %d KB", what, len(body)>>10, len(env)>>10)
 	}
 }
+
+// Üstlenilmiş Problem sürer: listeden yalnız çözülenler dışlanır.
+func TestHostProblemsFilterKeepsAcknowledged(t *testing.T) {
+	f := hostProblemsFilter()
+	if f.Status != "" || !slices.Equal(f.NotStatuses, []string{"resolved"}) {
+		t.Errorf("Status=%q NotStatuses=%v", f.Status, f.NotStatuses)
+	}
+	if f.SubjectKind != chstore.ProblemKindService || f.Limit != hostProblemsCap {
+		t.Errorf("özne ve tavan korunmalı: %+v", f)
+	}
+}
