@@ -26,6 +26,10 @@
 //	coremetry-agent profile -pool <name> [-out <file>] [-duration 10s] [-send]
 //	                          (Windows, admin) write a CPU profile (pprof) of one IIS application pool to a
 //	                          file on this server; by hand only, restarts nothing; -send: also to Coremetry (profile.go)
+//	coremetry-agent gac                          (Windows) list the OpenTelemetry assemblies in the global assembly cache
+//	coremetry-agent gac -remove [-yes]           (Windows, admin) take out those of another product that stand in the way of
+//	                          tracing: backup, question, removal; by hand only, restarts nothing (gac.go)
+//	coremetry-agent gac restore [-backup <name>] [-yes]   (Windows, admin) put them back
 //	coremetry-agent version
 //	coremetry-agent collector …                                      (internal: the built-in Collector)
 package main
@@ -73,6 +77,9 @@ func main() {
 	cmd, args := os.Args[1], os.Args[2:]
 	if cmd == "profile" {
 		os.Exit(runProfile(args, screen(os.Stdout), screen(os.Stderr)))
+	}
+	if cmd == "gac" {
+		os.Exit(runGAC(args))
 	}
 	sub := ""
 	if cmd == "pools" && len(args) > 0 && !strings.HasPrefix(args[0], "-") {
@@ -382,7 +389,7 @@ func configFromArgs(args []string) string {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, `usage: coremetry-agent run|check|render|install|pools|pools select|services|services retry|profile|uninstall|disable|enable|version [-config file]
+	fmt.Fprintln(os.Stderr, `usage: coremetry-agent run|check|render|install|pools|pools select|services|services retry|gac|gac restore|profile|uninstall|disable|enable|version [-config file]
   install       [-account name] [-dir path] [-log-dir path] [-endpoint host:port -env name [-service-name name] [-ca-file pem]]
                 [-iis-pools all|none|"A,B" [-recycle-pools]]
                 in the folder of an unpacked Coremetry package: installs or upgrades and starts; the addresses come from the package
@@ -390,6 +397,8 @@ func usage() {
   pools select  [-iis-pools all|none|"A,B"] [-recycle-pools]
   services      list the Windows services that run Java or .NET and whether they are traced (chosen in agent.yaml: service_tracing)
   services retry name   trace a service again that was taken back after a failure
+  gac           [-remove [-yes]]   list the OpenTelemetry assemblies in the global assembly cache; -remove: take out those of others that stand in the way of tracing, after a backup and a question
+  gac restore   [-backup name] [-yes]   put them back
   profile       -pool name [-out file] [-duration 10s] [-send]   CPU profile (pprof) of one IIS application pool, to a file (default: in the log dir); -send: also to Coremetry
   disable, uninstall   also take the IIS application pools and Windows services back; none is restarted`)
 }

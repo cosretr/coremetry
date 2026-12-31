@@ -31,7 +31,9 @@ func windowsSystem() system {
 		},
 		unregister: func(ctx context.Context, home string, dlls []string) error {
 			return cacheScript(ctx, unregisterScript, home, dlls)
-		}}
+		},
+		windir: windows.GetWindowsDirectory, admin: tracing.IsAdmin, fileVersion: tracing.FileVersion,
+		processes: netProcesses, references: references}
 }
 
 // lockFile lies in the install folder, which only administrators can write.
@@ -64,15 +66,21 @@ func cacheScript(ctx context.Context, script, home string, dlls []string) error 
 		return err
 	}
 	defer func() { _ = os.Remove(list) }()
+	_, err := powershell(ctx, registerLimit, script, listVar+"="+list)
+	return err
+}
+
+// powershell runs the script without a window and returns what it prints.
+func powershell(ctx context.Context, limit time.Duration, script string, env ...string) (string, error) {
 	sys, err := windows.GetSystemDirectory()
 	if err != nil {
-		return err
+		return "", err
 	}
-	ctx, cancel := context.WithTimeout(ctx, registerLimit)
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, filepath.Join(sys, `WindowsPowerShell\v1.0\powershell.exe`),
 		"-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script)
-	cmd.Env = childEnv(os.Environ(), listVar+"="+list)
+	cmd.Env = childEnv(os.Environ(), env...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
@@ -84,7 +92,7 @@ func cacheScript(ctx context.Context, script, home string, dlls []string) error 
 		if len(said) > 500 {
 			said = strings.ToValidUTF8(said[:500], "") + "…"
 		}
-		return fmt.Errorf("%w: %s", err, said)
+		return "", fmt.Errorf("%w: %s", err, said)
 	}
-	return nil
+	return out.String(), nil
 }

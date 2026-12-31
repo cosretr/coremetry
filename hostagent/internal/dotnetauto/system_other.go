@@ -19,5 +19,11 @@ func windowsSystem() system {
 		unregister: func(context.Context, string, []string) error { return no },
 		lock:       func(context.Context, string) (func(), error) { return nil, no },
 		cached:     func(netasm.Name) (string, error) { return "", no },
+
+		windir:      func() (string, error) { return "", no },
+		admin:       func() (bool, error) { return false, no },
+		fileVersion: func(string) string { return "" },
+		processes:   func(context.Context) ([]process, []string, error) { return nil, nil, no },
+		references:  func(context.Context, []Place) ([][]string, error) { return nil, no },
 	}
 }

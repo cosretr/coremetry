@@ -19632,3 +19632,13 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - Süreçlere yalnız `PROCESS_QUERY_LIMITED_INFORMATION` ile bakılır, hata ayıklama yetkisi açılmaz. Bedeli: sanal hesapta bazı havuzlar `proc:w3wp.exe` görünür.
 - Anahtar yalnız yerelde: `receivers.connections: on`. Kapalıyken üretilen Collector ayarı bayt bayt eskisidir (`TestRenderConnections`). Eski ajan
   bu satırı tanımaz ve başlamaz; sürüm geri alınacaksa satır önce silinir.
+
+## 2026-12-31 — Windows ajanı: GAC'taki yabancı OpenTelemetry elle kaldırılır (`coremetry-agent gac`)
+- Operatör onayladı. Ön kontrol bu kopyayı yalnız gösteriyordu (`izlenemez`); kaldırmak elle PowerShell istiyordu.
+- Varsayılan yalnız listeler. `-remove` önce doğrulanmış yedek alır, sonra sorar; konsol yoksa `-yes` şart. `gac restore` geri koyar.
+- Kaldırılan yalnız izlemeye engel olan: `netasm.OpenTelemetryCore` (sürüm `1.0.0.0`, projenin anahtarı). Öteki sürümler listelenir, kalır.
+- GAC kimliğe göre siler: aynı kimlikli kopyalardan biri kalacaksa (ajanın kaydı, kurucu kaydı, okunamayan dosya) ötekisi de kalır.
+- Kurucu kaydı (`IInstallReferenceEnum`) olan kopya kaldırılmaz: GAC zaten bırakmaz, doğru yol o ürünü kaldırmaktır.
+- GAC'a koyma ve silme paketin yoluyla (`Publish.GacInstall` / `GacRemove`); sonuç betiğin sözüne değil dosyanın kendisine bakılarak söylenir.
+- Yedek kurulum klasöründedir: geri konan dosya sunucunun bütün .NET uygulamalarında çalışır, yalnız yöneticinin yazabildiği yerden alınmalıdır.
+- Servis ve OpAMP bu yolu çağırmaz (`TestOnlyTheCommandTakesOut`). Hiçbir şey yeniden başlatılmaz.
