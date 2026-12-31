@@ -246,3 +246,18 @@ describe('alertPlainWhat — bellek sızıntısı (v0.10.2515)', () => {
     expect(alertPlainWhat(p, mk('h.mlMemLeak', { wl: 'cart' }), 'en')).toBeNull();
   });
 });
+
+// Yeni Problem motorunun satırı: "Ne oluyor" motorun düz cümlesidir; `threshold` eşik değil olağan değerdir.
+describe('pm: satırı', () => {
+  const pm = { ...base, ruleId: 'pm:resource', ruleName: 'checkout bağlantı havuzu doldu', metric: 'pm.pool', value: 95, threshold: 40, startedAt: 1e18, status: 'open' } as unknown as Problem;
+  it('cümle motorun başlığı, ham ölçü adı yok', () => {
+    const text = alertWhatPlainText(pm, undefined, null, 'tr', 1e12 + 60_000);
+    expect(text.startsWith('checkout bağlantı havuzu doldu.')).toBe(true);
+    expect(text).not.toContain('pm.pool');
+  });
+  it('ölçü satırı "normal" der ve iç öneki göstermez', () => {
+    const line = detailMeasureLine(pm, '', 'tr')!;
+    expect(line).toContain('normal');
+    expect(line).not.toMatch(/eşik|pm\./);
+  });
+});

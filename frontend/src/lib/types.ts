@@ -12645,6 +12645,8 @@ export interface ShellFeatures {
   incidents?: boolean;
   /** v0.10.2498 — servis / endpoint / pod yeni görünümü (system_settings ui.entityView; sunucu varsayılanı açık, v0.10.2503); alan yoksa kapalı. */
   entityTrio?: boolean;
+  /** Yeni Problem motoru devrede mi (problem_engine kipi `on`): Problems varsayılanı yalnız Problem. */
+  problemEngine?: boolean;
 }
 
 // EntityTrioPodResponse — GET /api/entity-trio/pod (v0.10.2498). Go: api.entityTrioPodResp;

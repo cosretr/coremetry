@@ -57,6 +57,9 @@ export type InboxPage = {
   chronicCount?: number;
   chronicOn?: boolean;
   subject?: SubjectLane;
+  // Yalnız yeni Problem motoru devredeyken: gizlenen eski motor satırı (-1 = sayılmadı).
+  engineOn?: boolean;
+  engineOldHidden?: number;
 };
 
 // Unified triage inbox (v0.5.211) — Problems + Exception groups +
@@ -65,6 +68,7 @@ export type InboxPage = {
 // the server-side filters participate in the key.
 export function useInbox(filter: {
   status?: 'open' | 'chronic' | 'closed' | 'ignored' | 'all'; service?: string; // v0.10.2476 — 'closed' anahtarda (filter nesnesi)
+  old?: '1'; // yeni motor devredeyken eski motorun satırlarını da getir
   q?: string; // v0.9.251 — free-text search (service + title + source)
   ownerTeam?: string; sreTeam?: string;
   // v0.9.1246 — tek eksenli takım süzgeci (owner VEYA SRE). ownerTeam/

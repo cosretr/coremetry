@@ -1214,6 +1214,9 @@ type ProblemFilter struct {
 	// kalmasını CH'nin `DEFAULT 'service'`i garanti eder —
 	// TestProblemKindColumnDefaultsToService o garantiyi pinler.
 	SubjectKind string
+	// HideEngineOwned — yeni motorun sahiplendiği eski ailelerin satırları
+	// gelmez (problem_engine_hide.go). LIMIT kalan satıra harcansın diye SQL'de.
+	HideEngineOwned bool
 	// Env (v0.8.387 — env-separation Phase 3) narrows to problems
 	// whose SERVICE ran in the given deployment environment within
 	// the last hour, per the 60s-cached service→env map. Problems
@@ -1534,6 +1537,10 @@ func (s *Store) ListProblems(ctx context.Context, f ProblemFilter) ([]Problem, e
 		}
 	}
 	s.envScopeProblems(ctx, &wc, f.Env) // v0.8.387 — service-scoped env narrowing (env_members.go)
+	if f.HideEngineOwned {
+		sql, args := engineOwnedConjunct()
+		wc.add("NOT "+sql, args...)
+	}
 	if sql, ok := problemResolvedSinceConjunct(f.ResolvedSinceNs); ok {
 		wc.add(sql, f.ResolvedSinceNs)
 	}

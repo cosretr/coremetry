@@ -74,7 +74,10 @@ describe('Problems varsayılan görünümü', () => {
     expect(arr('KIND_DEFAULT_RETIRED')).toEqual(['problem', 'exception', 'anomaly']); // v0.10.2616
     expect(arr('KIND_ALL_RETIRED')).toEqual(['problem', 'exception', 'httperror', 'anomaly']);
     expect(src).toContain('const kindAll = incidentsOn ? KIND_ALL : KIND_ALL_RETIRED;');
-    expect(src).toContain('const kindDefault = incidentsOn ? KIND_DEFAULT : KIND_DEFAULT_RETIRED;');
+    expect(src).toContain('incidentsOn ? KIND_DEFAULT : KIND_DEFAULT_RETIRED;');
+    // Yeni Problem motoru devredeyken (sunucu ikizi inbox_engine_on.go) yalnız Problem.
+    expect(arr('KIND_DEFAULT_ENGINE')).toEqual(['problem']);
+    expect(src).toContain('const kindDefault = user?.features?.problemEngine === true ? KIND_DEFAULT_ENGINE');
     expect(src).toContain('options={kindAll.map(k => ({');
   });
 

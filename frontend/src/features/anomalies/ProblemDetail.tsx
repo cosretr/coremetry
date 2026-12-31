@@ -65,7 +65,7 @@ import { ProblemLogEvidence } from '@/features/anomalies/ProblemLogEvidence'; //
 import { operationTracesHref } from '@/lib/pivotHref';
 import { ExceptionSampleRow } from './ExceptionSampleRow'; // v0.10.1104
 import { openableFirst } from './sampleTrace';
-import { subjectKind, derivedTeamTitle, isAnomalyProblem, isAnomalyDetectorRule } from '../../lib/problemSubject';
+import { subjectKind, derivedTeamTitle, isAnomalyProblem, isAnomalyDetectorRule, isEngineProblem } from '../../lib/problemSubject';
 import { Sect, SignalLink, DeployBox, DetailTitle, DetailMeta, type DetailMetaItem } from './detailSections'; // v0.10.1032; başlık/üst veri v0.10.2126
 import { exceptionOpenForLine, problemWhenLine } from './detailSummary';
 import { problemDetailTitle } from './problemTitle'; // v0.10.2487 — liste + detay tek çift; v0.10.2510 detay kırpılmaz
@@ -370,7 +370,7 @@ function AlertProblemMeta({ problem, window: win, endNs }: {
   }
   if (owner) items.push({ k: tl('pd.meta.team', lang), v: <TeamLink team={owner} derived={!!via} title={teamTitle} /> });
   if (sre && sre !== owner) items.push({ k: tl(owner ? 'pd.meta.sre' : 'pd.meta.team', lang), v: <TeamLink team={sre} derived={!!via} title={teamTitle} /> });
-  items.push({ k: tl('pd.meta.kind', lang), v: tl(isAnomalyProblem(problem.ruleId) ? 'pd.meta.anomaly' : 'pd.meta.alert', lang) });
+  items.push({ k: tl('pd.meta.kind', lang), v: tl(isEngineProblem(problem.ruleId) ? 'pd.meta.engine' : isAnomalyProblem(problem.ruleId) ? 'pd.meta.anomaly' : 'pd.meta.alert', lang) });
   // v0.10.2564 — EN "Since started …" yerine "When: Started … · 5.2h · ongoing".
   items.push({ k: tl('pd.meta.when', lang), v: <span className="pd-meta__when">{problemWhenLine(problem, endNs, undefined, undefined, lang)}</span> });
   items.push({ k: tl('pd.meta.assignee', lang), v: problem.assignee

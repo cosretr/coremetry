@@ -34,6 +34,15 @@ func inboxKindsDefaultFor(incidentsOn bool) []string {
 	return inboxKindsDefaultRetired
 }
 
+// inboxKindsDefaultNow — sayfanın ve rozetin bugünkü varsayılanı: yeni Problem
+// motoru devredeyken yalnız Problem (inbox_engine_on.go).
+func inboxKindsDefaultNow(incidentsOn, engineOn bool) []string {
+	if engineOn {
+		return inboxKindsDefaultEngine
+	}
+	return inboxKindsDefaultFor(incidentsOn)
+}
+
 // inboxKindsFromQuery — SAF: `?kind=` çözümü. Anahtar kapalıyken yalnız
 // emekli türleri (incident) taşıyan bağlantı tüm türlere değil VARSAYILAN
 // görünüme düşer (normalizeInboxSet'in "geçerli token yok = hepsi" kuralı

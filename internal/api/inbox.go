@@ -328,6 +328,8 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 	// kullanır (inbox_incidents_retired.go).
 	incidentsOn := chstore.IncidentsEnabled()
 	graphMerge := chstore.ProblemGraphMergeOn() // v0.10.2473 — görünüm kipi ayarı (varsayılan on); shadow / off iken hiçbir şey değişmez
+	engineOn := problemEngineOn()               // inbox_engine_on.go
+	hideOld := inboxHidesOld(engineOn, q.Get(inboxOldParam))
 	kinds := inboxKindsFromQuery(q.Get("kind"), incidentsOn)
 	prios := normalizeInboxSet(q.Get("prio"), inboxPriosAll)
 	if chronicView {
@@ -378,7 +380,7 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 	// empty page.
 	// v0.10.949 — floorDefault anahtarda: varsayılan 5 (istisnalı) ile açık
 	// ?minOcc=5 (istisnasız) AYNI minOcc'u taşır ama farklı satırlar döner.
-	cacheKey := inboxListKey(statusFilter, service, search, ownerTeam, sreTeam, team, env, limit, sortID, sortDir, minOcc, kinds, prios, subject) + ":since=" + since + ":cat=" + strings.Join(cats, ",") + ":floorDefault=" + strconv.FormatBool(floorDefault) + ":inc=" + strconv.FormatBool(incidentsOn) + inboxGraphKeySuffix(graphMerge) + exceptionP1KeySuffix(p1RuleOn)
+	cacheKey := inboxListKey(statusFilter, service, search, ownerTeam, sreTeam, team, env, limit, sortID, sortDir, minOcc, kinds, prios, subject) + ":since=" + since + ":cat=" + strings.Join(cats, ",") + ":floorDefault=" + strconv.FormatBool(floorDefault) + ":inc=" + strconv.FormatBool(incidentsOn) + inboxGraphKeySuffix(graphMerge) + exceptionP1KeySuffix(p1RuleOn) + inboxEngineKeySuffix(engineOn, hideOld)
 	// v0.9.228 — 10s → 15s. v0.9.220 gave the inbox list a 30s poll; at a 10s
 	// TTL the SWR window is ttl×staleFactor = 30s and the Redis entry expires
 	// at 30s too, so each poll arrived at age = 30s + previous latency —
@@ -406,6 +408,7 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 			service: service, search: search, ownerTeam: ownerTeam, sreTeam: sreTeam, team: team, env: env,
 			limit: limit, srcLimit: srcLimit, sortID: sortID, sortDir: sortDir, since: since,
 			kinds: kinds, prios: prios, cats: cats, subject: subject, graphMerge: graphMerge,
+			engineOn: engineOn, hideOld: hideOld,
 		})
 	}
 
@@ -514,6 +517,8 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 				// v0.10.1026 — şerit chstore değerine ÇEVRİLEREK iner:
 				// varsayılan şerit = servis + dış kaynak (inboxProblemLane).
 				SubjectKind: inboxProblemLane(subject),
+
+				HideEngineOwned: hideOld,
 			})
 			if err != nil {
 				return nil, err
@@ -528,13 +533,17 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 		// Sayı YALNIZ problems'ı sayar — db şeridinde başka kaynak yok,
 		// yani orada TAM; servis şeridinde bu sayı gösterilmiyor.
 		subjectCounts := map[string]uint64{}
+		oldHidden := 0
 		if !excOnlyView && !teamIsEmpty {
 			// v0.10.1131 — env de sayıma iner (inbox_env_scope.go): liste
 			// env'i Go'da uyguluyor, sayım uygulamıyordu → env seçiliyken
 			// dış kaynak çipi listenin gizlediği satırları sayıyordu.
-			if m, err := s.store.CountProblemsBySubject(ctx,
-				inboxProblemCountScope(statusFilter, teamServices, envMembers)); err == nil {
+			scope := inboxProblemCountScope(statusFilter, teamServices, envMembers)
+			if m, err := s.store.CountProblemsBySubject(ctx, inboxEngineScope(scope, hideOld)); err == nil {
 				subjectCounts = m
+			}
+			if hideOld {
+				oldHidden = s.countInboxOldHidden(ctx, scope, subject)
 			}
 		}
 		// Same enrichment chain Problems UI runs through, so the
@@ -1037,6 +1046,9 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 		// küme (öncelik süzgecinden ve tavandan önce): istemci hesaplayamaz,
 		// liste tavanda kesiliyor.
 		oldestFirstSeen := inboxOldestFirstSeen(items)
+		if engineOn {
+			oldestFirstSeen = countShownKinds(counts, items, kinds)
+		}
 		// v0.9.354 — chips for kinds we did not fetch still show what EXISTS
 		// (the v0.9.330 contract); the numbers come from the COUNT queries
 		// above. Priority chips now cover the FETCHED kinds only — the
@@ -1071,7 +1083,7 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 		// Rank the WHOLE candidate set before the cap (v0.9.318 scan fix +
 		// v0.9.319 server sort) — inboxSortAndCap.
 		items, total := inboxSortAndCap(items, sortID, sortDir, limit)
-		return withInboxGraphMode(map[string]any{
+		return withInboxEngine(withInboxGraphMode(map[string]any{
 			"items":     items,
 			"total":     total,
 			"limit":     limit,
@@ -1119,7 +1131,7 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 			// üçüncü kovası; db ile aynı gerekçeyle TAM).
 			"externalSubjectCount": subjectCounts[inboxSubjectExternal],
 			"subject":              subject,
-		}, graphMerge), nil
+		}, graphMerge), engineOn, hideOld, oldHidden), nil
 	}
 }
 
@@ -1187,7 +1199,8 @@ func (s *Server) inboxCount(w http.ResponseWriter, r *http.Request) {
 // kipi `on` iken kümeyi tek satır sayar, anahtar da kipi taşır (kip değişince
 // eski sayı yeni sözleşmeyle servis edilmesin). Önek aynen.
 func inboxCountKey(env string) string {
-	return inboxCountKeyFor(env, chstore.IncidentsEnabled()) + inboxGraphKeySuffix(chstore.ProblemGraphMergeOn())
+	on := problemEngineOn()
+	return inboxCountKeyFor(env, chstore.IncidentsEnabled()) + inboxGraphKeySuffix(chstore.ProblemGraphMergeOn()) + inboxEngineKeySuffix(on, on)
 }
 
 // inboxCountKeyFor — SAF (v0.10.1827): rozet anahtarı Incidents ana
@@ -1219,7 +1232,7 @@ func inboxBadgeQuery(env string) url.Values {
 	q.Set("dir", "desc")
 	// v0.10.1796 — sayfa varsayılanıyla aynı; v0.10.1827 — Incidents ana
 	// anahtarına göre; v0.10.2479 — yalnız problem (+ açıkken incident).
-	q.Set("kind", strings.Join(inboxKindsDefaultFor(chstore.IncidentsEnabled()), ","))
+	q.Set("kind", strings.Join(inboxKindsDefaultNow(chstore.IncidentsEnabled(), problemEngineOn()), ","))
 	q.Set("prio", "P1,P2,P3") // v0.10.2196 — sayfa PRIO_DEFAULT ile aynı (hepsi)
 	if env != "" {
 		q.Set("env", env)

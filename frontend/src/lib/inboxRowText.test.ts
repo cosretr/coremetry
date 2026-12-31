@@ -2,7 +2,7 @@
 // format güzel"): Problems satırının başlık / etiket / Occurrences metni.
 import { describe, it, expect } from 'vitest';
 import type { InboxItem } from './types';
-import { rowSentence, inboxRowHeadline, inboxRowLabel, inboxOccurrencesLabel, inboxKindLabel, inboxCountSentence, openForTR } from './inboxRowText';
+import { rowSentence, inboxRowHeadline, inboxRowLabel, inboxOccurrencesLabel, inboxKindLabel, inboxCountSentence, oldRowsSentence, openForTR } from './inboxRowText';
 
 const base = {
   source: 's', priority: 'P1' as const, priorityReason: 'r', severity: 'critical', service: 'svc',
@@ -87,5 +87,23 @@ describe('inboxCountSentence (v0.10.2122, S2 üst sayım cümlesi)', () => {
     [23 * 3600e9 + 59 * 60e9, '23 saattir'], [DAY, '1 gündür'], [10 * DAY + 5, '10 gündür'],
   ])('openForTR(%d) → %s', (ns, want) => {
     expect(openForTR(ns)).toBe(want);
+  });
+});
+
+describe('yeni Problem motorunun satırı ve gizlenen eski satırlar', () => {
+  const pm = { ...base, id: 'problem:pm:a', kind: 'problem', title: 'orders servisinde hata oranı arttı',
+    description: 'orders servisinde hata oranı arttı\nKök neden: orders-db', problem: { id: 'pm:a', ruleId: 'pm:error', metric: 'error_rate', value: 8, threshold: 1 } } as unknown as InboxItem;
+  it('başlık tek cümle, etiket tekrar yok, tür Problem', () => {
+    expect(inboxRowHeadline(pm)).toBe('orders servisinde hata oranı arttı');
+    expect(inboxRowLabel(pm)).toBeNull();
+    expect(inboxKindLabel(pm)).toBe('Problem');
+  });
+  it.each([
+    [undefined, false, null], [{ engineOldHidden: 3 }, false, null], [{ engineOn: true, engineOldHidden: 0 }, false, null],
+    [{ engineOn: true, engineOldHidden: 1234 }, false, 'Eski motorun 1.234 satırı gizli.'],
+    [{ engineOn: true, engineOldHidden: -1 }, false, 'Eski motorun satırları gizli.'],
+    [{ engineOn: true, engineOldHidden: 0 }, true, 'Eski motorun satırları da listede.'],
+  ] as const)('oldRowsSentence(%j, %s)', (d, shown, want) => {
+    expect(oldRowsSentence(d, shown)).toBe(want);
   });
 });

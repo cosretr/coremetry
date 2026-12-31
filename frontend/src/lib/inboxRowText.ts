@@ -13,6 +13,7 @@
 //                   olay sayısı ("3 olay", v0.10.2163); diğerleri "—".
 import type { InboxItem } from './types';
 import { isInboxExcFamily } from './inboxHref';
+import { isEngineProblem } from './problemSubject';
 import { t, tf, type Lang } from './i18n';
 import { fmtInt } from '@/lib/format/number'; // v0.10.2283 — lang isteğe bağlı (varsayılan 'tr')
 
@@ -35,6 +36,7 @@ export function rowSentence(desc: string | undefined): string {
 export function inboxRowHeadline(it: InboxItem): string {
   // Sunucu exception satırında Title = tip (exceptionToInbox); tip yalnız yedek.
   if (isInboxExcFamily(it)) return it.title || it.exception?.type || '';
+  if (isEngineProblem(it.problem?.ruleId)) return it.title; // başlığı zaten düz cümle; açıklama çok satırlı
   if (it.kind === 'problem' || it.kind === 'incident') return rowSentence(it.description) || it.title;
   return it.title;
 }
@@ -68,7 +70,8 @@ const KIND_LABEL_TR: Record<string, string> = {
   problem: 'Alarm', exception: 'Exception', httperror: 'HTTP hatası', anomaly: 'Anomali', incident: 'Incident',
 };
 
-export function inboxKindLabel(it: Pick<InboxItem, 'kind' | 'source'>, lang: Lang = 'tr'): string {
+export function inboxKindLabel(it: Pick<InboxItem, 'kind' | 'source' | 'problem'>, lang: Lang = 'tr'): string {
+  if (isEngineProblem(it.problem?.ruleId)) return t('pd.meta.engine', lang);
   return KIND_LABEL_TR[it.kind] != null ? t(`inbox.kind.${it.kind}`, lang) : it.source;
 }
 
@@ -100,4 +103,14 @@ export function openFor(ns: number, lang: Lang): string {
   if (min >= 24 * 60) return tf('inbox.openFor.d', lang, { n: Math.floor(min / (24 * 60)) });
   if (min >= 60) return tf('inbox.openFor.h', lang, { n: Math.floor(min / 60) });
   return tf('inbox.openFor.m', lang, { n: Math.max(1, min) });
+}
+
+/** Yeni motor devredeyken eski satırların cümlesi; söylenecek bir şey yoksa null.
+ *  `engineOldHidden` -1: sayılmadı (Kapanan görünümü ya da okunamadı). */
+export function oldRowsSentence(d: { engineOn?: boolean; engineOldHidden?: number } | undefined, shown: boolean, lang: Lang = 'tr'): string | null {
+  if (!d?.engineOn) return null;
+  if (shown) return t('inbox.old.shown', lang);
+  const n = d.engineOldHidden ?? -1;
+  if (n === 0) return null;
+  return n < 0 ? t('inbox.old.hiddenNoCount', lang) : tf('inbox.old.hidden', lang, { c: n.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US') });
 }

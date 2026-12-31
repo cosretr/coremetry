@@ -29,7 +29,8 @@ const m = vi.hoisted(() => {
     role: 'editor' as 'admin' | 'editor' | 'viewer',
     // K27 — satır menüsünün çağırdığı uçlar (ad + argümanlar).
     api: [] as Array<[string, unknown[]]>,
-    chronic: {} as { chronicOn?: boolean; chronicCount?: number },
+    chronic: {} as { chronicOn?: boolean; chronicCount?: number; engineOn?: boolean; engineOldHidden?: number },
+    engine: false, // kabuk bayrağı features.problemEngine
   };
 });
 vi.mock('@/lib/api', () => {
@@ -48,7 +49,7 @@ vi.mock('@/lib/api', () => {
   };
 });
 vi.mock('@/components/AuthProvider', () => ({
-  useAuth: () => ({ user: { username: 'op', email: 'op@x', role: m.role }, loading: false }),
+  useAuth: () => ({ user: { username: 'op', email: 'op@x', role: m.role, features: { problemEngine: m.engine } }, loading: false }),
 }));
 vi.mock('@/components/Topbar', () => ({ Topbar: () => null }));
 vi.mock('@/components/SavedViewsBar', () => ({
@@ -135,13 +136,41 @@ async function type(input: HTMLInputElement, v: string) {
 }
 
 beforeEach(() => {
-  m.items = [PROBLEM, EXC]; m.calls = []; m.truncated = false; m.role = 'editor'; m.api = [];
+  m.items = [PROBLEM, EXC]; m.calls = []; m.truncated = false; m.role = 'editor'; m.api = []; m.engine = false;
   try { localStorage.clear(); } catch { /* jsdom */ }
 });
 afterEach(() => {
   act(() => { root?.unmount(); });
   host?.remove();
   host = null; root = null;
+});
+
+describe('/inbox — yeni Problem motoru devredeyken', () => {
+  afterEach(() => { m.chronic = {}; });
+
+  it('gölgede varsayılan değişmez, eski satır cümlesi yok', async () => {
+    const el = await mount();
+    expect(m.calls[0].kind).toBe('problem,exception,anomaly');
+    expect(m.calls[0].old).toBeUndefined();
+    expect(el.querySelector('[data-testid="inbox-old-rows"]')).toBeNull();
+  });
+
+  it('varsayılan yalnız Problem; gizlenen eski satırlar sayılır ve tek tıkla gelir', async () => {
+    m.engine = true;
+    m.chronic = { engineOn: true, engineOldHidden: 12 };
+    const el = await mount();
+    expect(m.calls[0].kind).toBe('problem');
+    const note = () => el.querySelector<HTMLElement>('[data-testid="inbox-old-rows"]')!;
+    expect(note().textContent).toBe('12 rows from the old engine are hidden. Show');
+    await act(async () => { note().querySelector('button')!.click(); });
+    await settle();
+    expect(params(el).get('old')).toBe('1');
+    expect(m.calls.at(-1)?.old).toBe('1');
+    expect(note().textContent).toContain('Hide');
+    await act(async () => { note().querySelector('button')!.click(); });
+    await settle();
+    expect(params(el).has('old')).toBe(false);
+  });
 });
 
 describe('/inbox — kontroller (liste şablonu FAZ 4 öncesi envanter)', () => {

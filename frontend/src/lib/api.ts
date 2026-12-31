@@ -3405,6 +3405,7 @@ export const api = {
     kind?: string; prio?: string;
     // v0.9.525 — first-seen penceresi (2h/24h/7d); boş = hepsi.
     since?: string;
+    old?: '1'; // yeni motor devredeyken eski motorun satırlarını da getir
     // v0.9.1342 — ÖZNE ŞERİDİ ('service' varsayılan | 'db'). `kind` ile
     // KARIŞTIRILMAZ: kind satırın KAYNAĞI (problem/exception/anomaly),
     // subject satırın NEYİ anlattığı (servis mi, db örneği mi). İkisi de
@@ -3425,6 +3426,8 @@ export const api = {
       dbSubjectCount?: number;
       // v0.10.1017 — dış kaynak şeridindeki toplam (Oracle / Influx özneleri).
       externalSubjectCount?: number;
+      // Yeni motor devrede mi ve gizlenen eski satır sayısı (-1 = sayılmadı).
+      engineOn?: boolean; engineOldHidden?: number;
       chronicCount?: number; chronicOn?: boolean; // Kronik görünümünün satır sayısı; kural açık mı
       subject?: import('./types').SubjectLane;
     } | null>(`/api/inbox?${qs(params)}`),

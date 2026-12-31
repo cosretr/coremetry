@@ -4,7 +4,10 @@ package chstore
 // eski aileler (docs/anomaly/problem-motoru-v2.md §5). `on` kipinin dokunduğu
 // her yer bu iki yüklemden geçer.
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // EngineProblemPrefix — v2 Problem satırının hem kimliği hem kuralı bununla
 // başlar ("pm:<sınıf>").
@@ -25,26 +28,17 @@ var engineOwnsExceptions = false
 // Kullanıcı kuralı, ES log kuralı, watcher, hedefli kural, builtin-*, slo:* ve
 // self-* hiç değişmez.
 func EngineOwnsRule(ruleID string) bool {
-	switch ruleID {
-	case "exception-storm", "db-slow-stmt", RuleHostDisk, RuleHostService, RuleIISPool:
-		return true
-	}
 	if strings.HasPrefix(ruleID, ExceptionGroupRulePrefix) {
 		return engineOwnsExceptions
 	}
-	if IsMLLiveProblem(ruleID) {
-		return true
-	}
-	for _, p := range engineOwnedPrefixes {
-		if strings.HasPrefix(ruleID, p) {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(engineOwnedRules, ruleID) ||
+		slices.ContainsFunc(engineOwnedPrefixes, func(p string) bool { return strings.HasPrefix(ruleID, p) })
 }
 
+var engineOwnedRules = []string{"exception-storm", "db-slow-stmt", RuleHostDisk, RuleHostService, RuleIISPool}
+
 var engineOwnedPrefixes = []string{
-	"exception:",
+	MLGroupRulePrefix, MLSvcRulePrefix, "exception:",
 	RuleDBHealthPrefix, RuleDBCapacityPrefix, "runtime:", "monitor:",
 	RuleExtDownPrefix, RuleExtCapPrefix, RuleExtSeriesPrefix, RuleExtClusterPrefix,
 }

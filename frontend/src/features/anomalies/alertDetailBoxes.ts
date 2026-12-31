@@ -14,7 +14,7 @@
 //                   = KUTU YOK. Deploy kanıtı yalnız kutu görünürken eklenir.
 //   Ne yapılabilir  bağlantılar (çağıran kurar; burada metin yok)
 import type { Problem, ProblemStandard } from '@/lib/types';
-import { subjectLabel } from '@/lib/problemSubject';
+import { isEngineProblem, subjectLabel } from '@/lib/problemSubject';
 import { alertProblemSummary } from './detailSummary';
 import { problemSummary } from './problemTitle';
 import { showRootCauseInSummary } from './anomalyDetail';
@@ -292,7 +292,7 @@ export function readableMetric(metric: string, lang: Lang = 'tr'): string {
   const lat = /(?:^|_)(p50|p90|p95|p99|avg)_ms$/.exec(m);
   if (lat) return t(`pd.mname.${lat[1]}`, lang);
   if (MNAME_KEYS.has(m)) return t(`pd.mname.${m}`, lang);
-  return m.replace(/_/g, ' ');
+  return m.replace(/^pm\./, '').replace(/_/g, ' ');
 }
 
 /** SAF: Ayrıntılar'daki ölçü satırı — okunur ölçü adı, değer ve normal / eşik
@@ -311,7 +311,7 @@ export function detailMeasureLine(p: Pick<Problem, 'metric' | 'value' | 'thresho
   const name = (ruleNameView || p.ruleName || '').trim();
   const head = p.service ? (name ? `${name} — ${subjectLabel(p.service)}` : subjectLabel(p.service)) : name;
   const vars = { head, metric: readableMetric(metric, lang), v: fmt(p.value), t: Number.isFinite(p.threshold) ? fmt(p.threshold) : '',
-    word: t(id.startsWith('anomaly:') && !id.startsWith('anomaly:ext:') ? 'pd.plain.word.normal' : 'pd.plain.word.thr', lang) }; // alertProblemSummary ile aynı kelime kuralı
+    word: t(isEngineProblem(id) || (id.startsWith('anomaly:') && !id.startsWith('anomaly:ext:')) ? 'pd.plain.word.normal' : 'pd.plain.word.thr', lang) }; // alertProblemSummary ile aynı kelime kuralı
   return tf(Number.isFinite(p.threshold) ? 'pd.plain.measure' : 'pd.plain.measureV', lang, vars);
 }
 
@@ -323,7 +323,7 @@ export function alertDetailLines(p: BoxProblem, std: ProblemStandard | null | un
   if (std?.lag) out.push(stdHeadlineView(std, lang).text);
   if (measured) out.push(measured);
   // v0.10.2515 — ham ölçü cümlesi ("error_rate değeri 12.40, eşik 5.00") yalnız burada.
-  if (!plain && !std?.lag && (p.metric ?? '').trim()) out.push(alertProblemSummary(p, lang));
+  if (!plain && !std?.lag && (p.metric ?? '').trim() && !isEngineProblem(p.ruleId)) out.push(alertProblemSummary(p, lang));
   const ev = problemSummary({ std }, lang)?.text.trim();
   if (ev) out.push(ev);
   const why = detailPrioText(p.priorityReason, std, !!plain?.nearZero, lang);
@@ -339,7 +339,7 @@ export function alertDetailLines(p: BoxProblem, std: ProblemStandard | null | un
  *  ölçü cümlesi (lag'de manşet) + başlangıç / süre. */
 export function alertWhatPlainText(p: BoxProblem & PlainProblem, std: ProblemStandard | null | undefined, plain: PlainWhat | null, lang: Lang = 'tr', nowMs: number = Date.now(), ruleNameView = ''): string {
   // v0.10.2515 — düz cümle yoksa okunur ölçü satırı (ölçü adı + lib/format); ham biçim yalnız Ayrıntılar'da.
-  const head = plain ? plain.sentence : (std?.lag ? stdHeadlineView(std, lang).text : (detailMeasureLine(p, ruleNameView, lang) ?? alertProblemSummary(p, lang)));
+  const head = isEngineProblem(p.ruleId) && p.ruleName ? `${p.ruleName}.` : plain ? plain.sentence : (std?.lag ? stdHeadlineView(std, lang).text : (detailMeasureLine(p, ruleNameView, lang) ?? alertProblemSummary(p, lang)));
   const when = plain ? plain.when : plainWhen(p, std, lang, nowMs);
   return when ? `${head} ${when}` : head;
 }

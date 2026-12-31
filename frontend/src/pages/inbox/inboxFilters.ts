@@ -99,6 +99,9 @@ export const KIND_DEFAULT: readonly InboxKind[] = ['problem', 'exception', 'anom
 // Sunucu ikizi inbox_incidents_retired.go (rozet aynı kümeyi sayar).
 export const KIND_ALL_RETIRED: readonly InboxKind[] = ['problem', 'exception', 'httperror', 'anomaly'];
 export const KIND_DEFAULT_RETIRED: readonly InboxKind[] = ['problem', 'exception', 'anomaly']; // v0.10.2616 — httperror kapalı
+// Yeni Problem motoru devredeyken varsayılan yalnız Problem; öteki çipler sayılarıyla
+// kalır. Sunucu ikizi inbox_engine_on.go inboxKindsDefaultEngine.
+export const KIND_DEFAULT_ENGINE: readonly InboxKind[] = ['problem'];
 // v0.9.443 — 'httperror': error.type fallback'inin ürettiği çıplak
 // durum-kodu grupları ("404"). Varsayılan facet'te KAPALI (KIND_DEFAULT
 // değişmedi) — bankada beklenen istemci hataları triage'ı boğmasın;
