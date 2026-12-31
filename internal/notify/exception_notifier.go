@@ -74,6 +74,8 @@ type ExceptionNotifier struct {
 	maintPending func(ctx context.Context) ([]chstore.MaintenanceNotice, error)
 	// heldRollups — pencerede susan kaynak özeti → üyelerinin `:p1` kimlikleri.
 	heldRollups map[string][]string
+	// mailIO — ekip mailinin okumaları (exception_maintenance.go; testte sahte).
+	mailIO exceptionMailIO
 	// gate — v0.10.1092: grubun bildirim hattına girip girmeyeceği + tazelik
 	// ölçüsünün kayması (nil = hepsi, kayma 0). main.go Oracle kaynak kipini
 	// bağlar: `ora:` grubu yalnız kaynağı problemMode=live iken bildirilir
@@ -116,6 +118,7 @@ func NewExceptionNotifier(store *chstore.Store, n *Notifier, lock cache.Lock, pr
 		},
 		ignored: store.NotificationIgnored,
 		groups:  store.GetExceptionGroupsByFingerprints,
+		mailIO:  storeMailIO(store),
 	}
 	if n != nil {
 		n.maint.exceptions = e.maintStates // bakım sonrası bildirim (exception_maintenance.go)
@@ -485,9 +488,9 @@ func (e *ExceptionNotifier) claimRegressed(ctx context.Context, g chstore.Except
 
 func (e *ExceptionNotifier) run(ctx context.Context, tc chstore.TeamContacts) {
 	now := time.Now()
-	sent := 0
+	sent, held := 0, 0
 	for _, state := range []string{chstore.ExStateNew, chstore.ExStateRegressed} {
-		groups, err := e.store.ListExceptionGroups(ctx, chstore.ExceptionGroupFilter{
+		groups, err := e.mailIO.list(ctx, chstore.ExceptionGroupFilter{
 			State: state, Limit: 100, MinOccurrences: exNotifyMinOccurrences,
 		})
 		if err != nil {
@@ -517,7 +520,11 @@ func (e *ExceptionNotifier) run(ctx context.Context, tc chstore.TeamContacts) {
 			if e.n.verdictSilenced(ctx, exceptionVerdictSignature(g.Fingerprint), exceptionSilenceStd(g, "P1")) {
 				continue
 			}
-			if seen, herr := e.store.HasNotification(ctx, "exception", g.Fingerprint, teamRoutingChannelName); herr != nil || seen {
+			if seen, herr := e.mailIO.sent(ctx, g.Fingerprint); herr != nil || seen {
+				continue
+			}
+			if e.mailInMaintenance(ctx, g) {
+				held++
 				continue
 			}
 			if e.sendExceptionMail(ctx, tc, g) {
@@ -525,8 +532,8 @@ func (e *ExceptionNotifier) run(ctx context.Context, tc chstore.TeamContacts) {
 			}
 		}
 	}
-	if sent > 0 {
-		log.Printf("[exception-notifier] %d P1 exception anonsu gönderildi", sent)
+	if sent > 0 || held > 0 {
+		log.Printf("[exception-notifier] %d P1 exception anonsu gönderildi, %d tanesi bakım penceresinde sustu", sent, held)
 	}
 }
 
@@ -572,7 +579,7 @@ func (e *ExceptionNotifier) sendExceptionMail(ctx context.Context, tc chstore.Te
 		return false
 	}
 	var md *chstore.ServiceMetadata
-	if md2, err := e.store.GetServiceMetadata(ctx, g.Service); err == nil {
+	if md2, err := e.mailIO.meta(ctx, g.Service); err == nil {
 		md = md2
 	}
 	to := resolveTeamRecipients(md, tc)

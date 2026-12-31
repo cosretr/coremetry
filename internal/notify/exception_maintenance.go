@@ -13,6 +13,11 @@ package notify
 // arada P2'ye indiyse P2 kendi kimliğiyle gider (lowerHeldP1); P1 kaydı, grup
 // P2 olsun durmuş olsun, süre dolana dek bekler. Yoksa yeniden P1 olan grup
 // kimseye bildirilmezdi.
+//
+// P1 ekip maili (exception_notifier.go run) kayıt tutmaz: koşulları her tikte
+// yeniden sorulan bir listedir, "gitti" bilgisi de kendi satırıdır (parmak izi +
+// ekip kanalı). Pencerede tik geçilir, pencere bitince koşul sürüyorsa ilk tik
+// gönderir. Kanal kaydı bu satırı, mail de kanal kaydını okumaz.
 
 import (
 	"context"
@@ -286,4 +291,28 @@ func (e *ExceptionNotifier) deliverRollup(ctx context.Context, p chstore.Problem
 		e.heldRollups = map[string][]string{}
 	}
 	e.heldRollups[p.ID] = append(e.heldRollups[p.ID], ids...)
+}
+
+// exceptionMailIO — P1 ekip mailinin okumaları.
+type exceptionMailIO struct {
+	list func(ctx context.Context, f chstore.ExceptionGroupFilter) ([]chstore.ExceptionGroup, error)
+	sent func(ctx context.Context, fingerprint string) (bool, error)
+	meta func(ctx context.Context, service string) (*chstore.ServiceMetadata, error)
+}
+
+func storeMailIO(store *chstore.Store) exceptionMailIO {
+	return exceptionMailIO{
+		list: store.ListExceptionGroups,
+		sent: func(ctx context.Context, fp string) (bool, error) {
+			return store.HasNotification(ctx, "exception", fp, teamRoutingChannelName)
+		},
+		meta: store.GetServiceMetadata,
+	}
+}
+
+// mailInMaintenance — grubun servisi bakımda mı. Şiddet, aynı P1'in kanal
+// bildiriminde sorulanla aynı: şiddeti süzen pencere ikisine aynı cevabı verir.
+// Pencere listesi okunamazsa huninin kuralı geçerlidir (son bilinen liste).
+func (e *ExceptionNotifier) mailInMaintenance(ctx context.Context, g chstore.ExceptionGroup) bool {
+	return e.n.maintenanceSilenced(ctx, g.Service, exceptionGroupProblem(g, g.State, "P1", "").Severity)
 }

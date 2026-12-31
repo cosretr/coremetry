@@ -1398,6 +1398,9 @@ func composeAltEmailH(fromHeader string, to []string, subject, plain, htmlBody s
 // birebir eski kalır — zayıf bir tahmini alarm mailine basmak yanlış
 // yönlendirir (dürüstlük ilkesi: emin değilsek susarız).
 func (n *Notifier) hypothesisForMail(ctx context.Context, p chstore.Problem) *chstore.RootCauseHypothesis {
+	if n.store == nil {
+		return nil
+	}
 	rc, err := n.store.GetHypothesis(ctx, "problem", p.ID)
 	if err != nil || rc == nil {
 		return nil

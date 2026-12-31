@@ -19598,7 +19598,7 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
   - Olağan kaynak özeti (ör. süreç yeniden başladıktan sonra) giderken üyelerinin bekleyen kayıtları önce kapatılır: aynı gruplar iki kez gitmez.
   - Incidents emekli (`IncidentsEnabled` üretimde hep false): bugün incident açılış bildirimi yoktur, yol ancak anahtar açılırsa çalışır.
   - 5 mesaj eşiği türlerin toplamıdır; özet başlığı tür sayılarını yazar.
-- Kapsam dışı, davranışı aynı: pencereye denk gelen şiddet yükselmesi, çözülme, CoSRE takibi ve P1 exception ekip maili (pencereye bakmaz).
+- Kapsam dışı, davranışı aynı: pencereye denk gelen şiddet yükselmesi, çözülme ve CoSRE takibi. (P1 exception ekip maili 2026-12-31'de kapsama girdi.)
 
 ## 2026-12-30 — Servis hata oranı ve yanıt süresi alarmları bütün servisleri okur
 - Neden: VM cevabı 1.000 seride sessizce kesiliyordu; 1.374 servisli kurulumda iki alarm servislerin bir bölümünü hiç görmüyordu. VM satırları
@@ -19632,3 +19632,10 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - Süreçlere yalnız `PROCESS_QUERY_LIMITED_INFORMATION` ile bakılır, hata ayıklama yetkisi açılmaz. Bedeli: sanal hesapta bazı havuzlar `proc:w3wp.exe` görünür.
 - Anahtar yalnız yerelde: `receivers.connections: on`. Kapalıyken üretilen Collector ayarı bayt bayt eskisidir (`TestRenderConnections`). Eski ajan
   bu satırı tanımaz ve başlamaz; sürüm geri alınacaksa satır önce silinir.
+
+## 2026-12-31 — Bakım penceresi P1 hata ekip mailini de susturur
+- Karar (operatör): "Bakım sırasında p1 alarm maili susabilir. Problem açılsın." Yalnız mail susar; hata grubu ve Problem ekranda her zamanki gibi açılır.
+- Ayrı kayıt tutulmaz: mailin koşulları her dakika yeniden sorulur, "gitti" bilgisi kendi gönderim satırıdır. Pencerede tik geçilir; pencere bitince
+  grup hâlâ mailin koşullarını taşıyorsa (P1, son 5 dk içinde görülmüş) ilk tik bir kez gönderir. Lider değişimi bir şey kaybettirmez. Metin aynıdır.
+- Soru kanal bildirimininkiyle aynı kapıya sorulur (`maintenanceSilenced`, şiddet `critical`): yalnız `warning` susturan pencere P1 mailini susturmaz;
+  pencere listesi okunamazsa son bilinen liste geçerlidir. Kanalın geciken bildirimi ile mail birbirini "gönderildi" saymaz, ikisi de birer kez gider.
