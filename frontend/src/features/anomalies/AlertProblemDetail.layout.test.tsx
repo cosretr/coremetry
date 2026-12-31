@@ -38,14 +38,14 @@ const m = vi.hoisted(() => {
     addListener: () => {}, removeListener: () => {},
     addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
   })) as unknown as typeof window.matchMedia;
-  return { ann: [] as unknown[][], annItems: [] as unknown[], annFail: false, role: 'editor', notifyMounts: 0, runbookMounts: 0, assigned: [] as unknown[][], acked: [] as unknown[][] };
+  return { ann: [] as unknown[][], annItems: [] as unknown[], annExtra: {} as Record<string, unknown>, annFail: false, role: 'editor', notifyMounts: 0, runbookMounts: 0, assigned: [] as unknown[][], acked: [] as unknown[][] };
 });
 vi.mock('@/lib/api', () => {
   const stub: Record<string, (...a: unknown[]) => Promise<unknown>> = {
     serviceOperations: async () => [],
     problemVerdicts: async () => ({ verdicts: [] }),
     servicesMetadata: async () => ({}),
-    annotations: (...a: unknown[]) => { m.ann.push(a); return m.annFail ? Promise.reject(new Error('x')) : Promise.resolve({ items: m.annItems, truncated: false }); },
+    annotations: (...a: unknown[]) => { m.ann.push(a); return m.annFail ? Promise.reject(new Error('x')) : Promise.resolve({ items: m.annItems, truncated: false, ...m.annExtra }); },
     setProblemAssignee: async (...a: unknown[]) => { m.assigned.push(a); return {}; },
     acknowledgeProblems: async (...a: unknown[]) => { m.acked.push(a); return {}; },
   };
@@ -131,7 +131,7 @@ const button = (el: HTMLElement, text: string) =>
   [...el.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.includes(text));
 
 beforeEach(() => {
-  m.ann = []; m.annItems = []; m.annFail = false;
+  m.ann = []; m.annItems = []; m.annExtra = {}; m.annFail = false;
   m.role = 'editor'; m.notifyMounts = 0; m.runbookMounts = 0; m.assigned = []; m.acked = [];
   onBack.mockReset(); onChanged.mockReset();
 });
@@ -519,6 +519,26 @@ describe('Kısa geçmiş ve şüpheli (2026-12-31)', () => {
     const t = sect(el, 'Kısa geçmiş')!.textContent!;
     expect(t).toContain('Tespit edildi');
     expect(t).toContain('Değişiklikler okunamadı.');
+  });
+  it('kaynak okunamadıysa (HTTP 200) söyler; yeniden dene önbelleği atlar ve satır gelir', async () => {
+    const p = prob();
+    m.annExtra = { changesFailed: true };
+    const el = await mount(p);
+    const box = () => sect(el, 'Kısa geçmiş')!;
+    expect(box().textContent).toContain('Değişiklikler okunamadı.');
+    expect(m.ann[0][3]).toBe(false);
+    m.annExtra = {}; m.annItems = [ann(-5, 'v9', p)];
+    act(() => { box().querySelector('button')!.click(); });
+    await settle();
+    expect(m.ann[1][3]).toBe(true);
+    expect(box().textContent).toContain('v9');
+    expect(box().textContent).not.toContain('Değişiklikler okunamadı.');
+  });
+  it('sunucu deploy\'ları okurken yükleniyor der (yeniden sorma: problemHistory.hook.test)', async () => {
+    m.annExtra = { changesPending: true };
+    const t = sect(await mount(), 'Kısa geçmiş')!.textContent!;
+    expect(t).toContain('Değişiklikler yükleniyor…');
+    expect(t).not.toContain('Değişiklikler okunamadı.');
   });
   it('veritabanı öznesi: istek yok', async () => {
     await mount(prob({ service: 'db:oracle@db-1', kind: 'db' }));

@@ -6,7 +6,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { subjectKind } from '@/lib/problemSubject';
-import type { AnnotationItem, Problem } from '@/lib/types';
+import type { AnnotationItem, AnnotationsResponse, Problem } from '@/lib/types';
 
 /** Başlangıçtan bu kadar önceki değişiklik de görünür. */
 export const HISTORY_LEAD_NS = 30 * 60e9;
@@ -56,17 +56,44 @@ export function splitHistory(rows: AnnotationItem[], p: HistoryProblem) {
   };
 }
 
+/** Deploy listesi sunucuda okunurken yeniden sorma aralığı; okuma en çok 20 sn sürer. */
+export const PENDING_POLL_MS = 10_000;
+/** Bu kadar yanıtta deploy hâlâ gelmediyse sorma durur ve kutu "okunamadı" der. */
+export const PENDING_MAX = 4;
+
+export type HistoryAnswer = AnnotationsResponse & { pendingTries: number };
+
+/** SAF: yanıta art arda kaçıncı kez "sürüyor" geldiğini yazar; durduktan sonraki deneme baştan sayar. */
+export function withPendingTries(res: AnnotationsResponse, prev: HistoryAnswer | undefined): HistoryAnswer {
+  return { ...res, pendingTries: res.changesPending ? ((prev?.pendingTries ?? 0) % PENDING_MAX) + 1 : 0 };
+}
+
+/** SAF: sürüyor · okunamadı · tamam. */
+export function changesState(a: HistoryAnswer | undefined): 'pending' | 'failed' | 'ok' {
+  if (a?.changesPending && a.pendingTries < PENDING_MAX) return 'pending';
+  return a?.changesPending || a?.changesFailed ? 'failed' : 'ok';
+}
+
 /** Yalnız servis özneli Problem'de istek atar (`enabled` = öznesi sunucu değil). */
 export function useProblemHistory(p: HistoryProblem, enabled: boolean) {
   const { fromNs, toNs } = historyWindow(p, Date.now() * 1e6);
   const on = enabled && !!p.service && p.startedAt > 0 && subjectKind(p.service, p.kind) === 'service';
+  const queryKey = ['problem-history', p.service, fromNs, toNs];
   const q = useQuery({
-    queryKey: ['problem-history', p.service, fromNs, toNs],
-    queryFn: () => api.annotations(p.service, fromNs, toNs),
+    queryKey,
+    queryFn: async ({ client }) => {
+      const prev = client.getQueryData<HistoryAnswer>(queryKey);
+      // Sunucu hatalı yanıtı 30 sn saklar; yeniden deneme onu atlar.
+      return withPendingTries(await api.annotations(p.service, fromNs, toNs, !!prev?.changesFailed), prev);
+    },
     staleTime: 60_000,
     retry: 1,
     enabled: on,
     placeholderData: prev => prev,
+    refetchInterval: x => (x.state.status !== 'error' && changesState(x.state.data) === 'pending' ? PENDING_POLL_MS : false),
   });
-  return { items: q.data?.items, loading: on && q.isPending, failed: on && q.isError, retry: () => { void q.refetch(); } };
+  const state = changesState(q.data);
+  const failed = on && (q.isError || state === 'failed');
+  const loading = on && (q.isPending || (state === 'pending' && !q.isError) || (failed && q.isFetching));
+  return { items: q.data?.items, loading, failed: failed && !loading, retry: () => { void q.refetch(); } };
 }

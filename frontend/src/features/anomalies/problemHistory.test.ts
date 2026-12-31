@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { AnnotationItem } from '@/lib/types';
-import { HISTORY_LEAD_NS, HISTORY_TAIL_NS, historyChanges, historyWindow } from './problemHistory';
+import { changesState, HISTORY_LEAD_NS, HISTORY_TAIL_NS, historyChanges, historyWindow, PENDING_MAX, withPendingTries, type HistoryAnswer } from './problemHistory';
 import { causeTarget } from './causeTarget';
 
 const MIN = 60e9;
@@ -31,6 +31,22 @@ describe('historyChanges', () => {
   it('sınır: başlangıca en yakın olanlar kalır', () => {
     expect(historyChanges([a('deploy', -20, 'a'), a('deploy', -2, 'b'), a('deploy', 30, 'c'), a('deploy', 3, 'd')], P, 2).map(x => x.version)).toEqual(['b', 'd']);
     expect(historyChanges(null, P, 4)).toEqual([]);
+  });
+});
+
+describe('changesState', () => {
+  const pend = { items: [], truncated: false, changesPending: true };
+  it('sürüyor → sınırda okunamadı; yeniden deneme baştan sayar', () => {
+    let a: HistoryAnswer | undefined;
+    for (let i = 1; i < PENDING_MAX; i++) { a = withPendingTries(pend, a); expect(changesState(a)).toBe('pending'); }
+    a = withPendingTries(pend, a);
+    expect(changesState(a)).toBe('failed');
+    expect(changesState(withPendingTries(pend, a))).toBe('pending');
+  });
+  it('kaynak hatası okunamadı, işaretsiz yanıt tamam', () => {
+    expect(changesState(withPendingTries({ items: [], truncated: false, changesFailed: true }, undefined))).toBe('failed');
+    expect(changesState(withPendingTries({ items: [], truncated: false }, undefined))).toBe('ok');
+    expect(changesState(undefined)).toBe('ok');
   });
 });
 
