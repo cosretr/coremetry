@@ -95,6 +95,8 @@ type Components struct {
 	// SpansStored — v0.10.2165: saklama süresindeki toplam span (Sistem
 	// sayfasındaki SpansAllTime ile aynı sayı; chstore.TotalSpanRows).
 	SpansStored *uint64 `json:"spans_stored,omitempty"`
+	// Hosts — 2026-12-31: node + sunucu sayısı (yalnız adet; pod değil).
+	Hosts *uint64 `json:"hosts_monitored,omitempty"`
 }
 
 // Katman adları ve bileşen durumları (kapalı kümeler).
@@ -141,6 +143,7 @@ type Snapshot struct {
 	CHBytes   *uint64 `json:"ch_bytes,omitempty"`
 	// SpansStored — v0.10.2165: yavaş turda okunur; okunamazsa nil (eski değer taşınmaz).
 	SpansStored *uint64 `json:"spans_stored,omitempty"`
+	Hosts       *uint64 `json:"hosts,omitempty"` // yavaş tur; okunamazsa ya da 0 ise nil
 }
 
 type SnapActivity struct {

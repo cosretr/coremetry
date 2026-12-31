@@ -15338,7 +15338,9 @@ export interface LoginSummaryTopology { window_s: number; named: boolean; nodes:
   star_names?: string[] }
 export interface LoginSummaryComponents { state: 'ok' | 'degraded' | string; checked_at: number; clickhouse_uncompressed_bytes?: number;
   /** v0.10.2165 — saklama süresindeki toplam span (Sistem sayfasındaki "all time" span sayısıyla aynı kaynak); okunamadıysa alan yok. */
-  spans_stored?: number }
+  spans_stored?: number;
+  /** 2026-12-31 — node + sunucu sayısı (pod değil); okunamadıysa alan yok. */
+  hosts_monitored?: number }
 export interface LoginSummary {
   enabled: boolean; ready: boolean;
   generated_at?: number; // unix ms

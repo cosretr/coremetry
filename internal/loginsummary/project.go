@@ -59,7 +59,7 @@ func Project(snap *Snapshot, f Flags) Response {
 	if state != StateOK {
 		state = StateDegraded
 	}
-	out.Components = &Components{State: state, CheckedAt: snap.CheckedAt, CHBytes: snap.CHBytes, SpansStored: snap.SpansStored}
+	out.Components = &Components{State: state, CheckedAt: snap.CheckedAt, CHBytes: snap.CHBytes, SpansStored: snap.SpansStored, Hosts: snap.Hosts}
 	return out
 }
 

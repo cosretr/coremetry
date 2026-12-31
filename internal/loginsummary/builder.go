@@ -81,6 +81,7 @@ type Store interface {
 	TotalUncompressedBytes(ctx context.Context) (uint64, error)
 	TotalSpanRows(ctx context.Context) (uint64, error)
 	CountLoginEndpoints(ctx context.Context) (uint64, error)
+	CountLoginHosts(ctx context.Context) (uint64, error)
 	ReadServiceTopologyAgg(ctx context.Context, from, to time.Time, limit int) ([]chstore.ServiceTopologyEdge, error)
 	LoginDBNames(ctx context.Context, since time.Time, keys []string) (map[string]string, error)
 	LoginServiceVolumes(ctx context.Context, since time.Time) (map[string]uint64, error)
@@ -261,7 +262,7 @@ func (b *Builder) Step(ctx context.Context) {
 	} else {
 		// Panel kapalı: panel alanları anlık görüntüde TUTULMAZ (bayat sayı yayılmasın).
 		s.SpansToday, s.TracesToday, s.Services, s.Endpoints, s.Activity, s.CHBytes, s.Ring = nil, nil, nil, nil, nil, nil, nil
-		s.SpansStored = nil
+		s.SpansStored, s.Hosts = nil, nil
 	}
 
 	// ── yavaş: VM halkası + topoloji + CH boyutu (≈5 dk) ──
@@ -384,6 +385,14 @@ func (b *Builder) panelSlow(ctx context.Context, s *Snapshot, now time.Time) {
 		s.SpansStored = &rows
 	}
 	b.timed("spans_stored", ts)
+
+	// host sayısı (varlık modeli). Hata ya da boş katman → alan düşer.
+	s.Hosts = nil
+	th := time.Now()
+	if n, err := b.d.Store.CountLoginHosts(ctx); err == nil && n > 0 {
+		s.Hosts = &n
+	}
+	b.timed("hosts", th)
 }
 
 // fetch — bir pencere için HTTP hızı (q1) + HTTP süre toplamı (q2) + gRPC +

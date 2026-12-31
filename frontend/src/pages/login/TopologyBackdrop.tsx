@@ -96,8 +96,8 @@ function halo(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, co
 /** Kol bulutunun disk düzlemindeki yarı genişliği (R biriminde) ve doku boyu (px). */
 const NEB = 1.25;
 const NEB_PX = 1200;
-/** Bulutun ekrandaki gücü: noktalar ve adlar önde, sarmal arkada kalsın (operatör 2026-12-31: "biraz daha az parlasın"). */
-const NEB_ALPHA = 0.6;
+/** Bulutun ekrandaki gücü: noktalar ve adlar önde, sarmal arkada kalsın (operatör 2026-12-31: "daha az mavi"). */
+const NEB_ALPHA = 0.38;
 /**
  * Kolların kesintisiz bulutu: disk düzleminde (kuş bakışı) BİR KEZ çizilir, her karede döndürülüp eğilerek
  * tek drawImage ile basılır. İçte mor, dışa doğru mavi; geniş pus + ince omurga. Çekirdek ışığı da burada.

@@ -124,7 +124,11 @@ type fakeStore struct {
 	spanRows                                       uint64
 	spanRowsErr                                    error
 	spanRowsCalls                                  int
+	hosts                                          uint64
+	hostsErr                                       error
 }
+
+func (f *fakeStore) CountLoginHosts(ctx context.Context) (uint64, error) { return f.hosts, f.hostsErr }
 
 func (f *fakeStore) TotalSpanRows(ctx context.Context) (uint64, error) {
 	f.spanRowsCalls++
@@ -858,5 +862,30 @@ func TestStarRateHelpers(t *testing.T) {
 	v := VolumesFromRates(map[string]uint64{"a": 5, "b": 9}, map[string]float64{"a": 2.5, "x": 9})
 	if v["a"] != 2501 || v["b"] != 1 || len(v) != 2 {
 		t.Errorf("hacim: %v", v)
+	}
+}
+
+// 2026-12-31 — host sayısı: yavaş turda okunur, hızlı turda taşınır; hata ya
+// da boş varlık katmanı (0) alanı düşürür, eski değer kalmaz.
+func TestBuilderHosts(t *testing.T) {
+	h := newHarness(t)
+	h.st.hosts = 1240
+	if s := h.step(); s.Hosts == nil || *s.Hosts != 1240 {
+		t.Fatalf("ilk tur host sayısını yayınlamalı: %v", s.Hosts)
+	}
+	h.st.hosts = 1300
+	h.advance(30 * time.Second)
+	if s := h.step(); s.Hosts == nil || *s.Hosts != 1240 {
+		t.Errorf("hızlı tur değeri taşır: %v", s.Hosts)
+	}
+	h.st.hostsErr = errors.New("entities")
+	h.advance(6 * time.Minute)
+	if s := h.step(); s.Hosts != nil {
+		t.Errorf("okuma hatasında alan düşmeli: %d", *s.Hosts)
+	}
+	h.st.hostsErr, h.st.hosts = nil, 0
+	h.advance(6 * time.Minute)
+	if s := h.step(); s.Hosts != nil {
+		t.Errorf("0 host yazılmaz: %d", *s.Hosts)
 	}
 }

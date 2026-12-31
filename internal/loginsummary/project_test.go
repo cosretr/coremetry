@@ -22,7 +22,8 @@ var allowedKeys = map[string]bool{
 	"stars":      true, // v0.10.1937: [yoğunluk, düğüm dizini] — ad yok
 	"star_names": true, // v0.10.1947: ad yalnız isimli kipte
 	"state":      true, "checked_at": true, "clickhouse_uncompressed_bytes": true,
-	"spans_stored": true, // v0.10.2165: saklanan toplam span (yalnız sayı)
+	"spans_stored":    true, // v0.10.2165: saklanan toplam span (yalnız sayı)
+	"hosts_monitored": true, // 2026-12-31: host sayısı (yalnız sayı)
 }
 
 func walkKeys(t *testing.T, v any, path string) {
@@ -120,7 +121,7 @@ func TestProjectDisabledAndNotReady(t *testing.T) {
 		t.Errorf("panel kapalıyken panel alanı sızmamalı: %s", mustJSON(t, r))
 	}
 	// v0.10.2165 — saklanan span sayısı da panel alanı (components altında): kapalıyken cevapta yok.
-	assertAbsent(t, mustJSON(t, r), []string{"spans_stored", "clickhouse_uncompressed_bytes"}, "panel kapalı")
+	assertAbsent(t, mustJSON(t, r), []string{"spans_stored", "hosts_monitored", "clickhouse_uncompressed_bytes"}, "panel kapalı")
 	assertAbsent(t, mustJSON(t, r), serviceNeedles, "panel kapalı + isimsiz topoloji")
 	if got := mustJSON(t, Project(nil, Flags{Enabled: false, Topology: TopologyAnonymous, Now: now})); got != `{"enabled":false,"ready":false}` {
 		t.Errorf("panel kapalı + anlık görüntü yok: got %s", got)
@@ -228,6 +229,9 @@ func TestProjectActivityAndComponents(t *testing.T) {
 	}
 	if !strings.Contains(mustJSON(t, resp), `"spans_stored":4230000000`) {
 		t.Errorf("spans_stored cevapta sayı olarak yer almalı: %s", mustJSON(t, resp))
+	}
+	if !strings.Contains(mustJSON(t, resp), `"hosts_monitored":1240`) {
+		t.Errorf("hosts_monitored yok: %s", mustJSON(t, resp))
 	}
 	snap.SpansStored = nil
 	if got := mustJSON(t, Project(snap, flags(now, ""))); strings.Contains(got, "spans_stored") {
