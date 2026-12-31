@@ -14,7 +14,7 @@ func TestEngineOwnsRule(t *testing.T) {
 		// Hiç değişmeyenler.
 		"": false, "my-rule": false, "builtin-http-p99-5s": false, "slo:orders:burn": false, "self-ingest-stall": false, "self-disk-eta": false,
 		"incident:1": false, "watcher-1": false,
-		"exception-group:ab": false, // operatörün son kararı bekleniyor
+		"exception-group:ab": false, // operatör kararı 2026-12-31: bugünkü gibi bildirir
 		// v2'ye verilmeyen aileler: susturulsa arıza bildirimsiz kalırdı.
 		"anomaly:orders:error_rate": false, "anomaly-cluster:orders": false, "svc-slowdown:orders": false,
 		"anomaly-auto:fp": false, "anomaly-auto:subject:x": false,

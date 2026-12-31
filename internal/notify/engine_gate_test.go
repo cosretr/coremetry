@@ -7,7 +7,9 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -116,5 +118,54 @@ func TestEngineRaisePassesRepeatFloor(t *testing.T) {
 	r.open(n, WithRefire(context.Background()), p)
 	if !send() {
 		t.Error("P1'e yükseliş yutuldu")
+	}
+}
+
+// Operatör kararı (2026-12-31): exception grubunun kendi bildirimi ve P1 maili `on`
+// kipinde de bugünkü gibi gider; kapı ikisini de tutmaz, düşen açılış yazmaz.
+func TestEngineOnKeepsExceptionAlerts(t *testing.T) {
+	ctx := context.Background()
+	now := time.Now()
+	resolved := now.Add(-time.Hour).UnixNano()
+	g := chstore.ExceptionGroup{Fingerprint: "a1b2c3d4", Type: "java.net.SocketTimeoutException", Service: "orders", Message: "zaman aşımı",
+		Occurrences: 900, FirstSeen: now.Add(-5 * time.Minute).UnixNano(), LastSeen: now.UnixNano(), ResolvedAt: &resolved}
+	for _, mode := range []string{chstore.ProblemEngineShadowMode, chstore.ProblemEngineOn} {
+		r, n, drops := gateRig(t, mode)
+		n.mwAt = now // bakım penceresi yok
+		for _, c := range []struct{ state, prio, id string }{
+			{chstore.ExStateNew, "P1", exceptionGroupID(g.Fingerprint, chstore.ExStateNew)},
+			{chstore.ExStateNew, "P2", exceptionGroupID("ffee", chstore.ExStateNew)},
+			{chstore.ExStateRegressed, "P2", exceptionGroupID(g.Fingerprint, chstore.ExStateRegressed)},
+			{chstore.ExStateRegressed, "P1", exceptionRegressionP1ID(g.Fingerprint, g.ResolvedAt)},
+			{chstore.ExStateNew, "P1", exceptionOracleP1ID(chstore.OracleGroupFingerprint("s", "ORA-00001", "op"))},
+		} {
+			p := exceptionGroupProblem(g, c.state, c.prio, "neden")
+			p.ID = c.id
+			before := len(r.bodies)
+			if n.engineGate(ctx, p) { // SendProblemAlert sırası: kapı, sonra huni
+				n.maint.send(ctx, p)
+			}
+			if len(r.bodies) != before+1 {
+				t.Errorf("%s: %s %s kanala %d mesaj gitti", mode, c.state, c.prio, len(r.bodies)-before)
+			}
+		}
+		// P1 maili: sendExceptionMail'in kurduğu Problem.
+		mail, before := exceptionAsProblem(g), len(r.bodies)
+		if err := n.sendOne(ctx, r.channels[0], mail, "exception", g.Fingerprint); err != nil || len(r.bodies) != before+1 || !n.engineGate(ctx, mail) {
+			t.Errorf("%s: P1 maili gitmedi: %v", mode, err)
+		}
+		if len(*drops) != 0 {
+			t.Errorf("%s: düşen açılış yazıldı: %v", mode, *drops)
+		}
+	}
+	// Mail kapıdan geçmeden gider: exception yolu motor kipine hiç bakmaz.
+	src, err := os.ReadFile("exception_notifier.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"engineGate", "EngineOwnsRule", "EngineDropsAlert", "ProblemEngine"} {
+		if strings.Contains(string(src), s) {
+			t.Errorf("exception_notifier.go %s kullanıyor", s)
+		}
 	}
 }

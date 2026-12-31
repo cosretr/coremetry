@@ -19640,8 +19640,8 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - `on` kipinde motorun sahiplendiği ailelerin eski bildirimi düşer, düşen açılış kaydedilir; geri dönüşte hâlâ açık olanlar bir kez bildirilir. Kullanıcı
   kuralı, ES log kuralı, SLO ve `self-*` hiç değişmez.
 - Sıra kimlik dizini → satır → bildirim: tik ortasında ölen liderin yerine geçen aynı Problemi ikinci kez açmaz; yazılamayan satır bildirilmez.
-- **Exception bildirimi askıda:** grubun kendi bildirimi ve P1 maili `on` kipinde de bugünkü gibi gider (`engineOwnsExceptions = false`); operatörün son
-  cevabı bekleniyor. `exception-storm` ve `exception:*` dedektörlerinin Problemleri ise sahiplenilir.
+- **Exception bildirimi değişmez:** grubun kendi bildirimi ve P1 maili `on` kipinde de bugünkü gibi gider (`engineOwnsExceptions = false`); §9 karar 1'in
+  bildirim kısmı uygulanmadı, operatör kararı. `exception-storm` ve `exception:*` dedektörlerinin Problemleri ise sahiplenilir.
 - Problems varsayılanı `on` kipinde yalnız Problem; eski satırlar gizlenir, sayısı yazar, tek tıkla gelir. Ayrı commit, tek başına geri alınır.
 - Eski motorun kodu silinmedi: `docs/anomaly/eski-motor-silme-listesi.md`, 30 sorunsuz gün ve ayrı onay.
 - Reddedilen: `on` kipinde eski motorun tamamını susturmak. Motorun olay almadığı aile bildirimsiz kalırdı.

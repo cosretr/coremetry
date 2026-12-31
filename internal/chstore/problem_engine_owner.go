@@ -18,9 +18,8 @@ const EngineProblemPrefix = "pm:"
 func IsEngineProblem(ruleOrID string) bool { return strings.HasPrefix(ruleOrID, EngineProblemPrefix) }
 
 // engineOwnsExceptions — exception gruplarının kendi P1/P2 bildirimi ve P1 maili
-// `on` kipinde kapansın mı. Operatörün son kararı bekleniyor (2026-12-31): kapalı,
-// yani bugünkü gibi gider. Karar değişirse yalnız bu değer değişir.
-var engineOwnsExceptions = false
+// `on` kipinde kapansın mı. Operatör kararı (2026-12-31): kapanmaz, bugünkü gibi gider.
+const engineOwnsExceptions = false
 
 // EngineOwnsRule — SAF: eski kuralı `on` kipinde v2 sahiplenir mi: kendi
 // bildirimi düşer, Problems listesinin varsayılanında görünmez. Yalnız olayı v2'ye
