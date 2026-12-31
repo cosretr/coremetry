@@ -75,13 +75,13 @@
 /* Düğmeler (mockup .gb): ikincil nötr dolgu + çerçeve, basılı daha koyu dolgu, ana düğme --pri; hepsi hap.
    Dolgu yazı renginin saydam tonu (operatör, 2026-12-31: "bazı butonlar zeminle aynı renkte"): gri sayfada da
    beyaz kartta da zeminden ayrılır. %8 boşta · %14 üstünde · %22 basılı; kenar --border-strong. */
-[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) :is([data-lp-slot="saved"], [data-lp-slot="actions"], [data-lp-slot="primaryAction"]) button:not([role="radio"]),
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) :is([data-lp-slot="saved"], [data-lp-slot="actions"], [data-lp-slot="primaryAction"]) :is(button:not([role="radio"]), a[download]),
 [data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-slot="viewOptions"] button:not([role="radio"]) {
   height: 32px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: var(--pill-r);
   background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); font-size: 12.5px; font-weight: 500; box-shadow: none;
 }
-[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) :is([data-lp-slot="saved"], [data-lp-slot="actions"]) button:not([role="radio"]):hover:not(:disabled),
-[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-slot="viewOptions"] button:not([role="radio"]):hover:not(:disabled) { background: color-mix(in srgb, var(--text) 14%, transparent); }
+[data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) :is([data-lp-slot="saved"], [data-lp-slot="actions"]) :is(button:not([role="radio"]), a[download]):hover:not(:disabled),
+[data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-slot="viewOptions"] button:not([role="radio"]):hover:not(:disabled, [aria-pressed="true"]) { background: color-mix(in srgb, var(--text) 14%, transparent); }
 [data-sade-shell] :is([data-lp-zone="card"], [data-lp-zone="cards"]) [data-lp-slot="viewOptions"] button:not([role="radio"])[aria-pressed="true"] { background: color-mix(in srgb, var(--text) 22%, transparent); font-weight: 600; }
 [data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) [data-lp-slot="primaryAction"] button:not([role="radio"]),
 [data-sade-shell] :is(#content, .page-body):has(> [data-lp-zone]) [data-lp-slot="primaryAction"] button:not([role="radio"]):hover:not(:disabled) {
@@ -126,9 +126,12 @@
 [data-sade-shell] .fsel-btn {
   --accent-bg: color-mix(in srgb, var(--text) 8%, transparent); --accent2: var(--text); --accent-border: var(--border-strong);
 }
+[data-sade-shell] button.sec { font-weight: 500; }
 [data-sade-shell] :is(button, a):is([data-variant="outline"][data-size], [data-variant="secondary"][data-size], .sec, .ib-sec):hover:not(:disabled) {
-  --accent-bg: color-mix(in srgb, var(--text) 14%, transparent); --accent2: var(--text); border-color: var(--border-strong);
+  --accent-bg: color-mix(in srgb, var(--text) 14%, transparent); border-color: var(--border-strong);
 }
+/* Kod ya da grafik üstünde yüzen düğme üstüne gelince de opak kalır. */
+[data-sade-shell] .is-overlay:hover { --accent-bg: var(--hover) !important; }
 /* Basılı ton anında gelir: geri bildirim beklemez. */
 [data-sade-shell] :is(button, a):is([data-variant="outline"][data-size], [data-variant="secondary"][data-size], .sec, .ib-sec):active:not(:disabled) { --accent-bg: var(--press); transition-duration: 0ms; }
 [data-sade-shell] :is(.btn-icon, .fsel-btn, #topbar .trp-btn, [data-variant="ghost"][data-size], [role="tab"][aria-selected="false"]):active:not(:disabled) { background: var(--press); transition-duration: 0ms; }
@@ -141,7 +144,7 @@
   --primary: color-mix(in srgb, var(--text) 22%, transparent); --primary-foreground: var(--text); border-color: var(--border-strong);
 }
 [data-sade-shell] :is(button.sec, button.ghost).is-active {
-  --accent: color-mix(in srgb, var(--text) 22%, transparent); --accent-hover: color-mix(in srgb, var(--text) 22%, transparent); --on-accent: var(--text); border-color: var(--border-strong);
+  --accent: color-mix(in srgb, var(--text) 22%, transparent); --accent-hover: var(--accent); --on-accent: var(--text); border-color: var(--border-strong);
 }
 /* Tonlu mavi 'accent' düğmesi: nötr dolgu (mavi yalnız bağlantı ve odakta). */
 [data-sade-shell] :is(button, a).accent:not([data-variant]) { --accent-bg: color-mix(in srgb, var(--text) 8%, transparent); --accent2: var(--text); border-color: var(--border-strong); }

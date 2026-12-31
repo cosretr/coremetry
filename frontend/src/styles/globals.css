@@ -2219,11 +2219,6 @@ tbody td { padding: 7px 12px; max-width: 320px; white-space: nowrap; overflow: h
 /* v0.10.338 — Operator-reported: çekmecedeki tam kimlik hücreleri (revizyon,
    imaj repo:tag) yukarıdaki genel nowrap+320px kuralıyla "…" oluyordu; okunması
    gereken tam metin kırpılamaz. Hücre sarar, kırpmaz. */
-/* v0.10.360 (operatör: "en yukarı koy demedim") — sayfa eylemleri breadcrumb
-   satırının SAĞINDA, gri alanda (Trace: Compare/Logs/Share/Export + kritik yol). */
-.crumbs-row { display: flex; align-items: center; gap: var(--sp-4); margin-bottom: var(--sp-5); min-width: 0; }
-.crumbs-row > .crumbs { margin-bottom: 0; flex: 1 1 auto; min-width: 0; }
-.crumbs-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex-shrink: 0; }
 tbody td.td-full { max-width: none; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; word-break: break-all; }
 /* Satır = link (v0.10.216, operatör-bildirimli: "trace'e orta tuşla basınca
    yeni sekmede açılsın"). Hücre `td.row-cell` padding'ini bırakır, içindeki
@@ -3734,7 +3729,7 @@ tr:hover .cellf-btn.cellf-btn, .cellf-btn.cellf-btn:focus-visible, .cellf-btn.ce
 
 /* ButtonGroup (v0.10.919, Seçenek B) — eş eylem/araç kümesi; gerekçe
    ui/ButtonGroup.tsx. Aralık `--sp-3` (6px): elle kurulan kapların
-   (.cell-actions, .crumbs-actions, .trp-actions, .sec-head__actions)
+   (.cell-actions, .trp-actions, .sec-head__actions)
    ölçülen ortak değeri. `overflow: hidden` YOK — `.segmented`in aksine
    global :focus-visible halkası kırpılmasın. Bitişik kipte birleşim her
    butonun kendi 1px kenarının -1px bindirmesi; iç köşeler düzleşir, dış
@@ -4669,7 +4664,6 @@ td > .cell-actions.end { justify-content: flex-end; }
 .logtbl-dense > tbody > tr.log-warn:hover  { background: color-mix(in oklab, var(--warn) 10%, transparent); }
 
 /* Service Logs tab — filter bar + level facet chips */
-.ov-logbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 
 /* Metrics explorer (v0.7.115) — left catalog + focused chart + sparkline grid */
 .metrics-explorer { display: grid; grid-template-columns: 300px 1fr; gap: 16px; align-items: start; }
@@ -4911,14 +4905,6 @@ thead th:hover .th-remove, .th-remove:focus-visible { opacity: 1; }
 .pd-newtpl-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-top: 2px; font-size: 11.5px; color: var(--text3); min-width: 0; }
 .pd-newtpl-svc { color: var(--text2); overflow-wrap: anywhere; }
 .pd-newtpl-off { font-variant-numeric: tabular-nums; }
-/* v0.10.1081 — incident sayfasının "Bağlı problemler" satırı: ad + durum, altında
-   problemin kendi cümlesi; satırın tamamı problem detayına bağlantı. */
-.inc-prob { display: block; padding: 7px 10px; margin-bottom: 6px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg2); color: var(--text); text-decoration: none; min-width: 0; }
-.inc-prob:hover { border-color: var(--accent-border); }
-.inc-prob--bare { font-size: 11px; color: var(--accent2); }
-.inc-prob__head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
-.inc-prob__name { font-size: 12px; overflow-wrap: anywhere; }
-.inc-prob__what { display: block; margin-top: 3px; font-size: 12px; color: var(--text2); overflow-wrap: anywhere; }
 .pv-compact { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .pv-compact__q { font-weight: 600; color: var(--text2); }
 .pv-compact__state { color: var(--text3); }

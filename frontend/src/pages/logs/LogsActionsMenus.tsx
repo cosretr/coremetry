@@ -202,7 +202,7 @@ export function LogsExportMenu(p: LogsExportMenuProps) {
   const pick = (kind: 'csv' | 'ndjson') => () => { setOpen(false); p.onExport(kind); };
   return (
     <>
-      <Button ref={anchorRef} variant="secondary" size="sm" aria-haspopup="menu" aria-expanded={open}
+      <Button ref={anchorRef} variant="secondary" aria-haspopup="menu" aria-expanded={open}
         title={tr('logs.dv.export')}
         onClick={() => setOpen(o => !o)}>
         {tr('export.button')} ▾

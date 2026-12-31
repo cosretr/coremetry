@@ -123,7 +123,7 @@ export const QueryPanel = memo(function QueryPanel({
         {onPin && (
           <Button variant="secondary" size="sm" onClick={onPin} style={{ flexShrink: 0 }}
             title={t('ui.t.pinDashboardQueryAdded', lang)}
-            aria-label={uiT('ui.m.pinQueryToADashboard', { a: panel.letter })}>
+            aria-label={`${uiT('ui.m.addToDashboard')} (${panel.letter})`}>
             {uiT('ui.m.addToDashboard')}
           </Button>
         )}

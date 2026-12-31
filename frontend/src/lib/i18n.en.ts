@@ -12459,7 +12459,6 @@ export const EN: Record<string, string> = {
   'ui.m.pin': "Pin {a}",
   'ui.m.pinFailed': "Pin failed",
   'ui.m.pinFloatToTopOfThe': "Pin — float to top of the list",
-  'ui.m.pinQueryToADashboard': "Pin query {a} to a dashboard",
   'ui.m.pinToDashboard': "Pin to dashboard",
   'ui.m.pinned': "★ Pinned",
   'ui.m.pinnedFromExplore': "Pinned from Explore",

@@ -12357,7 +12357,6 @@ export const TR: Record<string, string> = {
   'ui.m.pin': "Sabitle: {a}",
   'ui.m.pinFailed': "Sabitlenemedi",
   'ui.m.pinFloatToTopOfThe': "Listenin başına sabitle",
-  'ui.m.pinQueryToADashboard': "{a} sorgusunu panoya sabitle",
   'ui.m.pinToDashboard': "Panoya sabitle",
   'ui.m.pinned': "★ Sabitlenen",
   'ui.m.pinnedFromExplore': "Keşfet'ten sabitlendi",

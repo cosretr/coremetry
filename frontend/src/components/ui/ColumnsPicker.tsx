@@ -61,7 +61,7 @@ export function ColumnsPicker({ items, labels, onMove, onRemove, onReset, isDefa
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button ref={anchorRef} variant="secondary" size="sm" aria-haspopup="dialog" aria-expanded={open}
+      <Button ref={anchorRef} variant="secondary" aria-haspopup="dialog" aria-expanded={open}
         title={labels.title}
         onClick={() => setOpen(o => !o)}>
         {labels.trigger} ▾
