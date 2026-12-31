@@ -19719,3 +19719,12 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Değişmeyen sınırlar:** bir host kapalıyken tanım okunamaz, o açılışta onarım olmaz. Açılışta kurulan iç tablo diğer host'lardan farklı uuid
   taşır; bu durumda yerinde ağırlık göçü o MV'yi atlar.
 - **Test:** `TestMVPeerColumnList`; `TestCHSmokeMVPeerColumns` iki replikalı küme ister, CI'da atlanır.
+
+## 2026-12-31 — GitHub testleri paralel, yayın kapısı aynı testleri yinelemez (operatör onayı)
+
+- **Ölçüm (v1.0.33):** `backend` işi 24 dk (adımlar art arda), yayın kapısı 13 dk (aynı commit'te go vet + go test yeniden).
+- **Karar 1:** `backend` dört paralel işe bölündü: denetim + derleme, testler, ClickHouse duman testi, yarış. Adım çıkarılmadı; zorunlu denetim
+  adı `Backend (vet + build + test)` toplayıcı iş olarak kaldı.
+- **Karar 2:** `release.yml` kapısı, commit'in `main`'e push ile koşan CI'ı bütünüyle yeşilse go vet + go test'i yinelemez (`scripts/ci-proof.sh`).
+  Kanıt yok, okunamıyor ya da CI bitmemişse ikisi de kapıda koşar. Typecheck, gerçek SPA ile derleme ve `make audit` hep koşar.
+- **Reddedilen:** kapıyı tümden kaldırmak. Kırmızı `main`'den sürüm çıkmaması kuralı (v0.10.626) korunur; PR koşusu kanıt sayılmaz.

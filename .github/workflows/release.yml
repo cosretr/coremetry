@@ -18,11 +18,24 @@ jobs:
   # v0.10.626 — YAYIN ÖNCESİ DOĞRULAMA (denetim §4.1): release.yml CI'a bağlı
   # değildi, kırmızı main'den de imaj/chart basıyordu. docker ve helm bu
   # job'a `needs` ile bağlı; kapılar ci.yml'in çekirdeğiyle aynı.
+  #
+  # 2026-12-31 (operatör onayı): bu commit'in main'deki CI koşusu bütünüyle
+  # yeşilse go vet + go test burada YİNELENMEZ (aynı kod, aynı kapılar; ~8 dk).
+  # Kanıt yoksa, okunamazsa ya da CI bitmemişse ikisi de burada koşar.
+  # Gerçek SPA ile typecheck + derleme ve make audit her zaman koşar.
   gate:
     name: Gate (build + test before publish)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v7
+      - name: Bu commit main'de CI'dan geçti mi
+        id: ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-proof.sh "$GITHUB_REPOSITORY" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
@@ -39,10 +52,12 @@ jobs:
           go-version: '1.26'
           check-latest: true
           cache: true
-      - name: Go vet + build + test
+      - name: Go build (CGO_ENABLED=0, gerçek SPA ile)
+        run: CGO_ENABLED=0 go build ./...
+      - name: Go vet + test (main'de CI kanıtı yoksa)
+        if: steps.ci.outputs.proven != 'true'
         run: |
           go vet ./...
-          CGO_ENABLED=0 go build ./...
           go test ./...
       - name: make audit
         run: make audit
