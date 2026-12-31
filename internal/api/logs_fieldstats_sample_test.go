@@ -6,6 +6,7 @@ package api
 // eski önbellek girdileri ve CH yanıtı değişmez), basamaklar birbirini zehirlemez.
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -47,5 +48,29 @@ func TestLogsFieldStatsSampleKey(t *testing.T) {
 	b := base + logsFieldStatsSampleKey(0.1)
 	if a == base || b == base || a == b {
 		t.Fatalf("basamaklar ayrı anahtar olmalı: %q %q %q", base, a, b)
+	}
+}
+
+type samplerLogs struct{ logstore.Store }
+
+func (samplerLogs) FieldStatsSampled(context.Context, logstore.Filter, string, int, float64) (*logstore.FieldStatsResult, error) {
+	return &logstore.FieldStatsResult{Sampled: true}, nil
+}
+
+type plainLogs struct{ logstore.Store }
+
+// Çalışan sunucuda s.logs bir Switchable'dır; yetenek içteki depodan okunmalı.
+func TestFieldStatsSamplerThroughSwitchable(t *testing.T) {
+	sw := logstore.NewSwitchable(samplerLogs{})
+	s := &Server{logs: sw}
+	if p := s.logsFieldStatsSampleP("4000000", false); p != 0.05 {
+		t.Errorf("örnekleme olasılığı %g, beklenen 0.05", p)
+	}
+	if _, ok := s.logsFieldStatsSampler(); !ok {
+		t.Error("yetenek Switchable ardında görünmedi")
+	}
+	sw.Swap(plainLogs{})
+	if p := s.logsFieldStatsSampleP("4000000", false); p != 0 {
+		t.Errorf("yeteneksiz depoda örnekleme yok: %g", p)
 	}
 }

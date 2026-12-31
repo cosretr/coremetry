@@ -107,6 +107,7 @@ type samplerES struct {
 	mu      sync.Mutex
 	version string
 	reject  bool
+	empty   bool // örneğe hiç doküman düşmedi (seyrek alan)
 	bodies  []string
 }
 
@@ -125,6 +126,10 @@ func (st *samplerES) handler(w http.ResponseWriter, r *http.Request) {
 			if st.reject {
 				w.WriteHeader(400)
 				_, _ = w.Write([]byte(`{"error":{"type":"x_content_parse_exception","reason":"[1:120] unknown aggregation type [random_sampler]"},"status":400}`))
+				return
+			}
+			if st.empty {
+				_, _ = w.Write([]byte(`{"aggregations":{"s":{"doc_count":0,"vals":{"sum_other_doc_count":0,"buckets":[]}}}}`))
 				return
 			}
 			_, _ = w.Write([]byte(`{"aggregations":{"s":{"doc_count":2000,"vals":{"sum_other_doc_count":200,"buckets":[{"key":"MOBILE","doc_count":1200},{"key":"WEB","doc_count":600}]}}}}`))
@@ -236,5 +241,40 @@ func TestCHStoreHasNoFieldStatsSampler(t *testing.T) {
 	var st Store = &CHStore{}
 	if _, ok := st.(FieldStatsSampler); ok {
 		t.Fatal("CH log yolu örnekleme yeteneği taşımamalı")
+	}
+}
+
+// Seyrek alan örneğe düşmezse tam okumaya dönülür: "değer yok" yanlış olurdu.
+func TestESFieldStatsSampledSparseFieldFallsBack(t *testing.T) {
+	es, st := newSamplerES(t, "8.13.0", false)
+	st.empty = true
+	res, err := es.FieldStatsSampled(context.Background(), sampleFilter(), "CHANNEL_CODE", 5, 0.05)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Sampled || res.Total != 100 || len(res.Values) != 2 {
+		t.Fatalf("tam okuma bekleniyordu: %+v", res)
+	}
+	if es.samplerDenied.Load() {
+		t.Fatal("seyrek alan örneklemeyi kapatmamalı")
+	}
+}
+
+func TestFieldStatsSampleTooThin(t *testing.T) {
+	for name, c := range map[string]struct {
+		r    *FieldStatsResult
+		want bool
+	}{
+		"boş":             {&FieldStatsResult{Sampled: true}, true},
+		"örnekte 49":      {&FieldStatsResult{Sampled: true, Total: 4_900}, true},
+		"örnekte 50":      {&FieldStatsResult{Sampled: true, Total: 5_000}, false},
+		"zaten tam okuma": {&FieldStatsResult{}, false},
+		"kısmi yanıt":     {&FieldStatsResult{Sampled: true, Partial: true}, false},
+		"değersiz alan":   {&FieldStatsResult{Sampled: true, NoValues: "text"}, false},
+		"yanıt yok":       {nil, false},
+	} {
+		if got := fieldStatsSampleTooThin(c.r, 0.01); got != c.want {
+			t.Errorf("%s: %v, beklenen %v", name, got, c.want)
+		}
 	}
 }

@@ -1092,7 +1092,7 @@ func (s *Server) getLogsFieldStats(w http.ResponseWriter, r *http.Request) {
 		}
 		var res *logstore.FieldStatsResult
 		var err error
-		if sampler, ok := s.logs.(logstore.FieldStatsSampler); ok && sampleP > 0 {
+		if sampler, ok := s.logsFieldStatsSampler(); ok && sampleP > 0 {
 			res, err = sampler.FieldStatsSampled(tctx, f, field, size, sampleP)
 		} else {
 			res, err = s.logs.FieldStats(tctx, f, field, size)

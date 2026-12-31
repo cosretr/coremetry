@@ -105,5 +105,20 @@ func (s *ESStore) FieldStatsSampled(ctx context.Context, f Filter, field string,
 		s.samplerDenied.Store(true)
 		return s.fieldStats(ctx, f, field, limit, 0)
 	}
+	if err == nil && fieldStatsSampleTooThin(res, p) {
+		return s.fieldStats(ctx, f, field, limit, 0)
+	}
 	return res, err
+}
+
+// fieldStatsSampleMinDocs — örnekte alanı taşıyan en az doküman. Altında
+// yüzdeler rastgeledir; sıfırda sayfa var olan değerlere "değer yok" derdi.
+const fieldStatsSampleMinDocs = 50
+
+// fieldStatsSampleTooThin — SAF: seyrek alan örneğe girmedi mi. ES sayımları
+// 1/p ile büyütüp döndürür → örnekteki doküman ≈ Total·p. Kısmi yanıtta
+// (zaman aşımı) tam okuma daha da ağırdır; değeri hesaplanamayan alanda
+// (NoValues) istek gitmez: ikisi de tekrarlanmaz.
+func fieldStatsSampleTooThin(r *FieldStatsResult, p float64) bool {
+	return r != nil && r.Sampled && !r.Partial && r.NoValues == "" && float64(r.Total)*p < fieldStatsSampleMinDocs
 }

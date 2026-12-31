@@ -33,8 +33,16 @@ func logsFieldStatsSampleProbability(raw string, lift, capable bool) float64 {
 	return logstore.FieldStatsSampleProbability(est)
 }
 
+// logsFieldStatsSampler — yetenek İÇ depoda aranır: s.logs çalışırken
+// Switchable'dır ve yetenekleri iletmez; doğrudan yoklama hep "yok" derdi
+// (v0.10.1852'den beri örnekleme hiç çalışmadı).
+func (s *Server) logsFieldStatsSampler() (logstore.FieldStatsSampler, bool) {
+	sampler, ok := logstore.Unwrap(s.logs).(logstore.FieldStatsSampler)
+	return sampler, ok
+}
+
 func (s *Server) logsFieldStatsSampleP(raw string, lift bool) float64 {
-	_, capable := s.logs.(logstore.FieldStatsSampler)
+	_, capable := s.logsFieldStatsSampler()
 	return logsFieldStatsSampleProbability(raw, lift, capable)
 }
 
