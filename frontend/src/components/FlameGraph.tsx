@@ -1,10 +1,10 @@
 import { fmtPct } from '@/lib/utils';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { seriesColor, inkOn } from '@/lib/chartFmt';
 import type { FlameNode, ProfileUnit } from '@/lib/types';
-import { profileValue } from '@/lib/profileMethods';
+import { frameOrigin, profileValue, type FrameOrigin } from '@/lib/profileMethods';
 import { useLang, uiT } from '@/lib/i18n';
 import { LinkButton } from './ui/LinkButton';
+import './flameGraph.css';
 
 interface Box {
   node: FlameNode;
@@ -15,6 +15,7 @@ interface Box {
 
 const ROW_H = 18;
 const PAD_TOP = 4;
+const ORIGINS: FrameOrigin[] = ['app', 'library', 'runtime'];
 
 /**
  * Top-down flame graph. Width = self+children value (proportional to root).
@@ -59,7 +60,10 @@ export function FlameGraph({ root, totalWidth: fixedWidth, unit = 'count' }: { r
             </LinkButton>
           </span>
         ))}
-        <span style={{ marginLeft: 'auto', color: 'var(--text3)' }}>
+        <span className="fg-legend">
+          {ORIGINS.map(o => <span key={o}><i className={`fg-${o}`} />{uiT(`ui.m.flame.${o}`)}</span>)}
+        </span>
+        <span style={{ color: 'var(--text3)' }}>
           {uiT('ui.m.total2')} {profileValue(focus.value, unit, lang)}{unit === 'count' ? ' ' + uiT('ui.m.samples') : ''}
         </span>
       </div>
@@ -68,14 +72,11 @@ export function FlameGraph({ root, totalWidth: fixedWidth, unit = 'count' }: { r
            onMouseLeave={() => setHover(null)}>
         <svg width={totalWidth} height={height} style={{ display: 'block', fontFamily: 'var(--font-mono)' }}>
           {boxes.map((b, i) => {
-            // v0.10.922 (sade palet adım 1) — K6: marka kırmızısı yalnız
-            // logoda. Odak çerçevesi kendi seri rengini korur; odak 2px
-            // --focus kontur ile işaretlenir (kontur kutunun İÇİNE 1px
-            // içeri alınır — kök satır tam genişlikte, kenarda kırpılmasın).
-            // inkOn dolgu rengini alır, etiket mürekkebi değişmez.
+            // Renk = kodun kaynağı (flameGraph.css), metot adı değil. Kutular çizgiyle
+            // değil 1 px boşlukla ayrılır; odak 2 px --focus kontur alır.
             const focused = b.node === focus;
-            const color = seriesColor(b.node.name);
             const w = Math.max(0.5, b.width);
+            const gap = w > 3 ? 1 : 0;
             const x = b.x;
             const y = PAD_TOP + b.depth * ROW_H;
             const showText = w > 36;
@@ -84,13 +85,12 @@ export function FlameGraph({ root, totalWidth: fixedWidth, unit = 'count' }: { r
               <g key={i} onClick={() => setFocus(b.node)}
                 onMouseEnter={ev => setHover({ x: ev.clientX, y: ev.clientY, node: b.node })}
                 style={{ cursor: 'pointer' }}>
-                {focused
-                  ? <rect x={x + 1} y={y + 1} width={Math.max(0.5, w - 2)} height={ROW_H - 4}
-                      fill={color} fillOpacity={0.85} stroke="var(--focus)" strokeWidth={2} />
-                  : <rect x={x} y={y} width={w} height={ROW_H - 2}
-                      fill={color} fillOpacity={0.85} stroke="#0d1117" strokeWidth={0.5} />}
+                <rect className={`fg-${frameOrigin(b.node.name)}`} rx={gap * 2}
+                  {...(focused
+                    ? { x: x + 1, y: y + 1, width: Math.max(0.5, w - 2), height: ROW_H - 4, stroke: 'var(--focus)', strokeWidth: 2 }
+                    : { x, y, width: w - gap, height: ROW_H - 2 })} />
                 {showText && (
-                  <text x={x + 4} y={y + 12} fill={inkOn(color) === '#ffffff' ? '#ffffff' : '#0d1117'} fontSize={11} fontWeight={600}>
+                  <text className="fg-text" x={x + 5} y={y + 12}>
                     {w > 120 ? `${clipText(b.node.name, w - 60)} (${fmtPct(pct, 1)})` : clipText(b.node.name, w - 8)}
                   </text>
                 )}

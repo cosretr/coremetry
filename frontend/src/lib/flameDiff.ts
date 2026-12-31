@@ -85,23 +85,11 @@ function diffPair(cur: FlameNode | undefined, base: FlameNode | undefined): Diff
   };
 }
 
-// diffColor — pick a fill colour for a diff node by its pct
-// change. Three bands per direction so a small fluctuation
-// reads as neutral while a real shift reads as red/green.
-//
-//   ≥ +50%   #d73a3a   strong red
-//   ≥ +15%   #f0703f   orange-red
-//   ≥ +5%    #f5b343   amber
-//   ±5%      neutral grey
-//   ≤ -5%    #6dbf5b   light green
-//   ≤ -15%   #3c9b53   green
-//   ≤ -50%   #207a3a   strong green
+// diffColor — fill for a diff node by its change against the baseline: calm tints
+// of the status tokens over the panel, so var(--text) stays readable in every
+// theme (flameTones.test.ts). Three steps per direction; within ±5 % is neutral.
+const DIFF_STEPS = [[0.50, 52], [0.15, 34], [0.05, 18]] as const;
 export function diffColor(pct: number): string {
-  if (pct >= 0.50) return '#d73a3a';
-  if (pct >= 0.15) return '#f0703f';
-  if (pct >= 0.05) return '#f5b343';
-  if (pct <= -0.50) return '#207a3a';
-  if (pct <= -0.15) return '#3c9b53';
-  if (pct <= -0.05) return '#6dbf5b';
-  return '#7d8590';
+  const step = DIFF_STEPS.find(([min]) => Math.abs(pct) >= min);
+  return step ? `color-mix(in srgb, var(${pct > 0 ? '--err' : '--ok'}) ${step[1]}%, var(--bg1))` : 'var(--bg3)';
 }

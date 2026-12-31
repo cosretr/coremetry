@@ -1,0 +1,12 @@
+/* Alev grafiği: üç sakin ton. Metin --text; zemin karışımları her temada okunur
+   (flameTones.test.ts ölçer). */
+.fg-app { fill: color-mix(in srgb, var(--series-1) 38%, var(--bg1)); background: color-mix(in srgb, var(--series-1) 38%, var(--bg1)); }
+.fg-library { fill: color-mix(in srgb, var(--series-2) 20%, var(--bg1)); background: color-mix(in srgb, var(--series-2) 20%, var(--bg1)); }
+.fg-runtime { fill: var(--bg3); background: var(--bg3); }
+g:hover > .fg-app { fill: color-mix(in srgb, var(--series-1) 50%, var(--bg1)); }
+g:hover > .fg-library { fill: color-mix(in srgb, var(--series-2) 32%, var(--bg1)); }
+g:hover > .fg-runtime { fill: color-mix(in srgb, var(--text3) 26%, var(--bg3)); }
+.fg-text { fill: var(--text); font-size: 11px; pointer-events: none; }
+.fg-legend { margin-left: auto; display: inline-flex; gap: var(--sp-5); color: var(--text2); }
+.fg-legend > span { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.fg-legend i { width: 10px; height: 10px; border-radius: var(--radius-xs); border: 1px solid var(--border-strong); }

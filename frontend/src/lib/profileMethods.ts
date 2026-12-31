@@ -3,6 +3,7 @@ import type { Lang } from './i18n';
 import { durationNs } from './format/duration';
 import { bytes } from './format/bytes';
 import { count } from './format/number';
+import { isLibraryClass } from './libraryPrefixes';
 
 /** Profil değerini birimiyle yazar: süre, bayt ya da örnek sayısı. */
 export function profileValue(v: number, unit: ProfileUnit | '', lang: Lang): string {
@@ -90,4 +91,22 @@ export function callerLines(root: CallerNode, max = 40, maxDepth = 10): CallerLi
   };
   walk(root, 0);
   return out;
+}
+
+export type FrameOrigin = 'app' | 'library' | 'runtime';
+
+const JVM_CLR = /^(?:java|javax|jdk|sun|com\.sun|kotlin|scala|System|Microsoft|Interop|Internal)\./;
+const GO_STD = /^(?:runtime|sync|syscall|os|io|bufio|net|encoding|reflect|time|strings|bytes|fmt|crypto|compress|sort|strconv|context|math|database|hash|errors|log|regexp|path|unicode|internal|slices|maps)[./]/;
+const GO_LIB = /^(?:golang\.org|google\.golang\.org|gopkg\.in|go\.[a-z.]+)\//;
+
+/**
+ * Çerçeve kimin kodu: uygulamanın, bir kitaplığın ya da çalışma zamanının (JVM,
+ * .NET, Go, işletim sistemi). Paketi olmayan ad (kök, yerel işlev) çalışma zamanıdır.
+ */
+export function frameOrigin(name: string): FrameOrigin {
+  const { pkg, method } = splitMethod(name);
+  if (!pkg) return 'runtime';
+  const full = pkg.includes('/') ? name : `${pkg}.${method}`;
+  if (JVM_CLR.test(full) || GO_STD.test(full)) return 'runtime';
+  return GO_LIB.test(full) || isLibraryClass(full) ? 'library' : 'app';
 }

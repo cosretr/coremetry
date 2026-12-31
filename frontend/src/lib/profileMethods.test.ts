@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FlameNode } from './types';
-import { callerLines, callerTree, packageShares, profileValue, splitMethod } from './profileMethods';
+import { callerLines, callerTree, frameOrigin, packageShares, profileValue, splitMethod } from './profileMethods';
 
 describe('splitMethod', () => {
   it.each([
@@ -40,4 +40,23 @@ describe('callerTree', () => {
   });
   it('kendi süresi olmayan metot toplamıyla', () => expect(callerTree(root, 'a').value).toBe(70));
   it('giriş noktasının çağıranı yok', () => expect(callerLines(callerTree(root, 'main'))).toEqual([]));
+});
+
+describe('frameOrigin', () => {
+  it.each([
+    ['com/ornek/siparis/SiparisServisi.kaydet', 'app'],
+    ['com.ornek.siparis.SiparisServisi.kaydet', 'app'],
+    ['Ornek.Siparis.SiparisServisi.Kaydet', 'app'],
+    ['main.work', 'app'],
+    ['org/springframework/web/servlet/FrameworkServlet.service', 'library'],
+    ['org.apache.tomcat.util.net.NioEndpoint.run', 'library'],
+    ['Newtonsoft.Json.JsonConvert.SerializeObject', 'library'],
+    ['golang.org/x/net/http2.(*Framer).ReadFrame', 'library'],
+    ['java/lang/Thread.run', 'runtime'],
+    ['System.Threading.Thread.Sleep', 'runtime'],
+    ['net/http.(*conn).serve', 'runtime'],
+    ['runtime.mallocgc', 'runtime'],
+    ['memcpy', 'runtime'],
+    ['root', 'runtime'],
+  ])('%s → %s', (name, want) => expect(frameOrigin(name)).toBe(want));
 });

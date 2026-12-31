@@ -6,14 +6,15 @@
 //   • BreakdownBar/kindColor: grafik dilimleri seri paletinden gelir —
 //     durum (--ok) ya da marka (--brand) rengi DEĞİL (K5/K6), beşi ayrık.
 //   • FlameGraph: odak çerçevesi marka kırmızısıyla (#E30613) DOLMAZ;
-//     kendi seri rengini korur, odak 2px --focus kontur ile işaretlenir.
+//     rengi kodun kaynağıdır (uygulama / kitaplık / çalışma zamanı), odak 2px
+//     --focus kontur ile işaretlenir.
 // Saf render (react-dom/server, node env) — DOM yok.
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ReactElement } from 'react';
 import { KindBadge, BreakdownBar, kindColor, kindLabel } from './KindBadge';
 import { FlameGraph } from './FlameGraph';
-import { seriesPalette, seriesColor } from '@/lib/chartFmt';
+import { seriesPalette } from '@/lib/chartFmt';
 import type { FlameNode, ProfileFrameKind } from '@/lib/types';
 
 const KINDS: ProfileFrameKind[] = ['cpu', 'lock', 'io', 'sleep', 'gc'];
@@ -61,10 +62,12 @@ describe('FlameGraph — odak konturla, marka kırmızısı yok', () => {
   it('#E30613 dolgusu yok', () => {
     expect(html.toLowerCase()).not.toContain('#e30613');
   });
-  it('odak (kök) kendi seri rengini korur + 2px --focus kontur', () => {
+  it('kutu rengi kodun kaynağından; odak (kök) 2px --focus kontur', () => {
     const rects = html.match(/<rect [^>]*>/g) ?? [];
     expect(rects.length).toBe(2);
-    expect(rects[0]).toContain(`fill="${seriesColor('root')}"`);
+    expect(rects[0]).toContain('class="fg-runtime"');
+    expect(rects[1]).toContain('class="fg-app"');
+    expect(html).not.toMatch(/#[0-9a-f]{6}/i);
     expect(rects[0]).toContain('stroke="var(--focus)"');
     expect(rects[0]).toContain('stroke-width="2"');
     expect(rects[1]).not.toContain('var(--focus)');

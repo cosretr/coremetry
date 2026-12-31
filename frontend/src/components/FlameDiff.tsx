@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { DiffNode } from '@/lib/flameDiff';
 import { diffColor } from '@/lib/flameDiff';
 import { LinkButton } from './ui/LinkButton';
+import './flameGraph.css';
 import { fmtPct } from '@/lib/utils';
 import { uiT } from '@/lib/i18n';
 import { fmtInt } from '@/lib/format/number';
@@ -78,12 +79,10 @@ export function FlameDiff({ root, totalWidth = 1100 }: {
               <g key={i} onClick={() => setFocus(b.node)}
                  onMouseEnter={ev => setHover({ x: ev.clientX, y: ev.clientY, node: b.node })}
                  style={{ cursor: 'pointer' }}>
-                <rect x={x} y={y} width={w} height={ROW_H - 2}
-                      fill={fill} fillOpacity={0.88}
-                      stroke="var(--bg1)" strokeWidth={0.6} />
+                <rect x={x} y={y} width={w > 3 ? w - 1 : w} height={ROW_H - 2} rx={w > 3 ? 2 : 0}
+                      fill={fill} />
                 {showText && (
-                  <text x={x + 4} y={y + 12}
-                        fill="#0d1117" fontSize={11} fontWeight={600}>
+                  <text className="fg-text" x={x + 5} y={y + 12}>
                     {clipText(lbl, w - 8)}
                   </text>
                 )}
