@@ -5813,7 +5813,7 @@ func (s *Server) collectPublicStatus(ctx context.Context) (publicStatusResp, err
 		return publicStatusResp{}, err
 	}
 	monStatus, _ := s.store.LastMonitorStatus(ctx)
-	openProblems, _ := s.store.ListProblems(ctx, chstore.ProblemFilter{Status: "open", Limit: 500})
+	openProblems, _ := s.store.ListProblems(ctx, chstore.ProblemFilter{Limit: 500}.Ongoing())
 	openByService := map[string]chstore.Problem{}
 	for _, p := range openProblems {
 		// Track the worst severity per service
