@@ -125,6 +125,8 @@ describe('HeapBaselineCard — sınıra en yakın 5 pod (S9)', () => {
   });
 
   it('?rtview=lines: eski kart — grafik + TÜM pod\'lar', async () => {
+    // useUrlParams window.location'dan yazar; görünümü oraya da yansıt.
+    window.history.replaceState(null, '', '/service?name=orders&tab=infra&rtview=lines');
     const el = await mount('/service?name=orders&tab=infra&rtview=lines');
     expect(el.querySelector('[data-testid="heap-baseline-card"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="tsp"]')).not.toBeNull();
@@ -144,6 +146,13 @@ describe('HeapBaselineCard — sınıra en yakın 5 pod (S9)', () => {
     await act(async () => { [...dlg.querySelectorAll('tbody tr')].find(r => r.textContent?.includes('pod-d'))!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
     expect(document.querySelector('[data-testid="rtp-pod-list"]')).toBeNull();
     expect(m.items.find(i => i.band === 'hi')?.name).toBe('band high · pod-d');
+  });
+
+  it('varsayılan bant görünümü: pod\'ların çoğu dolgu, kartın kendi bandı yalnız kesikli kenar', async () => {
+    await mount('/service?name=orders&tab=infra');
+    expect(m.items.filter(i => i.band).map(i => i.name)).toEqual(['Most pods, upper edge', 'Most pods, lower edge']);
+    expect(m.items.filter(i => i.dashed).map(i => i.name)).toEqual(['band low', 'band high · pod-a']);
+    expect(m.items).toHaveLength(6); // ortanca + en yüksek + iki kenar + iki bant kenarı
   });
 
   it('?rtview=lines: baseline yokken bant kenarı çizilmez', async () => {

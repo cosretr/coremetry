@@ -120,7 +120,10 @@ describe('DotnetRuntimePanel — sağ eksen p99 (madde 1)', () => {
 describe('DotnetRuntimePanel — eşik ayardan (madde 4)', () => {
   it('ayar yok → varsayılan %10', async () => {
     await mount();
-    expect(panel('gc')!.thresholds?.[0].value).toBe(10);
+    // Veri eşikten uzak: çizgi ekseni açmaz; değeri kartın alt satırında (PodLinesCard testi).
+    expect(panel('gc')!.thresholds).toBeUndefined();
+    const sub = (panel('gc') as unknown as { subline: { props: { read: { threshold: number; model: { thresholdFar: boolean } } } } }).subline;
+    expect([sub.props.read.threshold, sub.props.read.model.thresholdFar]).toEqual([10, true]);
   });
   it('operatör override\'ı → o değer', async () => {
     m.alerts = { gcShareWarnPct: 2.5 };
@@ -211,7 +214,7 @@ describe('DotnetRuntimePanel — düz çizgi (v0.10.2464, operatör-raporlu)', (
     for (const p of rt) {
       expect(p.viz).toBe('line');
       expect(p.plain).toBe(true);
-      expect(p.items.some(i => i.band)).toBe(false);
+      expect(p.items.filter(i => i.band).every(i => i.name.startsWith('Most pods'))).toBe(true);
       // Kesikli yalnız sağ eksen bindirmesi (p99) — pod / medyan çizgisi değil.
       expect(p.items.filter(i => i.dashed).every(i => i.axis === 'right')).toBe(true);
     }

@@ -1,0 +1,45 @@
+<!doctype html><html lang="tr"><meta charset="utf-8"><title>Runtime grafikleri: bugün ve öneri</title>
+<style>
+body{margin:0;padding:22px;background:#f2f4f7;color:#151515;font:14px/1.4 "Red Hat Text",system-ui,sans-serif;width:1240px}
+h2{font-size:16px;margin:0 0 10px}h2+.g{margin-bottom:26px}
+.g{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+.c{background:#fff;border:1px solid #d9dde3;border-radius:10px;padding:14px 16px 12px}
+.h{display:flex;justify-content:space-between;font-weight:600}.v{font-size:18px}.s{color:#5b6470;font-size:12.5px;margin:1px 0 6px}
+svg{display:block;width:100%}text{font:11px system-ui,sans-serif;fill:#5b6470}
+.l{color:#5b6470;font-size:12px;margin-top:4px;display:flex;gap:16px}.l i{display:inline-block;width:14px;height:3px;margin-right:5px;vertical-align:middle}
+.l i.b{height:10px;background:#dfe5ee}.l a{margin-left:auto;color:#06c}
+</style>
+<h2>Bugün (yaklaşık çizim, örnek veri, 39 pod)</h2><div class="g" id="a"></div>
+<h2>Öneri</h2><div class="g" id="b"></div>
+<script>
+let r=11;const rnd=()=>(r=(r*16807)%2147483647)/2147483647;
+const N=90,P=39,W=570,L=52,R=8,H=150,B=20;
+const saw=(base,amp,per,ph)=>Array.from({length:N},(_,t)=>base+amp*(((t+ph)%per)/per)+(rnd()-.5)*3);
+const flat=(b,j,s=0)=>Array.from({length:N},(_,t)=>b+s*t/N+(rnd()-.5)*j);
+const M=[
+ {n:'JVM heap, sınıra oranı',u:'%',p:[...Array(P)].map((_,i)=>i<2?saw(76-i*2,9,11+i*3,i*4):saw(22+rnd()*32,10+rnd()*12,8+Math.floor(rnd()*22),Math.floor(rnd()*30))),lim:92,far:false,range:[0,100],now:[18,100],w:'Eşik %92'},
+ {n:'Heap dışı bellek',u:' MiB',p:[...Array(P)].map((_,i)=>flat(i<1?159:122+rnd()*22,.8)),lim:419,range:[100,170],now:[100,420],w:'Sınır 419 MiB, uzak'},
+ {n:'GC duraklaması, ortalama',u:' ms',p:[...Array(P)].map((_,i)=>flat(i<1?24:6+rnd()*8,i<1?7:2.5)),lim:2000,range:[0,32],now:[0,2000],w:'Eşik 2 sn, uzak'},
+ {n:'Thread sayısı',u:'',p:[...Array(P)].map((_,i)=>flat(i<1?66:57+rnd()*8,.25,1)),lim:null,range:[50,70],now:[55,69],w:''},
+];
+const q=(a,f)=>{a=[...a].sort((x,y)=>x-y);return a[Math.round((a.length-1)*f)]};
+const f=(v,u)=>(u=='%'?'%'+Math.round(v):(v>=1000&&u==' ms'?(v/1000)+' sn':(Math.round(v*10)/10).toLocaleString('tr-TR')+u));
+function card(m,neu){const [lo,hi]=neu?m.range:m.now,x=t=>L+(W-L-R)*t/(N-1),y=v=>8+H-H*(v-lo)/(hi-lo);
+ const path=a=>'M'+a.map((v,t)=>x(t).toFixed(1)+' '+y(v).toFixed(1)).join('L');let o='';
+ for(let k=0;k<=(neu?2:4);k++){const v=lo+(hi-lo)*k/(neu?2:4);o+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="#e8ebef"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${f(v,m.u)}</text>`}
+ const T=['08:00','08:30','09:00','09:30','10:00','10:30'];T.forEach((s,i)=>{if(!neu||i%2==0)o+=`<text x="${x(8+i*15)}" y="${H+24}" text-anchor="middle">${s}</text>`});
+ const col=t=>m.p.map(p=>p[t]),med=[...Array(N)].map((_,t)=>q(col(t),.5));
+ const last=m.p.map(p=>p[N-1]),ord=last.map((_,i)=>i).sort((a,b)=>last[b]-last[a]);
+ if(neu){const a=[...Array(N)].map((_,t)=>q(col(t),.9)),b=[...Array(N)].map((_,t)=>q(col(t),.1));
+  o+=`<path d="${path(a)}L${b.map((v,t)=>x(t).toFixed(1)+' '+y(v).toFixed(1)).reverse().join('L')}Z" fill="#dfe5ee"/>`;
+  o+=`<path d="${path(med)}" fill="none" stroke="#4d5866" stroke-width="2"/>`;
+  if(m.lim&&m.lim<=hi)o+=`<line x1="${L}" x2="${W-R}" y1="${y(m.lim)}" y2="${y(m.lim)}" stroke="#b1380b" stroke-dasharray="5 4"/>`;
+  o+=`<path d="${path(m.p[0])}" fill="none" stroke="#0066cc" stroke-width="2.2"/>`;
+ }else{m.p.forEach(p=>o+=`<path d="${path(p)}" fill="none" stroke="#8a93a0" stroke-width="1" opacity=".55"/>`);
+  ['#3b5bab','#4c6fc4','#8a8a3a'].forEach((c,i)=>o+=`<path d="${path(m.p[ord[i]])}" fill="none" stroke="${c}" stroke-width="1.6"/>`);
+  o+=`<path d="${path(med)}" fill="none" stroke="#111" stroke-width="2.6"/>`;
+  if(m.lim)o+=`<line x1="${L}" x2="${W-R}" y1="${y(m.lim)}" y2="${y(m.lim)}" stroke="#a5672a" stroke-dasharray="5 4"/>`}
+ const top=m.p[0][N-1],md=med[N-1];
+ return `<div class="c"><div class="h"><span>${m.n}</span><span class="v">${f(neu?top:last[ord[0]],m.u)}</span></div><div class="s">${neu?`En yüksek pod-a1, ortancanın ${(top/md).toLocaleString('tr-TR',{maximumFractionDigits:1})} katı${m.w?' · '+m.w:''}`:'En yüksek pod: pod-a1 · şimdi'}</div><svg viewBox="0 0 ${W} ${H+30}">${o}</svg><div class="l">${neu?`<span><i style="background:#0066cc"></i>pod-a1 ${f(top,m.u)}</span><span><i style="background:#4d5866"></i>Ortanca ${f(md,m.u)}</span><span><i class="b"></i>Pod'ların çoğu</span><a>39 pod'u listele</a>`:`<span>pod-a1</span><span>pod-b2</span><span>pod-c3</span><span>Ortanca</span><span>36 pod daha</span><span>sınır</span><a>39 pod'u listele</a>`}</div></div>`}
+a.innerHTML=M.map(m=>card(m,0)).join('');b.innerHTML=M.map(m=>card(m,1)).join('');
+</script></html>

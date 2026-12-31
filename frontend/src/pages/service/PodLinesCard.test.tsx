@@ -20,6 +20,7 @@ vi.mock('@/components/chart/corePanelEntry', () => ({
 }));
 import { PodLinesCard } from './PodLinesCard';
 import { REST_COLOR } from './podLines';
+import type { RtMode } from './runtimeHeapView';
 import type { PodSeries } from './runtimePodReduce';
 
 const panel = () => m.last as Panel;
@@ -51,10 +52,10 @@ function plot(p: Panel) {
 
 let host: HTMLDivElement; let root: Root;
 function Loc() { return <output data-testid="loc">{useLocation().search}</output>; }
-async function mount(url: string, pods: PodSeries[]) {
+async function mount(url: string, pods: PodSeries[], mode: RtMode = 'lines', more: Partial<Parameters<typeof PodLinesCard>[0]> = {}) {
   await act(async () => {
     root.render(<MemoryRouter initialEntries={[url]}>
-      <PodLinesCard title="T" storageKey="t" service="orders" from={1} to={2} pods={pods} status="ready" smooth={false} summary={false} menu={[]} />
+      <PodLinesCard title="T" storageKey="t" service="orders" from={1} to={2} pods={pods} status="ready" smooth={false} mode={mode} menu={[]} {...more} />
       <Loc />
     </MemoryRouter>);
   });
@@ -141,5 +142,59 @@ describe('PodLinesCard', () => {
     await mount('/s', [...PODS, POD('rest-a', 5)]);
     await plot(panel()).move(10, 4);
     expect(sub()).toMatch(/^rest-a ·/);
+  });
+});
+
+// 2026-12-31 (operatör: "hâlâ kötü grafikler", 39 pod) — varsayılan bant görünümü.
+describe('PodLinesCard bant görünümü', () => {
+  const MANY = Array.from({ length: 21 }, (_, i) => POD(`p${i}`, 100 + i * 5)); // 100..200, ortanca 150
+  const thr = () => (panel() as unknown as { thresholds?: { value: number }[] }).thresholds;
+  const names = () => panel().items.map(i => i.name);
+  const limit = (value: number) => [{ label: 'limit', ceiling: true, dashed: true, points: [1, 2, 3].map(t => ({ time: t * 1e9, value })) }];
+
+  it('21 pod: en yüksek, ortanca ve %10–%90 bandı; öteki pod\'lar çizilmez', async () => {
+    await mount('/s', MANY, 'band');
+    expect(names()).toEqual(['Median', 'p20', 'Most pods, upper edge', 'Most pods, lower edge']);
+    const v = (n: string) => panel().items.find(i => i.name === n)!.series[0].points[0].value;
+    expect([v('Most pods, lower edge'), v('Median'), v('Most pods, upper edge')]).toEqual([110, 150, 190]);
+    expect(sub()).toContain('Highest p20, 1.3× the median');
+    expect(host.querySelector('[data-testid="rtp-list"]')?.textContent).toBe('List 21 pods');
+    expect(host.querySelector('[data-testid="rtp-most"]')?.textContent).toBe('Most pods');
+  });
+
+  it('uzaktaki eşik ve sınır çizilmez, yazılır; yaklaşınca çizilir', async () => {
+    await mount('/s', MANY, 'band', { threshold: 2000, extra: limit(419) });
+    expect(thr()).toBeUndefined();
+    expect(names()).not.toContain('limit');
+    expect(sub()).toContain('Threshold 2,000, far off');
+    expect(sub()).toContain('Limit 419, far off');
+    await mount('/s', MANY, 'band', { threshold: 220, extra: limit(250) });
+    expect(thr()?.[0].value).toBe(220);
+    expect(names()).toContain('limit');
+    expect(sub()).toMatch(/Threshold 220$/);
+  });
+
+  it('pencerede eşiği aşıp düşen pod kırmızı çizgiyle kalır', async () => {
+    const spike: PodSeries = { label: 'spike', pod: 'spike', points: [100, 300, 100].map((value, i) => ({ time: (i + 1) * 1e9, value })) };
+    await mount('/s', [...MANY, spike], 'band', { threshold: 250 });
+    expect(panel().items.find(i => i.name === 'spike')?.color).toBe('var(--err)');
+    expect(names()).toContain('p20');
+  });
+
+  it('sabitlenen pod ayrı çizgi olur, başlıkta okunur; bırakılınca kalkar', async () => {
+    await mount('/s?rtpod=p3', MANY, 'band');
+    expect(names()).toContain('p3');
+    expect(sub()).toMatch(/^p3 ·/);
+    const u = plot(panel());
+    await u.tap(10, 115);
+    expect(rtpod()).toBeNull();
+    expect(names()).not.toContain('p3');
+  });
+
+  it('sütun eşlemesi bant kenarlarıyla kaymaz: imleçte en yüksek pod okunur', async () => {
+    await mount('/s', MANY, 'band');
+    await plot(panel()).move(10, 199);
+    expect(sub()).toMatch(/^p20 ·/);
+    expect(host.querySelector('[data-testid="rtp-value"]')?.textContent).toBe('200');
   });
 });

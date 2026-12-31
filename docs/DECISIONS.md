@@ -19669,6 +19669,17 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
   Değilse nedeni yazılır, bağlantı kalır. Yolu telemetri gönderen belirlediği için yapılandırma ve sır dosyaları gösterilmez (`ClassifySourcePath`).
 - Satırlar çizilince DevOps sekmesi kendiliğinden açılmaz, düğme "DevOps'ta aç" olur. Satır yoksa eskisi gibi açılır.
 
+## 2026-12-31 — Runtime kartları: varsayılan sade bant görünümü (operatör)
+- Operatör: 39 pod'lu serviste "hâlâ kötü grafikler", "Overview'daki gösterim ile aynı değil". Onay: "bütün Runtime kartlarını
+  değiştir, menüde seçenek de olsun". Mockup: `docs/frontend/mockups/runtime-pod-grafikleri.html`.
+- Varsayılan üç öğe: en yüksek pod, ortanca, pod'ların çoğu (%10–%90) tek dolgu. Sabitlenen pod ve pencerede eşiği aşan pod ayrı
+  çizgidir. `?rtview=lines` bütün pod'ları çizer, `summary` özet; ikisi kart menüsünde. v0.10.2446'nın "varsayılan bütün pod'lar"
+  kararı aşıldı.
+- Eşik ve sınır çizgisi, pencerenin tepesi değerinin %70'ine gelmeden çizilmez; değeri kartta yazar (`lineFar`). Çizildiğinde ekseni
+  kendine çekiyor, 27 ms'lik GC duraklaması 2 saniyelik eksende tabana yapışıyordu.
+- GC sonrası heap kartının kendi bandı sade görünümde dolgusuz iki kesikli kenardır; grafikte tek dolgu olur.
+- CSV yalnız çizilen serileri taşır; bütün pod'lar için önce "Bütün pod'ları çiz" seçilir.
+
 ## 2026-12-31 — Exception oluşum grafiği: Öneri A (operatör)
 - En çok 60 çubuk: komşu dakikalar toplanır, uzun pencerede kıl gibi çizgiler kalmaz. Kırmızı bant kalktı; ilk / son / çözüldü anları
   kesikli çizgi. Toplam ve en yoğun an başlıkta; tek serilik Son/Min/Maks/Ort tablosu kaldırıldı.

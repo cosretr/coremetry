@@ -10,13 +10,14 @@ import { rowActivation } from '@/lib/a11y';
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableState, MiddleEllipsis, type ColumnDef } from '@/components/ui/DataTable';
 import { parseRtView, rtViewParam } from './runtimeHeapView';
 import { PodLinesCard } from './PodLinesCard';
+import { podModeMenu, useRuntimePodView } from './RuntimePodChart';
 import { PodListShell } from './PodListDialog';
 import { resolvePod, shortPod } from './podLines';
 import type { RuntimeExtraLine } from './runtimeChartUnits';
 import type { PodSeries } from './runtimePodReduce';
 import { useRuntimeFocus } from './runtimePodFocus';
 import type { HeapBaselinePod, HeapBaselineResponse } from '@/lib/types';
-import { currentLang, t, tf, useLang, type Lang } from '@/lib/i18n';
+import { currentLang, t, tf, useLang, useT, type Lang } from '@/lib/i18n';
 
 // HeapBaselineCard — v0.10.887 (Dynatrace paritesi #4, dilim 1; spec Onay
 // 2026-09-23). Pods sekmesi › Runtime, RuntimeCharts altı, yalnız JVM ailesi.
@@ -144,7 +145,7 @@ function HeapNearLimit({ service, from, to }: HeapCardProps) {
   });
   const linesSearch = (() => {
     const p = new URLSearchParams(params);
-    const v = rtViewParam({ ...parseRtView(params.get('rtview')), lines: true });
+    const v = rtViewParam({ ...parseRtView(params.get('rtview')), mode: 'band' });
     if (v) p.set('rtview', v); else p.delete('rtview');
     const q = p.toString();
     return q ? `?${q}` : '';
@@ -204,7 +205,7 @@ function HeapNearLimit({ service, from, to }: HeapCardProps) {
 /** Görünüm seçimi URL'den (`?rtview`): varsayılan tüm pod'lar (eski kart), `summary` özet. */
 export function HeapBaselineCard(props: HeapCardProps) {
   const [params] = useSearchParams();
-  return parseRtView(params.get('rtview')).lines ? <HeapBaselineLines {...props} /> : <HeapNearLimit {...props} />;
+  return parseRtView(params.get('rtview')).mode !== 'summary' ? <HeapBaselineLines {...props} /> : <HeapNearLimit {...props} />;
 }
 
 const bandCols = (lang: Lang): ColumnDef<HeapBaselinePod>[] => [
@@ -261,6 +262,8 @@ function HeapBaselineLines({ service, from, to, onZoom, onZoomReset }: HeapCardP
     return d && d.length ? d.map(x => x.timeUnixNs) : undefined;
   }, [deploysQ.data]);
   const { pinned } = useRuntimeFocus();
+  const view = useRuntimePodView();
+  const tr = useT();
   const data = q.data ?? undefined;
   const pods = useMemo(() => data?.pods ?? [], [data]);
   const pinnedPod = resolvePod(pods.map(p => p.pod), pinned);
@@ -281,11 +284,7 @@ function HeapBaselineLines({ service, from, to, onZoom, onZoomReset }: HeapCardP
   if (!data || pods.length === 0) return null; // metrik akmıyor / JVM pod yok → kart yok
 
   const sourceName = data.source === 'vm' ? 'VictoriaMetrics' : 'ClickHouse';
-  const summary = () => {
-    const p = new URLSearchParams(params);
-    p.set('rtview', rtViewParam({ ...parseRtView(params.get('rtview')), lines: false }));
-    navigate({ search: `?${p}` }, { replace: true });
-  };
+  const { mode, searchFor } = view;
   return (
     <PodLinesCard
       testId="heap-baseline-card"
@@ -310,8 +309,8 @@ function HeapBaselineLines({ service, from, to, onZoom, onZoomReset }: HeapCardP
       status="ready"
       deploys={deployNs}
       smooth={false}
-      summary={false}
-      menu={[{ key: 'pods', label: t('rt.pl.summaryOnly', lang), onClick: summary }]}
+      mode={mode}
+      menu={podModeMenu(mode, tr, next => navigate({ search: searchFor(next) }, { replace: true }))}
       onZoom={onZoom}
       onZoomReset={onZoomReset}
       renderList={o => (

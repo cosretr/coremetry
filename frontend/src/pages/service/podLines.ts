@@ -16,6 +16,13 @@ export const MEDIAN_COLOR = 'var(--text)';
 
 const finite = (v: number | null | undefined): v is number => v != null && Number.isFinite(v);
 
+/** Eşik / sınır çizgisi, pencerenin tepesi değerinin bu payına gelince çizilir. */
+export const LINE_NEAR = 0.7;
+/** Çizgi veriden uzak mı: çizilirse ekseni kendine çeker ve veri tabana yapışır; yerine yazılır. */
+export function lineFar(peak: number | null | undefined, line: number | null | undefined): boolean {
+  return finite(peak) && finite(line) && line > 0 && peak < line * LINE_NEAR;
+}
+
 /** Grafikler arası pod kimliği: ad, varsa cluster ile. */
 export function podKey(pod: string, cluster?: string): string {
   return cluster ? `${pod}@${cluster}` : pod;

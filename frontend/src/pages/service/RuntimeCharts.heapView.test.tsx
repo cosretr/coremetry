@@ -102,7 +102,7 @@ async function mount(url: string, alerts?: RuntimeAlertConfig): Promise<HTMLElem
 /** Başlığa göre son çizim. */
 const panel = (title: string) => [...m.panels].reverse().find(p => String(p.title).startsWith(title)) as unknown as Panel;
 const heapPanel = () => panel('JVM heap');
-const menuOf = (p: Panel) => (p as unknown as { menuExtra?: { key: string; label: string; onClick: () => void }[] }).menuExtra?.find(a => a.key === 'pods');
+const menuOf = (p: Panel) => (p as unknown as { menuExtra?: { key: string; label: string; onClick: () => void }[] }).menuExtra?.filter(a => a.key.startsWith('pods-'));
 const names = (p: Panel) => p.items.map(i => i.name);
 
 beforeEach(() => { m.pods = 4; m.limit = true; m.nonheap = 'flat'; m.nonheapLimit = false; m.anonGc = false; });
@@ -129,7 +129,7 @@ describe('RuntimeCharts JVM heap (sınırın yüzdesi + pod görünümü)', () =
     expect(m.queries).toContain('jvm.memory.used|sum|pod');
     expect(m.queries).toContain('jvm.memory.limit|sum|pod');
     expect(el.querySelector('[data-testid="rt-card-heap"]')?.textContent).toContain('List 8 pods');
-    expect(menuOf(p)?.label).toBe('Show all pods');
+    expect(menuOf(p)?.map(a => a.label)).toEqual(['Back to the simple view', 'Draw all pods']);
   });
 
   it('v0.10.2443 — eşikler operatörün runtime_alerts ayarından (heap %, GC pause ms)', async () => {
@@ -145,7 +145,7 @@ describe('RuntimeCharts JVM heap (sınırın yüzdesi + pod görünümü)', () =
     expect(panel('GC pause, average').thresholds?.[0].value).toBe(1500);
   });
 
-  it('v0.10.2464 — tüm JVM kartları düz çizgi: viz=line + plain, bant yok, pod çizgisi kesiksiz', async () => {
+  it('v0.10.2464 — tüm JVM kartları düz çizgi: viz=line + plain, tek dolgu pod\'ların çoğu bandı, pod çizgisi kesiksiz', async () => {
     m.pods = 12;
     await mount('/service?name=orders&tab=details');
     const cards = m.panels as unknown as Panel[];
@@ -153,20 +153,21 @@ describe('RuntimeCharts JVM heap (sınırın yüzdesi + pod görünümü)', () =
     for (const p of cards) {
       expect(p.viz).toBe('line');
       expect(p.plain).toBe(true);
-      expect(p.items.some(i => (i as { band?: string }).band)).toBe(false);
+      const band = p.items.filter(i => (i as { band?: string }).band).map(i => i.name);
+      expect(band.every(n => n.startsWith('Most pods'))).toBe(true);
     }
     // Kesikli yalnız sınır çizgisi; 12 pod çizgisinin hiçbiri değil.
     expect(heapPanel().items.filter(i => i.dashed).map(i => i.name)).toEqual(['limit']);
   });
 
-  it('ayar yokken GC pause eşiği varsayılan 2000 ms', async () => {
+  it('ayar yokken GC pause eşiği varsayılan 2000 ms (veri 5 sn: çizilir)', async () => {
     await mount('/service?name=orders&tab=details');
     expect(panel('GC pause, average').thresholds?.[0].value).toBe(2000);
   });
 
-  it('varsayılan = "Tüm pod\'lar": 45 pod\'un hepsi çizilir (tavan yok), çizgi modu', async () => {
+  it('?rtview=lines "Tüm pod\'lar": 45 pod\'un hepsi çizilir (tavan yok), çizgi modu', async () => {
     m.pods = 45;
-    const el = await mount('/service?name=orders&tab=details');
+    const el = await mount('/service?name=orders&tab=details&rtview=lines');
     const p = heapPanel();
     expect(p.items.length).toBe(45 + 2); // ortanca + sınır
     // Ortanca, en yüksek üç pod, sınır, sonra soluk pod'lar (ince, tek renk).
@@ -174,7 +175,7 @@ describe('RuntimeCharts JVM heap (sınırın yüzdesi + pod görünümü)', () =
     expect(new Set(p.items.slice(1, 4).map(i => i.color)).size).toBe(3);
     expect(new Set(p.items.slice(5).map(i => i.color))).toEqual(new Set([REST_COLOR]));
     expect(el.textContent).toContain('42 other pods');
-    expect(menuOf(p)?.label).toBe('Show summary only');
+    expect(menuOf(p)?.map(a => a.label)).toEqual(['Back to the simple view', 'Show summary only']);
     expect(el.querySelector('[data-testid="rtp-value"]')?.className).toContain('cell-err'); // %220, eşik üstü
   });
 
@@ -189,7 +190,7 @@ describe('RuntimeCharts JVM heap (sınırın yüzdesi + pod görünümü)', () =
 
   it('geçiş bağlantısı URL\'yi yazar, yabancı parametreleri korur', async () => {
     const el = await mount('/service?name=orders&tab=details&rtview=summary');
-    await act(async () => { menuOf(heapPanel())!.onClick(); });
+    await act(async () => { menuOf(heapPanel())![0].onClick(); });
     await act(async () => { await new Promise(r => setTimeout(r, 10)); });
     expect(el.querySelector('[data-testid="loc"]')?.textContent).toBe('?name=orders&tab=details');
   });
@@ -243,7 +244,9 @@ describe('RuntimeCharts JVM non-heap düz → cümle (S10)', () => {
     m.nonheapLimit = true; // 250/256 MB Metaspace, ortalamada 120/507 MB
     const el = await mount('/service?name=orders&tab=details');
     expect(flatCard(el)?.textContent).not.toContain('Non-heap');
-    expect(names(panel('Non-heap memory'))).toContain('limit');
+    // 2 pod'lu kart düz görünümde: 120 / 507 MB uzak → çizilmez, yazılır.
+    expect(names(panel('Non-heap memory'))).not.toContain('limit');
+    expect(el.querySelector('[data-testid="rt-card-nonheap"] [data-testid="rt-far"]')?.textContent).toBe('Limit 507 MiB, far off');
     expect(flatCard(el)?.textContent).toContain('Thread count'); // sınırsız düz metrik yine cümle
   });
 

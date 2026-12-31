@@ -11,6 +11,7 @@
 .rtp-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rtp-swatch { display: inline-block; flex: none; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; }
 .rtp-swatch--median { height: 4px; background: var(--text); }
+.rtp-swatch--band { height: 10px; background: color-mix(in srgb, var(--text3) 20%, transparent); }
 .rtp-swatch--dash { height: 0; border-top: 2px dashed currentColor; border-radius: 0; }
 .rtp-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-6); padding: 0 var(--sp-2); font-size: var(--fs-sm); color: var(--text2); }
 .rtp-foot .rtp-swatch { margin-right: var(--sp-3); }

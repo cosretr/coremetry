@@ -60,6 +60,29 @@ export function medianLine(pods: readonly PodSeries[]): PodPoint[] {
   return [...by.keys()].sort((a, b) => a - b).map(time => ({ time, value: median(by.get(time)!) }));
 }
 
+/** Zaman damgası başına pod'ların `lo`–`hi` yüzdelik aralığı (doğrusal ara değer). */
+export function quantileBand(pods: readonly PodSeries[], lo = 0.1, hi = 0.9): { lo: PodPoint[]; hi: PodPoint[] } {
+  const by = new Map<number, number[]>();
+  for (const s of pods) {
+    for (const p of s.points) {
+      if (!finite(p.value)) continue;
+      const a = by.get(p.time);
+      if (a) a.push(p.value); else by.set(p.time, [p.value]);
+    }
+  }
+  const at = (a: number[], q: number) => {
+    const k = (a.length - 1) * q, i = Math.floor(k);
+    return a[i] + (a[Math.min(a.length - 1, i + 1)] - a[i]) * (k - i);
+  };
+  const out: { lo: PodPoint[]; hi: PodPoint[] } = { lo: [], hi: [] };
+  for (const time of [...by.keys()].sort((a, b) => a - b)) {
+    const a = by.get(time)!.sort((x, y) => x - y);
+    out.lo.push({ time, value: at(a, lo) });
+    out.hi.push({ time, value: at(a, hi) });
+  }
+  return out;
+}
+
 export function reducePods(
   pods: readonly PodSeries[],
   opts: { threshold?: number | null; all?: boolean; maxOver?: number; medianLabel?: string } = {},

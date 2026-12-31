@@ -19,19 +19,20 @@ export interface HeapPodLine { label: string; points: HeapPoint[]; pod?: string;
 // ── ?rtview ── Virgüllü küme: `summary` = özet görünüm; `nonheap` / `threads` /
 // `objects` = düz giden o metriğin grafiğini aç. Bilinmeyen değer yok sayılır.
 // 2026-12-30: düz metrik varsayılan görünümde de tek cümle (operatör onaylı mockup).
-// v0.10.2446 (operatör 2026-11-22): varsayılan = Tüm pod'lar; özet görünüm
-// (medyan + en kötü + eşik üstü) `summary` ile. Eski `lines` linkleri aynı
-// (varsayılan) görünümü açar.
+// 2026-12-31 (operatör onayı, mockup runtime-pod-grafikleri): varsayılan = bant (en yüksek
+// pod + ortanca + pod'ların çoğu). `lines` bütün pod'ları çizer, `summary` özeti
+// (medyan + en kötü + eşik üstü) açar. v0.10.2446'nın "varsayılan Tüm pod'lar" kararı kalktı.
 export const FLAT_KEYS = ['nonheap', 'threads', 'objects'] as const;
 export type FlatKey = typeof FLAT_KEYS[number];
-export interface RtView { lines: boolean; open: FlatKey[] }
+export type RtMode = 'band' | 'lines' | 'summary';
+export interface RtView { mode: RtMode; open: FlatKey[] }
 export function parseRtView(v: string | null | undefined): RtView {
   const set = new Set((v ?? '').split(',').map(x => x.trim()).filter(Boolean));
-  return { lines: !set.has('summary'), open: FLAT_KEYS.filter(k => set.has(k)) };
+  return { mode: set.has('summary') ? 'summary' : set.has('lines') ? 'lines' : 'band', open: FLAT_KEYS.filter(k => set.has(k)) };
 }
 /** Parametre değeri; varsayılan görünümde '' (parametre silinir). */
 export function rtViewParam(v: RtView): string {
-  return [v.lines ? '' : 'summary', ...FLAT_KEYS.filter(k => v.open.includes(k))].filter(Boolean).join(',');
+  return [v.mode === 'band' ? '' : v.mode, ...FLAT_KEYS.filter(k => v.open.includes(k))].filter(Boolean).join(',');
 }
 
 const finite = (v: number | null | undefined): v is number => v != null && Number.isFinite(v);

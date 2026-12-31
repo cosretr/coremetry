@@ -11,21 +11,22 @@ const pod = (label: string, values: (number | null)[]): HeapPodLine => ({ label,
 const vals = (p: { value: number | null }[]) => p.map(x => x.value);
 
 describe('?rtview codec', () => {
-  it('varsayılan: Tüm pod\'lar; summary özeti açar; lines eski bağlantı = varsayılan; bilinmeyen değer yok sayılır', () => {
-    expect(parseRtView(null)).toEqual({ lines: true, open: [] });
-    expect(parseRtView('')).toEqual({ lines: true, open: [] });
-    expect(parseRtView('lines')).toEqual({ lines: true, open: [] });
-    expect(parseRtView('summary')).toEqual({ lines: false, open: [] });
-    expect(parseRtView('summary,nonheap')).toEqual({ lines: false, open: ['nonheap'] });
-    expect(parseRtView(' summary , nonheap ')).toEqual({ lines: false, open: ['nonheap'] });
-    expect(parseRtView('envelope')).toEqual({ lines: true, open: [] });
+  it('varsayılan: bant; lines bütün pod\'lar; summary özet; bilinmeyen değer yok sayılır', () => {
+    expect(parseRtView(null)).toEqual({ mode: 'band', open: [] });
+    expect(parseRtView('')).toEqual({ mode: 'band', open: [] });
+    expect(parseRtView('lines')).toEqual({ mode: 'lines', open: [] });
+    expect(parseRtView('summary')).toEqual({ mode: 'summary', open: [] });
+    expect(parseRtView('summary,nonheap')).toEqual({ mode: 'summary', open: ['nonheap'] });
+    expect(parseRtView(' summary , nonheap ')).toEqual({ mode: 'summary', open: ['nonheap'] });
+    expect(parseRtView('envelope')).toEqual({ mode: 'band', open: [] });
   });
   it('yazım: varsayılanda boş (parametre silinir); summary yalnız özette; açılan düz metrikler her görünümde', () => {
-    expect(rtViewParam({ lines: true, open: [] })).toBe('');
-    expect(rtViewParam({ lines: true, open: ['nonheap'] })).toBe('nonheap');
-    expect(rtViewParam({ lines: true, open: ['threads', 'nonheap'] })).toBe('nonheap,threads');
-    expect(rtViewParam({ lines: false, open: [] })).toBe('summary');
-    expect(rtViewParam({ lines: false, open: ['nonheap'] })).toBe('summary,nonheap');
+    expect(rtViewParam({ mode: 'band', open: [] })).toBe('');
+    expect(rtViewParam({ mode: 'band', open: ['nonheap'] })).toBe('nonheap');
+    expect(rtViewParam({ mode: 'band', open: ['threads', 'nonheap'] })).toBe('nonheap,threads');
+    expect(rtViewParam({ mode: 'summary', open: [] })).toBe('summary');
+    expect(rtViewParam({ mode: 'lines', open: ['nonheap'] })).toBe('lines,nonheap');
+    expect(rtViewParam({ mode: 'summary', open: ['nonheap'] })).toBe('summary,nonheap');
   });
 });
 
