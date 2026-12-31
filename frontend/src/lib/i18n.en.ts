@@ -1963,6 +1963,7 @@ export const EN: Record<string, string> = {
   'ai.askCosreMetricPanelHint': 'Explain this chart in the CoSRE chat (brushed range and selected series included)',
   // v0.10.1435 END
   'ai.askCosreServiceHint': 'Ask CoSRE about the health of this service.',
+  'ai.askCosreServiceEnvHint': 'Ask CoSRE about the health of this service. The answer covers all environments together.',
   'ai.askCosreDatabaseHint': 'Ask CoSRE about this database.',
   'dbDetail.ask.q': 'What is the status of database {db}, is there a problem? ({system}, {instance})',
   'ai.askCosreProfileHint': 'Ask CoSRE about this profile.',

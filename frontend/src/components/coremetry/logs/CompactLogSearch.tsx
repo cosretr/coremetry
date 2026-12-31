@@ -24,6 +24,7 @@ import { Button } from '@/components/shadcn/button';
 import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
 import { useSheetParam } from '@/components/coremetry/DetailSheet/useSheetParam';
 import { LogsHistogram } from '@/components/LogsHistogram';
+import { extractHighlightTerms } from '@/lib/logFilters';
 import { LogTable, DEFAULT_LOG_COLUMNS } from '@/components/LogTable';
 import { Pager } from '@/components/Pager';
 import { useAuth } from '@/components/AuthProvider';
@@ -102,6 +103,7 @@ export function CompactLogSearch({ service, range, from, to, env, onZoom, onZoom
   // Uygulanan arama URL'de; taslak yerel. Dış ?lq= değişimi (geri/ileri,
   // kayıtlı görünüm) taslağa da yansır (v0.10.1220 tek-yön okuma sınıfı).
   const search = sp.get('lq') ?? '';
+  const terms = useMemo(() => extractHighlightTerms(search), [search]);
   const [draft, setDraft] = useState(search);
   const lastSearch = useRef(search);
   useEffect(() => {
@@ -295,7 +297,7 @@ export function CompactLogSearch({ service, range, from, to, env, onZoom, onZoom
               {total > logs.length && tf('logs.x.inWindow', uiLang, { total: `${count(total, uiLang)}${q.data?.totalIsLowerBound ? '+' : ''}`, shown: logs.length })}
             </span>
           </div>
-          <LogTable logs={showRows ? rows : NO_LOGS} state={showRows ? undefined : state} columns={cols}
+          <LogTable logs={showRows ? rows : NO_LOGS} state={showRows ? undefined : state} columns={cols} highlightTerms={terms}
             exceptions
             renderTrace={l => (
               <TraceChip traceId={l.traceId} preview={previewQ.data?.traces?.[l.traceId]} href={traceHref(l.traceId)} /* v0.10.1968 */

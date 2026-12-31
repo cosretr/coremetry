@@ -100,7 +100,9 @@ func (s *Server) serviceHealthExplainVerdict(ctx context.Context, st explainStor
 	if curErr == nil && cur.Spans > 0 {
 		out += fmt.Sprintf("SERVİS HATA ORANI (span, 4xx dahil): %%%.2f (önceki pencere %%%.2f) · p99 %.0f ms\n", cur.ErrorRate, base.ErrorRate, cur.P99Ms)
 	}
-	return out + "\n"
+	// Okumalar ortam süzgeci uygulamaz (kodekte ortam yok); model bunu bilsin,
+	// sayfada tek ortam seçiliyken cevap o ortama ait sanılmasın.
+	return out + "KAPSAM: servisin bütün ortamları birlikte.\n\n"
 }
 
 // healthSeriesSummary — bir operasyon serisinin şekli (min / max / ort / son).
