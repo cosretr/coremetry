@@ -3003,9 +3003,10 @@ func (s *ESStore) buildQuery(f Filter) map[string]any {
 
 // shorthandRe matches `<token>:<value>` (quoted or unquoted) in a Lucene
 // query string, anchored to start-of-string, whitespace, or an opening
-// paren so we don't rewrite a colon that's part of a value.
+// paren so we don't rewrite a colon that's part of a value. The value stops at
+// a closing paren (`(service:x)`), or is one whole group (`level:(a OR b)`).
 var shorthandRe = regexp.MustCompile(
-	`(?i)(^|[\s(])(level|severity|service|trace|trace_id|traceid|span|span_id|spanid|message|body|pod|container|deployment|namespace|cluster|host):("[^"]+"|\S+)`)
+	`(?i)(^|[\s(])(level|severity|service|trace|trace_id|traceid|span|span_id|spanid|message|body|pod|container|deployment|namespace|cluster|host):("[^"]+"|\([^()]*\)|(?:\\.|[^\s()\\])+)`)
 
 // existsRe matches `_exists_:<name>`; only bare short names are rewritten.
 var existsRe = regexp.MustCompile(`(^|[\s(])_exists_:([^\s()"]+)`)
