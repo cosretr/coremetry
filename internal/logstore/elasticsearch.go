@@ -360,8 +360,9 @@ type ESStore struct {
 	// ES örneklemli gövdeyi reddettiyse süreç ömrü boyunca örneklemesiz yol.
 	esVersion     string
 	samplerDenied atomic.Bool
-	// sortCache — v0.10.1833: liste sıralaması için eşleme çözümü (es_sort.go).
-	sortCache esSortCache
+	// catalog — indeks eşlemesinin tek bellek kopyası (es_field_catalog.go):
+	// alan listesi, alan araması, sıralama ve alan değerleri bunu okur.
+	catalog esCatalogCache
 	// envField memoises the ?env= filter-field discovery verdict
 	// (v0.8.400, es_env_field.go) — one field_caps per envFieldTTL,
 	// never per request.
@@ -589,9 +590,9 @@ func (s *ESStore) Backend() string { return "elasticsearch" }
 // they can filter by (level / service.name / k8s.namespace /
 // trace.id / …) without guessing.
 //
-// Only "keyword" / "text" / "long" / "date" / "boolean" leaves
-// are returned — nested objects expand to dotted paths
-// (a.b.c) so the result matches what query_string expects.
+// Every mapped leaf is returned, whatever its type — nested
+// objects expand to dotted paths (a.b.c) so the result matches
+// what query_string expects.
 //
 // Results are alphabetised; an empty cache for ~60s tolerates
 // the typical fleet of operators loading /logs together.
@@ -618,6 +619,9 @@ type ListFieldsResult struct {
 	// ES: aynı GetMapping turundan (ek _field_caps turu YOK — mapping
 	// tipi zaten taşıyor); CH: sabit şema + örneklenmiş anahtarlar.
 	Types map[string]string `json:"types,omitempty"`
+	// NoValues — Fields içinde üst değeri sayılamayan yollar (düz metin,
+	// doc_values'u kapalı alan …): panel bu alanda istek atmaz.
+	NoValues []string `json:"noValues,omitempty"`
 }
 
 func (s *ESStore) ListFields(ctx context.Context) ([]string, error) {
@@ -638,56 +642,25 @@ func (s *ESStore) ListFields(ctx context.Context) ([]string, error) {
 // longer appear, but this is a discovery hint for a filter box, not an
 // inventory — the same reasoning that bounds field-values (v0.9.291).
 func (s *ESStore) ListFieldsBounded(ctx context.Context) (ListFieldsResult, error) {
-	to := time.Now()
-	indices := s.queryIndices(ctx, Filter{From: to.Add(-24 * time.Hour), To: to})
-	req := esapi.IndicesGetMappingRequest{
-		Index: indices,
-	}
-	res, err := req.Do(ctx, s.cli)
+	cat, err := s.fieldCatalog(ctx) // es_field_catalog.go — tek saklı eşleme
 	if err != nil {
 		return ListFieldsResult{}, err
 	}
-	defer res.Body.Close()
-	if res.IsError() {
-		// v0.10.944 — 401/403 tipli (sourcestate.ErrUnauthorized): alan
-		// listesi tool'u "yetki yok"u "erişilemedi"den ayırsın.
-		return ListFieldsResult{}, esStatusErr(res.StatusCode, fmt.Errorf("get mapping: %s", res.String()))
-	}
-	var body map[string]struct {
-		Mappings struct {
-			Properties map[string]any `json:"properties"`
-		} `json:"mappings"`
-	}
-	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
-		return ListFieldsResult{}, err
-	}
-	types := map[string]string{}
-	for _, idx := range body {
-		walkProperties("", idx.Mappings.Properties, types)
-	}
-	seen := make(map[string]struct{}, len(types))
-	out := make([]string, 0, len(types))
-	for k := range types {
-		seen[k] = struct{}{}
-		out = append(out, k)
-	}
-	sortStrings(out)
-	// Truncate AFTER sorting so the cap is a stable prefix of the same
-	// alphabetical list every time, not an arbitrary map-order sample.
-	total := len(out)
-	if len(out) > listFieldsMax {
+	total := len(cat.paths)
+	out := append([]string{}, cat.paths...)
+	if total > listFieldsMax {
 		out = out[:listFieldsMax]
 		// v0.9.452 — alfabetik kırpma konvansiyonel alanları (openshift.*,
-		// kubernetes.* geç harfler) listeden düşürmesin: frontend'in
-		// "Popular fields" grubu listede-varlık = gerçek sözleşmesiyle
-		// çalışır; cap'e kurban giden konvansiyonel yol geri eklenir.
+		// kubernetes.* geç harfler) listeden düşürmesin; cap'e kurban giden
+		// konvansiyonel yol geri eklenir. Kalanı SearchFields bulur.
+		seen := make(map[string]struct{}, total)
+		for _, p := range cat.paths {
+			seen[p] = struct{}{}
+		}
 		out = ensureConventionalFields(out, seen)
 	}
-	outTypes := make(map[string]string, len(out))
-	for _, f := range out {
-		outTypes[f] = types[f]
-	}
-	return ListFieldsResult{Fields: out, Total: total, Types: outTypes}, nil
+	types, noValues := cat.describe(out)
+	return ListFieldsResult{Fields: out, Total: total, Types: types, NoValues: noValues}, nil
 }
 
 // EQLSearch runs ES Event Query Language sequence detection.
@@ -1174,14 +1147,11 @@ type esFieldStatsTerms struct {
 	} `json:"buckets"`
 }
 
-// FieldStats — top-N values of one field in the filtered window.
-// keyword-preferring: a text field needs its .keyword subfield for
-// a terms agg (bare text → 400 fielddata error), while a
-// pure-keyword field has no .keyword subfield and returns EMPTY
-// buckets (unmapped — not an error). So: try <field>.keyword first;
-// an empty result retries the bare field once (covers keyword /
-// numeric / boolean / date mappings). Worst case 2 bounded round
-// trips, and only when the .keyword shape came back empty.
+// FieldStats — top-N values of one field in the filtered window. The
+// aggregatable spelling (`f.keyword` or `f`) comes from the cached mapping
+// or a remembered earlier answer, so one search is sent, and none for a
+// plain text field; only an undecided field still tries both
+// (fieldStatsResolved, es_field_catalog.go).
 func (s *ESStore) FieldStats(ctx context.Context, f Filter, field string, limit int) (*FieldStatsResult, error) {
 	return s.fieldStats(ctx, f, field, limit, 0)
 }
@@ -1267,43 +1237,7 @@ func (s *ESStore) fieldStats(ctx context.Context, f Filter, field string, limit 
 		return out, nil
 	}
 
-	if !strings.HasSuffix(field, ".keyword") {
-		if res, err := try(field + ".keyword"); err != nil || len(res.Values) > 0 {
-			return res, err
-		}
-	}
-	return try(field)
-}
-
-// walkProperties recurses into ES mapping properties to flatten
-// nested types (object / nested) into dot paths. Skips internal
-// fields starting with "_". Only emits leaf paths whose type
-// looks searchable.
-// v0.10.280 — çıktı artık yol → mapping tipi (alan paneli tip rozeti).
-func walkProperties(prefix string, props map[string]any, out map[string]string) {
-	for name, raw := range props {
-		if name == "" || name[0] == '_' {
-			continue
-		}
-		m, _ := raw.(map[string]any)
-		if m == nil {
-			continue
-		}
-		path := name
-		if prefix != "" {
-			path = prefix + "." + name
-		}
-		if nested, ok := m["properties"].(map[string]any); ok {
-			walkProperties(path, nested, out)
-			continue
-		}
-		t, _ := m["type"].(string)
-		switch t {
-		case "keyword", "text", "long", "integer", "short",
-			"double", "float", "date", "boolean", "ip":
-			out[path] = t
-		}
-	}
+	return s.fieldStatsResolved(f, field, idx, try)
 }
 
 // SQLResult is the wire-shape returned by ExecSQL. Mirrors the
@@ -1380,17 +1314,6 @@ func (s *ESStore) ExecSQL(ctx context.Context, query string, fetchSize int) (*SQ
 		Rows:    resp.Rows,
 		TookMs:  time.Since(start).Milliseconds(),
 	}, nil
-}
-
-func sortStrings(s []string) {
-	// std sort.Strings imported lazily — avoid pulling sort in
-	// the package if no other callsite needs it (small payoff
-	// but the import list is already large here).
-	for i := 1; i < len(s); i++ {
-		for j := i; j > 0 && s[j-1] > s[j]; j-- {
-			s[j-1], s[j] = s[j], s[j-1]
-		}
-	}
 }
 
 // Ping checks ES cluster availability via the lightweight Info API

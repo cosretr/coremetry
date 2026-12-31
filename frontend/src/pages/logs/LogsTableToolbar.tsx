@@ -37,6 +37,7 @@ export interface LogsTableToolbarProps {
   onGroupByTrace?: (v: boolean) => void;
   columns: string[];
   fields: string[];
+  fieldsTotal?: number;
   onColumns: (next: string[]) => void;
   /** Görünüm ▾ (coremetry/logs/DisplayOptions) — Columns'ın sağında. */
   display: ReactNode;
@@ -106,7 +107,7 @@ export function LogsTableToolbar(p: LogsTableToolbarProps) {
       )}
       <span className="ld-tbar-right">
         {p.explain}
-        <LogsColumnPicker columns={p.columns} fields={p.fields} onChange={p.onColumns} />
+        <LogsColumnPicker columns={p.columns} fields={p.fields} fieldsTotal={p.fieldsTotal} onChange={p.onColumns} />
         {p.display}
         {/* v0.9.295 — sort direction; hidden in live tail (the stream is by
             definition newest-arriving). Flipping returns to page one — the

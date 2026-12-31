@@ -10,11 +10,16 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { LogFieldStats } from '@/lib/types';
+import type { LogFieldSearchResponse, LogFieldStats, LogRow } from '@/lib/types';
 
-const m = vi.hoisted(() => ({ calls: [] as Record<string, unknown>[], next: null as LogFieldStats | null }));
+const m = vi.hoisted(() => ({ calls: [] as Record<string, unknown>[], next: null as LogFieldStats | null,
+  searches: [] as string[], found: null as LogFieldSearchResponse | null, searchFails: false }));
 vi.mock('@/lib/api', () => ({
   api: {
+    logsFieldSearch: (q: string) => {
+      m.searches.push(q);
+      return m.searchFails ? Promise.reject(new Error('x')) : Promise.resolve(m.found ?? { fields: [], matched: 0 });
+    },
     logsFieldStats: (p: Record<string, unknown>) => {
       m.calls.push(p);
       return Promise.resolve(m.next ?? { field: String(p.field), total: 10, values: [{ value: 'MOBILE', count: 6 }, { value: 'WEB', count: 4 }] });
@@ -24,6 +29,7 @@ vi.mock('@/lib/api', () => ({
 
 import { FieldSidebar, fieldsPanelOpen } from './FieldSidebar';
 import { setUserLang } from '@/lib/i18n';
+import { settleUntil } from '@/test/actWait';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 window.matchMedia = ((q: string) => ({
@@ -35,7 +41,7 @@ window.matchMedia = ((q: string) => ({
 let root: Root | null = null; let host: HTMLDivElement | null = null;
 const settle = () => act(async () => { await new Promise(r => setTimeout(r, 20)); });
 beforeEach(() => {
-  m.calls = []; m.next = null;
+  m.calls = []; m.next = null; m.searches = []; m.found = null; m.searchFails = false;
   const store = new Map<string, string>();
   vi.stubGlobal('localStorage', {
     getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); },
@@ -119,5 +125,130 @@ describe('FieldSidebar', () => {
     await settle();
     expect(m.calls).toHaveLength(0);
     expect(h.querySelector('[data-testid="fs-paused"]')).not.toBeNull();
+  });
+});
+
+// 2026-12-31 — Discover düzeni 3, 10, 11, 12. maddeler.
+const row = (id: number, attributes: Record<string, string>, body = ''): LogRow => ({
+  id, timestamp: id, severity: 9, severityText: 'INFO', body, serviceName: 'orders-api',
+  traceId: '', spanId: '', attributes, resourceAttributes: {},
+});
+async function type(h: HTMLElement, value: string) {
+  const input = h.querySelector('input')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+const wait = (ms: number) => act(async () => { await new Promise(r => setTimeout(r, ms)); });
+
+describe('FieldSidebar — tek tıkla sütun', () => {
+  it('+ / − sütunu değiştirir, alanı açmaz, istek atmaz; Mesaj kaldırılamaz', async () => {
+    const toggled: string[] = [];
+    const h = mount({ columns: ['message', 'thread_name'], onToggleColumn: id => toggled.push(id), canToggleColumn: id => id !== 'message' });
+    const add = h.querySelector('[data-testid="fs-col-CHANNEL_CODE"]')!;
+    const remove = h.querySelector('[data-testid="fs-col-thread_name"]')!;
+    expect(add.getAttribute('aria-label')).toBe('CHANNEL_CODE: sütun olarak ekle');
+    expect(remove.getAttribute('aria-label')).toBe('thread_name: sütunu kaldır');
+    click(add); click(remove);
+    await settle();
+    expect(toggled).toEqual(['CHANNEL_CODE', 'thread_name']);
+    expect(m.calls).toHaveLength(0);
+    expect(h.querySelector('[data-testid^="fs-values-"]')).toBeNull();
+    expect(h.querySelector('[data-testid="fs-col-message"]')).toBeNull();
+  });
+});
+
+describe('FieldSidebar — alan değerleri', () => {
+  it('sayılamayan metin alanında istek YOK; yüklü satırlardan örnek', async () => {
+    const h = mount({
+      noValues: ['thread_name'], types: { thread_name: 'text' },
+      rows: [row(1, { thread_name: 'main' }), row(2, { thread_name: 'main' }), row(3, { thread_name: 'worker-1' })],
+    });
+    click(h.querySelector('[data-testid="fs-field-thread_name"]'));
+    await settle();
+    expect(m.calls).toHaveLength(0);
+    const note = h.querySelector('[data-testid="fs-no-values"]')!;
+    expect(note.textContent).toBe('Metin alanı, üst değer hesaplanmaz.Yüklü satırlardan örnekler:mainworker-1');
+    expect(h.textContent).not.toContain('Üst değerler alınamadı');
+  });
+  it('sunucu "hesaplanamadı" derse "değer yok" yazılmaz', async () => {
+    m.next = { field: 'thread_name', total: 0, values: [], noValues: 'unknown' };
+    const h = mount();
+    click(h.querySelector('[data-testid="fs-field-thread_name"]'));
+    await settle();
+    expect(m.calls).toHaveLength(1);
+    expect(h.querySelector('[data-testid="fs-no-values"]')!.textContent).toContain('metin alanı ya da bu pencerede değeri yok');
+    expect(h.textContent).not.toContain('Bu pencerede değer yok');
+  });
+});
+
+describe('FieldSidebar — liste durumu', () => {
+  const noList = { fields: [] as string[], fieldsTotal: 0, columns: [] as string[] };
+  it('okunamayan liste sebebini yazar, Yeniden dene çalışır; "eşleme keşfi yok" denmez', () => {
+    const onRetry = vi.fn();
+    const h = mount({ ...noList, status: { loading: false, error: { kind: 'unauthorized', message: 'status 403' }, onRetry } });
+    const err = h.querySelector('[data-testid="fs-list-error"]')!;
+    expect(err.textContent).toContain('Alan listesi okunamadı: yetki yok.');
+    expect(err.textContent).toContain('status 403');
+    expect(h.textContent).not.toContain('eşleme keşfi yok');
+    click(err.querySelector('button'));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+  it('yüklenirken "eşleme keşfi yok" denmez', () => {
+    const h = mount({ ...noList, status: { loading: true, error: null, onRetry: () => {} } });
+    expect(h.textContent).toContain('Alanlar yükleniyor…');
+    expect(h.textContent).not.toContain('eşleme keşfi yok');
+  });
+});
+
+describe('FieldSidebar — bütün alanlarda arama', () => {
+  it('liste kesilmemişse yazınca istek yok', async () => {
+    const h = mount();
+    await type(h, 'zone'); await wait(400);
+    expect(m.searches).toEqual([]);
+    expect(h.textContent).toContain('Eşleşen alan yok.');
+  });
+  it('liste kesilmişse açılışta istek yok, yazınca TEK istek; sonuç listelenir', async () => {
+    m.found = { fields: ['zone_name'], matched: 240, types: { zone_name: 'text' }, noValues: ['zone_name'] };
+    const h = mount({ fieldsTotal: 900 });
+    await wait(350);
+    expect(m.searches).toEqual([]);
+    await type(h, 'z'); await wait(350); // tek harf: istek yok
+    expect(m.searches).toEqual([]);
+    await type(h, 'zo'); await type(h, 'zon'); await type(h, 'Zone');
+    await settleUntil(() => !!h.querySelector('[data-testid="fs-field-zone_name"]'), 'arama sonucu geldi');
+    expect(m.searches).toEqual(['zone']);
+    expect(h.textContent).toContain('240 alan eşleşti, ilk 1 tanesi listede');
+    click(h.querySelector('[data-testid="fs-field-zone_name"]'));
+    await settle();
+    expect(m.calls).toHaveLength(0); // metin alanı
+  });
+  it('arama hatası yazılır ve yeniden denenir', async () => {
+    m.searchFails = true;
+    const h = mount({ fieldsTotal: 900 });
+    await type(h, 'zone');
+    await settleUntil(() => !!h.querySelector('[data-testid="fs-search-error"]'), 'arama hatası çizildi');
+    const err = h.querySelector('[data-testid="fs-search-error"]')!;
+    expect(err.textContent).toContain('Bütün alanlarda aranamadı.');
+    m.searchFails = false; m.found = { fields: ['zone_name'], matched: 1 };
+    click(err.querySelector('button'));
+    await settleUntil(() => !!h.querySelector('[data-testid="fs-field-zone_name"]'), 'yeniden deneme sonucu geldi');
+    expect(m.searches).toEqual(['zone', 'zone']);
+  });
+});
+
+describe('FieldSidebar — işe yarayan alanlar üstte', () => {
+  it('sayaç boşken hazır liste; doluyken kişinin alanları; görülenler Diğer alanlardan önce', () => {
+    const h = mount({ rows: [row(1, { CHANNEL_CODE: 'web' })] });
+    expect(h.querySelector('[data-testid="fs-popular"]')!.textContent).toContain('kubernetes.pod_name');
+    expect([...h.querySelectorAll('h5')].map(x => x.textContent)).toEqual(
+      ['Seçili alanlar (1)', 'Popüler alanlar (1)', 'Yüklü satırlarda görülenler (1)', 'Diğer alanlar (1)']);
+    expect(h.querySelectorAll('[data-testid="fs-field-CHANNEL_CODE"]')).toHaveLength(1);
+    act(() => root!.unmount()); host!.remove();
+    localStorage.setItem('logs.fieldUse', JSON.stringify({ thread_name: 3, 'gone.field': 9 }));
+    const pop = mount().querySelector('[data-testid="fs-popular"]')!;
+    expect(pop.querySelectorAll('[data-testid^="fs-field-"]')).toHaveLength(1);
+    expect(pop.querySelector('[data-testid="fs-field-thread_name"]')).not.toBeNull();
   });
 });

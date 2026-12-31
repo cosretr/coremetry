@@ -22,6 +22,7 @@ import (
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/logstore"
+	"github.com/cilcenk/coremetry/internal/sourcestate"
 )
 
 // logsTailCadence is how often the streamLogs handler issues a forward read.
@@ -624,9 +625,8 @@ func (s *Server) getLogsFields(w http.ResponseWriter, r *http.Request) {
 		inner := logstore.Unwrap(s.logs)
 		if bf, ok := inner.(boundedFielder); ok {
 			res, err := bf.ListFieldsBounded(ctx)
-			if err != nil {
-				log.Printf("[logs] field discovery failed (backend=%s): %v", s.logs.Backend(), err)
-				return nil, err
+			if err != nil && sourcestate.IsCancelled(err) {
+				return nil, err // istemci vazgeçti → 499
 			}
 			if res.Fields == nil {
 				res.Fields = []string{}
@@ -634,12 +634,23 @@ func (s *Server) getLogsFields(w http.ResponseWriter, r *http.Request) {
 			if res.Types == nil {
 				res.Types = map[string]string{}
 			}
-			return map[string]any{
+			body := map[string]any{
 				"fields":  res.Fields,
 				"total":   res.Total,
 				"types":   res.Types, // v0.10.280 — alan paneli tip rozeti
 				"backend": s.logs.Backend(),
-			}, nil
+			}
+			if len(res.NoValues) > 0 {
+				body["noValues"] = res.NoValues // üst değeri sayılamayanlar: panel istek atmaz
+			}
+			if err != nil {
+				// Sebep gövdede, HİÇBİR katmanda saklanmaz: panel "eşleme yok"
+				// demek yerine sebebi yazar, "Yeniden dene" yeniden sorar.
+				log.Printf("[logs] field discovery failed (backend=%s): %v", s.logs.Backend(), err)
+				body["error"] = logsFieldsErrorOf(err)
+				return uncacheable(body), nil
+			}
+			return body, nil
 		}
 		f, ok := inner.(fielder)
 		if !ok {

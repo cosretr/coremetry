@@ -8,7 +8,8 @@ import { Topbar } from '@/components/Topbar';
 import { SavedViewsBar } from '@/components/SavedViewsBar';
 import { Spinner } from '@/components/Spinner';
 import { Combobox } from '@/components/Combobox';
-import { LogTable, DEFAULT_LOG_COLUMNS } from '@/components/LogTable';
+import { LogTable, DEFAULT_LOG_COLUMNS, isRemovableLogColumn } from '@/components/LogTable';
+import { noteFieldUse } from '@/lib/logFieldUsage';
 import type { DataTableStateProps } from '@/components/ui/DataTable';
 import { CorrelationContextDrawer } from '@/components/CorrelationContextDrawer';
 import {
@@ -30,7 +31,7 @@ import type { KibanaSettings } from '@/lib/types';
 import { useLogs, useLogsMyTeam, useLogsScope, useLogsSearchSettings, useLogsTracePreview, logsDocQuery } from '@/lib/queries';
 import { useQueryClient } from '@tanstack/react-query';
 import { useClusters } from '@/lib/queries/services';
-import { useLogsContext, useLogsFields, useKibanaSettings, type LogsContextParams } from '@/lib/queries/logs';
+import { logFieldsStatus, useLogsContext, useLogsFields, useKibanaSettings, type LogsContextParams } from '@/lib/queries/logs';
 import { readLogsSample, logsSourceFieldsParam, windowCountAtFloor, LOGS_SAMPLE_MAX_FALLBACK, LOGS_SAMPLE_MIN } from '@/lib/logsSample';
 import { usePageZoomRange } from '@/lib/chart/usePageZoomRange';
 import { useUrlEnv } from '@/lib/useUrlEnv';
@@ -961,7 +962,7 @@ function LogsInner() {
   // Feeds the left FieldSidebar's "Available fields" group. CH
   // backend returns an empty list (its shape is fixed).
   // 2026-11-21 — effect-fetch → useLogsFields (CompactLogSearch ile aynı
-  // anahtar). Hata = boş liste / tip yok / backend '' (eski davranış).
+  // anahtar). Hata = boş liste / tip yok / backend ''; sebebi panel yazar (logFieldsStatus).
   const fieldsQ = useLogsFields();
   const fieldsData = fieldsQ.isError ? undefined : fieldsQ.data;
   const fields = fieldsData?.fields ?? EMPTY_FIELDS;
@@ -972,7 +973,7 @@ function LogsInner() {
   // v0.10.280 — alan → mapping tipi (panel tip rozeti); CH'de sabit şema.
   const fieldTypes = fieldsData?.types ?? EMPTY_FIELD_TYPES;
   // v0.10.1856 — akıllı kolonlar yalnız ES log yolunda (CH'de sessizce kapalı).
-  const fieldsBackend = fieldsData?.backend ?? '';
+  const fieldsBackend = fieldsData && !fieldsData.error ? fieldsData.backend : '';
 
   // Kibana deep-link config (v0.5.236). Loaded on mount;
   // when disabled or unconfigured, buildKibanaURL returns null
@@ -1067,10 +1068,10 @@ function LogsInner() {
   // Discover pills). Operator clicks ⊕ on any attribute → adds a
   // pill; ⊖ → adds a negated pill. Toggle semantics (same polarity
   // removes, opposite flips) live in lib/logFilters.ts.
-  const addFromRow      = (key: string, value: string) => applyPillsNow(fs => toggleFilter(fs, key, value, false));
+  const addFromRow      = (key: string, value: string) => { noteFieldUse(key); applyPillsNow(fs => toggleFilter(fs, key, value, false)); };
   // v0.9.1217 — varlık pill'i (alan paneli ∃ düğmeleri).
-  const existsFromPanel = (key: string, negated: boolean) => applyPillsNow(fs => toggleExistsFilter(fs, key, negated));
-  const excludeFromRow  = (key: string, value: string) => applyPillsNow(fs => toggleFilter(fs, key, value, true));
+  const existsFromPanel = (key: string, negated: boolean) => { noteFieldUse(key); applyPillsNow(fs => toggleExistsFilter(fs, key, negated)); };
+  const excludeFromRow  = (key: string, value: string) => { noteFieldUse(key); applyPillsNow(fs => toggleFilter(fs, key, value, true)); };
   // v0.8.406 — trace-only toggle. Auto-applies (facet-chip semantics,
   // not draft/Search): state + paging + URL in one step so Copy link
   // reproduces the view.
@@ -1215,8 +1216,13 @@ function LogsInner() {
   const viewCols = useMemo(() => withSmartColumns(logCols, smartCols), [logCols, smartCols]);
   // v0.10.1856 — düzenleme GÖRÜNEN küme üzerinde (akıllı kolon kaldırılabilir).
   const removeColumn = (id: string) => changeCols(viewCols.filter(c => c !== id));
+  // Eklenen sütun "Popüler alanlar" sayacına yazılır (lib/logFieldUsage).
+  const editCols = (next: string[]) => {
+    for (const c of next) if (!viewCols.includes(c)) noteFieldUse(c);
+    changeCols(next);
+  };
   const toggleColumn = (id: string) => {
-    changeCols(viewCols.includes(id) ? viewCols.filter(c => c !== id) : [...viewCols, id]);
+    editCols(viewCols.includes(id) ? viewCols.filter(c => c !== id) : [...viewCols, id]);
   };
   // v0.9.574 — Kibana derin linki: servis / trace-id / arama + pencere.
   // v0.10.1071 / v0.10.1477 — desen ve takım süzgeci taşınamaz (yüklem/değerler
@@ -1658,6 +1664,10 @@ function LogsInner() {
             fields={fields}
             fieldsTotal={fieldsTotal}
             types={fieldTypes}
+            noValues={fieldsData?.noValues}
+            status={logFieldsStatus(fieldsQ)}
+            rows={loadedRows}
+            canToggleColumn={isRemovableLogColumn}
             columns={viewCols}
             scope={fieldStatsScope}
             onToggleColumn={toggleColumn}
@@ -1744,7 +1754,7 @@ function LogsInner() {
           narrow={narrow} onNarrow={v => { setNarrow(v); setPage(0); }} narrowRef={narrowRef}
           critOnly={critOnly} critAvailable={hasExceptions || critOnly} onCritOnly={v => { setCritOnly(v); setPage(0); }}
           groupByTrace={groupMode === 'trace'} onGroupByTrace={setGroupMode}
-          columns={viewCols} fields={fields} onColumns={changeCols}
+          columns={viewCols} fields={fields} fieldsTotal={fieldsTotal} onColumns={editCols}
           display={<DisplayOptions value={display} onChange={setDisplay}
             sample={{ value: sample, min: LOGS_SAMPLE_MIN, max: maxSample, onChange: n => {
               resetPaging();

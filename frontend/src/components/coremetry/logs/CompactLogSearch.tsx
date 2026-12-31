@@ -25,7 +25,9 @@ import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
 import { useSheetParam } from '@/components/coremetry/DetailSheet/useSheetParam';
 import { LogsHistogram } from '@/components/LogsHistogram';
 import { extractHighlightTerms } from '@/lib/logFilters';
-import { LogTable, DEFAULT_LOG_COLUMNS } from '@/components/LogTable';
+import { LogTable, DEFAULT_LOG_COLUMNS, isRemovableLogColumn } from '@/components/LogTable';
+import { logFieldsStatus, useLogsFields } from '@/lib/queries/logs';
+import { noteFieldUse } from '@/lib/logFieldUsage';
 import { Pager } from '@/components/Pager';
 import { useAuth } from '@/components/AuthProvider';
 import { api } from '@/lib/api';
@@ -122,8 +124,8 @@ export function CompactLogSearch({ service, range, from, to, env, onZoom, onZoom
     lastSearch.current = q;
     setParam('lq', q.trim() ? q : null);
   };
-  const addTerm = (key: string, value: string, exclude: boolean) => applySearch(mergePatternQuery(search, kqlTerm(key, value), exclude));
-  const addExists = (key: string, negated: boolean) => applySearch(mergePatternQuery(search, `${key}:*`, negated));
+  const addTerm = (key: string, value: string, exclude: boolean) => { noteFieldUse(key); applySearch(mergePatternQuery(search, kqlTerm(key, value), exclude)); };
+  const addExists = (key: string, negated: boolean) => { noteFieldUse(key); applySearch(mergePatternQuery(search, `${key}:*`, negated)); };
 
   // Liste — tek ES isteği (eskisiyle aynı: limit 200, servis + arama + seviye
   // tabanı + env). RQ sinyali: süzgeç / pencere değişince ya da çıkışta iptal.
@@ -205,16 +207,13 @@ export function CompactLogSearch({ service, range, from, to, env, onZoom, onZoom
 
   // Kolonlar (yerel; "Logs'ta aç" taşır) + alan kenar çubuğu (kapalı başlar).
   const [cols, setCols] = useState<string[]>(DEFAULT_LOG_COLUMNS);
-  const toggleColumn = (id: string) => setCols(c => (c.includes(id) ? c.filter(x => x !== id) : [...c, id]));
+  const toggleColumn = (id: string) => {
+    if (!cols.includes(id)) noteFieldUse(id);
+    setCols(c => (c.includes(id) ? c.filter(x => x !== id) : [...c, id]));
+  };
   const [fieldsOpen, setFieldsOpen] = useState(() => getRaw(FIELDS_KEY) === '1');
   const setFieldsPanel = (open: boolean) => { setRaw(FIELDS_KEY, open ? '1' : '0'); setFieldsOpen(open); };
-  const fieldsQ = useQuery({
-    queryKey: ['logs', 'fields'],
-    queryFn: () => api.logsFields(),
-    enabled: fieldsOpen, // ES-maliyet: yalnız açılınca
-    staleTime: 300_000,
-    refetchOnWindowFocus: false,
-  });
+  const fieldsQ = useLogsFields(fieldsOpen); // ES-maliyet: yalnız açılınca
 
   // Satır detayı çekmecesi (`ldoc` = satır id).
   const [docParam, setDocParam] = useSheetParam('ldoc');
@@ -283,6 +282,7 @@ export function CompactLogSearch({ service, range, from, to, env, onZoom, onZoom
       <div className="cls-body">
         <FieldSidebar open={fieldsOpen} onOpenChange={setFieldsPanel}
           fields={fieldsQ.data?.fields ?? []} fieldsTotal={fieldsQ.data?.total} types={fieldsQ.data?.types}
+          noValues={fieldsQ.data?.noValues} status={logFieldsStatus(fieldsQ)} rows={rows} canToggleColumn={isRemovableLogColumn}
           columns={cols} windowTotal={total || undefined}
           scope={{ from, to, service, env, search: search || undefined }}
           paused={!fieldsOpen}

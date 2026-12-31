@@ -2,8 +2,7 @@ package logstore
 
 // es_sort.go — v0.10.1833 (Log Search Faz 1 dilim 1.10): ES liste
 // sıralaması. Kolon kimliği → belge alanı → sıralanabilirlik eşlemeden
-// (GetMapping, son 24 saatin indeksleri — ListFieldsBounded ile aynı dar
-// kapsam; 5 dk önbellek). Sıralanabilir: keyword / sayısal / date / ip /
+// (alan listesiyle aynı saklı kopya, es_field_catalog.go). Sıralanabilir: keyword / sayısal / date / ip /
 // boolean (doc_values kapalı değilse); text alanı keyword alt alanı
 // (multi-field) varsa ona sıralanır, yoksa sıralanamaz (400). Eşleme
 // okunamazsa alan aynen + unmapped_type keyword ile gönderilir (ES reddi
@@ -11,27 +10,14 @@ package logstore
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"sync"
-	"time"
-
-	"github.com/elastic/go-elasticsearch/v8/esapi"
 )
-
-const esSortMapTTL = 5 * time.Minute
 
 // esSortable — bir alan yolunun sıralama çözümü.
 type esSortable struct {
 	Field    string // sıralanacak yol (text ise .keyword alt alanı)
 	Unmapped string // unmapped_type (eşlemesi olmayan indeks için)
 	Reason   string // boş değilse sıralanamaz; operatör cümlesi
-}
-
-type esSortCache struct {
-	mu sync.Mutex
-	at time.Time
-	m  map[string]esSortable
 }
 
 // walkSortable — SAF: mapping properties → yol → çözüm. İç içe nesneler
@@ -199,42 +185,14 @@ func esSortClauses(keys []SortKey, resolve func(id string) (string, string, erro
 	return out, nil
 }
 
-// esSortMap — önbellekli eşleme çözümü; hata → nil (çağıran aynen gönderir).
+// esSortMap — saklı eşlemeden (es_field_catalog.go) sıralama çözümü; hata →
+// nil (çağıran aynen gönderir).
 func (s *ESStore) esSortMap(ctx context.Context) map[string]esSortable {
-	c := &s.sortCache
-	c.mu.Lock()
-	if c.m != nil && time.Since(c.at) < esSortMapTTL {
-		m := c.m
-		c.mu.Unlock()
-		return m
-	}
-	c.mu.Unlock()
-	to := time.Now()
-	req := esapi.IndicesGetMappingRequest{Index: s.queryIndices(ctx, Filter{From: to.Add(-24 * time.Hour), To: to})}
-	res, err := req.Do(ctx, s.cli)
+	cat, err := s.fieldCatalog(ctx)
 	if err != nil {
 		return nil
 	}
-	defer res.Body.Close()
-	if res.IsError() {
-		return nil
-	}
-	var body map[string]struct {
-		Mappings struct {
-			Properties map[string]any `json:"properties"`
-		} `json:"mappings"`
-	}
-	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
-		return nil
-	}
-	m := map[string]esSortable{}
-	for _, idx := range body {
-		walkSortable("", idx.Mappings.Properties, m)
-	}
-	c.mu.Lock()
-	c.m, c.at = m, time.Now()
-	c.mu.Unlock()
-	return m
+	return cat.sortable
 }
 
 // userSortClauses — Search'ün çağırdığı kapı: eşleme + saf çözüm.

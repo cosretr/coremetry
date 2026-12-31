@@ -20,7 +20,7 @@ import type { LogRow, LogsResponse } from '@/lib/types';
 // sızan mount ile ardışık düşüş. Toplama aşamasının süre tavanı yok.
 import Logs from '../Logs';
 
-const m = vi.hoisted(() => ({ prefPuts: 0, fields: 0, other: [] as string[] }));
+const m = vi.hoisted(() => ({ prefPuts: 0, fields: 0, total: 2, searches: [] as string[], other: [] as string[] }));
 const row = (id: number, body: string): LogRow => ({
   id, timestamp: 1.7e18 + id, severity: 9, severityText: 'INFO', body,
   serviceName: 'checkout', traceId: '', spanId: '', attributes: { 'k8s.pod.name': 'p-1' }, resourceAttributes: {},
@@ -30,7 +30,8 @@ vi.mock('@/lib/api', () => {
     logs: () => Promise.resolve({ total: 2, logs: [row(1, 'alpha ok'), row(2, 'beta ok')] } satisfies LogsResponse),
     logsTimeseries: () => Promise.resolve([]),
     clusters: () => Promise.resolve({ clusters: [] }),
-    logsFields: () => { m.fields++; return Promise.resolve({ fields: ['k8s.pod.name', 'http.status_code'], total: 2, types: {} }); },
+    logsFields: () => { m.fields++; return Promise.resolve({ fields: ['k8s.pod.name', 'http.status_code'], total: m.total, types: {} }); },
+    logsFieldSearch: (q: unknown) => { m.searches.push(String(q)); return Promise.resolve({ fields: ['zone_name'], matched: 1, types: {} }); },
     getKibanaSettings: () => Promise.resolve(null),
     savedViews: () => Promise.resolve([]),
     serviceNames: () => Promise.resolve({ names: [], total: 0 }),
@@ -68,7 +69,7 @@ async function mountLogs(url: string) {
   await settle();
 }
 beforeEach(() => {
-  m.prefPuts = 0; m.fields = 0; m.other = [];
+  m.prefPuts = 0; m.fields = 0; m.total = 2; m.searches = []; m.other = [];
   const store = new Map<string, string>();
   vi.stubGlobal('localStorage', {
     getItem: (k: string) => store.get(k) ?? null,
@@ -112,6 +113,24 @@ describe('Columns ▾ (v0.10.1502)', () => {
     expect(urlCols()).toBeNull();
     expect(localStorage.getItem('dt.logs.columns')).toBe(JSON.stringify(['cluster', 'message', 'service', 'pod']));
     expect(m.fields).toBe(1); // aday listesi yüklenmiş alanlardan
+    expect(m.searches).toEqual([]);
+  });
+
+  it('liste kesilmişse yazılan ad sunucuda aranır, bulunan alan sütun olur ve sayaca yazılır', async () => {
+    m.total = 900;
+    await mountLogs(`/logs?range=${RANGE}`);
+    await click(btn('Columns'));
+    expect(m.searches).toEqual([]);
+    const input = document.querySelector('.colpick-add')!.previousElementSibling as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'zone');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await settleUntil(() => !!btn('+ zone_name'), 'sunucu araması geldi');
+    expect(m.searches).toEqual(['zone']);
+    await click(btn('+ zone_name'));
+    expect(urlCols()).toContain('zone_name');
+    expect(JSON.parse(localStorage.getItem('logs.fieldUse')!)).toEqual({ zone_name: 1 });
   });
 });
 

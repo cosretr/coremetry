@@ -732,6 +732,9 @@ type FieldStatsResult struct {
 	// örneklemesiz yol hiç kurmaz (omitempty — tel bayt-bayt aynı).
 	Sampled     bool    `json:"sampled,omitempty"`
 	Probability float64 `json:"probability,omitempty"`
+	// NoValues — üst değer neden hesaplanmadı ("text" | "type" | "unknown";
+	// es_field_catalog.go). Boş Values'tan farklı: "değer yok" değil.
+	NoValues string `json:"noValues,omitempty"`
 }
 
 // LogSeries is one bucketed timeseries returned by Histogram. Name

@@ -2,8 +2,8 @@
 // onaylı taslak 2026-10-24).
 //
 // "Columns ▾": tablonun orta sütunlarını sırala (↑ ↓), kaldır (×; Message
-// kaldırılamaz), ZATEN YÜKLÜ alan listesinden ekle (/api/logs/fields — yeni
-// istek YOK; yerleşik level/service/cluster/pod da aday) ve "Reset columns"
+// kaldırılamaz), ZATEN YÜKLÜ alan listesinden ekle (/api/logs/fields — açılışta
+// yeni istek YOK; liste kesilmişse yazınca sunucuda aranır, useLogFieldSearch; yerleşik level/service/cluster/pod da aday) ve "Reset columns"
 // ile DEFAULT_LOG_COLUMNS'a dön. Her değişiklik tek yoldan: `onChange` =
 // Logs.tsx changeCols (state + localStorage + sunucu tercihi + URL `cols=`).
 // Sunucu tercihine burada YAZILMAZ — tek yazım Logs.tsx changeCols içinde
@@ -18,20 +18,24 @@ import {
   BUILTIN_LOG_COLUMNS, DEFAULT_LOG_COLUMNS, isRemovableLogColumn, logColumnLabel, normalizeLogColumns,
 } from '@/components/LogTable';
 import { addLogColumn, addableLogColumns, moveLogColumn, removeLogColumn } from './logColumns';
+import { useLogFieldSearch } from '@/lib/queries/logs';
 import { useT } from '@/lib/i18n';
 
 export interface LogsColumnPickerProps {
   columns: string[];
   /** Yüklenmiş alan listesi (alan paneli + KQL tamamlaması ile AYNI state). */
   fields: string[];
+  /** Eşlemenin gerçek yol sayısı; fields'tan büyükse liste kesilmiştir. */
+  fieldsTotal?: number;
   onChange: (next: string[]) => void;
 }
 
-export function LogsColumnPicker({ columns, fields, onChange }: LogsColumnPickerProps) {
+export function LogsColumnPicker({ columns, fields, fieldsTotal, onChange }: LogsColumnPickerProps) {
   const tr = useT();
   const [needle, setNeedle] = useState('');
   const list = normalizeLogColumns(columns);
-  const addable = addableLogColumns(columns, BUILTIN_LOG_COLUMNS, fields, needle);
+  const search = useLogFieldSearch(needle, (fieldsTotal ?? 0) > fields.length);
+  const addable = addableLogColumns(columns, BUILTIN_LOG_COLUMNS, search.data ? [...search.data.fields, ...fields] : fields, needle);
   const isDefault = list.join(',') === normalizeLogColumns(DEFAULT_LOG_COLUMNS).join(',');
   return (
     <ColumnsPicker
@@ -54,7 +58,14 @@ export function LogsColumnPicker({ columns, fields, onChange }: LogsColumnPicker
           if (e.key === 'Enter' && addable[0]) { e.preventDefault(); onChange(addLogColumn(columns, addable[0])); setNeedle(''); }
         }} />
       <div className="colpick-add">
-        {addable.length === 0 && <span className="colpick-none">{tr('logs.dv.colNoMatch')}</span>}
+        {search.loading && <span className="colpick-none" role="status">{tr('logs.x.fieldsSearching')}</span>}
+        {search.failed && (
+          <span className="colpick-none" role="alert">
+            {tr('logs.x.fieldsSearchErr')}{' '}
+            <Button variant="secondary" size="xs" onClick={search.retry}>{tr('logs.x.fieldsRetry')}</Button>
+          </span>
+        )}
+        {addable.length === 0 && !search.loading && !search.failed && <span className="colpick-none">{tr('logs.dv.colNoMatch')}</span>}
         {addable.map(f => (
           <Button key={f} variant="ghost" size="xs" className="colpick-cand" title={f}
             onClick={() => onChange(addLogColumn(columns, f))}>
