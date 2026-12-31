@@ -14,6 +14,7 @@ import { api } from '@/lib/api';
 import type { LogRow } from '@/lib/types';
 import { Card, DisclosureButton, SegmentedControl } from '@/components/ui';
 import { PanelTitle } from '@/components/ui/PanelTitle';
+import { extractHighlightTerms } from '@/lib/logFilters';
 import { LogTable } from '@/components/LogTable';
 import type { DataTableStateProps } from '@/components/ui/DataTable';
 import { LogContextModal } from '@/components/LogContextModal';
@@ -53,6 +54,7 @@ export function PodLogsSection({ entityId, from, to, logsLink }: {
   }, [input]);
 
   const search = text.trim();
+  const terms = useMemo(() => extractHighlightTerms(search), [search]);
   const minSev = POD_LOG_MIN_SEV[lvl];
   const q = useQuery({
     queryKey: ['pod-logs', entityId, from, to, search, minSev ?? 0],
@@ -116,7 +118,7 @@ export function PodLogsSection({ entityId, from, to, logsLink }: {
               <input className="field" style={{ flex: '1 1 240px', maxWidth: 360 }} placeholder={t('podpage.logs.search', lang)}
                 value={input} onChange={e => setInput(e.target.value)} aria-label={t('podpage.logs.searchAria', lang)} />
             </div>
-            <LogTable logs={showRows ? rows : NO_LOGS} state={logsState} onContextOpen={setPivot} />
+            <LogTable logs={showRows ? rows : NO_LOGS} state={logsState} highlightTerms={terms} onContextOpen={setPivot} />
             {showRows && (
               <div className="pod-cap">
                 {tf('podpage.logs.count', lang, { n: rows.length })}{rows.length >= POD_LOG_LIMIT ? t('podpage.logs.morePage', lang) : ''}

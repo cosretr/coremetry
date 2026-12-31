@@ -378,7 +378,7 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
         actions: (
           <>
             <AIExplainButton subject={{ kind: 'service-health', id: service, fromNs: w.from, toNs: w.to }} emphasis="strong"
-              title={tr('ai.askCosreServiceHint')} label={<><IconSparkles /> <span>{tr('ai.askCosre')}</span></>} />
+              title={tr(w.env ? 'ai.askCosreServiceEnvHint' : 'ai.askCosreServiceHint')} label={<><IconSparkles /> <span>{tr('ai.askCosre')}</span></>} />
             <Button type="button" variant="ghost" size="icon-sm" aria-label={s(pinned ? 'h.unpin' : 'h.pin')} title={s(pinned ? 'h.unpin' : 'h.pin')}
               aria-pressed={pinned} onClick={() => setPinned(toggleServicePin(service))}>{pinned ? '★' : '☆'}</Button>
             <ServiceHealthcheckButton service={service} env={w.env} />

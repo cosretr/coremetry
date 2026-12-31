@@ -28,10 +28,11 @@
 .trio-kpi { display: flex; align-items: baseline; gap: 6px; }
 .trio-kpi__l { color: var(--text2); font-size: var(--fs-sm); }
 .trio-kpi__v { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* Düğmeler sabit yerde: solda bilgi (daralır, kırılır), sağda düğme grubu. */
-.trio-eh__bar { display: flex; align-items: flex-start; gap: 6px 20px; }
-.trio-eh__act { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 6px; margin-left: auto; }
-.trio-eh__r2 { display: flex; flex: 1 1 0; flex-wrap: wrap; align-items: center; gap: 2px 14px; min-width: 0; min-height: 30px; color: var(--text2); font-size: 12px; }
+/* Düğmeler sabit yerde: solda bilgi (daralır, kırılır), sağda düğme grubu. Bilgi 200px'in altına inecekse
+   (ör. CoSRE paneli sabitken) grup alt satıra iner; eşik içeriğe değil genişliğe bağlı. */
+.trio-eh__bar { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 20px; }
+.trio-eh__act { display: flex; flex: 0 1 auto; flex-wrap: wrap; max-width: 100%; align-items: center; justify-content: flex-end; gap: 6px; margin-left: auto; }
+.trio-eh__r2 { display: flex; flex: 1 1 200px; flex-wrap: wrap; align-items: center; gap: 2px 14px; min-width: 0; min-height: 30px; color: var(--text2); font-size: 12px; }
 .trio-eh__r2 b { color: var(--text3); font-weight: 400; margin-right: 6px; }
 .trio-eh__r3 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 12px; }
 .trio-eh__r3--cat { min-height: 28px; } /* etiketler sonradan gelir; sayfa zıplamasın */
