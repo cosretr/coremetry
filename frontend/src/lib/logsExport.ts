@@ -13,6 +13,9 @@
 // ceiling and streamed CSV, and it is not this.
 
 import { csvField } from '@/pages/explore/exploreCsv';
+import { nsToMs } from '@/lib/format/time';
+import { podOfLog } from '@/lib/logPod';
+import { clusterOfLog } from '@/lib/logCluster';
 
 /** The row shape the exporters read. Structural, so LogRow satisfies it. */
 export interface ExportableLog {
@@ -23,16 +26,17 @@ export interface ExportableLog {
   body?: string;
   traceId?: string;
   spanId?: string;
+  attributes?: Record<string, string> | null;
+  resourceAttributes?: Record<string, string> | null;
 }
 
-// The column order is the table's reading order, so a spreadsheet opens
-// looking like the screen the operator exported it from.
+// The six fields every file carries, whatever the table shows.
 const COLUMNS = ['time', 'severity', 'service', 'body', 'traceId', 'spanId'] as const;
 
 function cells(l: ExportableLog): string[] {
   // Nanos → ISO-8601 UTC. Excel and pandas both parse it, and unlike a
   // localised string it does not silently change meaning by machine.
-  const iso = l.timestamp ? new Date(l.timestamp / 1e6).toISOString() : '';
+  const iso = l.timestamp ? new Date(nsToMs(l.timestamp)).toISOString() : '';
   return [
     iso,
     l.severityText || (l.severity != null ? String(l.severity) : ''),
@@ -43,10 +47,38 @@ function cells(l: ExportableLog): string[] {
   ];
 }
 
-/** CSV, RFC 4180 quoting via the shared csvField. */
-export function logsToCSV(logs: ExportableLog[]): string {
-  const lines = [COLUMNS.join(',')];
-  for (const l of logs) lines.push(cells(l).map(csvField).join(','));
+type Column = { head: string; cell: (l: ExportableLog, base: string[]) => string };
+type BaseName = (typeof COLUMNS)[number];
+const baseColumn = (name: BaseName): Column => ({ head: name, cell: (_, base) => base[COLUMNS.indexOf(name)] });
+// Tablo sütunu → sabit alan (başlık adları eski dosyalarla aynı kalır).
+const TABLE_TO_BASE: Record<string, BaseName> = { message: 'body', level: 'severity', service: 'service' };
+
+function tableColumn(id: string): Column {
+  if (Object.hasOwn(TABLE_TO_BASE, id)) return baseColumn(TABLE_TO_BASE[id]);
+  if (id === 'cluster') return { head: id, cell: clusterOfLog };
+  if (id === 'pod') return { head: id, cell: podOfLog };
+  return {
+    // Adı sabit alanla çakışan öznitelik ayrı başlık alır (iki "body" olmasın).
+    head: (COLUMNS as readonly string[]).includes(id) ? `attributes.${id}` : id,
+    cell: l => String(l.attributes?.[id] ?? l.resourceAttributes?.[id] ?? ''),
+  };
+}
+
+/**
+ * CSV, RFC 4180 quoting via the shared csvField.
+ *
+ * 2026-12-31 — `tableColumns` (tablodaki orta sütunlar): dosya ekrandaki sırayı
+ * izler (zaman, sütunlar), altı sabit alandan tabloda olmayanlar sona eklenir.
+ * Verilmezse yalnız altı alan.
+ */
+export function logsToCSV(logs: ExportableLog[], tableColumns: readonly string[] = []): string {
+  const cols = [baseColumn('time'), ...tableColumns.map(tableColumn)];
+  for (const name of COLUMNS) if (!cols.some(c => c.head === name)) cols.push(baseColumn(name));
+  const lines = [cols.map(c => csvField(c.head)).join(',')];
+  for (const l of logs) {
+    const base = cells(l);
+    lines.push(cols.map(c => csvField(c.cell(l, base))).join(','));
+  }
   return lines.join('\n');
 }
 
@@ -57,12 +89,18 @@ export function logsToCSV(logs: ExportableLog[]): string {
  * quotes and newlines, and a body that survives RFC 4180 quoting can
  * still be mangled by whatever opens the file. NDJSON has no such
  * ambiguity and is what every log pipeline ingests.
+ *
+ * Satırda yüklü olan bütün alanlar yazılır: altı sabit alan üstte,
+ * `attributes` / `resourceAttributes` olduğu gibi altında.
  */
 export function logsToNDJSON(logs: ExportableLog[]): string {
   return logs.map(l => {
     const c = cells(l);
-    const obj: Record<string, string> = {};
+    const obj: Record<string, unknown> = {};
     COLUMNS.forEach((k, i) => { if (c[i] !== '') obj[k] = c[i]; });
+    for (const k of ['attributes', 'resourceAttributes'] as const) {
+      if (Object.keys(l[k] ?? {}).length > 0) obj[k] = l[k];
+    }
     return JSON.stringify(obj);
   }).join('\n');
 }

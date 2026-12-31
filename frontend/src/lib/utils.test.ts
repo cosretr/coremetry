@@ -16,10 +16,28 @@ import {
   tsLong,
   tsMinute,
   tsCompact,
+  tsCompactMs,
+  tsLongMs,
 } from './utils';
 
 // v0.10.1068 — tsCompact: liste tablolarında yılsız damga (bu yıl), başka
 // yıl tsLong; boş damga em-dash. Üç dal da.
+describe('milisaniyeli damga (Loglar tablosu)', () => {
+  it('tsCompactMs / tsLongMs: üç haneli ms, boş değer "—"', () => {
+    const d = new Date(2026, 9, 3, 6, 26, 9, 7).getTime();
+    expect(tsCompactMs(d * 1e6, d)).toBe('03.10 06:26:09.007');
+    expect(tsLongMs(d * 1e6)).toBe('03.10.2026 06:26:09.007');
+    expect(tsCompactMs(0)).toBe('—');
+  });
+  it('ns → JS sayısı yuvarlaması milisaniyeyi bir eksik göstermez', () => {
+    const base = new Date(2026, 11, 31, 9, 5, 7).getTime();
+    for (let i = 0; i < 2000; i++) {
+      const d = base + i;
+      expect(tsLongMs(d * 1e6).slice(-6)).toBe(`${String(new Date(d).getSeconds()).padStart(2, '0')}.${String(d % 1000).padStart(3, '0')}`);
+    }
+  });
+});
+
 describe('tsCompact', () => {
   const now = new Date(2026, 9, 3, 12, 0, 0).getTime();
   it('bu yıl: gün.ay saat — yıl düşer', () => {

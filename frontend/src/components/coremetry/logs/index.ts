@@ -9,6 +9,7 @@ export type { DisplayOptionsProps } from './DisplayOptions';
 export { LoadStatus } from './LoadStatus';
 export { FieldSidebar, fieldsPanelOpen } from './FieldSidebar';
 export { LogDetailSheet } from './LogDetailSheet';
+export { LogFieldSearch } from './LogFieldSearch';
 export { LogContextSection, CONTEXT_RUNGS } from './LogContextSection';
 export { StackBlock, ExceptionBadge, LogExceptionSection } from './StackBlock';
 export { TraceChip, traceChipView, fmtTraceDuration } from './TraceChip';

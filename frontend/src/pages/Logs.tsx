@@ -23,7 +23,8 @@ import { Chip } from '@/components/ui/Chip';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { IconSparkles } from '@/components/icons';
 import { Pager } from '@/components/Pager';
-import { buildKibanaURL, buildKQLFromFilter } from '@/lib/kibanaLink';
+import { buildKibanaURL } from '@/lib/kibanaLink';
+import { buildKibanaQuery, kibanaColumns } from '@/lib/kibanaQuery';
 import { logsRequestWindow, type LogsRequestWindow } from '@/lib/logsTraceWindow'; // v0.10.690; karar 11 — göreli aralık geri düşüşü
 import type { KibanaSettings } from '@/lib/types';
 import { useLogs, useLogsMyTeam, useLogsScope, useLogsSearchSettings, useLogsTracePreview, logsDocQuery } from '@/lib/queries';
@@ -1037,18 +1038,11 @@ function LogsInner() {
   // v0.9.302 — export what is ALREADY loaded (⋯ menüsünde, v0.10.1498). Zero
   // backend calls; exports what the operator SEES, local narrow included.
   const exportLoaded = (kind: 'csv' | 'ndjson') => {
-    if (kind === 'csv') downloadText(logsToCSV(logs), exportFilename('csv'), 'text/csv;charset=utf-8');
-    else downloadText(logsToNDJSON(logs), exportFilename('ndjson'), 'application/x-ndjson');
+    // 2026-12-31 — ekrandaki sütunlar; açılmış satırın tam dokümanı varsa o yazılır.
+    const rows = logs.map(r => { const f = fullDocs[r.id]; return f && f !== 'error' ? f : r; });
+    if (kind === 'csv') downloadText(logsToCSV(rows, viewCols), exportFilename('csv'), 'text/csv;charset=utf-8');
+    else downloadText(logsToNDJSON(rows), exportFilename('ndjson'), 'application/x-ndjson');
   };
-  // v0.9.574 — Kibana derin linki: servis / trace-id / arama → KQL, pencere →
-  // zaman aralığı. v0.10.1071 / v0.10.1477 — desen ve takım süzgeci KQL'e
-  // çevrilemez (yüklem/değerler sunucuda); "aynı dilim" sözü tutmayacaksa
-  // bağlantı yok. Settings → Kibana boşsa buildKibanaURL null döner.
-  const kibanaHref = (filter.pattern || filter.team || scopeParam) ? null : buildKibanaURL(kibana, {
-    fromNs: from ?? undefined,
-    toNs: to ?? undefined,
-    kql: buildKQLFromFilter({ ...filter, search: compiledSearch }),
-  });
 
   // Commit a new pill set: state + paging + URL in one step. Every
   // pill mutation (add/negate/disable/remove) is an auto-apply —
@@ -1224,6 +1218,19 @@ function LogsInner() {
   const toggleColumn = (id: string) => {
     changeCols(viewCols.includes(id) ? viewCols.filter(c => c !== id) : [...viewCols, id]);
   };
+  // v0.9.574 — Kibana derin linki: servis / trace-id / arama + pencere.
+  // v0.10.1071 / v0.10.1477 — desen ve takım süzgeci taşınamaz (yüklem/değerler
+  // sunucuda); "aynı dilim" sözü tutmayacaksa bağlantı yok. Settings → Kibana
+  // boşsa buildKibanaURL null döner. 2026-12-31 — bağlantının kendi yazıcısı
+  // (KQL ya da Lucene) ve tablonun sütunları; Coremetry sorgusu değişmez.
+  const kibanaHref = useMemo(() => {
+    if (filter.pattern || filter.team || scopeParam) return null;
+    const { language, query } = buildKibanaQuery({ ...filter, pills: filters, lucene: lang === 'lucene' });
+    return buildKibanaURL(kibana, {
+      fromNs: from ?? undefined, toNs: to ?? undefined, kql: query, language,
+      columns: kibanaColumns(viewCols, loadedRows, fields),
+    });
+  }, [filter, filters, scopeParam, lang, kibana, from, to, viewCols, loadedRows, fields]);
   // v0.10.1899 (Log Search Faz 5 dilim 5.2) — paylaşılan link göndericinin
   // gördüğü tabloyu taşır (URL'de olmayan görünüm anahtarları linke eklenir).
   const shareView = useMemo(() => ({ display, sample, cols: viewCols, range }), [display, sample, viewCols, range]);
@@ -1806,6 +1813,8 @@ function LogsInner() {
           onFilterAdd={addFromRow}
           onFilterExclude={excludeFromRow}
           onToggleColumn={toggleColumn}
+          discover /* 2026-12-31 — ms'li zaman, satır içi alan süzme, açık kaynak alanları */
+          onFieldExists={key => existsFromPanel(key, false)}
           onTracePeek={tid => setPeekTraceId(tid)}
           onContextOpen={openContext}
           permalink={l => buildDocPermalink(l, env)}

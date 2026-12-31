@@ -81,6 +81,20 @@ export function detailFields(l: LogRow, needle = ''): DetailField[] {
   return n ? out.filter(f => f.key.toLowerCase().includes(n) || f.value.toLowerCase().includes(n)) : out;
 }
 
+/** Alan süzgeci: anahtar VEYA değerde, harf duyarsız; boş = hepsi. */
+export function filterFieldEntries(entries: [string, string][], needle: string): [string, string][] {
+  const n = needle.trim().toLowerCase();
+  return n ? entries.filter(([k, v]) => k.toLowerCase().includes(n) || v.toLowerCase().includes(n)) : entries;
+}
+
+/** Satırın çekirdek alanları (servis, seviye, trace, span); öznitelik olarak zaten varsa ya da boşsa yazılmaz. */
+export function coreFieldEntries(l: LogRow): [string, string][] {
+  const core: [string, string][] = [
+    ['service.name', l.serviceName ?? ''], ['level', severityLabel(l)], ['trace.id', l.traceId ?? ''], ['span.id', l.spanId ?? ''],
+  ];
+  return core.filter(([k, v]) => v !== '' && !(k in (l.attributes ?? {})) && !(k in (l.resourceAttributes ?? {})));
+}
+
 /** Teknik kanıt (kapalı başlar): kaynak öznitelikleri + belge kimliği. */
 export function technicalFields(l: LogRow): { key: string; value: string }[] {
   const out: { key: string; value: string }[] = [];

@@ -187,7 +187,7 @@ export function fmtNs(ns: number): string {
 // wrappers tsShort / tsDateTime / tsLong / tsCompact / tsMinute. v0.10.2484 —
 // bodies moved to lib/format/time; same names re-exported here.
 export {
-  clock as fmtClock, dateTime as fmtDateTime, tsShort, tsDateTime, tsLong, tsCompact, tsMinute,
+  clock as fmtClock, dateTime as fmtDateTime, tsShort, tsDateTime, tsLong, tsLongMs, tsCompact, tsCompactMs, tsMinute,
 } from './format/time';
 
 // v0.10.1794 — Operator-reported (prod Service › Logs detayı): `timestamp` /

@@ -76,13 +76,18 @@ describe('LogQueryInput — a11y + klavye', () => {
     expect(list.hidden).toBe(true);
   });
 
-  it('boş + odak → Geçmiş; ↓ aktif öğeyi taşır (aria-activedescendant); Esc kapatır, odak kutuda', async () => {
+  // 2026-12-31 (ürün sahibi): liste seçimsiz açılır; eskiden ilk öğe hep seçiliydi.
+  it('boş + odak → Geçmiş, seçim yok; ↓ aktif öğeyi taşır (aria-activedescendant); Esc kapatır, odak kutuda', async () => {
     mount(<Harness />);
     act(() => { input().focus(); });
     await flush();
     const el = input();
     expect(el.getAttribute('aria-expanded')).toBe('true');
     expect(host!.textContent).toContain('Geçmiş');
+    expect(el.getAttribute('aria-activedescendant')).toBeNull();
+    expect(host!.querySelector('[role="option"][aria-selected="true"]')).toBeNull();
+    key('ArrowDown');
+    await flush();
     const first = el.getAttribute('aria-activedescendant');
     expect(first && document.getElementById(first)?.getAttribute('role')).toBe('option');
     key('ArrowDown');
@@ -95,18 +100,69 @@ describe('LogQueryInput — a11y + klavye', () => {
     expect(document.activeElement).toBe(input());
   });
 
-  it('Alanlar: önek → alan önerisi; Enter seçer (aramaz), "alan:" yerleşir, odak kutuda', async () => {
+  it('Alanlar: ↓ ile seçilen öneri Enter ile yerleşir (aramaz), odak kutuda', async () => {
     onSubmit.mockClear();
     mount(<Harness />);
     act(() => { input().focus(); });
     type('lev');
     await flush();
     expect(host!.textContent).toContain('Alanlar');
+    key('ArrowDown');
+    await flush();
     key('Enter');
     await flush();
     expect(input().value).toBe('level:');
     expect(onSubmit).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(input());
+  });
+
+  it('liste açıkken Enter YAZILANI arar, metin değişmez; liste kapanır', async () => {
+    onSubmit.mockClear();
+    mount(<Harness />);
+    act(() => { input().focus(); });
+    type('lev');
+    await flush();
+    expect(input().getAttribute('aria-expanded')).toBe('true');
+    key('Enter');
+    await flush();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(input().value).toBe('lev');
+    expect(input().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('seçimden sonra yazmaya devam edilirse seçim kalkar: Enter arar', async () => {
+    onSubmit.mockClear();
+    mount(<Harness />);
+    act(() => { input().focus(); });
+    type('lev');
+    await flush();
+    key('ArrowDown');
+    await flush();
+    type('leve');
+    await flush();
+    type('log');
+    await flush();
+    expect(host!.querySelector('[role="option"][aria-selected="true"]')).toBeNull();
+    key('Enter');
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(input().value).toBe('log');
+  });
+
+  it('fareyle gezmek seçmez; tık yerleştirir; Home listede gezmez', async () => {
+    onSubmit.mockClear();
+    mount(<Harness />);
+    act(() => { input().focus(); });
+    type('lev');
+    await flush();
+    const opt = host!.querySelector('[role="option"][data-kind="field"]') as HTMLElement;
+    act(() => { opt.dispatchEvent(new MouseEvent('pointermove', { bubbles: true })); });
+    key('Home');
+    await flush();
+    expect(host!.querySelector('[role="option"][aria-selected="true"]')).toBeNull();
+    act(() => { opt.click(); });
+    await flush();
+    expect(input().value).toBe('level:');
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 
   it('Değerler: sunucu araması (debounce, iptal sinyali) → Tab tamamlar', async () => {

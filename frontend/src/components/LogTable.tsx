@@ -9,7 +9,7 @@ import {
 import { highlightSegments } from '@/lib/logFilters';
 import { podOfLog, podEntryOfLog } from '@/lib/logPod';
 import { clusterEntryOfLog } from '@/lib/logCluster'; // v0.10.501 (B4)
-import { tsCompact, tsLong, sevName, sevClass, isoStampLocal } from '@/lib/utils';
+import { tsCompact, tsCompactMs, tsLong, tsLongMs, sevName, sevClass, isoStampLocal } from '@/lib/utils';
 import type { DataTableColumn } from '@/lib/dataTable';
 import { logMessageText } from '@/lib/logMessageText';
 import type { LogRow, LogsLines, LogsDensity, LogsSortKey } from '@/lib/types';
@@ -19,6 +19,8 @@ import { traceHref } from '@/lib/traceHref';
 import { logLineSubjectOf } from '@/lib/logLineSubject'; // v0.10.1291 — ✨ log satırı
 import { AIExplainButton } from './ai/AIExplainButton';
 import { ExceptionBadge, StackBlock } from '@/components/coremetry/logs/StackBlock'; // v0.10.1882
+import { LogFieldSearch } from '@/components/coremetry/logs/LogFieldSearch';
+import { coreFieldEntries, filterFieldEntries } from '@/lib/logDetail';
 import { exceptionStackText } from '@/lib/logException';
 import { IconSparkles } from './icons';
 import { useT, useLang, t, tf, uiT } from '@/lib/i18n'; // v0.10.1338
@@ -106,10 +108,14 @@ function writeDocTab(t: 'table' | 'json') { setRaw(DOC_TAB_KEY, t); }
 // Logs tab) silently omit the buttons.
 // v0.10.945 (tablo standardı T1) — `.kv-table` satırı yerine KeyValue
 // satırı: ⊕/⊖/▤ eylem yuvasında (hover + klavye odağıyla belirir).
-function KvRow({ k, v, onAdd, onExclude, onToggleCol, isCol }: {
+function KvRow({ k, v, colId = k, onAdd, onExclude, onExists, onToggleCol, isCol }: {
   k: string; v: string;
+  /** Sütun eyleminin sütun kimliği; null = bu alandan sütun olmaz. */
+  colId?: string | null;
   onAdd?: (key: string, value: string) => void;
   onExclude?: (key: string, value: string) => void;
+  // 2026-12-31 — "alan var": değerden bağımsız varlık süzgeci (`_exists_:alan`).
+  onExists?: (key: string) => void;
   // v0.9.1215 (Kibana paritesi, dilim 6) — doc-viewer'dan alanı tablo
   // sütunu yap/kaldır. Kibana Discover'ın "Toggle column in table"
   // eylemi; toggleColumn makinesi sayfada zaten vardı, kayıp halka
@@ -120,7 +126,8 @@ function KvRow({ k, v, onAdd, onExclude, onToggleCol, isCol }: {
   // The buttons only render at all when a callback was provided.
   // The KeyValue action slot (hover / focus-within reveal) keeps
   // the list tidy when the operator is just reading.
-  const canFilter = !!(onAdd || onExclude || onToggleCol);
+  const lang = useLang();
+  const canFilter = !!(onAdd || onExclude || onExists || (onToggleCol && colId));
   // Değerler öznitelikler olduğu gibi (tam doğruluk) — eski `.kv-table`
   // değer hücresi gibi monospace. v0.10.1794 — ISO/UTC damga yerel saatte
   // gösterilir, ham dize title'da ve süzgeç eylemlerinde kalır.
@@ -142,9 +149,16 @@ function KvRow({ k, v, onAdd, onExclude, onToggleCol, isCol }: {
             aria-label={uiT('ui.m.filterOut', { a: k, b: v })}
             icon="⊖" />
         )}
-        {onToggleCol && (
+        {onExists && (
           <IconButton variant="bare" size="xs" className="ib-add"
-            onClick={(e) => { e.stopPropagation(); onToggleCol(k); }}
+            onClick={(e) => { e.stopPropagation(); onExists(k); }}
+            tooltip={tf('logs.x.existsTitle', lang, { field: k })}
+            aria-label={tf('logs.x.existsTitle', lang, { field: k })}
+            icon="∃" />
+        )}
+        {onToggleCol && colId && (
+          <IconButton variant="bare" size="xs" className="ib-add"
+            onClick={(e) => { e.stopPropagation(); onToggleCol(colId); }}
             tooltip={isCol ? uiT('ui.m.removeColumn', { a: k }) : uiT('ui.m.addAsColumn', { a: k })}
             aria-label={isCol ? uiT('ui.m.removeColumn', { a: k }) : uiT('ui.m.addAsColumn', { a: k })}
             icon={isCol ? '▣' : '▤'} />
@@ -153,6 +167,10 @@ function KvRow({ k, v, onAdd, onExclude, onToggleCol, isCol }: {
     ) : undefined} />
   );
 }
+
+// Satırın çekirdek alanı → tablonun yerleşik sütunu. trace / span için sütun yok
+// (Trace sütunu sabit çerçevede).
+const CORE_COLUMN: Record<string, string> = { 'service.name': 'service', level: 'level' };
 
 // prettyMaybe — v0.5.323. If the body looks like JSON (first
 // non-whitespace char is { or [) try JSON.parse + re-stringify
@@ -232,7 +250,15 @@ export function LogTable({
   renderTrace,
   groupHeader,
   busy = false,
+  discover = false,
+  onFieldExists,
 }: {
+  /** 2026-12-31 — Loglar sayfası (Discover düzeni): zaman milisaniyeli; açılan
+   *  satırda tam zaman, çekirdek alanlar, alan süzme kutusu ve açık duran kaynak
+   *  alanları. Yalnız /logs verir; tabloyu kullanan diğer yüzeyler değişmez. */
+  discover?: boolean;
+  /** "Alan var" süzgeci (açılan satırın alan eylemi). */
+  onFieldExists?: (key: string) => void;
   /** Yeni sorgunun yanıtı yolda; satırlar önceki sorgudan (soft-wait). */
   busy?: boolean;
   // v0.10.1884 (Log Search Faz 3 dilim 3.5) — grup başlığı: satırdan ÖNCE
@@ -358,13 +384,13 @@ export function LogTable({
   // keeps its width across add/remove. The Trace column joins the set
   // only when its deep-link column is shown.
   const dtColumns = useMemo<DataTableColumn<LogRow>[]>(() => [
-    { id: 'time', label: 'Time', width: 150, keepWidth: true, priority: 1 },
+    { id: 'time', label: 'Time', width: discover ? 168 : 150, keepWidth: true, priority: 1 },
     ...colIds.map(id => id === 'message'
       ? { id: 'message', label: 'Message', width: 480, minWidth: 290, flex: true, priority: 1 }
       : { id, label: COL_LABELS[id] ?? id, width: COL_WIDTHS[id] ?? 140, minWidth: COL_MIN[id] ?? 110, priority: logColumnPriority(id, colIds) }),
     ...(hideTraceColumn ? [] : [TRACE_COL]),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [colKey, hideTraceColumn]);
+  ], [colKey, hideTraceColumn, discover]);
   // v0.10.1833 — sürükle-bırak: primitifin opt-in sırası (v0.10.1516). Model
   // tutulmaz (sıra zaten `columns` prop'unda); değişiklik orta kolonlara
   // indirgenip yalnız gerçekten değiştiyse iletilir.
@@ -464,6 +490,8 @@ export function LogTable({
                 rowLines={rowLines}
                 exceptions={exceptions}
                 renderTrace={renderTrace}
+                discover={discover}
+                onFieldExists={onFieldExists}
               />
               </Fragment>
             );
@@ -512,7 +540,10 @@ function ContextOpenButton({ l, onOpen }: { l: LogRow; onOpen: (pivot: LogRow) =
 function LogRow({
   l, idx, tableId, cols, colIds, highlightTerms, hideTraceColumn, selected, expanded, onClick, extraExpanded,
   onFilterAdd, onFilterExclude, onToggleColumn, onTracePeek, onContextOpen, permalink, rowLines, exceptions = false, renderTrace,
+  discover, onFieldExists,
 }: {
+  discover: boolean;
+  onFieldExists?: (key: string) => void;
   exceptions?: boolean;
   renderTrace?: (l: LogRow) => React.ReactNode;
   l: LogRow;
@@ -543,8 +574,12 @@ function LogRow({
   const ex = exceptions ? l.exception : undefined;
   // Operatör, 2026-12-31: JSON gövdeden yalnız mesaj; ham gövde ipucunda ve açılan satırda.
   const shownBody = useMemo(() => logMessageText(l.body, highlightTerms), [l.body, highlightTerms]);
-  const attrs = Object.entries(l.attributes ?? {});
-  const res = Object.entries(l.resourceAttributes ?? {});
+  const [needle, setNeedle] = useState('');
+  // Alan listesi yalnız açık satırda kurulur; süzme yalnız Loglar sayfasında.
+  const fieldRows = (es: [string, string][]) => (needle ? filterFieldEntries(es.map(([k, v]) => [k, String(v)]), needle) : es);
+  const core = expanded && discover ? fieldRows(coreFieldEntries(l)) : [];
+  const attrs = expanded ? fieldRows(Object.entries(l.attributes ?? {})) : [];
+  const res = expanded ? fieldRows(Object.entries(l.resourceAttributes ?? {})) : [];
   // Doc viewer tab (Discover revamp 7/7). Per-row state — sticky
   // across collapse/re-expand of the same row, which matches how
   // Kibana keeps the doc viewer's last tab.
@@ -614,7 +649,7 @@ function LogRow({
              off-screen log rows — the table > 100 rows hard constraint
              (v0.7.79). v0.10.945 (T6) — tahmin tek sınıftan: `cv-row`. */
           className={`cv-row${selected ? ' row-selected' : ''}${l.severity >= 17 ? ' log-error' : l.severity >= 13 ? ' log-warn' : ''}`}>
-        <td className="mono" title={tsLong(l.timestamp)}>{tsCompact(l.timestamp)}</td>
+        <td className="mono" title={discover ? tsLongMs(l.timestamp) : tsLong(l.timestamp)}>{discover ? tsCompactMs(l.timestamp) : tsCompact(l.timestamp)}</td>
         {colIds.map(id => {
           if (id === 'message') {
             return (
@@ -762,9 +797,10 @@ function LogRow({
                 a copy button. The trace deep-link (extraExpanded)
                 and ±50-context actions sit right of the tab strip
                 so they're reachable from either tab. */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginBottom: 8 }}>
               <TabStrip ariaLabel={t('logs.x.recordView', lang)} value={docTab} onChange={setDocTab} stopPropagation
                 tabs={[{ key: 'table', label: uiT('ui.m.table') }, { key: 'json', label: 'JSON' }]} />
+              {discover && docTab === 'table' && <LogFieldSearch value={needle} onChange={setNeedle} />}
               <div style={{ flex: 1 }} />
               {/* span-event / Oracle satırı logstore'da yok → çevresi okunamaz, düğme yok. */}
               {onContextOpen && !l.origin && <ContextOpenButton l={l} onOpen={onContextOpen} />}
@@ -805,24 +841,33 @@ function LogRow({
                 {/* v0.10.945 (tablo standardı T1) — öznitelikler KeyValue. Detay
                     hücresi `tbody td` tabanından nowrap miras bırakır; etiket
                     sarabilsin (240px sütun) diye liste `normal`e döner. */}
-                {attrs.length > 0 && (
+                {(attrs.length > 0 || discover) && (
                   <KeyValue labelWidth="wide" style={{ whiteSpace: 'normal' }}>
+                    {discover && <KeyValueRow k="@timestamp" v={tsLongMs(l.timestamp)} title={String(l.timestamp)} mono />}
+                    {core.map(([k, v]) => (
+                      <KvRow key={`core:${k}`} k={k} v={v} colId={CORE_COLUMN[k] ?? null}
+                        onAdd={onFilterAdd} onExclude={onFilterExclude} onExists={onFieldExists}
+                        onToggleCol={onToggleColumn} isCol={colIds.includes(CORE_COLUMN[k] ?? '')} />
+                    ))}
                     {attrs.map(([k, v]) => (
                       <KvRow key={k} k={k} v={String(v)}
-                        onAdd={onFilterAdd} onExclude={onFilterExclude}
+                        onAdd={onFilterAdd} onExclude={onFilterExclude} onExists={onFieldExists}
                         onToggleCol={onToggleColumn} isCol={colIds.includes(k)} />
                     ))}
                   </KeyValue>
                 )}
+                {discover && needle.trim() !== '' && core.length === 0 && attrs.length === 0 && res.length === 0 && (
+                  <div role="status" className="cell-muted">{tf('logs.x.noFieldMatch', lang, { needle })}</div>
+                )}
                 {res.length > 0 && (
-                  <details style={{ marginTop: 6 }}>
+                  <details open={discover || undefined} style={{ marginTop: 6 }}>
                     <summary style={{ cursor: 'pointer', fontSize: 11, color: 'var(--text2)' }}>
                       Resource ({res.length})
                     </summary>
                     <KeyValue labelWidth="wide" style={{ whiteSpace: 'normal' }}>
                       {res.map(([k, v]) => (
                         <KvRow key={k} k={k} v={String(v)}
-                          onAdd={onFilterAdd} onExclude={onFilterExclude}
+                          onAdd={onFilterAdd} onExclude={onFilterExclude} onExists={onFieldExists}
                           onToggleCol={onToggleColumn} isCol={colIds.includes(k)} />
                       ))}
                     </KeyValue>

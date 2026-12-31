@@ -31,6 +31,22 @@ export function absTime(ns: number): string {
 }
 export const tsLong = absTime;
 
+/** Mutlak damga, milisaniyeli: "dd.mm.yyyy HH:mm:ss.mmm" (unix-ns); 0 → "—". */
+export function tsLongMs(ns: number): string {
+  return withMs(ns, tsLong);
+}
+/** Unix-ns → tam ms. Ns değeri JS sayısına ~±128 ns ile yuvarlanır; düz bölme tam
+ *  milisaniyeyi bir eksik gösterebilir (".042" → ".041"), yarım µs pay bunu düzeltir. */
+export function nsToMs(ns: number): number {
+  return Math.floor(ns / 1e6 + 0.0005);
+}
+// Saniye ve ms aynı yuvarlanmış andan yazılır (…07.9999 → 08.000).
+function withMs(ns: number, format: (ns: number) => string): string {
+  if (!ns) return NO_DATA;
+  const ms = nsToMs(ns);
+  return `${format(ms * 1e6 + 1000)}.${p3(new Date(ms).getMilliseconds())}`;
+}
+
 /** "HH:mm:ss.mmm" (unix-ns). */
 export function tsShort(ns: number): string {
   if (!ns) return NO_DATA;
@@ -55,6 +71,11 @@ export function tsCompact(ns: number, nowMs: number = Date.now()): string {
   const sameYear = d.getFullYear() === new Date(nowMs).getFullYear();
   if (!sameYear && Math.abs(nowMs - d.getTime()) > COMPACT_YEAR_MS) return absTime(ns);
   return absTime(ns).replace(/^(\d\d\.\d\d)\.\d{4} /, '$1 ');
+}
+
+/** tsCompact, milisaniyeli: "dd.mm HH:mm:ss.mmm". Loglar tablosu: aynı saniyedeki satırların sırası okunur. */
+export function tsCompactMs(ns: number, nowMs?: number): string {
+  return withMs(ns, n => tsCompact(n, nowMs));
 }
 
 /** "dd.mm.yyyy HH:mm" (saniyesiz) — v0.9.660. */

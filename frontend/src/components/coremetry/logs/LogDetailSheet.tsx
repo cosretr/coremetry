@@ -17,13 +17,14 @@ import { KeyValue, KeyValueRow } from '@/components/coremetry/KeyValue';
 import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
 import { StatusBadge } from '@/components/coremetry/StatusBadge';
 import { Button } from '@/components/shadcn/button';
-import { Input } from '@/components/shadcn/input';
 import { CopyButton } from '@/components/CopyButton';
 import { detailFields, plainLogSentence, severityLabel, severityStatus, technicalFields } from '@/lib/logDetail';
 import { fmtClock, isoStampLocal } from '@/lib/utils';
+import { nsToMs } from '@/lib/format/time';
 import { getRaw, setRaw } from '@/lib/storage';
 import type { LogRow } from '@/lib/types';
 import { t, tf, useLang } from '@/lib/i18n';
+import { LogFieldSearch } from './LogFieldSearch';
 
 const TAB_KEY = 'logs.docTab'; // LogTable'ın doküman sekmesi hafızasıyla aynı anahtar
 type DocTab = 'table' | 'json';
@@ -58,8 +59,8 @@ export interface LogDetailSheetProps {
 }
 
 const clockOf = (ns: number) => {
-  const ms = ns / 1e6;
-  return `${fmtClock(ms)}.${String(Math.floor(ms % 1000)).padStart(3, '0')}`;
+  const ms = nsToMs(ns); // tablo ve satır içi ayrıntıyla aynı milisaniye
+  return `${fmtClock(ms)}.${String(ms % 1000).padStart(3, '0')}`;
 };
 
 export function LogDetailSheet({
@@ -116,15 +117,14 @@ export function LogDetailSheet({
               <h3 className="m-0 text-[length:var(--fs-sm)] font-semibold">{t('logs.x.fieldsAria', lang)}</h3>
               <SegmentedControl size="sm" aria-label={t('logs.x.tableJson', lang)} options={TABS.map(o => (o.value === 'table' ? { ...o, label: t(o.label, lang) } : o))} value={tab} onChange={setTab} />
               {tab === 'table' && (
-                <Input className="h-7 w-40 text-[length:var(--fs-sm)] bg-field dark:bg-field" placeholder={t('logs.x.fieldFilterPh', lang)} aria-label={t('logs.x.fieldFilter', lang)}
-                  value={needle} onChange={e => setNeedle(e.target.value)} />
+                <LogFieldSearch value={needle} onChange={setNeedle} />
               )}
             </div>
             {tab === 'table' ? (
               <>
                 <pre className="m-0 max-h-60 overflow-auto rounded-sm border bg-(--bg2) p-2 font-mono text-[length:var(--fs-xs)] break-words whitespace-pre-wrap">{row.body}</pre>
                 <KeyValue labelWidth="wide" data-testid="log-detail-fields">
-                  <KeyValueRow k="@timestamp" v={isoStampLocal(new Date(row.timestamp / 1e6).toISOString()) ?? String(row.timestamp)} title={String(row.timestamp)} />
+                  <KeyValueRow k="@timestamp" v={isoStampLocal(new Date(nsToMs(row.timestamp)).toISOString()) ?? String(row.timestamp)} title={String(row.timestamp)} />
                   {fields.map(f => (
                     <KeyValueRow key={f.key} k={f.key} v={f.value} mono={f.mono} actions={f.actionable ? (
                       <>
