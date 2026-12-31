@@ -34,8 +34,8 @@ import { chartMonoFont, resolveVar } from '@/lib/chart/resolveVar';
 import { useThemeTick } from '@/lib/useThemeTick';
 import { MAX_LABELS, loopNeeded, shouldDraw, thinGraph } from '@/lib/loginTopology/frame';
 import {
-  alongArm, armAngle, boxHit, buildGalaxy, depthOf, labelBox, MAX_ARC, edgeVisible, flowPos, isDarkColor, placeLabels, type Box, type LabelCand, LABEL_CARD_MARGIN, nodeAlpha, nodeRadius, pickBackendLabels, pickLabelSet, project, spinRate,
-  TILT0, TILT_MAX, TILT_MIN, wantsLabel, type Galaxy, type Pt, type View,
+  alongArm, armAngle, boxHit, buildGalaxy, cardFade, depthOf, MAX_ARC, edgeVisible, flowPos, isDarkColor, placeNames, type Box, type Disc, type NameCand,
+  nodeAlpha, nodeRadius, pickBackendLabels, pickLabelSet, project, spinRate, TILT0, TILT_MAX, TILT_MIN, wantsLabel, type Galaxy, type Pt, type View,
 } from '@/lib/loginTopology/galaxy';
 import { seedOfIds } from '@/lib/loginTopology/prng';
 import { bigBangWarp, BH_TOTAL, NO_WARP, type Warp } from '@/lib/loginTopology/eggs'; // v0.10.1977
@@ -105,7 +105,7 @@ function buildNebula(g: Galaxy, col: Colors): HTMLCanvasElement {
   const ctx = c.getContext('2d');
   if (!ctx) return c;
   const U = NEB_PX / (2 * NEB), m = NEB_PX / 2;
-  const k = col.dark ? 1 : 0.92;
+  const k = col.dark ? 1.1 : 1.15;
   halo(ctx, m, m, U * 0.74, col.star, (col.dark ? 0.2 : 0.26) * k);
   halo(ctx, m, m, U * 0.42, col.arm, (col.dark ? 0.12 : 0.26) * k);
   for (let a = 0; a < g.arms; a++) {
@@ -115,7 +115,8 @@ function buildNebula(g: Galaxy, col: Colors): HTMLCanvasElement {
     for (let i = 0; i <= steps; i++) {
       const u = i / steps, r = Math.exp((th0 + (th1 - th0) * u) / g.twist) - 0.18;
       const th = armAngle(g, a, r), x = m + r * Math.cos(th) * U, y = m + r * Math.sin(th) * U;
-      const env = Math.min(1, u / 0.12) * Math.min(1, (1 - u) / 0.22) * (0.45 + 0.55 * Math.min(1, r / 0.6)); // iki uç da söner; kartın arkası sakin
+      const env = Math.min(1, u / 0.12) * Math.min(1, (1 - u) / 0.1)
+        * (0.42 + 0.5 * Math.min(1, r / 0.6) + 0.45 * Math.min(1, Math.max(0, (r - 0.6) / 0.25))); // iki uç da söner; kartın arkası sakin, dış kol dolgun
       const wob = 0.82 + 0.18 * Math.sin(th * 3.1 + a * 2.3); // hafif düzensizlik: şerit değil bulut
       // geniş pus üç adımda bir, üç kat güçlü: çok düşük alfalar 8 bitte halka halka bant bırakıyordu
       if (i % 3 === 0) halo(ctx, x, y, U * (0.06 + 0.075 * r) * wob, r < 0.5 ? col.arm : col.star, 0.066 * env * wob * k);
@@ -172,12 +173,8 @@ interface Frame {
   fadeReady: boolean;
 }
 
-/** Etiketin noktaya göre yeri. */
-interface Slot { slot: number; x: number; y: number; left: boolean }
-/** Aynı anda en çok bu kadar ad (odak hariç): az ama okunur. */
-const MAX_VISIBLE_LABELS = 10;
-/** Tür başına pay: veritabanları tek başına bütün yeri almasın, konu ve servis adları da görünsün. */
-const TIER_QUOTA: Readonly<Record<string, number>> = { gw: 8, bff: 2, db: 3, queue: 2, svc: 2 };
+/** Adın yeri (placeNames) ve son karedeki kutusu. */
+interface Slot { slot: number; box: Box }
 /** Etiket belirme adımı (kare başına). */
 const FADE_STEP = 0.08;
 
@@ -218,8 +215,8 @@ function drawFrame(ctx: CanvasRenderingContext2D, f: Frame): { pos: Pt[]; starPo
   for (let o = 0; o < d.length; o += 5) {
     const p = P(d[o], d[o + 1], d[o + 2]);
     if (p.x < -3 || p.y < -3 || p.x > f.w + 3 || p.y > f.h + 3) continue;
-    ctx.globalAlpha = (0.42 + 0.2 * p.z) * d[o + 3] * tw(d[o + 4]);
-    const s = 0.9 + 0.6 * depthOf(p.z);
+    ctx.globalAlpha = (0.55 + 0.1 * p.z) * d[o + 3] * tw(d[o + 4]);
+    const s = 1.1 + 0.4 * depthOf(p.z);
     ctx.fillRect(p.x, p.y, s, s);
   }
 
@@ -233,36 +230,40 @@ function drawFrame(ctx: CanvasRenderingContext2D, f: Frame): { pos: Pt[]; starPo
     const k = o / 5, focus = hover === nN + k;
     const pop = popState(f.gone.get(nN + k), f.tSec);
     if (pop === null) continue; // patladı: çizilmez, tıklanmaz (starPos null kalır)
+    const cf = cardFade(p.x, p.y, 1, f.avoid);
+    if (cf < 0.05) continue; // kartın arkasında / kenarında
     starPos[k] = p;
     const depth = depthOf(p.z), lit = 0.3 + 0.7 * sv[o + 3];
     // v0.10.1947 — her servis düğüm: biraz daha belirgin (×1,3 boy, ×1,15 opaklık), odakta ×2 ve tam opak
-    ctx.globalAlpha = (pop?.alpha ?? 1) * (focus ? 1 : Math.min(1, (0.35 + 0.6 * lit) * (0.65 + 0.35 * depth) * tw(sv[o + 4], 0.9)));
+    ctx.globalAlpha = cf * (pop?.alpha ?? 1) * (focus ? 1 : Math.min(1, (0.35 + 0.6 * lit) * (0.8 + 0.2 * depth) * tw(sv[o + 4], 0.9)));
     const s = (1 + 1.8 * sv[o + 3]) * g.sizeK * (0.8 + 0.4 * depth) * 1.3 * (focus ? 2 : 1) * (pop?.scale ?? 1);
     if (s < 1.6) { ctx.fillRect(p.x, p.y, s, s); continue; } // küçükler kare (ucuz)
     ctx.beginPath(); ctx.arc(p.x, p.y, s / 2 + 0.3, 0, TAU); ctx.fill();
   }
 
   // düğüm konumları (hafif nefes)
-  const pos = g.nodes.map(nd => P(nd.r + (f.still ? 0 : Math.sin(f.tSec * 0.6 + nd.ph) * 0.004), nd.th, nd.h));
+  const live = f.still ? g.nodes : g.nodes.map(nd => ({ ...nd, r: nd.r + Math.sin(f.tSec * 0.6 + nd.ph) * 0.004 }));
+  const pos = live.map(nd => P(nd.r, nd.th, nd.h));
 
   // v0.10.1989 — tamamen patlamış düğüm (kenar, akış, etiket ve tıklama dışı).
   const dead = (i: number) => popState(f.gone.get(i), f.tSec) === null;
 
   // kenarlar: aynı koldaki bağ düz kiriş değil, kolu izleyen eğri (ekranı kesen çizgi yok)
   const along = (a: number, b: number, t: number) => {
-    const A = g.nodes[a], B = g.nodes[b];
+    const A = live[a], B = live[b]; // nefes alan konum: eğri uçta kırılmaz
     if (A.arm === B.arm) { const q = alongArm(g, A, B, t); return P(q.r, q.th, q.h); }
     const d = Math.atan2(Math.sin(B.th - A.th), Math.cos(B.th - A.th)); // kollar arası: diskin çevresinden kısa yay
     return P(A.r + (B.r - A.r) * t, A.th + d * t, A.h + (B.h - A.h) * t);
   };
   ctx.strokeStyle = col.arm; ctx.lineWidth = 0.8; ctx.lineJoin = 'round';
-  for (const e of g.edges) {
+  const lit = hover >= 0 && hover < nN ? g.edges.map((_, k) => k).filter(k => g.edges[k].a === hover || g.edges[k].b === hover) : [];
+  for (const k of [...g.links, ...lit]) {
+    const e = g.edges[k];
     if (dead(e.a) || dead(e.b)) continue;
     const focus = hover >= 0 && (e.a === hover || e.b === hover);
     if (!edgeVisible(g.nodes[e.a].arm, g.nodes[e.b].arm, focus)) continue;
     const arc = Math.abs(g.nodes[e.a].th - g.nodes[e.b].th);
-    if (!focus && arc > MAX_ARC) continue;
-    ctx.globalAlpha = focus ? 0.75 : (col.dark ? 0.15 : 0.15) * (1 - 0.45 * arc / MAX_ARC) * (0.75 + 0.25 * (pos[e.a].z + pos[e.b].z));
+    ctx.globalAlpha = focus ? 0.75 : 0.11 * (1 - 0.45 * arc / MAX_ARC);
     ctx.beginPath(); ctx.moveTo(pos[e.a].x, pos[e.a].y);
     const m = Math.max(1, Math.ceil(arc / 0.07));
     for (let k = 1; k < m; k++) { const q = along(e.a, e.b, k / m); ctx.lineTo(q.x, q.y); }
@@ -271,6 +272,7 @@ function drawFrame(ctx: CanvasRenderingContext2D, f: Frame): { pos: Pt[]; starPo
 
   // akan noktalar: kol boyunca süzülen küçük ışık + iki soluk iz, hız = kenar ağırlığı × tempo
   ctx.fillStyle = col.flow;
+  const names = [...f.fade.values()]; // akan ışık adın altından geçerken söner
   for (const k of g.flows) {
     const e = g.edges[k];
     if (dead(e.a) || dead(e.b)) continue;
@@ -279,8 +281,10 @@ function drawFrame(ctx: CanvasRenderingContext2D, f: Frame): { pos: Pt[]; starPo
     const back = 0.05 / Math.max(0.3, Math.abs(g.nodes[e.a].th - g.nodes[e.b].th));
     for (let j = 2; j >= 0; j--) {
       const q = along(e.a, e.b, Math.max(0, t - j * back)), depth = depthOf(q.z);
-      if (j === 0) halo(ctx, q.x, q.y, 6, col.flow, (0.3 + 0.25 * depth) * ends * (0.6 + 0.4 * col.flowBoost));
-      ctx.globalAlpha = Math.min(1, (0.7 + 0.3 * depth) * ends * (j === 0 ? 1 : 0.42 / j));
+      if (names.some(n => boxHit(n.box, { l: q.x, r: q.x, t: q.y, b: q.y }, 7))) continue;
+      const cf = cardFade(q.x, q.y, 2, f.avoid);
+      if (j === 0) halo(ctx, q.x, q.y, 6, col.flow, cf * (0.3 + 0.25 * depth) * ends * (0.6 + 0.4 * col.flowBoost));
+      ctx.globalAlpha = cf * Math.min(1, (0.7 + 0.3 * depth) * ends * (j === 0 ? 1 : 0.42 / j));
       ctx.beginPath(); ctx.arc(q.x, q.y, 1.7 - j * 0.35, 0, TAU); ctx.fill();
     }
   }
@@ -303,6 +307,10 @@ function drawFrame(ctx: CanvasRenderingContext2D, f: Frame): { pos: Pt[]; starPo
     }
   }
 
+  // görünen yarıçap (gateway yörüngesi / kuyruk halkası dahil): adlar bunların hiçbirine değmez
+  const discs: Disc[] = [];
+  const radOf = (i: number, r: number) => (g.nodes[i].tier === 'gw' ? r + 5 : g.nodes[i].tier === 'queue' ? r * 1.15 + 0.7 : r);
+
   // düğümler: arkadan öne
   const order = g.nodes.map((_, i) => i).sort((i, j) => (g.nodes[i].tier === 'gw' ? 9 : 0) - (g.nodes[j].tier === 'gw' ? 9 : 0) || pos[i].z - pos[j].z); // gateway hep üstte
   for (const i of order) {
@@ -310,23 +318,27 @@ function drawFrame(ctx: CanvasRenderingContext2D, f: Frame): { pos: Pt[]; starPo
     if (pop === null) continue;
     const nd = g.nodes[i], p = pos[i], depth = depthOf(p.z), focus = i === hover;
     // v0.10.1983 (operatör: "yıldızların çevresinde gölge olmasın, bir tık daha küçük") — hale yok, %85 boy.
-    const r = nodeRadius(nd, depth, focus) * 0.85 * (pop?.scale ?? 1), a = nodeAlpha(nd, depth, focus) * (pop?.alpha ?? 1);
+    const r0 = nodeRadius(nd, depth, focus) * 0.85 * (pop?.scale ?? 1), cf = cardFade(p.x, p.y, radOf(i, r0), f.avoid);
+    if (cf < 0.05) continue; // kart kenarında yarım nokta kalmaz: küçülerek söner
+    const r = r0 * (0.35 + 0.65 * cf);
+    const fa = cf * (pop?.alpha ?? 1), a = nodeAlpha(nd, depth, focus) * fa;
+    discs.push({ i, x: p.x, y: p.y, r: radOf(i, r) });
     // v0.10.1985 (operatör: "noktaların çevresinde hale tekrar olabilir ama daha az") — hale geri, eskinin
     // ~%40 opaklığı ve daha dar yarıçapla (HALO_K).
     // İri noktanın çevresinde zemin renginde ince boşluk: toz ve komşularıyla kaynaşmasın.
-    if (r > 2.6) { ctx.globalAlpha = 0.85 * (pop?.alpha ?? 1); ctx.fillStyle = col.bg; ctx.beginPath(); ctx.arc(p.x, p.y, r + 1.5, 0, TAU); ctx.fill(); }
+    if (r > 2.6) { ctx.globalAlpha = 0.85 * fa; ctx.fillStyle = col.bg; ctx.beginPath(); ctx.arc(p.x, p.y, r + 1.5, 0, TAU); ctx.fill(); }
     if (nd.tier === 'queue') { // kuyruk: turkuaz halka
-      halo(ctx, p.x, p.y, r * 2.2, col.mq, HALO_K * (0.08 + 0.22 * col.glow) * (0.5 + depth));
+      halo(ctx, p.x, p.y, r * 2.2, col.mq, fa * HALO_K * (0.08 + 0.22 * col.glow) * (0.5 + depth));
       ctx.globalAlpha = a; ctx.strokeStyle = col.mq; ctx.lineWidth = 1.4;
       ctx.beginPath(); ctx.arc(p.x, p.y, r * 1.15, 0, TAU); ctx.stroke(); continue;
     }
     if (nd.tier === 'db') { // veritabanı: mor yuvarlak nokta + hafif hale
-      halo(ctx, p.x, p.y, r * 2.2, col.arm, HALO_K * (0.1 + 0.25 * col.glow) * (0.5 + depth));
+      halo(ctx, p.x, p.y, r * 2.2, col.arm, fa * HALO_K * (0.1 + 0.25 * col.glow) * (0.5 + depth));
       ctx.globalAlpha = a; ctx.fillStyle = col.arm;
       ctx.beginPath(); ctx.arc(p.x, p.y, r * 0.9, 0, TAU); ctx.fill(); continue;
     }
     if (nd.tier === 'gw' || nd.weight > 0.55 || focus) {
-      halo(ctx, p.x, p.y, r * 2.8, col.star, HALO_K * (0.12 + 0.3 * col.glow) * (0.35 + 0.65 * nd.weight) * (0.5 + depth));
+      halo(ctx, p.x, p.y, r * 2.8, col.star, fa * HALO_K * (0.12 + 0.3 * col.glow) * (0.35 + 0.65 * nd.weight) * (0.5 + depth));
     }
     ctx.globalAlpha = a; ctx.fillStyle = col.star;
     ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, TAU); ctx.fill();
@@ -343,80 +355,32 @@ function drawFrame(ctx: CanvasRenderingContext2D, f: Frame): { pos: Pt[]; starPo
 
   // etiketler (yalnız isimli kipte ad gelir)
   ctx.font = chartMonoFont(12);
-  const cands: LabelCand[] = [];
-  // Odaktaki noktanın bağlıları: etiket kümesinde olmasalar da adlarıyla, tam opak, yerleşimde önce.
+  // Odaktaki noktanın adı hep, bağlılarınınki (etiket kümesinde olmasalar da) önce; sonra kendiliğinden adlar.
   const linked = new Set(hover >= 0 ? sparkTargets(g, hover) : []);
-  const M = LABEL_CARD_MARGIN;
-  const slotOf = new Map<number, Slot>();
-  const heavy = order.filter(i => !f.gone.has(i) && nodeRadius(g.nodes[i], depthOf(pos[i].z), false) * 0.85 > 3.4);
-  // Odaktaki ad önce yer tutar: temiz tarafa yazılır, başka ad üstüne binmez.
-  const hp = hover >= 0 && hover < nN ? pos[hover] : hover >= nN ? starPos[hover - nN] : null;
-  const hn = hover >= 0 && hover < nN ? g.nodes[hover].name : hover >= nN ? g.starNames[hover - nN] : undefined;
-  let hoverLeft = false;
-  const quiet = [...f.quiet];
-  if (hp && hn) {
-    const at = (left: boolean) => labelBox({ i: hover, x: hp.x, y: hp.y, w: ctx.measureText(hn).width, tier: '', weight: 0, left });
-    const bad = (b: Box) => (b.r > f.w - 4 || b.l < 4 ? 9 : 0) + (f.avoid && boxHit(b, f.avoid) ? 9 : 0)
-      + heavy.filter(o => o !== hover && boxHit(b, { l: pos[o].x - 6, r: pos[o].x + 6, t: pos[o].y - 6, b: pos[o].y + 6 })).length;
-    hoverLeft = bad(at(true)) < bad(at(false));
-    quiet.push(at(hoverLeft));
+  const hn = hover < 0 ? undefined : hover < nN ? g.nodes[hover].name : g.starNames[hover - nN];
+  const cands: NameCand[] = [];
+  const textOf = new Map<number, string>();
+  const want = (i: number, name: string, x: number, y: number, rad: number, tier: string, weight: number, pri?: number) => {
+    textOf.set(i, name);
+    cands.push({ i, x, y, rad, w: ctx.measureText(name).width, tier, weight, pri, slot: f.fade.get(i)?.slot });
+  };
+  for (const d of discs) {
+    const nd = g.nodes[d.i], pri = d.i === hover ? 0 : linked.has(d.i) ? 1 : undefined;
+    if (!nd.name || f.gone.has(d.i) || (W.k !== 1 && pri !== 0)) continue; // S R E sürerken yalnız odağın adı
+    if (pri !== undefined || wantsLabel(nd, f.labels.has(d.i))) want(d.i, nd.name, d.x, d.y, d.r, nd.tier, nd.weight, pri);
   }
-  for (const i of order) {
-    if (i === hover || W.k !== 1) continue; // odağın adı aşağıda; S R E sürerken ad yok
-    const nd = g.nodes[i], depth = depthOf(pos[i].z);
-    if (f.gone.has(i) || !nd.name) continue;
-    const pri = i === hover ? 0 : linked.has(i) ? 1 : undefined;
-    // Gateway'in adı arkada da okunur; diğerleri kendi derinlik kuralıyla.
-    if (pri === undefined && nd.tier !== 'gw' && !wantsLabel(nd, depth, f.labels.has(i))) continue;
-    const c: LabelCand = { i, x: pos[i].x, y: pos[i].y, w: ctx.measureText(nd.name).width, tier: nd.tier, weight: nd.weight, pri };
-    if (i !== hover) {
-      // Temiz yer sırayla aranır (sağ, sol; gateway için çapraz üst/alt da): ekran kenarı, kart, üst çubuk,
-      // durum satırı ve iri noktalar boş kalır. Önceki yer korunur (dönerken titreme olmasın).
-      const big = nd.tier === 'gw', gapX = big ? 10 : 1;
-      const place = (slot: number): LabelCand => {
-        const left = slot % 2 === 1, dy = slot < 2 ? 0 : slot < 4 ? -17 : 17;
-        return { ...c, left, x: pos[i].x + (dy ? 0 : left ? -gapX : gapX), y: pos[i].y + dy };
-      };
-      const fits = (slot: number) => {
-        const b = labelBox(place(slot));
-        return b.l > 8 && b.r < f.w - 8 && b.b < f.h - 6 && !(f.avoid && boxHit(b, f.avoid, M)) && !quiet.some(q => boxHit(b, q, 6))
-          && !heavy.some(o => o !== i && boxHit(b, { l: pos[o].x - 4, r: pos[o].x + 4, t: pos[o].y - 4, b: pos[o].y + 4 }));
-      };
-      const was = f.fade.get(i)?.slot;
-      const slot = [...(was === undefined ? [] : [was]), ...(big ? [0, 1, 2, 3, 4, 5] : [0, 1])].find(fits);
-      if (slot === undefined) continue;
-      Object.assign(c, place(slot)); slotOf.set(i, { slot, x: c.x - pos[i].x, y: c.y - pos[i].y, left: !!c.left });
-    }
-    cands.push(c);
-  }
-  let room = MAX_VISIBLE_LABELS;
-  const used: Record<string, number> = {};
-  const shown = new Set<number>();
-  for (const i of placeLabels(cands, f.avoid)) {
-    if (i === hover) continue;
-    if (!linked.has(i)) {
-      const t = g.nodes[i].tier;
-      if (room <= 0 || (used[t] ?? 0) >= (TIER_QUOTA[t] ?? 2)) continue;
-      room--; used[t] = (used[t] ?? 0) + 1;
-    }
-    shown.add(i);
-    const cur = f.fade.get(i), at = slotOf.get(i);
-    if (!at) continue;
-    f.fade.set(i, { a: f.still || !f.fadeReady ? 1 : cur && cur.slot === at.slot ? Math.min(1, cur.a + FADE_STEP) : FADE_STEP, ...at });
-  }
-  for (const [i, st] of f.fade) {
-    if (!shown.has(i)) { f.fade.delete(i); continue; } // yer kaybeden ad hemen kalkar: iki ad bir an bile üst üste binmez
-    const nd = g.nodes[i], big = nd.tier === 'gw';
-    ctx.globalAlpha = linked.has(i) ? 1 : 0.95 * st.a;
-    ctx.textAlign = st.left ? 'right' : 'left';
-    label(ctx, nd.name ?? '', pos[i].x + st.x + (st.left ? -8 : 8), pos[i].y + st.y + 4, col, big);
-  }
+  const hs = hover >= nN ? starPos[hover - nN] : null;
+  if (hs && hn) want(hover, hn, hs.x, hs.y, 3, 'svc', 1, 0); // v0.10.1949 — üzerine gelince yalnız ad
+  const placed = placeNames(cands, { w: f.w, h: f.h, card: f.avoid, quiet: f.quiet, discs });
+  const shown = new Set(placed.map(p => p.i));
+  for (const i of [...f.fade.keys()]) if (!shown.has(i)) f.fade.delete(i); // yer kaybeden ad hemen kalkar: iki ad üst üste binmez
   ctx.textAlign = 'left';
-  // v0.10.1949 — üzerine gelince yalnız ad (bağlantılı düğüm ya da servis yıldızı)
-  if (hp && hn) {
-    ctx.globalAlpha = 1; ctx.font = chartMonoFont(12);
-    if (hoverLeft) { ctx.textAlign = 'right'; label(ctx, hn, hp.x - 9, hp.y + 4, col, true); ctx.textAlign = 'left'; }
-    else label(ctx, hn, hp.x + 9, hp.y + 4, col);
+  for (const { i, slot, box } of placed) {
+    const cur = f.fade.get(i), now = i === hover || linked.has(i) || f.still || !f.fadeReady;
+    const a = now ? 1 : cur && cur.slot === slot ? Math.min(1, cur.a + FADE_STEP) : FADE_STEP;
+    f.fade.set(i, { a, slot, box });
+    ctx.globalAlpha = a;
+    label(ctx, textOf.get(i) ?? '', box.l, box.t + 11, col, i === hover || (i < nN && g.nodes[i].tier === 'gw'));
   }
   ctx.globalAlpha = 1;
   // v0.10.1978 — yörünge halkası: noktanın çevresinde dönen kesikli halka + üç uydu, Traces süre rengi (--orange).
@@ -505,7 +469,9 @@ export default function TopologyBackdrop({ graph, animated, pace = 0.6, avoidRef
     let w = 0, h = 0, dpr = 1, R = 1;
     let raf = 0, last = 0, prev = performance.now();
     let pos: Pt[] = [];
+    let card: Box | null = null; // son çizimdeki kart kutusu (isabet testi de okur)
     let starPos: (Pt | null)[] = [];
+    let calm = 1; // dönüş çarpanı (odakta küçülür)
     let hover = -1, dragging = false, lx = 0, ly = 0, lt = 0;
     // v0.10.1973 — tık → yıldız: basış konumu/zamanı (sürüklemeden ayırmak için) + son tıklar (hız).
     let sparks: Spark[] = [], downX = 0, downY = 0, downT = 0;
@@ -537,7 +503,7 @@ export default function TopologyBackdrop({ graph, animated, pace = 0.6, avoidRef
     const paint = (tSec: number, still: boolean) => {
       const calm = boxOf(calmRef?.current);
       const quiet: Box[] = [{ l: 0, r: w, t: 0, b: 58 }, ...(calm ? [calm] : [])];
-      const card = avoidRef?.current?.ariaHidden === 'true' ? null : boxOf(avoidRef?.current); // yalnız galaksi kipinde kart yok
+      card = avoidRef?.current?.ariaHidden === 'true' ? null : boxOf(avoidRef?.current); // yalnız galaksi kipinde kart yok
       const key = JSON.stringify([w, h, calm, card]);
       if (mask?.key !== key) mask = { key, c: buildMask(w, h, calm, card) };
       ({ pos, starPos } = drawFrame(ctx, {
@@ -558,7 +524,9 @@ export default function TopologyBackdrop({ graph, animated, pace = 0.6, avoidRef
       if (!dragging && animated) {
         st.angle += st.vel * dt; st.tilt += st.tiltVel * dt;
         const fr = Math.pow(0.12, dt); st.vel *= fr; st.tiltVel *= fr; // bırakınca yavaşça durur
-        st.angle += spinRate(paceRef.current) * dt; // dönüş hızı = throughput temposu
+        // Odakta dönüş yumuşakça yavaşlar: dış halkadaki nokta imlecin altından kaçmaz (on tık, ad okuma).
+        calm += ((hover >= 0 ? 0.06 : 1) - calm) * Math.min(1, dt * 6);
+        st.angle += spinRate(paceRef.current) * calm * dt; // dönüş hızı = throughput temposu
         st.tilt += (TILT0 - st.tilt) * Math.min(1, dt * 0.25); // eğim yavaşça varsayılana döner
       }
       if (sparks.length) sparks = pruneSparks(sparks, (now - t0) / 1000);
@@ -590,7 +558,7 @@ export default function TopologyBackdrop({ graph, animated, pace = 0.6, avoidRef
     };
     const hitAt = (p: { x: number; y: number }) => {
       let best = -1, bd = HOVER_PX;
-      for (let i = 0; i < pos.length; i++) { if (gone.has(i)) continue; const d = Math.hypot(pos[i].x - p.x, pos[i].y - p.y); if (d < bd) { bd = d; best = i; } }
+      for (let i = 0; i < pos.length; i++) { if (gone.has(i) || cardFade(pos[i].x, pos[i].y, 5, card) < 0.05) continue; const d = Math.hypot(pos[i].x - p.x, pos[i].y - p.y) - (galaxy.nodes[i].tier === 'gw' ? 4 : 0); if (d < bd) { bd = d; best = i; } }
       // v0.10.1947 — adı olan servis yıldızları; bağlantılı düğüm 4 px öncelikli
       for (let k = 0; k < starPos.length; k++) {
         const q = starPos[k];
