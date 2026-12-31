@@ -37,11 +37,14 @@ interface IncidentRow {
   resolvedAt?: number;
 }
 
+// unknown: durum okunamadı; "çalışıyor" denmez.
+type OverallStatus = 'operational' | 'degraded' | 'outage' | 'unknown';
+
 interface StatusResp {
   title: string;
   description?: string;
   supportUrl?: string;
-  status: 'operational' | 'degraded' | 'outage';
+  status: OverallStatus;
   checkedAt: string;
   components: ComponentRow[];
   incidents: IncidentRow[];
@@ -197,15 +200,17 @@ function SectionHeading({ children }: { children: React.ReactNode }) {
 }
 
 function Hero({ status, description, checkedAt }: {
-  status: 'operational' | 'degraded' | 'outage';
+  status: OverallStatus;
   description?: string;
   checkedAt: string;
 }) {
   const headline = status === 'operational' ? uiT('ui.m.pubAllOk')
     : status === 'degraded'    ? uiT('ui.m.pubDegraded')
+    : status === 'unknown'     ? uiT('ui.m.pubUnknown')
     :                            uiT('ui.m.pubOutage');
   const accent = status === 'operational' ? 'var(--ok)'
     : status === 'degraded'    ? 'var(--warn)'
+    : status === 'unknown'     ? 'var(--text3)'
     :                            'var(--err)';
   return (
     <div style={{
@@ -215,7 +220,9 @@ function Hero({ status, description, checkedAt }: {
         ? 'rgba(63,185,80,0.08)'
         : status === 'degraded'
           ? 'rgba(245,159,0,0.08)'
-          : 'rgba(255,82,82,0.08)',
+          : status === 'unknown'
+            ? 'var(--bg1)'
+            : 'rgba(255,82,82,0.08)',
       border: `1px solid ${accent}`,
     }}>
       <div style={{
@@ -257,8 +264,8 @@ function Hero({ status, description, checkedAt }: {
   );
 }
 
-function statusLabel(s: 'operational' | 'degraded' | 'outage'): string {
-  return s === 'operational' ? 'Operational' : s === 'degraded' ? 'Degraded' : 'Outage';
+function statusLabel(s: OverallStatus): string {
+  return s === 'operational' ? 'Operational' : s === 'degraded' ? 'Degraded' : s === 'unknown' ? 'No data' : 'Outage';
 }
 
 function ComponentLine({ c, first }: { c: ComponentRow; first: boolean }) {

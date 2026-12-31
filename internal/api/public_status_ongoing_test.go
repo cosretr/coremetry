@@ -12,7 +12,7 @@ func TestPublicStatusCountsAcknowledged(t *testing.T) {
 	if body == "" {
 		t.Fatal("collectPublicStatus bulunamadı: test bayat")
 	}
-	if !strings.Contains(body, ".Ongoing()") || strings.Contains(body, `Status: "open"`) {
+	if !strings.Contains(body, ".Ongoing()") || !strings.Contains(body, "publicComponents(") || strings.Contains(body, `Status: "open"`) {
 		t.Error("durum sayfası çözülmemiş her Problem'i okumalı (ProblemFilter.Ongoing)")
 	}
 }

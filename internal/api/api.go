@@ -5812,60 +5812,10 @@ func (s *Server) collectPublicStatus(ctx context.Context) (publicStatusResp, err
 	if err != nil {
 		return publicStatusResp{}, err
 	}
-	monStatus, _ := s.store.LastMonitorStatus(ctx)
-	openProblems, _ := s.store.ListProblems(ctx, chstore.ProblemFilter{Limit: 500}.Ongoing())
-	openByService := map[string]chstore.Problem{}
-	for _, p := range openProblems {
-		// Track the worst severity per service
-		prev, ok := openByService[p.Service]
-		if !ok || severityRank(p.Severity) > severityRank(prev.Severity) {
-			openByService[p.Service] = p
-		}
-	}
-
-	rank := map[string]int{"operational": 0, "degraded": 1, "outage": 2}
-	worst := "operational"
-	rows := make([]publicComponentRow, 0, len(comps))
-	for _, c := range comps {
-		row := publicComponentRow{ID: c.ID, Name: c.Name, Description: c.Description, Status: "operational"}
-		if c.MonitorID != "" {
-			if last, ok := monStatus[c.MonitorID]; ok {
-				switch last.Status {
-				case "up":
-					row.Status = "operational"
-				case "down":
-					row.Status = "outage"
-					row.Message = last.Message
-				case "degraded":
-					row.Status = "degraded"
-					row.Message = last.Message
-				default:
-					row.Status = "unknown"
-				}
-			} else {
-				row.Status = "unknown"
-				row.Message = "no probe data yet"
-			}
-			// 90-day uptime bar — same source the operator picked.
-			if up, err := s.store.ComponentUptime(ctx, c.MonitorID, 90); err == nil {
-				row.UptimeDays = up
-			}
-		} else if c.ServiceName != "" {
-			if p, ok := openByService[c.ServiceName]; ok {
-				switch p.Severity {
-				case "critical":
-					row.Status = "outage"
-				default:
-					row.Status = "degraded"
-				}
-				row.Message = p.RuleName
-			}
-		}
-		if rank[row.Status] > rank[worst] {
-			worst = row.Status
-		}
-		rows = append(rows, row)
-	}
+	monStatus, monErr := s.store.LastMonitorStatus(ctx)
+	problems, probErr := s.store.ListProblems(ctx, chstore.ProblemFilter{Limit: 500}.Ongoing())
+	rows, worst := publicComponents(comps, publicReads{monStatus, monErr, problems, probErr},
+		func(id string) ([]float64, error) { return s.store.ComponentUptime(ctx, id, 90) })
 
 	// Recent published incidents.
 	pubIncidents, _, err := s.store.ListPublishedIncidents(ctx, 30)

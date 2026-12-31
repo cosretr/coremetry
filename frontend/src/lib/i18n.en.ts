@@ -12556,6 +12556,7 @@ export const EN: Record<string, string> = {
   'ui.m.pubInvestigating': "Investigating",
   'ui.m.pubOngoing': "Ongoing",
   'ui.m.pubOutage': "Major outage in progress",
+  'ui.m.pubUnknown': "Status cannot be confirmed right now",
   'ui.m.publicIncidentPage': "Public incident page",
   'ui.m.query': "Query",
   'ui.m.query2': "+ Query",

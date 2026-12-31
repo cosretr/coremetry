@@ -12454,6 +12454,7 @@ export const TR: Record<string, string> = {
   'ui.m.pubInvestigating': "İnceleniyor",
   'ui.m.pubOngoing': "Sürüyor",
   'ui.m.pubOutage': "Büyük kesinti sürüyor",
+  'ui.m.pubUnknown': "Durum şu anda doğrulanamıyor",
   'ui.m.publicIncidentPage': "Herkese açık durum sayfası",
   'ui.m.query': "Sorgu",
   'ui.m.query2': "+ Sorgu",
