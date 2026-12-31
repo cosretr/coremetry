@@ -72,8 +72,8 @@ func TestMVDDLWithTTLWholeCatalogue(t *testing.T) {
 // İki kurma yolu da (açılış, "Yeniden kur") canlı TTL'den geçer.
 func TestMVCreatePathsUseLiveTTL(t *testing.T) {
 	for file, want := range map[string]string{
-		"cluster.go":     "s.adaptDDL(s.mvDDLWithLiveTTL(ctx, sql))",
-		"mv_coverage.go": "s.adaptDDL(s.mvDDLWithLiveTTL(ctx, s.liveMVDDL(name)))",
+		"cluster.go":     "s.adaptDDL(s.mvDDLLikePeers(ctx, sql))",
+		"mv_coverage.go": "s.adaptDDL(s.mvDDLLikePeers(ctx, s.liveMVDDL(name)))",
 	} {
 		b, err := os.ReadFile(file)
 		if err != nil {
@@ -81,6 +81,63 @@ func TestMVCreatePathsUseLiveTTL(t *testing.T) {
 		}
 		if !strings.Contains(string(b), want) {
 			t.Errorf("%s: %q yok", file, want)
+		}
+	}
+}
+
+// v1.0.34 — kod 122: CREATE eşin kolon listesini (CODEC + kolon TTL'i) taşır.
+func TestMVPeerColumnList(t *testing.T) {
+	const list = "`t` DateTime, `q` AggregateFunction(quantilesTDigest(0.5, 0.9), Int64) CODEC(ZSTD(3)), " +
+		"`d` DateTime64(9, 'U)T,C'), `ex` AggregateFunction(any, String) CODEC(ZSTD(3)) TTL toDate(t) + toIntervalDay(4)"
+	create := func(l string) string {
+		return "CREATE TABLE d.`.inner_id.x` (" + l + ") ENGINE = ReplicatedAggregatingMergeTree('/p', '{replica}') ORDER BY t"
+	}
+	if got := commonColumnList([]string{create(list), create(list)}); got != list {
+		t.Errorf("ortak liste: %s", got)
+	}
+	if got := commonColumnList([]string{create(list), create("`t` DateTime")}); got != "" {
+		t.Errorf("ayrışmış eşler: %s", got)
+	}
+	cols := parseMVColumns(list)
+	want := []mvColumn{
+		{"t", "DateTime", ""},
+		{"q", "AggregateFunction(quantilesTDigest(0.5, 0.9), Int64)", "CODEC(ZSTD(3))"},
+		{"d", "DateTime64(9, 'U)T,C')", ""},
+		{"ex", "AggregateFunction(any, String)", "CODEC(ZSTD(3)) TTL toDate(t) + toIntervalDay(4)"},
+	}
+	if len(cols) != len(want) {
+		t.Fatalf("%d kolon: %+v", len(cols), cols)
+	}
+	for i := range want {
+		if cols[i] != want[i] {
+			t.Errorf("%d: %+v", i, cols[i])
+		}
+	}
+	// Ingest kapısı: fazla, eksik ya da başka tipli durum kolonu geçmez.
+	if err := mvColumnsMatch(want, cols); err != nil {
+		t.Errorf("aynı kolonlar: %v", err)
+	}
+	if mvColumnsMatch(want[:3], cols) == nil || mvColumnsMatch(want, cols[:3]) == nil {
+		t.Error("eksik/fazla kolon kapıdan geçti")
+	}
+	other := append([]mvColumn{}, want...)
+	other[3].Type = "AggregateFunction(anyLast, String)"
+	if mvColumnsMatch(other, cols) == nil {
+		t.Error("farklı durum tipi kapıdan geçti")
+	}
+	if mvColumnsInferred(want, cols) || !mvColumnsInferred(cols[:1], cols[:1]) {
+		t.Error("CODEC/TTL taşıyan liste SELECT'ten çıkarılamaz")
+	}
+	// Açık listesi olmayan (outbound) ve olan (spanmetrics) MV.
+	for _, mv := range []string{"outbound_summary_5m", "spanmetrics_1m"} {
+		ddl := canonicalMVDDL(mv)
+		got := mvDDLWithColumnList(ddl, list)
+		if mvNameFromDDL(got) != mv || strings.Count(got, list) != 1 || mvSelectBody(got) != mvSelectBody(ddl) ||
+			got[strings.Index(got, "ENGINE"):] != ddl[strings.Index(ddl, "ENGINE"):] {
+			t.Errorf("%s:\n%.600s", mv, got)
+		}
+		if again := mvDDLWithColumnList(got, list); again != got {
+			t.Errorf("%s: ikinci uygulama metni değiştirdi", mv)
 		}
 	}
 }

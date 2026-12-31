@@ -19701,9 +19701,21 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Sorun:** MV'nin CREATE'i sabit TTL taşır, saklama ayarı iç tablonun TTL'ini sonradan değiştirir. Bir host'ta eksik kalan
   tablo sabit değerle kurulmaya çalışılınca ClickHouse kod 342 ("differs in TTL") ile reddediyordu; her açılışta yinelenirdi.
   Etkilenen: `trace_summary_5m`, `trace_service_index_5m`, `outbound_summary_5m`, `outbound_summary_1m`.
-- **Karar:** `mvDDLWithLiveTTL` (`mv_live_ttl.go`) CREATE'ten önce diğer host'lardaki TTL'i okur. Açılış ve "Yeniden kur" aynı yoldan geçer.
+- **Karar:** `mvDDLLikePeers` (`mv_live_ttl.go`; v1.0.33'teki adı `mvDDLWithLiveTTL`) CREATE'ten önce diğer host'lardaki TTL'i okur. Açılış ve "Yeniden kur" aynı yoldan geçer.
   Taze kurulumda, ayrışmış TTL'de ya da okuma hatasında metin değişmez.
 - **Reddedilen:** TTL'i saklama ayarından türetmek. Keeper'daki değer ayardan ayrışmış olabilir; ölçüt kümedeki tablodur.
-- **Açık (bu kaydın dışında):** kolon farkı kod 122 verir. İki replikalı kümede görüldü: `spanmetrics_1m/10s/1s` (exemplar kolon TTL'i)
+- **v1.0.33'te açık, v1.0.34'te kapandı (aşağıdaki kayıt):** kolon farkı kod 122 verir. İki replikalı kümede görüldü: `spanmetrics_1m/10s/1s` (exemplar kolon TTL'i)
   ve ağırlık kolonları (`w_*`) sonradan eklenmiş ya da hiç eklenmemiş MV'ler.
 - **Test:** `mv_live_ttl_test.go`; `mv_live_ttl_chsmoke_test.go` iki replikalı küme ister, CI'da atlanır.
+
+## 2026-12-31 — Eksik özet tablosu, diğer host'lardaki kolon listesiyle kurulur (v1.0.34, operatör onayı)
+
+- **Sorun:** exemplar kolon TTL'i (`spanmetrics_1m/10s/1s`) ve sonradan eklenen `w_*` kolonları yalnız iç tabloda değişir. Eksik host'ta
+  kanonik CREATE farklı kolonla gelir, ClickHouse kod 122 ile reddeder.
+- **Karar:** CREATE, diğer host'lardaki Replicated iç tablonun kolon listesini (CODEC + TTL) taşır. Diğer host'larda `w_*` yoksa ağırlıksız metin
+  kurulur; ağırlık göçü sonra hepsini birlikte günceller.
+- **Ingest kapısı:** SELECT'in çıktısı o listeyle aynı ad kümesini ve durum tiplerini vermiyorsa kolonlara dokunulmaz; uymayan bir MV her
+  span yazımını düşürürdü. Host'lar kendi arasında ayrışmışsa da dokunulmaz.
+- **Değişmeyen sınırlar:** bir host kapalıyken tanım okunamaz, o açılışta onarım olmaz. Açılışta kurulan iç tablo diğer host'lardan farklı uuid
+  taşır; bu durumda yerinde ağırlık göçü o MV'yi atlar.
+- **Test:** `TestMVPeerColumnList`; `TestCHSmokeMVPeerColumns` iki replikalı küme ister, CI'da atlanır.
