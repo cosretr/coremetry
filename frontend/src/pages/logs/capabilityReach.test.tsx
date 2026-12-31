@@ -181,14 +181,17 @@ describe('/logs — her yetenek ≤ 1 tık (v0.10.1498)', () => {
 
   // v0.10.1830 — "⤶ sar" Görünüm ▾'e katıldı: satır yüksekliği / yoğunluk /
   // sayfa başına satır 1 tıkta, seçim URL'ye (rh / den / pp) yazılır.
-  it('tablo araç satırı (v0.10.1502/1829): sıra yüzeyde; Görünüm ▾, dışa aktarma ve Columns ▾ 1 tık', async () => {
+  it('tablo araç satırı (v0.10.1502/1829): sıra ve gruplama Görünüm ▾ içinde; dışa aktarma ve Columns ▾ 1 tık', async () => {
     await mountLogs(`/logs?range=${RANGE}`);
     expect(btn('⤶ sar')).toBeFalsy();
-    expect(btn('newest first')).toBeTruthy();
     await click(btn('Display'));
     const dlg = document.querySelector('[role="dialog"][aria-label="Display options"]');
     expect(dlg, 'Görünüm penceresi').not.toBeNull();
     const seg = (name: string, label: string) => [...dlg!.querySelectorAll(`[aria-label="${name}"] button`)].find(b => b.textContent === label) as HTMLButtonElement;
+    // 2026-12-31 — sıra ve gruplama Görünüm ▾'de.
+    await click(seg('Order', '↑ oldest first'));
+    expect(new URLSearchParams(window.location.search).get('asc')).toBe('1');
+    expect(dlg!.querySelector('[data-testid="logs-group-trace"]')).not.toBeNull();
     await click(seg('Density', 'Expanded'));
     expect(new URLSearchParams(window.location.search).get('den')).toBe('expanded');
     await click(seg('Row height · body', '2'));

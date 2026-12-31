@@ -30,12 +30,14 @@ const OFF: Partial<Record<LogsExplainScope, string>> = {
   rows: 'logs.ai.scope.rowsOff', pattern: 'logs.ai.scope.patternOff', service: 'logs.ai.scope.serviceOff',
 };
 
-export function LogsExplainControl({ ctx, surface, scopes = LOGS_EXPLAIN_SCOPES, disabled }: {
+export function LogsExplainControl({ ctx, surface, scopes = LOGS_EXPLAIN_SCOPES, disabled, slim }: {
   ctx: LogsExplainContext;
   surface: LogsExplainSurface;
   /** sunulan kapsamlar (servis sekmesi: sorgu + servis — mockup) */
   scopes?: readonly LogsExplainScope[];
   disabled?: boolean;
+  /** /logs tablo araçları: dar ekranda yalnız "Açıkla" yazar (pages/logs/logsPage.css). */
+  slim?: boolean;
 }) {
   const enabled = useCopilotEnabled();
   const lang = useLang();
@@ -57,8 +59,9 @@ export function LogsExplainControl({ ctx, surface, scopes = LOGS_EXPLAIN_SCOPES,
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
-        <Button variant="secondary" size="sm" disabled={disabled} data-testid="logs-explain" aria-haspopup="dialog">
-          <IconSparkles /> {t('logs.ai.explain', lang)} <span aria-hidden="true">▾</span>
+        <Button variant="secondary" size="sm" disabled={disabled} data-testid="logs-explain" aria-haspopup="dialog"
+          aria-label={slim ? t('logs.ai.explain', lang) : undefined}>
+          <IconSparkles /> {slim ? <><span className="ld-wide">{t('logs.ai.explain', lang)}</span><span className="ld-slim">{t('logs.ai.explainShort', lang)}</span></> : t('logs.ai.explain', lang)} <span aria-hidden="true">▾</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[24rem] max-w-[calc(100vw-2rem)] p-2" data-testid="logs-explain-pop">

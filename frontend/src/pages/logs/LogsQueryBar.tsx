@@ -3,28 +3,13 @@
 // filtrenin arkasında" mockup pinini BİLİNÇLİ olarak geçersiz kılar, bkz.
 // docs/DECISIONS.md).
 //
-// Çubukta YALNIZ sorgunun kendisi: Service · Cluster · KQL · [Search | ↻ HH:MM].
-// Search ile ↻ tek düğme (Kibana "Update" ⇄ "Refresh"): taslak uygulanan
-// süzgeçle aynıyken düğme pencere sonunu gösterir ve tık pencereyi şimdiye
-// taşır; taslak değiştiyse "Search" der ve uygular. Canlı kuyrukta pencere
-// yok → hep "Search". Sağdaki eylem yuvası (PageControls `actions`, telefonda
-// katlanmaz): + Filter ▾ · Live tail · Saved ▾ · Share ▾ · ⋯ — menüler
-// Logs.tsx'te kurulup `menus` olarak gelir. Saf sunum: durum Logs.tsx'te.
-//
-// v0.10.1821 (Log Search Faz 1 dilim 1.5, mockup görünüm 1) — shadcn sayfa
-// dilimi: çubuk coremetry/FilterBar (PageControls bileşimi) üstünde; sorgu
-// kutusu coremetry/logs/LogQueryInput (command listesi: Değerler / Alanlar /
-// Geçmiş, dil rozeti KQL / Lucene); çubuğun ALTINDA akışta konumlu hata
-// satırı (LogQueryErrorLine, role=alert). Süzgeç hapları ayrı satırda kalır
-// (LogsFilterRow) — FilterBar'ın çip listesi bu dilimde boş. ui/ importu
-// ve satır içi stil yok.
-//
-// Liste şablonu FAZ 4 (audit §5.1 Logs satırı) — çubuk artık coremetry/ListPage:
-// arama yuvası KQL kutusu (LogQueryInput, `/` hedefi), süzgeç yuvası Service ·
-// Cluster · + Filter ▾, kayıtlı görünüm Saved ▾ (compact), ikincil eylemler
-// Live tail (K7) · menüler, tek ana düğme Search / ↻ en sağda (K1; canlı
-// kuyrukta hep Search). Sayfa gövdesi (hata satırı, süzgeç satırı, rozetler,
-// alan paneli + histogram + tablo) `children` olarak aynen akar (K5, K10–K12).
+// 2026-12-31 (onaylı mockup docs/frontend/mockups/loglar-discover.html) — iki satır:
+//   1. sorgu kutusu (LogQueryInput) · Servis · Cluster · + Süzgeç · ana düğme (Ara / ↻ / İptal)
+//   2. süzgeç çipleri | Kayıtlı ▾ · Canlı · Doğal dille · Paylaş ▾ · Sıfırla
+// Çubuk coremetry/ListPage yuvalarında; eylemler ListPage'in sağ kümesinde değil 2. satırda
+// (ortak bileşen değişmez). Sorgu hatası (LogQueryErrorLine, role=alert) 1. satırın hemen
+// altında, akışta. Canlı kuyrukta pencere yok → ana düğme hep "Ara". Sayfa gövdesi `children`.
+// Saf sunum: durum Logs.tsx'te. ui/ importu ve satır içi stil yok.
 
 import type { ReactNode } from 'react';
 import { ServicePicker } from '@/components/ServicePicker';
@@ -57,13 +42,17 @@ export interface LogsQueryBarProps {
   onRefresh: () => void;
   /** Taslak uygulanan süzgeçten farklı mı (isDraftDirty + çip taslağı). */
   dirty: boolean;
-  /** Filtre çubuğu FAZ 4 — çip taslağı uygulanmadı: Search'ün solunda işaret. */
-  pending?: boolean;
+  /** Arama yarım saniyeyi aştı (useLongSearch): ana düğme "İptal" olur. */
+  longSearch?: boolean;
+  /** Uçuştaki bütün istekleri iptal et. */
+  onCancel: () => void;
   /** Pencere sonu (ns) — ↻ etiketi; yoksa yalnız ↻. */
   to?: number;
   live: boolean;
   onToggleLive: () => void;
   liveGap: boolean;
+  /** Süzgeç çipleri (LogsFilterRow) — 2. satırın solu. */
+  filterRow: ReactNode;
   /** + Filter ▾ — süzgeç yuvasında Cluster'ın sağında. */
   addFilter: ReactNode;
   /** Saved ▾ (SavedViewsBar compact) — sağ kümenin başı. */
@@ -131,13 +120,30 @@ export function LogsQueryBar(p: LogsQueryBarProps) {
           {p.addFilter}
         </>
       )}
-      saved={p.saved}
-      actions={(
-        <>
-          {/* v0.10.1318 (K3) — canlı kuyruk bir KİP: tint + nabız noktası
-              (.live-on yalnız yerleşim), birincil dolgu değil. v0.10.1821 —
-              shadcn Toggle: açık hâl `pressed` (aria-pressed + data-state=on
-              seçim tinti); koşullu birincil yok. */}
+      primaryAction={(
+        /* Tek birincil (K1/K4), aynı yerde ve aynı genişlikte üç hâl: Ara · ↻ pencere sonu ·
+           İptal. ↻ etiketi sorgulanan an, fetch zamanı değil (cevap 15 sn sunucu
+           önbelleğinden gelebilir, v0.10.440 B3). Taslak değiştiyse hep "Ara". */
+        p.longSearch && !p.dirty ? (
+          <Button className="w-30" onClick={p.onCancel} title={tl('logs.x.cancelQuery', lang)} data-testid="logs-main-cancel">{tl('logs.qb.cancel', lang)}</Button>
+        ) : refreshMode ? (
+          <Button className="w-30" aria-label={tl('logs.qb.refresh', lang)} onClick={p.onRefresh}
+            title={p.to ? tf('logs.qb.refreshTitle', lang, { t: fmtClock(p.to / 1e6) }) : tl('logs.qb.requery', lang)}>
+            ↻{p.to ? ` ${fmtClock(p.to / 1e6)}` : ''}
+          </Button>
+        ) : (
+          <Button className="w-30" onClick={p.onApply} title={tl('logs.qb.enterTip', lang)}>{tl('logs.qb.search', lang)}</Button>
+        )
+      )}>
+      <LogQueryErrorLine lint={p.lint} error={p.queryError} query={p.sentQuery} />
+      {/* 2. satır: çipler solda, sayfa eylemleri sağda (yeri sabit). data-lp-slot: düğme boyu
+          ve rengi liste sayfalarıyla aynı kuraldan (styles/sadeControls.css). */}
+      <div className="ld-acts">
+        <div className="ld-acts-l">{p.filterRow}</div>
+        <div className="ld-acts-r" data-lp-slot="actions">
+          {p.saved}
+          {/* v0.10.1318 (K3) — canlı kuyruk bir KİP: tint + nabız noktası (.live-on yalnız
+              yerleşim), birincil dolgu değil; açık hâl `pressed` (aria-pressed). */}
           <Toggle variant="outline" size="sm" pressed={p.live}
             className={p.live ? 'live-on px-3' : 'px-3'}
             onPressedChange={p.onToggleLive}
@@ -150,30 +156,8 @@ export function LogsQueryBar(p: LogsQueryBarProps) {
             </span>
           )}
           {p.menus}
-        </>
-      )}
-      primaryAction={(
-        /* Tek birincil (K1/K4). ↻ kipinde etiket PENCERE SONU (sorgulanan an),
-           fetch zamanı değil (cevap 15 sn sunucu önbelleğinden gelebilir —
-           v0.10.440 B3). Sağ küme ≤640px'te panele inmez (ListPage). */
-        <span className="search-go">
-          {p.pending && (
-            <span role="status" className="text-xs whitespace-nowrap text-(--warn)" title={tl('fb.pendingTip', lang)}>{tl('fb.pending', lang)}</span>
-          )}
-          {refreshMode ? (
-            <Button aria-label={tl('logs.qb.refresh', lang)} onClick={p.onRefresh}
-              title={p.to ? tf('logs.qb.refreshTitle', lang, { t: fmtClock(p.to / 1e6) }) : tl('logs.qb.requery', lang)}>
-              ↻{p.to ? ` ${fmtClock(p.to / 1e6)}` : ''}
-            </Button>
-          ) : (
-            <Button onClick={p.onApply}>{tl('logs.qb.search', lang)}</Button>
-          )}
-          <kbd className="kbd" title={tl('logs.qb.enterTip', lang)}>
-            Enter <span aria-hidden="true">↵</span>
-          </kbd>
-        </span>
-      )}>
-      <LogQueryErrorLine lint={p.lint} error={p.queryError} query={p.sentQuery} />
+        </div>
+      </div>
       {p.children}
     </ListPage>
   );

@@ -231,17 +231,27 @@ export interface FieldSidebarProps extends FieldActions {
    *  davranış (yerel tercih, geniş ekranda açık). */
   open?: boolean;
   onOpenChange?(open: boolean): void;
+  /** 2026-12-31 (/logs Discover düzeni) — aç/kapa düğmesi panelin DIŞINDA:
+   *  kapalıyken hiçbir şey çizilmez, açıkken « yok. Arama metni korunur. */
+  externalToggle?: boolean;
+}
+
+/** Panelin hatırlanan açık/kapalı hâli (tercih yoksa geniş ekranda açık). */
+export function useFieldsPanel(): [open: boolean, setOpen: (open: boolean) => void] {
+  const wide = useMediaQuery(WIDE_QUERY);
+  const [stored, setStored] = useState<string | null>(() => getRaw(OPEN_KEY));
+  const setOpen = (open: boolean) => { const v = open ? '1' : '0'; setRaw(OPEN_KEY, v); setStored(v); };
+  return [fieldsPanelOpen(stored, wide), setOpen];
 }
 
 export function FieldSidebar({
   fields, fieldsTotal, types, columns, scope, windowTotal, businessFields = [], paused,
   noValues, status, rows = NO_ROWS, canToggleColumn,
-  onToggleColumn, onPillAdd, onPillExclude, onExists, open: openProp, onOpenChange,
+  onToggleColumn, onPillAdd, onPillExclude, onExists, open: openProp, onOpenChange, externalToggle,
 }: FieldSidebarProps) {
   const lang = useLang();
-  const wide = useMediaQuery(WIDE_QUERY);
-  const [stored, setStored] = useState<string | null>(() => getRaw(OPEN_KEY));
-  const open = openProp ?? fieldsPanelOpen(stored, wide);
+  const [ownOpen, setOwnOpen] = useFieldsPanel();
+  const open = openProp ?? ownOpen;
   // v0.10.509 (C5) — "Hatalıyı ayıran": kalıcı; açıkken genişletilen alan için
   // iki fieldstats (hata seçimi + taban). Kapalıyken ek istek yok.
   const [lift, setLift] = useState<boolean>(() => getRaw(LIFT_KEY) === '1');
@@ -250,7 +260,7 @@ export function FieldSidebar({
   const [expanded, setExpanded] = useState<string | null>(null);
   const toggleOpen = () => {
     if (openProp !== undefined) { onOpenChange?.(!openProp); return; } // v0.10.1900 — kontrollü kip
-    const next = open ? '0' : '1'; setRaw(OPEN_KEY, next); setStored(next);
+    setOwnOpen(!open);
   };
   const actions: FieldActions = { onToggleColumn, onPillAdd, onPillExclude, onExists };
 
@@ -292,6 +302,7 @@ export function FieldSidebar({
   }, [known, popular, seen, selectedSet, businessSet, n]);
 
   if (!open) {
+    if (externalToggle) return null;
     return (
       <Button variant="outline" size="xs" onClick={toggleOpen} title={t('logs.x.showFields', lang)}
         className="h-21 w-6 self-start p-0 [writing-mode:vertical-rl]">
@@ -347,7 +358,7 @@ export function FieldSidebar({
           title={t('logs.x.liftTitle', lang)}>
           {t('logs.x.liftBtn', lang)}
         </Button>
-        <Button variant="outline" size="icon-xs" aria-label={t('logs.x.hideFields', lang)} title={t('logs.x.hideFields', lang)} onClick={toggleOpen}>«</Button>
+        {!externalToggle && <Button variant="outline" size="icon-xs" aria-label={t('logs.x.hideFields', lang)} title={t('logs.x.hideFields', lang)} onClick={toggleOpen}>«</Button>}
       </div>
 
       {business.length > 0 && (

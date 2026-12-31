@@ -48,6 +48,8 @@ export interface LogsFilterRowProps {
   filters: LogFilter[];
   /** Taslaktaki her hap için "uygulanmadı" işareti. */
   pending: boolean[];
+  /** Taslakta uygulanmamış değişiklik var (silinen çip dahil): "uygulanmadı" işareti. */
+  unapplied?: boolean;
   /** Hap satırının her eylemi taslağa: güncelleyici (sıra korunur). */
   onPills: (update: (cur: LogFilter[]) => LogFilter[]) => void;
   /** Search ile aynı yol (⌘Enter / Ctrl+Enter). */
@@ -91,7 +93,7 @@ export function LogsFilterRow(p: LogsFilterRowProps) {
   const suggestTeam = !filter.team && !!p.myTeamName && !p.teamGate;
   const unpinned = filters.filter(f => !f.pinned).length;
   const any = !!p.scope || !!filter.traceId || !!filter.pattern || !!filter.team || filter.hasTrace
-    || filters.length > 0 || suggestTeam || !!p.traceHint || !!compiledSearch;
+    || filters.length > 0 || suggestTeam || !!p.traceHint || !!compiledSearch || !!p.unapplied;
   const removeAt = (i: number) => {
     const gone = filters[i];
     if (!gone) return;
@@ -188,6 +190,9 @@ export function LogsFilterRow(p: LogsFilterRowProps) {
         );
       })}
         <>
+          {p.unapplied && (
+            <span role="status" className="text-xs whitespace-nowrap text-(--warn)" title={tl('fb.pendingTip', lang)}>{tl('fb.pending', lang)}</span>
+          )}
           {unpinned > 0 && (
             <Button variant="ghost" size="xs" onClick={clearAll}
               title={tl('logs.x.clearTitle', lang)}>

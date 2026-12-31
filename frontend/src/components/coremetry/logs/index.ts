@@ -7,7 +7,7 @@ export type { LogQueryErrorLineProps } from './LogQueryErrorLine';
 export { DisplayOptions } from './DisplayOptions';
 export type { DisplayOptionsProps } from './DisplayOptions';
 export { LoadStatus } from './LoadStatus';
-export { FieldSidebar, fieldsPanelOpen } from './FieldSidebar';
+export { FieldSidebar, fieldsPanelOpen, useFieldsPanel } from './FieldSidebar';
 export { LogDetailSheet } from './LogDetailSheet';
 export { LogFieldSearch } from './LogFieldSearch';
 export { LogContextSection, CONTEXT_RUNGS } from './LogContextSection';

@@ -19764,3 +19764,23 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - Yer: Logs "Sıfırla" ve "Dışa aktar" açıkta; Clusters "Tüm kolonlar" tablonun üstünde; ayar formlarında Kaydet sağda; Runbook'ta Kaydet hep
   görünür ve Sil'den ayrı; boş SLO / Runbook / Pano ekranında oluşturma düğmesi; SQL ifadesinde Trace'ler grubun sonunda.
 - Dokunulmayan: Hatalar sayfaları, "Runbook AI" (kapalı Teknik kanıtta, v0.10.2127), Pano'da Sil'in yeri (v0.9.1006).
+
+## 2026-12-31 — Loglar sayfası: Discover düzeni
+
+Operatör `docs/frontend/mockups/loglar-discover.html` taslağını onayladı ("örnekteki gibi yap").
+
+- **Beş satır, yapışkan şerit yok.** 1) sorgu kutusu, servis, cluster, süzgeç ekle, ana düğme. 2) solda süzgeç çipleri, sağda
+  Kayıtlı, Canlı takip, Doğal dille, Paylaş, Sıfırla. 3) hacim grafiğinin başlığı: kayıt sayısı, seviye çipleri, hata oranı, kırılım,
+  Grafiği gizle. 4) alan listesi düğmesi, Loglar / Desenler / Şablonlar, sağda tablo araçları. 5) yüklü satırlarda süzme, yalnız kritik
+  hatalar, yükleme özeti, klavye simgesi.
+- **Ana düğme üç hâlde aynı yerde ve aynı genişlikte:** Ara, ↻ saat, İptal. İptal yalnız arama yarım saniyeyi aşınca çıkar. Enter her
+  zaman arar; etiketi düğmeden klavye ipuçlarına taşındı.
+- **Sıra ve "Trace'e göre grupla" Görünüm menüsünde** (operatör kararı). Gruplama açıkken satırda kaldırılabilir çip durur.
+- **Dört yükleme çipi yerine tek özet** (operatör kararı): "1/2 yükleniyor · İptal", bitince en uzun işin süresi. Hatada işin adı açıkta;
+  iş iş süreler özete tıklayınca açılır.
+- **Grafik ve alan listesi tercihi tarayıcıda hatırlanır** (`logs.hist.hidden`, `logs.fieldsPanel.open`), URL'ye girmez. Grafik gizliyken
+  aynı tek istek sürer, çünkü seviye sayıları ondan gelir. Yeni Elasticsearch isteği eklenmedi.
+- **Dar yerde öncelik:** seviye çipleri kısa sayı gösterir, tam sayı ipucundadır. Çubuk aralığı 1600 px altında, INFO ve DEBUG sayıları
+  alan listesi açık 1350 px ve altında ipucuna iner.
+- Yerleşim CSS'i sayfayla yüklenen `pages/logs/logsPage.css` dosyasında; giriş CSS bütçesi (60 KB) yükselmedi. Ortak parçalar
+  (`LogsHistogram`, `FieldSidebar`, `LogsExplainControl`) yeni hâli yalnız seçmeli prop'la alır; servis sekmesi değişmedi.

@@ -109,9 +109,8 @@ describe('K3 — durum birincil dolgu değil (v0.10.1318)', () => {
     // ◆ With trace → + Filter ▾ (LogsActionsMenus), Live → LogsQueryBar.
     // İkisi de `active` ile, koşullu birincil yok.
     for (const [rel, needle] of [
-      // v0.10.1830 — "⤶ sar" Görünüm ▾'e katıldı (gövde satır yüksekliği);
-      // araç satırı shadcn, anahtar kalmadı — koşullu birincil de yok.
-      ['pages/logs/LogsTableToolbar.tsx', 'p.onToggleAsc'],
+      // 2026-12-31 — sıra Görünüm ▾'e katıldı; satırdaki tek anahtar "Yalnız kritik hatalar".
+      ['pages/logs/LogsTableToolbar.tsx', 'pressed={p.critOnly}'],
       ['pages/logs/LogsActionsMenus.tsx', 'active={p.hasTrace}'],
       ['pages/logs/LogsQueryBar.tsx', 'pressed={p.live}'], // v0.10.1821 — shadcn Toggle
     ] as const) {

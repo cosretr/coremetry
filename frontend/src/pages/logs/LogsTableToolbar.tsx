@@ -1,16 +1,14 @@
-// LogsTableToolbar — v0.10.1502 (/logs Kibana-Discover dilim 4; operatör
-// onaylı taslak 2026-10-24).
-//
-// Tablonun hemen üstündeki TEK araç satırı: yerel daraltma kutusu (v0.9.294 —
-// yalnız yüklenmiş satırlar, yeni sorgu YOK) · Columns ▾ · Görünüm ▾ · sıra ·
-// dışa aktarma ⋯. Hepsi tabloya etki eder, o yüzden tablonun yanında; sayfa
-// düzeyi eylemler sorgu çubuğunda kalır. Saf sunum: durum Logs.tsx'te.
-//
-// v0.10.1830 (Log Search Faz 1 dilim 1.7) — shadcn dilimi (ui/ importu ve
-// satır içi stil yok). "⤶ sar" anahtarı Görünüm ▾ içindeki gövde satır
-// yüksekliğine katıldı (Otomatik = sarılı; mockup görünüm 1): düğmenin
-// tarayıcı tercihi (`logs.wrap`) URL'de `rh` yokken varsayılanı belirler.
+// LogsTableToolbar — v0.10.1502 (/logs Kibana-Discover dilim 4). 2026-12-31
+// (onaylı mockup docs/frontend/mockups/loglar-discover.html): tablonun üstünde
+// İKİ satır.
+//   LogsTableTools — görünüm anahtarının sağı: Logları açıkla · Sütunlar ▾ ·
+//                    Görünüm ▾ (sıra ve gruplama da onda) · Dışa aktar ▾.
+//   LogsLoadedRow  — yüklü satırlar: yerel daraltma (v0.9.294, yeni sorgu YOK),
+//                    eşleşme notu, "Yalnız kritik hatalar", kaldırılabilir
+//                    "Trace'e göre" çipi; sağda yükleme özeti ve klavye simgesi.
+// Saf sunum: durum Logs.tsx'te. ui/ importu ve satır içi stil yok.
 import type { ReactNode, RefObject } from 'react';
+import { X } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
 import { Toggle } from '@/components/shadcn/toggle';
@@ -19,8 +17,35 @@ import { LogsExportMenu } from './LogsActionsMenus';
 import { count } from '@/lib/format/number';
 import { t, tf, useLang } from '@/lib/i18n';
 
-export interface LogsTableToolbarProps {
-  /** Yüklenmiş satır sayısı (0 → daraltma kutusu çizilmez). */
+export interface LogsTableToolsProps {
+  /** "Logları açıkla" (LogsExplainControl). */
+  explain?: ReactNode;
+  columns: string[];
+  fields: string[];
+  fieldsTotal?: number;
+  onColumns: (next: string[]) => void;
+  /** Görünüm ▾ (coremetry/logs/DisplayOptions). */
+  display: ReactNode;
+  /** Dışa aktarılacak (yüklü + daraltılmış) satır sayısı. */
+  exportCount: number;
+  onExport: (kind: 'csv' | 'ndjson') => void;
+}
+
+export function LogsTableTools(p: LogsTableToolsProps) {
+  const lang = useLang();
+  return (
+    // data-lp-slot: liste sayfalarının düğme boyu (32 px hap, styles/sadeControls.css).
+    <div className="ld-tools" data-lp-slot="viewOptions" role="toolbar" aria-label={t('logs.tb.aria', lang)}>
+      {p.explain}
+      <LogsColumnPicker columns={p.columns} fields={p.fields} fieldsTotal={p.fieldsTotal} onChange={p.onColumns} />
+      {p.display}
+      <LogsExportMenu exportCount={p.exportCount} onExport={p.onExport} />
+    </div>
+  );
+}
+
+export interface LogsLoadedRowProps {
+  /** Yüklenmiş satır sayısı (0 → daraltma kutusu devre dışı). */
   loadedCount: number;
   /** Daraltma sonrası görünen satır. */
   shownCount: number;
@@ -28,46 +53,31 @@ export interface LogsTableToolbarProps {
   onNarrow: (v: string) => void;
   narrowRef: RefObject<HTMLInputElement | null>;
   /** v0.10.1882 — "Yalnız kritik hatalar" (yüklenen örnekte; kaynak tükenmesi ya da FATAL). */
-  critOnly?: boolean;
+  critOnly: boolean;
   /** Örnekte exception özeti var mı (yoksa düğme çizilmez — CH log yolu). */
-  critAvailable?: boolean;
-  onCritOnly?: (v: boolean) => void;
-  /** v0.10.1884 — "Trace'e göre grupla" (URL `group=trace`; yüklenen örnek içinde). */
-  groupByTrace?: boolean;
-  onGroupByTrace?: (v: boolean) => void;
-  columns: string[];
-  fields: string[];
-  fieldsTotal?: number;
-  onColumns: (next: string[]) => void;
-  /** Görünüm ▾ (coremetry/logs/DisplayOptions) — Columns'ın sağında. */
-  display: ReactNode;
-  /** v0.10.1834 — akışlı yükleme göstergesi (coremetry/logs/LoadStatus);
-   *  sağ grubun başında: çip genişliği değişse de düğmeler yerinde kalır. */
-  status?: ReactNode;
-  live: boolean;
-  asc: boolean;
-  onToggleAsc: () => void;
-  onExport: (kind: 'csv' | 'ndjson') => void;
-  /** 2026-12-19 (S16) — "✨ Logları açıkla" (LogsExplainControl); sağ grubun başında. */
-  explain?: ReactNode;
+  critAvailable: boolean;
+  onCritOnly: (v: boolean) => void;
+  /** Gruplama açık (Görünüm ▾'den): kaldırılabilir çip. */
+  grouped: boolean;
+  onUngroup: () => void;
+  /** Yükleme özeti (coremetry/logs/LoadStatus) ve klavye simgesi. */
+  children?: ReactNode;
 }
 
-export function LogsTableToolbar(p: LogsTableToolbarProps) {
-  // 2026-12-19 audit S9 (D6 a) — araç çubuğu kabuğu TR + EN katalogdan.
+export function LogsLoadedRow(p: LogsLoadedRowProps) {
   const lang = useLang();
   const loaded = count(p.loadedCount, lang);
   const shown = count(p.shownCount, lang);
+  const note = p.shownCount === 0 ? 'ld-note is-warn' : 'ld-note';
   return (
-    <div className="ld-tbar" role="toolbar" aria-label={t('logs.tb.aria', lang)}>
+    <div className="ld-loaded">
       {/* v0.9.294 — narrow within results: it says LOADED in the placeholder
           because it filters the rows already in the page; it does not
-          re-query. At 10B docs/day the cheapest query is the one you don't send. */}
-      {/* v0.10.24xx (CLS) — süzgeç kutusu ve grupla düğmesi satırlar gelmeden de
-          çizilir (devre dışı): sonradan belirmeleri sağ öbeği alt satıra itip
-          tabloyu kaydırıyordu. */}
+          re-query. At 10B docs/day the cheapest query is the one you don't send.
+          Satırlar gelmeden de çizilir (devre dışı): sonradan belirmesi satırı kaydırırdı. */}
       <Input
         ref={p.narrowRef}
-        className="ld-narrow h-7 bg-field dark:bg-field"
+        className="ld-narrow bg-field dark:bg-field"
         value={p.narrow}
         disabled={p.loadedCount === 0}
         aria-label={t('logs.tb.narrowAria', lang)}
@@ -76,55 +86,26 @@ export function LogsTableToolbar(p: LogsTableToolbarProps) {
         title={t('logs.tb.narrowTitle', lang)} />
       {p.loadedCount > 0 && p.narrow.trim() && (
         <>
-          <span className={p.shownCount === 0 ? 'ld-tbar-note is-warn' : 'ld-tbar-note'}>
-            {tf('logs.tb.narrowMatch', lang, { n: shown, total: loaded })}
-          </span>
-          <Button variant="ghost" size="sm" onClick={() => p.onNarrow('')}>{t('logs.tb.clear', lang)}</Button>
+          <span className={note}>{tf('logs.tb.narrowMatch', lang, { n: shown, total: loaded })}</span>
+          <Button variant="ghost" size="xs" onClick={() => p.onNarrow('')}>{t('logs.tb.clear', lang)}</Button>
         </>
       )}
-      {p.critAvailable && p.onCritOnly && (
-        <Toggle variant="outline" size="sm" pressed={!!p.critOnly} onPressedChange={p.onCritOnly} className="px-3"
-          data-testid="logs-crit-only"
-          title={t('logs.tb.critTitle', lang)}>
+      {p.critAvailable && (
+        <Toggle variant="outline" size="sm" pressed={p.critOnly} onPressedChange={p.onCritOnly} className="px-3"
+          data-testid="logs-crit-only" title={t('logs.tb.critTitle', lang)}>
           {t('logs.tb.crit', lang)}
         </Toggle>
       )}
       {p.critOnly && p.loadedCount > 0 && (
-        <span className={p.shownCount === 0 ? 'ld-tbar-note is-warn' : 'ld-tbar-note'} data-testid="logs-crit-note">
-          {tf('logs.tb.critNote', lang, { n: shown, total: loaded })}
+        <span className={note} data-testid="logs-crit-note">{tf('logs.tb.critNote', lang, { n: shown, total: loaded })}</span>
+      )}
+      {p.grouped && (
+        <span className="trace-lock ld-group" data-testid="logs-group-chip" title={tf('logs.tb.groupNote', lang, { n: loaded })}>
+          {t('logs.tb.grouped', lang)}
+          <Button variant="ghost" size="icon-xs" onClick={p.onUngroup} aria-label={t('logs.tb.ungroup', lang)} title={t('logs.tb.ungroup', lang)}><X /></Button>
         </span>
       )}
-      {!p.live && p.onGroupByTrace && (
-        <Toggle variant="outline" size="sm" pressed={!!p.groupByTrace} onPressedChange={p.onGroupByTrace} className="px-3"
-          disabled={p.loadedCount === 0}
-          data-testid="logs-group-trace"
-          title={t('logs.tb.groupTitle', lang)}>
-          {t('logs.tb.group', lang)}
-        </Toggle>
-      )}
-      {p.groupByTrace && p.loadedCount > 0 && (
-        <span className="ld-tbar-note" data-testid="logs-group-note">{tf('logs.tb.groupNote', lang, { n: loaded })}</span>
-      )}
-      <span className="ld-tbar-right">
-        {p.explain}
-        <LogsColumnPicker columns={p.columns} fields={p.fields} fieldsTotal={p.fieldsTotal} onChange={p.onColumns} />
-        {p.display}
-        {/* v0.9.295 — sort direction; hidden in live tail (the stream is by
-            definition newest-arriving). Flipping returns to page one — the
-            keyset cursor is tied to its direction. */}
-        {!p.live && (
-          <Button variant="secondary" size="sm" onClick={p.onToggleAsc}
-            title={t(p.asc ? 'logs.tb.ascTitle' : 'logs.tb.descTitle', lang)}>
-            {t(p.asc ? 'logs.tb.asc' : 'logs.tb.desc', lang)}
-          </Button>
-        )}
-        <LogsExportMenu exportCount={p.shownCount} onExport={p.onExport} />
-      </span>
-      {/* v0.10.24xx (CLS) — yükleme durumu kendi satırında (sağa yaslı): sağ
-          öbeğin içindeyken Inter yüklenince öbek iki satıra sarılıp tabloyu
-          ~38 px itiyordu (/logs CLS ~0,2). Satır baştan var; çip yuvaları
-          LoadStatus'ta sabit. */}
-      {p.status && <span className="ld-tbar-status">{p.status}</span>}
+      <span className="ld-loaded-r">{p.children}</span>
     </div>
   );
 }

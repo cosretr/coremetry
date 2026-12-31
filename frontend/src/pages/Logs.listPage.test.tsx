@@ -199,15 +199,14 @@ describe('/logs liste şablonu pini (FAZ 4)', () => {
     const names = new Set<string>();
     host!.querySelectorAll<HTMLElement>('button, input, select, a[href], [role="tab"]').forEach(el => {
       const n = el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.textContent?.trim() || el.getAttribute('title') || el.tagName;
-      names.add(`${el.tagName.toLowerCase()}:${n.replace(/\d{1,2}:\d\d(:\d\d)?/g, 'HH:MM')}`);
+      names.add(`${el.tagName.toLowerCase()}:${n.replace(/^✓ .*/, '✓ süre').replace(/\d{1,2}:\d\d(:\d\d)?/g, 'HH:MM')}`);
     });
     expect([...names].sort()).toMatchInlineSnapshot(`
       [
         "a:system stats",
         "button:+ Filter ▾",
         "button:3 Oct 2025 HH:MM → 3 Oct 2025 HH:MM▾",
-        "button:All0",
-        "button:Cancel query",
+        "button:All",
         "button:Clear",
         "button:Clear all",
         "button:Cluster — not sorted. Click: sort by this field; Shift+click: add a sort key",
@@ -219,9 +218,10 @@ describe('/logs liste şablonu pini (FAZ 4)', () => {
         "button:ERROR0",
         "button:Export ▾",
         "button:Filter menu: http.status",
-        "button:Group by trace",
+        "button:Hide chart",
         "button:INFO0",
         "button:KQL ⓘ",
+        "button:Keyboard shortcuts",
         "button:Logs",
         "button:Operator: equals",
         "button:Patterns",
@@ -238,6 +238,7 @@ describe('/logs liste şablonu pini (FAZ 4)', () => {
         "button:Search — opens the command palette (⌘K)",
         "button:Service — not sorted. Click: sort by this field; Shift+click: add a sort key",
         "button:Share ▾",
+        "button:Show field panel",
         "button:Table options",
         "button:Templates",
         "button:Theme: Legacy — choose a theme",
@@ -246,9 +247,8 @@ describe('/logs liste şablonu pini (FAZ 4)', () => {
         "button:Value: 500",
         "button:WARN0",
         "button:Zoom out (2×)",
-        "button:ƒ Fields",
-        "button:↓ newest first",
         "button:▶ Live tail",
+        "button:✓ süre",
         "input:Filter loaded rows",
         "input:Search… (KQL: level:error and service.name:"orders-api")",
         "input:Service…",
