@@ -8,7 +8,7 @@
 // edilebilsin (vitest node ortamı). Emsal: lib/inboxUrl.ts (v0.8.291).
 //
 // Biçim:
-//   trace | problem | anomaly | runbook | exception
+//   trace | problem | anomaly | runbook | exception | profile
 //       → "<kind>:<encodeURIComponent(id)>"
 //   service-health  → "service-health:<enc(service)>:<fromNs>:<toNs>"
 //   (2026-12-19, AI girişleri denetimi S15, D8 a — üreticisi kalmayan span /
@@ -70,6 +70,7 @@ export const AI_KINDS = [
   'log',       // v0.10.1291 — tek log satırını açıkla
   'endpoint',  // v0.10.1367 — endpoint "CoSRE'ye sor" (sohbet ön-getirmesiyle)
   'metric_panel', // v0.10.1435 — panelden "Bu grafiği açıkla" (Metrics / Explore / dashboard)
+  'profile',
 ] as const;
 
 export type AIKind = typeof AI_KINDS[number];
@@ -156,7 +157,7 @@ function safeDecode(s: string): string {
 // özne parametresi (AIDrawerBody) her zaman KANONİK uzun biçimdir.
 // v0.10.743 — harita genişledi: problem (Inbox ?problem=), exception
 // (/problems ?exc= = fingerprint). 2026-12-19 (S15) — span / incident kalktı.
-const SELF_PARAM: Partial<Record<AIKind, string>> = { trace: 'id', problem: 'problem', exception: 'exc' };
+const SELF_PARAM: Partial<Record<AIKind, string>> = { trace: 'id', problem: 'problem', exception: 'exc', profile: 'id' };
 
 /** Bu kind sayfa kimliğinden çözülebiliyorsa o parametrenin adı. */
 export function aiSelfParam(kind: string): string | null {
@@ -335,6 +336,7 @@ export function aiSubjectTitle(s: AISubject, lang: Lang = currentLang()): string
     case 'log':            return t('ai.askCosre', lang); // v0.10.1291
     case 'endpoint':       return t('ai.askCosre', lang); // v0.10.1367
     case 'metric_panel':   return t('ai.askCosre', lang); // v0.10.1435
+    case 'profile':        return t('ai.askCosre', lang);
   }
 }
 
@@ -350,6 +352,7 @@ const TOPIC: Partial<Record<AIKind, string>> = {
   log: 'Log satırını açıkla',         // v0.10.1338
   endpoint: 'Endpoint analizi',       // v0.10.1367
   metric_panel: 'Grafiği açıkla',     // v0.10.1435
+  profile: 'Profil yorumu',
 };
 export function aiSubjectTopic(s: AISubject): string {
   return TOPIC[s.kind] ?? aiSubjectTitle(s, 'tr');

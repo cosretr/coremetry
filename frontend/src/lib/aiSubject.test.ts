@@ -15,6 +15,7 @@ const CASES: Array<{ name: string; subject: AISubject; param: string }> = [
   { name: 'trace',     subject: { kind: 'trace', id: '1b67a4f0c9de' },     param: 'trace:1b67a4f0c9de' },
   { name: 'problem',   subject: { kind: 'problem', id: 'p-42' },           param: 'problem:p-42' },
   { name: 'anomaly',   subject: { kind: 'anomaly', id: 'an-9' },           param: 'anomaly:an-9' },
+  { name: 'profile',   subject: { kind: 'profile', id: 'ab12' },           param: 'profile:ab12' },
   { name: 'runbook',   subject: { kind: 'runbook', id: 'p-42' },           param: 'runbook:p-42' },
   { name: 'exception', subject: { kind: 'exception', id: 'fp0badc0ffee' }, param: 'exception:fp0badc0ffee' },
   {

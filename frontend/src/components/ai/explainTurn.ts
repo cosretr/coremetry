@@ -38,12 +38,13 @@ import { isOracleGroup } from '@/features/anomalies/oracleGroup';
 export const EXPLAIN_TURN_KINDS = [
   'trace', 'exception', 'problem', 'anomaly', 'service-health', 'runbook', 'log', 'endpoint',
   'metric_panel', // v0.10.1435
+  'profile',
 ] as const; // 2026-12-19 (S15, D8 a) — span / incident / charts / log-spike kalktı (üreticisi yoktu)
 export type ExplainTurnKind = typeof EXPLAIN_TURN_KINDS[number];
 
 const TURN_KIND_SET = new Set<string>(EXPLAIN_TURN_KINDS);
 /** Tek kimlikli türler: niyet `subject` taşımaz, özne {kind, id}'den kurulur. */
-const SIMPLE_KINDS = new Set<string>(['trace', 'exception', 'problem', 'anomaly', 'runbook']);
+const SIMPLE_KINDS = new Set<string>(['trace', 'exception', 'problem', 'anomaly', 'runbook', 'profile']);
 
 export function isExplainTurnKind(kind: string | null | undefined): kind is ExplainTurnKind {
   return !!kind && TURN_KIND_SET.has(kind);
@@ -72,6 +73,7 @@ export function explainTurnText(s: AISubject, label?: string): string {
     case 'anomaly':        return `Bu anomaliyi açıkla · ${shortExplainId(s.id)}`;
     case 'service-health': return `${s.id} sağlığını açıkla`;
     case 'runbook':        return `Bu problem için runbook çıkar · ${shortExplainId(s.id)}`;
+    case 'profile':        return `Bu profili yorumla · ${shortExplainId(s.id)}`;
     case 'log':            return `Bu log satırını açıkla · ${s.id}${s.pod ? ` · ${s.pod}` : ''}`;
     case 'endpoint':       return endpointAskQuestion(s);
     case 'metric_panel':   return metricPanelTurnText(s, label); // v0.10.1435
@@ -312,6 +314,7 @@ export function explainContextLabel(meta: Pick<ChatExplainMeta, 'kind' | 'id' | 
     case 'anomaly':        return `✨ anomali ${l || shortExplainId(meta.id)}`;
     case 'service-health': return `✨ ${meta.id} sağlığı`;
     case 'runbook':        return `✨ runbook ${shortExplainId(meta.id)}`;
+    case 'profile':        return `✨ profil ${l || shortExplainId(meta.id)}`;
     case 'log':            return `✨ log ${meta.id}`;
     case 'metric_panel':   return `✨ grafik ${l || metricPanelLocLabel(meta.id)}`; // v0.10.1435
     case 'logs':           return `✨ loglar · ${l || meta.id}`; // S16 — kapsam etiketi (sunucu künyesi)

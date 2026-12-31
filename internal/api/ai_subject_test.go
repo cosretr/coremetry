@@ -28,6 +28,7 @@ func TestAiSubjectRoundTripMirrorsClient(t *testing.T) {
 		{"problem", aiSubject{Kind: "problem", ID: "p-42"}, "problem:p-42"},
 		{"anomaly", aiSubject{Kind: "anomaly", ID: "an-9"}, "anomaly:an-9"},
 		{"runbook", aiSubject{Kind: "runbook", ID: "p-42"}, "runbook:p-42"},
+		{"profile", aiSubject{Kind: "profile", ID: "ab12"}, "profile:ab12"},
 		{"exception", aiSubject{Kind: "exception", ID: "fp0badc0ffee"}, "exception:fp0badc0ffee"},
 		{"service-health", aiSubject{Kind: "service-health", ID: "checkout", From: ns(1000), To: ns(2000)}, "service-health:checkout:1000:2000"},
 		{"service-health ':' kimlik", aiSubject{Kind: "service-health", ID: "ns:checkout", From: ns(1), To: ns(2)}, "service-health:ns%3Acheckout:1:2"},
@@ -58,8 +59,8 @@ func TestAiSubjectRoundTripMirrorsClient(t *testing.T) {
 		})
 	}
 	// Kapsanan türler istemcinin AI_KINDS kümesi.
-	if len(aiSubjectKinds) != 9 { // v0.10.1435 — +metric_panel; 2026-12-19 (S15) — span/incident/charts/log-spike çıktı
-		t.Fatalf("tür kümesi %d (aiSubject.ts AI_KINDS 9)", len(aiSubjectKinds))
+	if len(aiSubjectKinds) != 10 { // 2026-12-19 (S15) — span/incident/charts/log-spike çıktı; 2026-12-31 — +profile
+		t.Fatalf("tür kümesi %d (aiSubject.ts AI_KINDS 10)", len(aiSubjectKinds))
 	}
 }
 

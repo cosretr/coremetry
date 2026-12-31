@@ -57,6 +57,7 @@ var promptVersionRegistry = map[string]string{
 	"systemAlertNoise":              systemAlertNoise,
 	"systemLogPatterns":             systemLogPatterns,
 	"systemLogLine":                 systemLogLine,           // v0.10.1291 — ✨ log satırı
+	"systemProfile":                 systemProfile,           // profil yorumu
 	"systemExplainLogs":             systemExplainLogs,       // Log Search 6.3 — "Bu logları açıkla"
 	"systemLogsNLQuery":             systemLogsNLQuery,       // Log Search 6.6 — doğal dilden log sorgusu
 	"systemServiceLogSummary":       systemServiceLogSummary, // Log Search 6.7 — servis log özeti

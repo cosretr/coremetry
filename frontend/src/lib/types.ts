@@ -9528,6 +9528,7 @@ export type ChatExplainKind =
   | 'trace' | 'exception' | 'problem' | 'anomaly'
   | 'service-health' | 'runbook' | 'log'
   | 'metric_panel' // v0.10.1435
+  | 'profile'
   | 'logs'; // 2026-12-19 (S16) — tek "Logları açıkla"; (S15) — span / incident / charts / log-spike kalktı
 
 /**

@@ -171,6 +171,7 @@ type explainStore interface {
 	// explain-charts kurucularıydı (uçlarla birlikte silindi).
 	// 2026-12-19 (S13) — servis sağlığı ✨ HÜKÜM'ü guided ile aynı RED çiftinden.
 	ServiceWindowRED(ctx context.Context, service string, from, to time.Time) (chstore.ServiceWindowRED, error)
+	GetProfileBytes(ctx context.Context, id string) ([]byte, *chstore.ProfileRow, error)
 }
 
 // explainStoreSeam — yalnız testler; üretimde nil (s.store okunur).
@@ -228,6 +229,11 @@ func explainKindFor(kind string) (explainKind, bool) {
 			Build: func(ctx context.Context, s *Server, subj aiSubject) (explainBuilt, error) {
 				return s.buildRunbookExplain(ctx, subj.ID)
 			}}, true
+	case explainAskProfile: // explain_profile.go
+		return explainKind{Kind: kind, Surface: aisurface.ExplainProfileChat, Step: "profile",
+			Build: func(ctx context.Context, s *Server, subj aiSubject) (explainBuilt, error) {
+				return s.buildProfileExplain(ctx, subj.ID)
+			}}, true
 	case explainAskLog:
 		return explainKind{Kind: kind, Surface: aisurface.ExplainLogChat, Step: "log_line",
 			Build: func(ctx context.Context, s *Server, subj aiSubject) (explainBuilt, error) {
@@ -255,13 +261,14 @@ func explainKindFor(kind string) (explainKind, bool) {
 // explainTurnKinds — kayıttaki türler (testler + sanitize belgesi).
 var explainTurnKinds = []string{explainAskTrace, explainAskException, explainAskProblem,
 	explainAskAnomaly, explainAskServiceHealth, explainAskRunbook, explainAskLog,
-	explainAskMetricPanel, explainAskLogs}
+	explainAskMetricPanel, explainAskLogs, explainAskProfile}
 
 // explainKindTR — bulunamadı cevabındaki tür adı.
 var explainKindTR = map[string]string{
 	explainAskProblem: "Problem",
 	explainAskAnomaly: "Anomali", explainAskServiceHealth: "Servis", explainAskRunbook: "Problem",
 	explainAskMetricPanel: "Panel", // v0.10.1435
+	explainAskProfile:     "Profil",
 }
 
 // chatExplainRegistryTurn — kurucu tabanlı genel açıklama turu: adım çipi →

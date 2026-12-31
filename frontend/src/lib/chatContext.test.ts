@@ -81,6 +81,11 @@ describe('contextStarter — problem/exception', () => {
       expect(st?.question).toContain('pr-123');
     }
   });
+  it('profil sayfası profili yorumlamayı önerir', () => {
+    expect(contextStarter('/profile', '?id=ab12')?.explainAsk).toEqual({ kind: 'profile', id: 'ab12', src: 'starter' });
+    expect(contextStarter('/profile', '')).toBeNull();
+  });
+
   it('falls back to the exception chip; problem wins when both present', () => {
     expect(contextStarter('/inbox', '?exception=abc123ff')?.chip).toBe("Bu exception'ın kök nedeni?");
     expect(contextStarter('/inbox', '?problem=p1&exception=e1')?.chip).toBe('Bu problemin kök nedeni?');

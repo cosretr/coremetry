@@ -84,6 +84,8 @@ const (
 	// satırlar / bu desen / bu sorgunun sonucu / servis logları;
 	// api/chat_explain_logs.go). Kanıt ve istem eski HTTP girişlerinin.
 	ExplainLogsChat = "explain-logs:chat"
+	// ExplainProfileChat — profil sayfasının "CoSRE'ye sor"u (api/explain_profile.go).
+	ExplainProfileChat = "explain-profile:chat"
 	// ChatRule — v0.10.1289: "bunu hatırla" → son soru + cevaptan tek cümlelik
 	// kural önerisi (hafıza kademesi, api/chat_memory.go). Öneri kaydedilmez;
 	// operatör onay kartında düzenleyip kaydeder.
@@ -161,6 +163,8 @@ var registry = []Spec{
 	{Label: ExplainMetricPanelChat, Role: RoleAnswer},
 	// S16 — log açıklaması: evalset vakası yok (kanıt canlı log örneklemesinden).
 	{Label: ExplainLogsChat, Role: RoleAnswer},
+	// Evalset vakası yok (kanıt profilin kendisinden, istek anında kurulur).
+	{Label: ExplainProfileChat, Role: RoleAnswer},
 	// v0.10.1289 — kural önerisi cevabın kendisi (RoleAnswer); KB'ye terfi
 	// edemez (kanıt değil, öneri) ve evalset vakası olamaz (girdi sohbetin
 	// son turundan istek anında kurulur).

@@ -70,6 +70,7 @@ var aiSubjectKinds = map[string]bool{
 	"service-health": true, "runbook": true, "exception": true,
 	"log": true, "endpoint": true,
 	"metric_panel": true, // v0.10.1435
+	"profile":      true,
 }
 
 // decodeAiPart — decodeURIComponent ikizi: bozuk yüzde dizisi / geçersiz UTF-8 → ok=false.

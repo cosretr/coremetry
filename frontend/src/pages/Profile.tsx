@@ -8,6 +8,8 @@ import { FlameDiff } from '@/components/FlameDiff';
 import { MethodHotspots } from '@/components/MethodHotspots';
 import { BreakdownBar } from '@/components/KindBadge';
 import { CopyButton } from '@/components/CopyButton';
+import { AIExplainButton } from '@/components/ai/AIExplainButton';
+import { IconSparkles } from '@/components/icons';
 import { Button } from '@/components/ui/Button';
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState, type ColumnDef, type DataTableStateProps } from '@/components/ui/DataTable';
 import { api } from '@/lib/api';
@@ -161,6 +163,8 @@ function ProfileDetailInner() {
               <span style={{ fontSize: 12, color: 'var(--text2)' }}>
                 {tsLong(data.meta.startTime)} · {data.meta.durationMs > 0 ? uiT('ui.m.sWindow', { a: fmtMs(data.meta.durationMs) }) : '—'}
               </span>
+              <AIExplainButton subject={{ kind: 'profile', id: data.meta.profileId }}
+                label={<><IconSparkles /> <span>{tn('ai.askCosre')}</span></>} />
               {/* Compare picker — when no baseline is set we
                   show "Compare with…" which opens the picker;
                   with a baseline set we show the baseline ID

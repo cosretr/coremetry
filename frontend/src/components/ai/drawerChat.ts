@@ -48,6 +48,7 @@ function subjectRef(s: AISubject): string {
     case 'problem':        return `problem ${s.id}`;
     case 'anomaly':        return `anomali ${s.id}`;
     case 'runbook':        return `runbook (problem ${s.id})`;
+    case 'profile':        return `profil ${s.id}`;
     case 'log':            return `log satırı (servis ${s.id}${s.pod ? ' · pod ' + s.pod : ''} · zaman ${s.tsNs} ns${s.traceId ? ' · trace ' + s.traceId : ''})`; // v0.10.1291
     case 'endpoint':       return `endpoint ${s.method ? s.method + ' ' : ''}${s.route} · servis ${s.id}`; // v0.10.1367
     case 'metric_panel':   return `grafik paneli ${s.id}${s.series.length ? ' · seçili seri ' + s.series.join(', ') : ''}`; // v0.10.1435
@@ -97,6 +98,7 @@ export function aiSubjectQuestion(kind: AIKind, id: string): string {
     case 'problem':        return `Bu problemin kök nedeni ne? (problem ${id})`;
     case 'runbook':        return `${id} runbook'unun adımlarını özetle`;
     case 'anomaly':        return `Bu anomaliyi açıkla (${id})`;
+    case 'profile':        return `Bu profili yorumla (${id})`;
     case 'exception':      return `Bu exception grubunun kök nedeni ne? (${id})`;
     default:               return `Bu trace'i açıkla (${id})`;
   }

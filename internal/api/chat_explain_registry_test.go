@@ -21,6 +21,7 @@ package api
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -147,6 +148,14 @@ func (x *xrLogStore) Search(_ context.Context, f logstore.Filter) (*logstore.Pag
 	return &logstore.Page{}, nil
 }
 
+func (xrStore) GetProfileBytes(_ context.Context, id string) ([]byte, *chstore.ProfileRow, error) {
+	if id != xrProfileID {
+		return nil, nil, sql.ErrNoRows
+	}
+	return []byte(xrProfileStacks), &chstore.ProfileRow{ProfileID: id, ServiceName: "orders-api", HostName: "orders-api-1",
+		ProfileType: "cpu", StartTime: xrT0.UnixNano(), DurationMs: 60_000, SampleCount: 1000}, nil
+}
+
 func xrServer(t *testing.T, p *defProvider) *Server {
 	t.Helper()
 	explainStoreSeam = xrStore{}
@@ -224,6 +233,7 @@ func TestExplainRegistryKindsRegistered(t *testing.T) {
 		"service-health": "explain-service", "runbook": "runbook", "log": "explain-log",
 		"trace": "explain-trace", "exception": "explain-exception",
 		"metric_panel": "explain-metric-panel", // v0.10.1435 — HTTP ikizi yok; etiket aynı aileden
+		"profile":      "explain-profile",      // HTTP ikizi yok
 		"logs":         "explain-logs",         // S16 — eval ailesi eski explain-logs etiketiyle aynı (HTTP ucu 2026-12-19 kalktı)
 	}
 	for _, kind := range explainTurnKinds {

@@ -179,7 +179,7 @@ func normalizeExplainAsk(a *chatExplainAsk) (chatExplainAsk, bool) {
 		if !explainFingerprintOK(id) {
 			return chatExplainAsk{}, false
 		}
-	case explainAskProblem, explainAskAnomaly, explainAskRunbook:
+	case explainAskProblem, explainAskAnomaly, explainAskRunbook, explainAskProfile:
 		if !explainFingerprintOK(id) {
 			return chatExplainAsk{}, false
 		}

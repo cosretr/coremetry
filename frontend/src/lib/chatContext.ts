@@ -105,6 +105,11 @@ export function contextStarter(pathname: string, search: string): ChatContextSta
       explainAsk: withTraceStart({ kind: 'trace', id: id.toLowerCase(), src: 'starter' }), // v0.10.1400; v0.10.2201 startMs
     };
   }
+  if (pathname === '/profile') {
+    const id = sp.get('id')?.trim() ?? '';
+    if (!looksLikeId(id)) return null;
+    return { chip: 'Bu profili yorumla', question: aiSubjectQuestion('profile', id), explainAsk: { kind: 'profile', id, src: 'starter' } };
+  }
   if (TRIAGE_ROUTES.has(pathname)) {
     // Öncelik problem > exception (triage hiyerarşisiyle aynı).
     const prob = sp.get('problem')?.trim() ?? '';

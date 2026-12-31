@@ -59,6 +59,8 @@ describe('explainAskFor — tür başına (v0.10.1405)', () => {
     ['service-health', { kind: 'service-health', id: 'orders-api', fromNs: 1000, toNs: 2000 }, {
       userText: 'orders-api sağlığını açıkla',
       explainAsk: { kind: 'service-health', id: 'orders-api', subject: 'service-health:orders-api:1000:2000', src: 'button' } }],
+    ['profile', { kind: 'profile', id: 'ab12' }, {
+      userText: 'Bu profili yorumla · ab12', explainAsk: { kind: 'profile', id: 'ab12', src: 'button' } }],
     ['runbook', { kind: 'runbook', id: 'p-42' }, {
       userText: 'Bu problem için runbook çıkar · p-42', explainAsk: { kind: 'runbook', id: 'p-42', src: 'button' } }],
     ['log', LOG, {
@@ -191,7 +193,7 @@ describe('her ?ai= türü bir sohbet turu (v0.10.1407)', () => {
       trace: { kind: 'trace', id: TRACE },
       problem: { kind: 'problem', id: 'p-1' }, anomaly: { kind: 'anomaly', id: 'a-1' },
       'service-health': { kind: 'service-health', id: 'orders-api', fromNs, toNs }, runbook: { kind: 'runbook', id: 'p-1' },
-      exception: { kind: 'exception', id: 'fp-1' },
+      exception: { kind: 'exception', id: 'fp-1' }, profile: { kind: 'profile', id: 'ab12' },
       log: { kind: 'log', id: 'orders-api', tsNs: '1790000000123000000', pod: '', traceId: '', hash: 'ca29aa39' },
       endpoint: { kind: 'endpoint', id: 'orders-api', route: '/orders', method: 'GET', fromNs, toNs },
       metric_panel: { kind: 'metric_panel', id: 'x.A', fromNs, toNs, brushFromNs: 0, brushToNs: 0, series: [] }, // v0.10.1435
