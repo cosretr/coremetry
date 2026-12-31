@@ -27,6 +27,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/auth"
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/copilot"
+	"github.com/cilcenk/coremetry/internal/cosre/uistream"
 	"github.com/cilcenk/coremetry/internal/mcptools"
 )
 
@@ -70,8 +71,61 @@ func taWriteOrCompare(t *testing.T, name, got string) {
 	if err != nil {
 		t.Fatalf("fikstür okunamadı (-update-team-answer ile üret): %v", err)
 	}
-	if string(want) != got {
+	if stableClips(string(want)) != stableClips(got) {
 		t.Fatalf("%s gerçek çıktıdan farklı — -update-team-answer ile yenile:\n%s", name, got)
+	}
+}
+
+// stableClips — SAF: 2 KB'a kırpılmış araç sonucunun metnini sabit uzunluğa
+// indirir (yalnız karşılaştırmada). Kırpma ham duration_ms'i de sayar: süre iki
+// haneye çıkınca metnin sonu bir karakter kısalır, normalize süreyi 0 yapsa da.
+func stableClips(body string) string {
+	const keep = 1700 // rune; kırpılmış metin ~1.820, sürenin oynattığı pay birkaç bayt
+	lines := strings.Split(body, "\n")
+	for i, ln := range lines {
+		raw, ok := strings.CutPrefix(ln, "data: ")
+		if !ok || !strings.Contains(raw, `"type":"data-tool-result"`) {
+			continue
+		}
+		var part map[string]any
+		if json.Unmarshal([]byte(raw), &part) != nil {
+			continue
+		}
+		data, _ := part["data"].(map[string]any)
+		text, _ := data["text"].(string)
+		if rs := []rune(text); data["truncated"] == true && len(rs) > keep {
+			data["text"] = string(rs[:keep])
+			b, _ := json.Marshal(part)
+			lines[i] = "data: " + string(b)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// v1.0.32 — v1.0.31 Release kapısı yavaş makinede düştü: araç ≥10 ms sürünce
+// kırpılan metnin sonu oynuyordu. Süre karşılaştırmayı bozmaz, metin değişikliği
+// ise hâlâ yakalanır.
+func TestTeamAnswerFixtureIgnoresToolDuration(t *testing.T) {
+	line := func(ms int, text string) string {
+		b, err := json.Marshal(map[string]any{"type": "data-tool-result", "id": "s2", "data": uistream.ToolResultData(map[string]any{
+			"tool": "team_overview", "ok": true, "bytes": 2839, "durationMs": ms, "preview": text, "truncated": true})})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return normalizeTeamBody("data: " + string(b))
+	}
+	text := strings.Repeat("servis satırı; ", 200)
+	fast := line(3, text)
+	if fast == line(12, text) {
+		t.Fatal("düzenek kırılganlığı üretmiyor: kırpma süreden etkilenmedi")
+	}
+	for _, ms := range []int{0, 12, 340, 12000} {
+		if stableClips(line(ms, text)) != stableClips(fast) {
+			t.Errorf("%d ms karşılaştırmayı bozdu", ms)
+		}
+	}
+	if stableClips(line(3, "x"+text)) == stableClips(fast) {
+		t.Error("metin değişikliği yakalanmadı")
 	}
 }
 
