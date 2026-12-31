@@ -124,10 +124,7 @@ func registerPrompts(srv *mcp.Server, d Deps) {
 			if len(rows) == 0 {
 				return nil, fmt.Errorf("service %s has no data in last 30m", args["service"])
 			}
-			probs, _ := d.Store.CountProblems(ctx, chstore.ProblemFilter{
-				Status:  "open",
-				Service: args["service"],
-			})
+			probs, _ := d.Store.CountProblems(ctx, chstore.ProblemFilter{Service: args["service"]}.Ongoing())
 			user, err := jsonText(map[string]any{
 				"summary":       rows[0],
 				"open_problems": probs,

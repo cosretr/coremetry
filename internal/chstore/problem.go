@@ -1326,6 +1326,9 @@ func (s *Store) CountProblems(ctx context.Context, f ProblemFilter) (uint64, err
 	if f.Status != "" {
 		wc.add("status = ?", f.Status)
 	}
+	if len(f.NotStatuses) > 0 { // ListProblems ile aynı yüklem
+		wc.add("status NOT IN ("+chPlaceholders(len(f.NotStatuses))+")", toAnySlice(f.NotStatuses)...)
+	}
 	if f.Service != "" {
 		wc.add("service = ?", f.Service)
 	}

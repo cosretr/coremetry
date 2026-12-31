@@ -275,7 +275,7 @@ func TestExtractEnvEntity(t *testing.T) {
 // here silently un-scopes the guided answer.
 func TestGuidedBundleFilterThreading(t *testing.T) {
 	pf := guidedProblemFilter("payment-service", "uat", 50)
-	if pf.Status != "open" || pf.Service != "payment-service" || pf.Env != "uat" || pf.Limit != 50 {
+	if pf.Status != "" || len(pf.NotStatuses) != 1 || pf.NotStatuses[0] != "resolved" || pf.Service != "payment-service" || pf.Env != "uat" || pf.Limit != 50 {
 		t.Fatalf("problem filter wrong: %+v", pf)
 	}
 	if pf := guidedProblemFilter("", "", 10); pf.Env != "" || pf.Service != "" || pf.Limit != 10 {

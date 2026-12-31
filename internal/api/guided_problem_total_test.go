@@ -30,13 +30,13 @@ func TestCountableFilter(t *testing.T) {
 		f    chstore.ProblemFilter
 		want bool
 	}{
-		{"guided süzgeci — sayılabilir", chstore.ProblemFilter{Status: "open", Service: "a", Env: "uat"}, true},
+		{"guided süzgeci — sayılabilir", guidedProblemFilter("a", "uat", 10), true},
 		{"boş", chstore.ProblemFilter{}, true},
-		// ⚠ CountProblems bu üç yüklemi BİLMİYOR; sayarsa daha GENİŞ bir
+		{"NotStatuses — sayım da uygular", chstore.ProblemFilter{NotStatuses: []string{"resolved"}}, true},
+		// ⚠ CountProblems bu iki yüklemi BİLMİYOR; sayarsa daha GENİŞ bir
 		// küme sayar ve "düzeltme" yeni bir yalan üretir.
 		{"Services dilimi — sayılamaz", chstore.ProblemFilter{Services: []string{"a"}}, false},
 		{"boş Services dilimi de sayılamaz", chstore.ProblemFilter{Services: []string{}}, false},
-		{"NotStatuses — sayılamaz", chstore.ProblemFilter{NotStatuses: []string{"resolved"}}, false},
 		{"IDs — sayılamaz", chstore.ProblemFilter{IDs: []string{"p1"}}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

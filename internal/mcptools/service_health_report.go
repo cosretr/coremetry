@@ -1080,7 +1080,7 @@ func hrSourcesFrom(d Deps, service, env string) hrSources {
 		return st.MessagingFlow(ctx, "", service, from, to, hrFlowRows)
 	}
 	s.problems = func(ctx context.Context) (uint64, error) {
-		return st.CountProblems(ctx, chstore.ProblemFilter{Status: "open", Service: service, Env: env})
+		return st.CountProblems(ctx, chstore.ProblemFilter{Service: service, Env: env}.Ongoing())
 	}
 	s.anomalies = func(ctx context.Context, from time.Time) ([]chstore.AnomalyEvent, error) {
 		return st.ListAnomalyFeed(ctx, anomalyToolFilter(from.UnixNano(), hrAnomalyLimit, service, envScope{}))

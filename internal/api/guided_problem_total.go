@@ -41,7 +41,7 @@ import (
 // RuleIDPrefix, RuleID, Env. `ListProblems` ise BUNLARA EK olarak
 // Services (dilim), NotStatuses ve IDs biliyor.
 //
-// guidedProblemFilter yalnız Status+Service+Env kuruyor → kapsam BİREBİR.
+// guidedProblemFilter yalnız NotStatuses+Service+Env kuruyor → kapsam BİREBİR.
 // Ama bir guided yol `Services: svcs` (dilim) ile listeliyor; orada
 // CountProblems TÜM servisleri sayar ve "düzeltme" yeni bir yalan üretir.
 //
@@ -60,7 +60,7 @@ type problemsTotal struct {
 // countableFilter — CountProblems bu süzgecin kapsamını birebir
 // yeniden kurabiliyor mu.
 //
-// Services/NotStatuses/IDs, ListProblems'ın bildiği ama CountProblems'ın
+// Services/IDs, ListProblems'ın bildiği ama CountProblems'ın
 // BİLMEDİĞİ yüklemler; biri doluysa sayım daha GENİŞ bir kümeyi sayar.
 // ⚠ v0.10.68b/10.69 — SubjectKind EKLENDİ. v0.9.1342 ProblemFilter'a
 // `SubjectKind` koydu ve ListProblems onu SQL'de (LIMIT'ten önce)
@@ -72,7 +72,7 @@ type problemsTotal struct {
 // Kapı artık iki listeyi KARŞILAŞTIRIYOR (guided_problem_total_test.go),
 // yani beşincisi eklendiğinde burası kırmızıya döner.
 func countableFilter(f chstore.ProblemFilter) bool {
-	return f.Services == nil && len(f.NotStatuses) == 0 && f.IDs == nil &&
+	return f.Services == nil && f.IDs == nil &&
 		f.SubjectKind == "" && f.ResolvedSinceNs == 0 && // v0.10.2476 — kapanış penceresi CountProblems'ta yok
 		!f.HideEngineOwned
 }

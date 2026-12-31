@@ -803,7 +803,7 @@ func registerResources(srv *mcp.Server, d Deps) {
 		Description: "Currently-open Coremetry Problems (alerts that have fired and not been resolved). Sorted by priority then recency.",
 		MimeType:    "application/json",
 		Reader: func(ctx context.Context, _ string) (string, error) {
-			rows, err := d.Store.ListProblems(ctx, chstore.ProblemFilter{Status: "open", Limit: 100})
+			rows, err := d.Store.ListProblems(ctx, chstore.ProblemFilter{Limit: 100}.Ongoing())
 			if err != nil {
 				return "", err
 			}
@@ -863,7 +863,7 @@ func registerResources(srv *mcp.Server, d Deps) {
 			if len(rows) == 0 {
 				return marshalJSON(map[string]any{"found": false, "service": name})
 			}
-			probs, _ := d.Store.CountProblems(ctx, chstore.ProblemFilter{Status: "open", Service: name})
+			probs, _ := d.Store.CountProblems(ctx, chstore.ProblemFilter{Service: name}.Ongoing())
 			return marshalJSON(map[string]any{
 				"found":         true,
 				"summary":       rows[0],
@@ -1307,7 +1307,7 @@ func getServiceHealthTool(d Deps) mcp.Tool {
 				// v0.10.2451 — span'siz metrik servisi VAR (env'siz: env daraltmasında
 				// found=false "bu ortamda yok" anlamını korur; metrik kataloğu env'siz).
 				if mo := metricOnlyService(ctx, d, name); mo != "" && a.Env == "" {
-					probs, _ := d.Store.CountProblems(ctx, chstore.ProblemFilter{Status: "open", Service: mo})
+					probs, _ := d.Store.CountProblems(ctx, chstore.ProblemFilter{Service: mo}.Ongoing())
 					res := metricOnlyHealth(mo, probs)
 					if mo != a.Service {
 						res["matched_name"] = mo
@@ -1321,10 +1321,9 @@ func getServiceHealthTool(d Deps) mcp.Tool {
 				return res, nil
 			}
 			probs, _ := d.Store.CountProblems(ctx, chstore.ProblemFilter{
-				Status:  "open",
 				Service: name,
 				Env:     a.Env, // v0.8.398 — service-scoped env semantics (env_members.go)
-			})
+			}.Ongoing())
 			res := map[string]any{
 				"found":         true,
 				"summary":       rows[0],
@@ -1388,10 +1387,6 @@ func listProblemsTool(d Deps) mcp.Tool {
 					return nil, fmt.Errorf("decode args: %w", err)
 				}
 			}
-			status := a.Status
-			if status == "" {
-				status = "open"
-			}
 			// v0.9.576 — SAYFA BOYUTU ile CH TARAMASI ayrı.
 			//
 			// Öncesi: f.Limit = sayfa boyutu ve öncelik daraltması Go'da
@@ -1403,11 +1398,16 @@ func listProblemsTool(d Deps) mcp.Tool {
 			// bu araç v0.9.554'te tuzağa düştü.
 			page := clampLimit(a.Limit, 25, 200)
 			f := chstore.ProblemFilter{
-				Status:   status,
 				Service:  a.Service,
 				Env:      a.Env, // v0.8.398 — service-scoped env semantics (env_members.go)
 				Severity: a.Severity,
 				Limit:    page,
+			}
+			// "open" = çözülmemiş; üstlenilen satır status=acknowledged ile gelir.
+			if a.Status == "" || a.Status == "open" {
+				f = f.Ongoing()
+			} else {
+				f.Status = a.Status
 			}
 			// v0.9.583 — öncelik daraltması AÇIKÇA iki adım. Eskiden
 			// ProblemFilter.Priority alanına yazılıyordu ama mağaza o

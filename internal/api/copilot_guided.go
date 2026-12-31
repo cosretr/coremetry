@@ -2947,7 +2947,7 @@ func envSetNoteTR(envs []string) string {
 // pure so the env threading (ProblemFilter.Env — service-scoped
 // semantics, env_members.go) is pinned by a table test (v0.8.398).
 func guidedProblemFilter(service, env string, limit int) chstore.ProblemFilter {
-	return chstore.ProblemFilter{Status: "open", Service: service, Env: env, Limit: limit}
+	return chstore.ProblemFilter{Service: service, Env: env, Limit: limit}.Ongoing()
 }
 
 // guidedTraceFilter builds the slow-traces prefetch filter. Extracted
@@ -3566,7 +3566,7 @@ func (s *Server) guidedMyTeamBundle(ctx context.Context, emit func(string, any),
 		header+"Çözülen servisler:\n- "+strings.Join(svcs, "\n- ")+"\n", nil)
 	if mode == "problems" {
 		nProb := emitGuidedStep(emit, "list_problems", fmt.Sprintf(`{"status":"open","teamServices":%d}`, len(svcs)))
-		probs, probTotal, perr := s.guidedProblemsWithTotal(ctx, chstore.ProblemFilter{Status: "open", Services: svcs, Env: env, Limit: 50})
+		probs, probTotal, perr := s.guidedProblemsWithTotal(ctx, chstore.ProblemFilter{Services: svcs, Env: env, Limit: 50}.Ongoing())
 		if perr != nil {
 			emitGuidedStepResult(emit, nProb, "list_problems", "", perr)
 			return "", "", guidedSummaryFacts{}, perr
@@ -4683,6 +4683,9 @@ func renderProblemsEvidenceTR(probs []chstore.Problem, service, env string, now 
 		fmt.Fprintf(&b, "- [%s] %s — %s (%s, %s önce): %s",
 			p.Priority, p.Service, name, severityTR(p.Severity),
 			fmtAgoTR(now.UnixNano()/1e9-p.StartedAt/1e9), problemValuePairTR(p))
+		if p.Status == "acknowledged" {
+			b.WriteString(" | üstlenildi, sürüyor")
+		}
 		if p.RootCause != nil && p.RootCause.TopSuspect != "" {
 			fmt.Fprintf(&b, " | kök-neden şüphelisi: %s (güven %.2f)",
 				p.RootCause.TopSuspect, p.RootCause.Confidence)
@@ -5044,7 +5047,7 @@ func (s *Server) guidedAskServiceEvidence(ctx context.Context, route *guidedRout
 	if len(route.ServiceOptions) == 0 {
 		src = "açık problemli servisler"
 		seen := map[string]bool{}
-		if probs, err := s.store.ListProblems(ctx, chstore.ProblemFilter{Status: "open"}); err == nil {
+		if probs, err := s.store.ListProblems(ctx, chstore.ProblemFilter{}.Ongoing()); err == nil {
 			for _, p := range probs {
 				if p.Service == "" || seen[p.Service] {
 					continue

@@ -289,7 +289,7 @@ func (s *Server) readTeamSummary(ctx context.Context, team string, svcs []string
 	}
 	run(func(c context.Context) {
 		lim := chstore.ProblemScanLimit(teamSumProblemLimit, true)
-		probs, err := s.store.ListProblems(c, chstore.ProblemFilter{Status: "open", Services: svcs, Env: env, Limit: lim})
+		probs, err := s.store.ListProblems(c, chstore.ProblemFilter{Services: svcs, Env: env, Limit: lim}.Ongoing())
 		if err != nil {
 			return
 		}

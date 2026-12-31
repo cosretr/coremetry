@@ -66,9 +66,7 @@ func (s *Server) readHostProblems(ctx context.Context) (any, error) {
 // (acknowledged) Problem de sürer; `Status: "open"` onu listeden düşürüyordu ve
 // host sorunsuz görünüyordu.
 func hostProblemsFilter() chstore.ProblemFilter {
-	return chstore.ProblemFilter{
-		NotStatuses: []string{"resolved"}, SubjectKind: chstore.ProblemKindService, Limit: hostProblemsCap,
-	}
+	return chstore.ProblemFilter{SubjectKind: chstore.ProblemKindService, Limit: hostProblemsCap}.Ongoing()
 }
 
 // foldHostProblems — SAF: ince satır, sıra korunur.
