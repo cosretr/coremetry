@@ -308,7 +308,7 @@ func TestMVRebuildSourcePins(t *testing.T) {
 	}
 	src := string(b)
 	for _, want := range []string{
-		"s.shardConn(", "stripOnCluster(", "s.adaptDDL(s.liveMVDDL(name))", "purgeGuard",
+		"s.shardConn(", "stripOnCluster(", "s.adaptDDL(s.mvDDLWithLiveTTL(ctx, s.liveMVDDL(name)))", "purgeGuard",
 		"DROP TABLE IF EXISTS `", "` SYNC", // SYNC eki: kaskad iç tabloyu da götürür
 		"context.WithTimeout(ctx, mvRebuildStepTimeout)",
 		"toUInt32(total_replicas), toUInt32(active_replicas), toUInt8(is_readonly)",

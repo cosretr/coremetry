@@ -19695,3 +19695,15 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - Problems varsayılanı `on` kipinde yalnız Problem; eski satırlar gizlenir, sayısı yazar, tek tıkla gelir. Ayrı commit, tek başına geri alınır.
 - Eski motorun kodu silinmedi: `docs/anomaly/eski-motor-silme-listesi.md`, 30 sorunsuz gün ve ayrı onay.
 - Reddedilen: `on` kipinde eski motorun tamamını susturmak. Motorun olay almadığı aile bildirimsiz kalırdı.
+
+## 2026-12-31 — Eksik özet tablosu, kümedeki gerçek saklama süresiyle kurulur
+
+- **Sorun:** MV'nin CREATE'i sabit TTL taşır, saklama ayarı iç tablonun TTL'ini sonradan değiştirir. Bir host'ta eksik kalan
+  tablo sabit değerle kurulmaya çalışılınca ClickHouse kod 342 ("differs in TTL") ile reddediyordu; her açılışta yinelenirdi.
+  Etkilenen: `trace_summary_5m`, `trace_service_index_5m`, `outbound_summary_5m`, `outbound_summary_1m`.
+- **Karar:** `mvDDLWithLiveTTL` (`mv_live_ttl.go`) CREATE'ten önce diğer host'lardaki TTL'i okur. Açılış ve "Yeniden kur" aynı yoldan geçer.
+  Taze kurulumda, ayrışmış TTL'de ya da okuma hatasında metin değişmez.
+- **Reddedilen:** TTL'i saklama ayarından türetmek. Keeper'daki değer ayardan ayrışmış olabilir; ölçüt kümedeki tablodur.
+- **Açık (bu kaydın dışında):** kolon farkı kod 122 verir. İki replikalı kümede görüldü: `spanmetrics_1m/10s/1s` (exemplar kolon TTL'i)
+  ve ağırlık kolonları (`w_*`) sonradan eklenmiş ya da hiç eklenmemiş MV'ler.
+- **Test:** `mv_live_ttl_test.go`; `mv_live_ttl_chsmoke_test.go` iki replikalı küme ister, CI'da atlanır.

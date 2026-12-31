@@ -1267,7 +1267,7 @@ func (s *Store) execDDL(ctx context.Context, sql string) error {
 		s.deferredDDL = append(s.deferredDDL, sql)
 		return nil
 	}
-	for _, frag := range s.adaptDDL(sql) {
+	for _, frag := range s.adaptDDL(s.mvDDLWithLiveTTL(ctx, sql)) {
 		if err := s.execWithReadonlyRetry(ctx, frag); err != nil {
 			return fmt.Errorf("ddl exec: %w\nSQL: %.200s", err, frag)
 		}

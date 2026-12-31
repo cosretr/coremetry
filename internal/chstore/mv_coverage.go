@@ -594,7 +594,7 @@ func injectMVPeerUUIDs(ddl, view string, ids mvPeerIDs) (string, bool) {
 func (s *Store) rebuildMVOnConn(ctx context.Context, conn driver.Conn, view, name string, peer mvPeerIDs) ([]string, error) {
 	steps := []string{"DROP TABLE IF EXISTS `" + view + "` SYNC" + purgeGuard}
 	var note string
-	for _, st := range s.adaptDDL(s.liveMVDDL(name)) {
+	for _, st := range s.adaptDDL(s.mvDDLWithLiveTTL(ctx, s.liveMVDDL(name))) {
 		st = stripOnCluster(st)
 		if peer.Host != "" {
 			if withIDs, ok := injectMVPeerUUIDs(st, view, peer); ok {
