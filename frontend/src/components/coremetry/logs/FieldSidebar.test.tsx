@@ -251,4 +251,9 @@ describe('FieldSidebar — işe yarayan alanlar üstte', () => {
     expect(pop.querySelectorAll('[data-testid^="fs-field-"]')).toHaveLength(1);
     expect(pop.querySelector('[data-testid="fs-field-thread_name"]')).not.toBeNull();
   });
+  it('kesilmiş listede olmayan ama kullanılan alan popülerde; kısa ad değil', () => {
+    localStorage.setItem('logs.fieldUse', JSON.stringify({ 'transaction.code': 5, service: 9 }));
+    const pop = mount({ fieldsTotal: 2000 }).querySelector('[data-testid="fs-popular"]')!;
+    expect([...pop.querySelectorAll('[data-testid^="fs-field-"]')].map(e => e.getAttribute('data-testid'))).toEqual(['fs-field-transaction.code']);
+  });
 });

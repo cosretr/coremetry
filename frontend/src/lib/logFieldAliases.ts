@@ -31,6 +31,9 @@
 // zaten var (logEnvSuffixes ↔ podWorkload.ts ENV_SUFFIXES) ve ayrışması
 // tam olarak bu hata sınıfını üretiyor.
 
+import { CLUSTER_FIELDS } from './logCluster';
+import { POD_FIELDS } from './logPod';
+
 // SERVICE_FIELDS — internal/logstore/elasticsearch.go `svcFields`.
 // "service.name" başta çünkü s.fields.Service'in varsayılanı o.
 export const SERVICE_FIELDS = [
@@ -46,6 +49,25 @@ export const SERVICE_FIELDS = [
 export const TRACE_FIELDS = ['trace.id', 'trace_id', 'traceId', 'TraceId'] as const;
 export const SPAN_FIELDS = ['span.id', 'span_id', 'spanId', 'SpanId'] as const;
 export const LEVEL_FIELDS = ['log.level', 'level', 'severity', 'severity_text', 'SeverityText'] as const;
+
+// SHORT_FIELDS — sunucunun kısa adları (elasticsearch.go `expandShorthand`)
+// ve her birinin açıldığı alanlar. Sunucunun listesini KAPSAR (kapı:
+// logFieldAliases.test.ts); `service` ayrıca SERVICE_FIELDS'i taşır. Düz
+// service_name yalnız burada: kişi `service:` yazınca sunucu da ona bakar.
+const BODY_NAMES = ['message', 'body', 'Body', 'log.message'] as const;
+export const SHORT_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  level: LEVEL_FIELDS, severity: LEVEL_FIELDS,
+  service: [...SERVICE_FIELDS, 'service_name', 'serviceName', 'ServiceName'],
+  trace: TRACE_FIELDS, trace_id: TRACE_FIELDS, traceid: TRACE_FIELDS,
+  span: SPAN_FIELDS, span_id: SPAN_FIELDS, spanid: SPAN_FIELDS,
+  message: BODY_NAMES, body: BODY_NAMES,
+  pod: [...POD_FIELDS, 'resource.k8s.pod.name', 'pod'],
+  cluster: [...CLUSTER_FIELDS, 'resource.k8s.cluster.name'],
+  container: ['kubernetes.container.name', 'kubernetes.container_name', 'k8s.container.name', 'container.name', 'container_name', 'container'],
+  namespace: ['kubernetes.namespace.name', 'kubernetes.namespace_name', 'kubernetes.namespace', 'k8s.namespace.name', 'resource.k8s.namespace.name', 'namespace'],
+  deployment: ['kubernetes.deployment.name', 'kubernetes.deployment_name', 'k8s.deployment.name', 'kubernetes.labels.app', 'deployment'],
+  host: ['host.name', 'host.hostname', 'resource.host.name', 'hostname', 'host'],
+};
 
 // LOG_ENV_SUFFIXES — internal/logstore/env_suffix.go `logEnvSuffixes`
 // (ve pages/clusters/podWorkload.ts ENV_SUFFIXES).

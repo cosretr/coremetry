@@ -1,7 +1,7 @@
 // Kibana bağlantısının sorgusu (2026-12-31): Coremetry'nin Lucene yazımlı
 // hapları bağlantıda gerçek KQL'e çevrilir; Lucene kipinde dil 'lucene' gider.
 import { describe, it, expect } from 'vitest';
-import { buildKibanaQuery, kibanaColumns, searchToKQL, type KibanaFilterInput } from './kibanaQuery';
+import { buildKibanaQuery, kibanaColumns, luceneWithAnd, searchToKQL, type KibanaFilterInput } from './kibanaQuery';
 import type { LogFilter } from './logFilters';
 
 const base: KibanaFilterInput = { service: '', severity: 0, traceId: '', spanId: '', pills: [], search: '', lucene: false };
@@ -59,6 +59,33 @@ describe('serbest metin → KQL', () => {
   });
 });
 
+describe('Lucene: bitişik terim Coremetry gibi AND', () => {
+  it.each([
+    ['timeout~ checkout', 'timeout~ AND checkout'],
+    ['a "b c"~2 x:(d e)', 'a AND "b c"~2 AND x:(d AND e)'],
+    ['a -b NOT c', 'a AND NOT b AND NOT c'],
+    ['a OR b', 'a OR b'],
+    ['a && b', 'a AND b'],
+    ['a OR b c', 'a b +c'],
+    ['a b OR c', '+a b c'],
+    ['(a OR b) c', '(a OR b) AND c'],
+    ['x:/a b/ y:[1 TO 5] z:>=3', 'x:/a b/ AND y:[1 TO 5] AND z:>=3'],
+    ['a\\ b c', 'a\\ b AND c'],
+    ['', ''],
+    ['(a b', '(a b'],
+    ['a b)', 'a b)'],
+    ['a:b:c d', 'a:b:c d'],
+  ])('%s', (q, want) => { expect(luceneWithAnd(q)).toBe(want); });
+  it('sunucunun kısa adları iki kipte de açılır, varlık dahil', () => {
+    expect(kql({ search: 'namespace:payments' }).query).toContain('kubernetes.namespace_name:payments');
+    expect(kql({ search: 'container:api and host:h1' }).query).toMatch(/container_name:api.* and .*host\.name:h1/);
+    expect(kql({ pills: [pill({ key: 'service', value: 'x' })] }).query).toContain('service_name:"x"');
+    expect(kql({ lucene: true, search: '_exists_:span foo' }).query)
+      .toBe('(_exists_:span.id OR _exists_:span_id OR _exists_:spanId OR _exists_:SpanId) AND foo');
+    expect(kql({ lucene: true, search: '_exists_:span.id' }).query).toBe('_exists_:span.id');
+  });
+});
+
 describe('birleşik sorgu', () => {
   it('cluster taşınır; OR içeren metin paranteze alınır; değer içindeki AND bozulmaz', () => {
     const q = kql({ cluster: 'eu-1', pills: [pill({ value: 'x AND y' })], search: 'a or b' });
@@ -68,7 +95,7 @@ describe('birleşik sorgu', () => {
   });
   it('zorla Lucene: dil lucene, haplar Lucene yazımında', () => {
     expect(kql({ lucene: true, hasTrace: true, pills: [pill({ exists: true, value: '' }), pill({ op: 'gte', value: '5' })], search: 'foo~2 bar' }))
-      .toEqual({ language: 'lucene', query: '(_exists_:trace.id OR _exists_:trace_id OR _exists_:traceId OR _exists_:TraceId) AND _exists_:k AND k:>="5" AND (foo~2 bar)' });
+      .toEqual({ language: 'lucene', query: '(_exists_:trace.id OR _exists_:trace_id OR _exists_:traceId OR _exists_:TraceId) AND _exists_:k AND k:>="5" AND (foo~2 AND bar)' });
   });
   it('yalnız Lucene\'de anlamlı metin bütün sorguyu Lucene yapar', () => {
     const q = kql({ service: 'checkout', severity: 17, search: 'foo~2' });

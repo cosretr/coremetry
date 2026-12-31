@@ -18,7 +18,7 @@ import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
 import { StatusBadge } from '@/components/coremetry/StatusBadge';
 import { Button } from '@/components/shadcn/button';
 import { CopyButton } from '@/components/CopyButton';
-import { detailFields, plainLogSentence, severityLabel, severityStatus, technicalFields } from '@/lib/logDetail';
+import { coreFieldFilter, detailFields, plainLogSentence, severityLabel, severityStatus, technicalFields } from '@/lib/logDetail';
 import { fmtClock, isoStampLocal } from '@/lib/utils';
 import { nsToMs } from '@/lib/format/time';
 import { getRaw, setRaw } from '@/lib/storage';
@@ -77,7 +77,7 @@ export function LogDetailSheet({
   const colSet = useMemo(() => new Set(columns), [columns]);
   const open = !!row;
   const clock = row ? clockOf(row.timestamp) : '';
-  const svc = row?.serviceName ?? '';
+  const svcFilter = row ? coreFieldFilter(row, 'service.name') : null;
   return (
     <DetailSheet open={open} onOpenChange={o => { if (!o) onClose(); }} resizeKey={resizeKey} width={640}
       ariaLabel={t('logs.x.detailAria', lang)}
@@ -98,11 +98,11 @@ export function LogDetailSheet({
             {row.traceId && onOpenTrace && (
               <Button size="sm" onClick={() => onOpenTrace(row.traceId)} title={t('logs.x.traceTitle', lang)}>{t('logs.x.traceLogs', lang)}</Button>
             )}
-            {svc && onFilter && (
-              <Button variant="outline" size="sm" onClick={() => onFilter('service.name', svc)} title={`service.name: ${svc} (f)`}>{t('logs.x.filterSvcF', lang)}</Button>
+            {svcFilter && onFilter && (
+              <Button variant="outline" size="sm" onClick={() => onFilter(svcFilter.key, svcFilter.value)} title={`${svcFilter.key}: ${svcFilter.value} (f)`}>{t('logs.x.filterSvcF', lang)}</Button>
             )}
-            {svc && onExclude && (
-              <Button variant="outline" size="sm" onClick={() => onExclude('service.name', svc)} title={`NOT service.name: ${svc} (e)`}>{t('logs.x.excludeE', lang)}</Button>
+            {svcFilter && onExclude && (
+              <Button variant="outline" size="sm" onClick={() => onExclude(svcFilter.key, svcFilter.value)} title={`NOT ${svcFilter.key}: ${svcFilter.value} (e)`}>{t('logs.x.excludeE', lang)}</Button>
             )}
             {permalink && <CopyButton value={permalink} title={t('logs.x.permalinkShort', lang)} />}
             {actions}
@@ -128,8 +128,8 @@ export function LogDetailSheet({
                   {fields.map(f => (
                     <KeyValueRow key={f.key} k={f.key} v={f.value} mono={f.mono} actions={f.actionable ? (
                       <>
-                        {onFilter && <Button variant="ghost" size="icon-xs" aria-label={tf('logs.x.filterF', lang, { field: f.key, value: f.value })} title={t('logs.x.filter', lang)} onClick={() => onFilter(f.key, f.value)}><Plus /></Button>}
-                        {onExclude && <Button variant="ghost" size="icon-xs" aria-label={tf('logs.x.excludeF', lang, { field: f.key, value: f.value })} title={t('logs.x.exclude', lang)} onClick={() => onExclude(f.key, f.value)}><Minus /></Button>}
+                        {onFilter && f.filter && <Button variant="ghost" size="icon-xs" aria-label={tf('logs.x.filterF', lang, { field: f.key, value: f.value })} title={t('logs.x.filter', lang)} onClick={() => onFilter(f.filter!.key, f.filter!.value)}><Plus /></Button>}
+                        {onExclude && f.filter && <Button variant="ghost" size="icon-xs" aria-label={tf('logs.x.excludeF', lang, { field: f.key, value: f.value })} title={t('logs.x.exclude', lang)} onClick={() => onExclude(f.filter!.key, f.filter!.value)}><Minus /></Button>}
                         {onToggleColumn && f.key !== 'level' && (
                           <Button variant="ghost" size="icon-xs" aria-pressed={colSet.has(f.key)}
                             aria-label={`${colSet.has(f.key) ? t('logs.x.colRemove', lang) : t('logs.x.colAdd', lang)}: ${f.key}`}

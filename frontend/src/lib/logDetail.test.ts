@@ -1,6 +1,6 @@
 // logDetail — v0.10.1880 (Log Search Faz 3 dilim 3.1).
 import { describe, it, expect, vi } from 'vitest';
-import { plainLogSentence, severityStatus, severityLabel, detailFields, technicalFields, neighborRow, firstLine } from './logDetail';
+import { coreFieldFilter, plainLogSentence, severityStatus, severityLabel, detailFields, technicalFields, neighborRow, firstLine } from './logDetail';
 import type { LogRow } from '@/lib/types';
 
 vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await orig())); // metinler Türkçe sabitlenir
@@ -44,6 +44,18 @@ describe('alanlar', () => {
       { key: '_index', value: 'app-orders-api.acme-prod-2026.11.05' }, { key: '_id', value: 'abc' },
       { key: 'host.name', value: 'node-a-17' }, { key: 'k8s.namespace.name', value: 'acme-prod' },
     ]);
+  });
+  it('çekirdek süzgeci: satırdaki gerçek alan, yoksa kısa ad; değer ham', () => {
+    const l = row({
+      severityText: 'error', attributes: { trace_id: '9c1d07aa5b3e4f0a8d217c66f201e41f', service_name: 'PAY_OP' },
+      resourceAttributes: { 'kubernetes.container_name': 'orders-api' },
+    });
+    expect(coreFieldFilter(l, 'service.name')).toEqual({ key: 'kubernetes.container_name', value: 'orders-api' });
+    expect(coreFieldFilter(l, 'trace.id')).toEqual({ key: 'trace_id', value: l.traceId });
+    expect(coreFieldFilter(l, 'span.id')).toEqual({ key: 'span', value: l.spanId });
+    expect(coreFieldFilter(l, 'level')).toEqual({ key: 'level', value: 'error' });
+    expect(coreFieldFilter(row({ severity: 0, severityText: '' }), 'level')).toBeNull();
+    expect(detailFields(l).find(f => f.key === 'service.name')!.filter).toEqual({ key: 'kubernetes.container_name', value: 'orders-api' });
   });
   it('süzgeç anahtar ya da değerde', () => {
     expect(detailFields(row(), 'mobile').map(f => f.key)).toEqual(['CHANNEL_CODE']);

@@ -13,7 +13,7 @@
 // bilmez, aynı sorgu boş dönerdi.
 import { compileSearch, phraseQuote, type LogFilter } from './logFilters';
 import {
-  LEVEL_FIELDS, SERVICE_FIELDS, SPAN_FIELDS, TRACE_FIELDS, kqlAnyField, kqlEscape, serviceValues,
+  LEVEL_FIELDS, SERVICE_FIELDS, SHORT_FIELDS, SPAN_FIELDS, TRACE_FIELDS, kqlAnyField, kqlEscape, serviceValues,
 } from './logFieldAliases';
 import { CLUSTER_FIELDS, clusterEntryOfLog } from './logCluster';
 import { POD_FIELDS, podEntryOfLog } from './logPod';
@@ -23,16 +23,8 @@ export type KibanaLanguage = 'kuery' | 'lucene';
 export interface KibanaQuery { language: KibanaLanguage; query: string }
 
 const BODY_FIELDS = ['message', 'body', 'Body', 'log.message'] as const;
-const SHORTHAND: Record<string, readonly string[]> = {
-  level: LEVEL_FIELDS, severity: LEVEL_FIELDS,
-  service: SERVICE_FIELDS,
-  trace: TRACE_FIELDS, trace_id: TRACE_FIELDS, traceid: TRACE_FIELDS,
-  span: SPAN_FIELDS, span_id: SPAN_FIELDS, spanid: SPAN_FIELDS,
-  message: BODY_FIELDS, body: BODY_FIELDS,
-  pod: POD_FIELDS, cluster: CLUSTER_FIELDS,
-};
 const fieldsOf = (key: string): readonly string[] =>
-  (Object.hasOwn(SHORTHAND, key.toLowerCase()) ? SHORTHAND[key.toLowerCase()] : [key]);
+  (Object.hasOwn(SHORT_FIELDS, key.toLowerCase()) ? SHORT_FIELDS[key.toLowerCase()] : [key]);
 
 /** `(a or b)`; tek parça parantezsiz. */
 const group = (parts: string[], op: 'or' | 'OR' | 'and') => (parts.length === 1 ? parts[0] : `(${parts.join(` ${op} `)})`);
@@ -176,11 +168,65 @@ export function searchToKQL(search: string): string | null {
 
 // ── Lucene ─────────────────────────────────────────────────────────────
 const LUCENE_SHORTHAND = new RegExp(
-  `"(?:[^"\\\\]|\\\\.)*"|(^|[\\s(])(${Object.keys(SHORTHAND).join('|')}):("(?:[^"\\\\]|\\\\.)*"|[^\\s()"[{<>]+)`, 'gi');
+  `"(?:[^"\\\\]|\\\\.)*"|(^|[\\s(])(${Object.keys(SHORT_FIELDS).join('|')}):("(?:[^"\\\\]|\\\\.)*"|[^\\s()"[{<>]+)`, 'gi');
+
+const LUCENE_EXISTS = /"(?:[^"\\]|\\.)*"|(^|[\s(])_exists_:([^\s()"]+)/g;
 
 function expandLuceneShorthand(q: string): string {
   return q.replace(LUCENE_SHORTHAND, (all, pre: string | undefined, key: string | undefined, val: string) =>
-    (key === undefined ? all : `${pre ?? ''}${group(fieldsOf(key).map(f => `${f}:${val}`), 'OR')}`));
+    (key === undefined ? all : `${pre ?? ''}${group(fieldsOf(key).map(f => `${f}:${val}`), 'OR')}`))
+    .replace(LUCENE_EXISTS, (all, pre: string | undefined, key: string | undefined) => {
+      const fields = key === undefined ? [] : fieldsOf(key);
+      return fields.length > 1 ? `${pre ?? ''}${group(fields.map(f => `_exists_:${f}`), 'OR')}` : all;
+    });
+}
+
+/**
+ * Sunucu bitişik terimleri AND sayar (default_operator), Kibana'nın Lucene kipi
+ * OR. Metin, OR varsayılanında AYNI kaydı bulacak biçimde yeniden yazılır:
+ * hepsi zorunluysa ` AND `, hepsi seçenekse ` OR `, karışıksa `+` / `-`.
+ * Zorunluluk Lucene ayrıştırıcısının AND varsayılanı kuralıdır (OR'un iki yanı
+ * seçenek, AND'in iki yanı zorunlu). Ayrıştırılamayan metin aynen kalır. SAF.
+ */
+export function luceneWithAnd(q: string): string {
+  let s = q;
+  const take = (re: RegExp): string => {
+    const m = re.exec(s)?.[0] ?? '';
+    s = s.slice(m.length);
+    return m;
+  };
+  const clauses = (nested: boolean): string | null => {
+    const out: { text: string; occur: '+' | '-' | '' }[] = [];
+    for (;;) {
+      take(/^\s+/);
+      if (s === '' || s[0] === ')') break;
+      const conj = take(/^(?:AND(?=[\s(])|OR(?=[\s(])|&&|\|\|)\s*/).trim();
+      if (conj && out.length === 0) return null;
+      const mod = take(/^(?:NOT(?=[\s(])|[-+!])\s*/).trim();
+      let text = take(/^(?:\\.|[^\s()"[\]{}:/\\])+:\s*(?:[<>]=?\s*)?/);
+      if (s[0] === '(') {
+        s = s.slice(1);
+        const inner = clauses(true);
+        if (inner === null) return null;
+        text += `(${inner})${take(/^\^[\d.]+/)}`;
+      } else {
+        const val = take(/^"(?:[^"\\]|\\.)*"(?:~[\d.]*)?(?:\^[\d.]+)?/) || take(/^\/(?:[^/\\]|\\.)*\//)
+          || take(/^[[{](?:"(?:[^"\\]|\\.)*"|[^\]}"])*[\]}]/) || take(/^(?:\\.|[^\s()"[\]{}:\\])+/);
+        if (!val) return null;
+        text += val;
+      }
+      const prev = out.at(-1);
+      if (prev && conj && prev.occur !== '-') prev.occur = conj === 'OR' || conj === '||' ? '' : '+';
+      const optional = conj === 'OR' || conj === '||';
+      out.push({ text, occur: mod === 'NOT' || mod === '-' || mod === '!' ? '-' : optional ? '' : '+' });
+    }
+    if (out.length === 0 || nested !== (s[0] === ')')) return null;
+    if (nested) s = s.slice(1);
+    if (out.every(c => c.occur === '')) return out.map(c => c.text).join(' OR ');
+    if (out.every(c => c.occur !== '')) return out.map(c => (c.occur === '-' ? `NOT ${c.text}` : c.text)).join(' AND ');
+    return out.map(c => c.occur + c.text).join(' ');
+  };
+  return clauses(false) ?? q;
 }
 const luceneAny = (fields: readonly string[], values: readonly string[]) =>
   group(fields.flatMap(f => values.map(v => `${f}:${phraseQuote(v)}`)), 'OR');
@@ -218,8 +264,8 @@ export function buildKibanaQuery(p: KibanaFilterInput): KibanaQuery {
   if (levels.length > 0) parts.push(luceneAny(LEVEL_FIELDS, levels));
   if (p.cluster) parts.push(luceneAny(CLUSTER_FIELDS, [p.cluster]));
   if (pills.length > 0) parts.push(expandLuceneShorthand(compileSearch(pills, '')));
-  const text = expandLuceneShorthand(p.search.trim());
-  // Kibana'nın Lucene kipi boşluğu OR sayar; parantez kalan koşulları zorunlu tutar.
+  const text = luceneWithAnd(expandLuceneShorthand(p.search.trim()));
+  // Parantez kalan koşulları zorunlu tutar.
   if (text) parts.push(parts.length > 0 && /\s/.test(text) ? `(${text})` : text);
   return { language: 'lucene', query: parts.join(' AND ') };
 }

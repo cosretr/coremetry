@@ -8,6 +8,7 @@
 // ayrı istek ister — burada yok (dürüst eksik).
 import type { LogRow } from '@/lib/types';
 import type { Status } from '@/lib/statusTone';
+import { LEVEL_FIELDS, SPAN_FIELDS, TRACE_FIELDS } from '@/lib/logFieldAliases';
 import { podOfLog } from '@/lib/logPod';
 import { currentLang, t, tf, type Lang } from '@/lib/i18n';
 
@@ -55,6 +56,8 @@ export interface DetailField {
   mono: boolean;
   /** Süzgeç / kolon eylemleri anlamlı mı (zaman değil). */
   actionable: boolean;
+  /** ⊕ / ⊖'nin yazacağı gerçek alan ve değer; null = süzülemez. */
+  filter: { key: string; value: string } | null;
 }
 
 /**
@@ -64,18 +67,19 @@ export interface DetailField {
  */
 export function detailFields(l: LogRow, needle = ''): DetailField[] {
   const out: DetailField[] = [];
-  const push = (key: string, value: string | undefined, mono: boolean, actionable = true) => {
+  const push = (key: string, value: string | undefined, mono: boolean, filter: DetailField['filter']) => {
     if (value === undefined || value === null || value === '') return;
-    out.push({ key, value: String(value), mono, actionable });
+    out.push({ key, value: String(value), mono, actionable: true, filter });
   };
-  push('service.name', l.serviceName, false);
-  push('level', severityLabel(l), false);
-  push('trace.id', l.traceId, true);
-  push('span.id', l.spanId, true);
+  const core = (key: string, value: string | undefined, mono: boolean) => push(key, value, mono, coreFieldFilter(l, key));
+  core('service.name', l.serviceName, false);
+  core('level', severityLabel(l), false);
+  core('trace.id', l.traceId, true);
+  core('span.id', l.spanId, true);
   const attrs = Object.entries(l.attributes ?? {}).sort(([a], [b]) => a.localeCompare(b));
   for (const [k, v] of attrs) {
     if (out.some(f => f.key === k)) continue;
-    push(k, v, true);
+    push(k, v, true, { key: k, value: String(v) });
   }
   const n = needle.trim().toLowerCase();
   return n ? out.filter(f => f.key.toLowerCase().includes(n) || f.value.toLowerCase().includes(n)) : out;
@@ -93,6 +97,31 @@ export function coreFieldEntries(l: LogRow): [string, string][] {
     ['service.name', l.serviceName ?? ''], ['level', severityLabel(l)], ['trace.id', l.traceId ?? ''], ['span.id', l.spanId ?? ''],
   ];
   return core.filter(([k, v]) => v !== '' && !(k in (l.attributes ?? {})) && !(k in (l.resourceAttributes ?? {})));
+}
+
+const CORE_FILTER: Record<string, { short: string; fields: readonly string[]; value: (l: LogRow) => string }> = {
+  // Servis sırası sunucunun okuma sırasıdır (elasticsearch.go mapHit).
+  'service.name': {
+    short: 'service', value: l => l.serviceName ?? '',
+    fields: ['service.name', 'kubernetes.container_name', 'kubernetes.container.name', 'service_name', 'serviceName', 'ServiceName'],
+  },
+  level: { short: 'level', fields: LEVEL_FIELDS, value: l => (l.severityText ?? '').trim() || (l.severity > 0 ? severityLabel(l) : '') },
+  'trace.id': { short: 'trace', fields: TRACE_FIELDS, value: l => l.traceId ?? '' },
+  'span.id': { short: 'span', fields: SPAN_FIELDS, value: l => l.spanId ?? '' },
+};
+
+/**
+ * Çekirdek alanın süzgeci. Gösterilen ad indekste olmayabilir: değeri satırda
+ * taşıyan gerçek alan varsa o, yoksa sunucunun bütün yazımlara açtığı kısa ad.
+ * Değer satırdaki ham hâlidir (seviye büyütülmez). null = kayıtta değer yok,
+ * süzülecek bir şey yok. Çekirdek dışı ad null döner.
+ */
+export function coreFieldFilter(l: LogRow, name: string): { key: string; value: string } | null {
+  const c = Object.hasOwn(CORE_FILTER, name) ? CORE_FILTER[name] : undefined;
+  const value = c?.value(l) ?? '';
+  if (!c || !value) return null;
+  const real = c.fields.find(f => (l.attributes?.[f] ?? l.resourceAttributes?.[f]) === value);
+  return { key: real ?? c.short, value };
 }
 
 /** Teknik kanıt (kapalı başlar): kaynak öznitelikleri + belge kimliği. */

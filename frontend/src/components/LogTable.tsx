@@ -20,7 +20,7 @@ import { logLineSubjectOf } from '@/lib/logLineSubject'; // v0.10.1291 — ✨ l
 import { AIExplainButton } from './ai/AIExplainButton';
 import { ExceptionBadge, StackBlock } from '@/components/coremetry/logs/StackBlock'; // v0.10.1882
 import { LogFieldSearch } from '@/components/coremetry/logs/LogFieldSearch';
-import { coreFieldEntries, filterFieldEntries } from '@/lib/logDetail';
+import { coreFieldEntries, coreFieldFilter, filterFieldEntries } from '@/lib/logDetail';
 import { exceptionStackText } from '@/lib/logException';
 import { IconSparkles } from './icons';
 import { useT, useLang, t, tf, uiT } from '@/lib/i18n'; // v0.10.1338
@@ -844,11 +844,17 @@ function LogRow({
                 {(attrs.length > 0 || discover) && (
                   <KeyValue labelWidth="wide" style={{ whiteSpace: 'normal' }}>
                     {discover && <KeyValueRow k="@timestamp" v={tsLongMs(l.timestamp)} title={String(l.timestamp)} mono />}
-                    {core.map(([k, v]) => (
-                      <KvRow key={`core:${k}`} k={k} v={v} colId={CORE_COLUMN[k] ?? null}
-                        onAdd={onFilterAdd} onExclude={onFilterExclude} onExists={onFieldExists}
-                        onToggleCol={onToggleColumn} isCol={colIds.includes(CORE_COLUMN[k] ?? '')} />
-                    ))}
+                    {core.map(([k, v]) => {
+                      // Gösterilen ad indekste olmayabilir: süzgeç gerçek alan ve ham değerle yazılır.
+                      const f = coreFieldFilter(l, k);
+                      return (
+                        <KvRow key={`core:${k}`} k={k} v={v} colId={CORE_COLUMN[k] ?? null}
+                          onAdd={f && onFilterAdd ? () => onFilterAdd(f.key, f.value) : undefined}
+                          onExclude={f && onFilterExclude ? () => onFilterExclude(f.key, f.value) : undefined}
+                          onExists={f && onFieldExists ? () => onFieldExists(f.key) : undefined}
+                          onToggleCol={onToggleColumn} isCol={colIds.includes(CORE_COLUMN[k] ?? '')} />
+                      );
+                    })}
                     {attrs.map(([k, v]) => (
                       <KvRow key={k} k={k} v={String(v)}
                         onAdd={onFilterAdd} onExclude={onFilterExclude} onExists={onFieldExists}

@@ -61,6 +61,17 @@ describe('LogTable discover', () => {
     expect(col).toHaveBeenCalledWith('service');
   });
 
+  it('çekirdek satır süzgeci gerçek alan ve ham değerle; seviyesiz kayıtta süzgeç yok', () => {
+    const add = vi.fn(); const exists = vi.fn();
+    const l = { ...row, severity: 0, severityText: '', attributes: {}, resourceAttributes: { 'kubernetes.container_name': 'checkout' } } as unknown as LogRow;
+    render(<LogTable logs={[l]} discover expandedIds={new Set([1])} onToggleExpand={() => {}} onFilterAdd={add} onFieldExists={exists} />);
+    const btns = (k: string) => [...host.querySelectorAll('.keyval__row')].find(r => r.querySelector('dt')?.textContent === k)!.querySelectorAll('button');
+    act(() => { btns('service.name')[0].click(); btns('trace.id')[1].click(); });
+    expect(add).toHaveBeenCalledWith('kubernetes.container_name', 'checkout');
+    expect(exists).toHaveBeenCalledWith('trace');
+    expect(btns('level')).toHaveLength(0);
+  });
+
   it('prop yokken eski görünüm: saniyeli zaman, arama kutusu yok, kaynak kapalı', () => {
     render(<LogTable logs={[row]} expandedIds={new Set([1])} onToggleExpand={() => {}} />);
     expect(host.querySelector('tr[data-row-idx] td')!.textContent).toMatch(/09:05:07$/);

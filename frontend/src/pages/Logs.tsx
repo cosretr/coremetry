@@ -33,7 +33,7 @@ import type { KibanaSettings } from '@/lib/types';
 import { useLogs, useLogsMyTeam, useLogsScope, useLogsSearchSettings, useLogsTracePreview, logsDocQuery } from '@/lib/queries';
 import { useQueryClient } from '@tanstack/react-query';
 import { useClusters } from '@/lib/queries/services';
-import { logFieldsStatus, useLogsContext, useLogsFields, useKibanaSettings, type LogsContextParams } from '@/lib/queries/logs';
+import { cancelLogSearches, logFieldsStatus, useLogsContext, useLogsFields, useKibanaSettings, type LogsContextParams } from '@/lib/queries/logs';
 import { readLogsSample, logsSourceFieldsParam, windowCountAtFloor, LOGS_SAMPLE_MAX_FALLBACK, LOGS_SAMPLE_MIN } from '@/lib/logsSample';
 import { usePageZoomRange } from '@/lib/chart/usePageZoomRange';
 import { useUrlEnv } from '@/lib/useUrlEnv';
@@ -920,7 +920,7 @@ function LogsInner() {
     if (staticQ.isFetching && !cursor) { setRowsCanceled(true); resetPaging(); }
     if (fieldStatsFetching > 0) setFieldsPhase({ state: 'canceled' });
     setHistCancel(n => n + 1);
-    void qc.cancelQueries({ queryKey: ['logs'] });
+    cancelLogSearches(qc);
   };
 
   const data: LogsResponse | undefined | null = live

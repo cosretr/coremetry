@@ -28,6 +28,7 @@ import { Input } from '@/components/shadcn/input';
 import { StatusBadge } from '@/components/coremetry/StatusBadge';
 import { api } from '@/lib/api';
 import { isTextFieldType, logFieldGlyph } from '@/lib/logFieldTypes';
+import { SHORT_FIELDS } from '@/lib/logFieldAliases';
 import { liftBadge } from '@/lib/logFieldLift';
 import { fieldStatsEst, fieldSampleLabel } from '@/lib/logFieldSample';
 import { getRaw, setRaw } from '@/lib/storage';
@@ -285,10 +286,13 @@ export function FieldSidebar({
   // Sayaç bir kez okunur: tıklanan alan o an listede yer değiştirmesin.
   const [use] = useState(readFieldUse);
   const popular = useMemo(() => {
-    const set = new Set(fields);
-    return popularFields(use, POPULAR_FIELDS, f => set.has(f) && !selectedSet.has(f) && !businessSet.has(f)).filter(match);
+    const set = new Set(known);
+    // Kesilmiş listede olmayan alan yine de gerçek olabilir (aramayla bulunup
+    // kullanılmış): kişinin sayacındaki ad kabul edilir, kısa adlar hariç.
+    const usable = (f: string) => set.has(f) || (cut && Object.hasOwn(use, f) && !Object.hasOwn(SHORT_FIELDS, f.toLowerCase()));
+    return popularFields(use, POPULAR_FIELDS, f => usable(f) && !selectedSet.has(f) && !businessSet.has(f)).filter(match);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- match = needle
-  }, [use, fields, selectedSet, businessSet, n]);
+  }, [use, known, cut, selectedSet, businessSet, n]);
   const seenAll = useMemo(() => seenFields(rows), [rows]);
   const seen = useMemo(() => {
     const pop = new Set(popular);

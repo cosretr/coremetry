@@ -3007,6 +3007,9 @@ func (s *ESStore) buildQuery(f Filter) map[string]any {
 var shorthandRe = regexp.MustCompile(
 	`(?i)(^|[\s(])(level|severity|service|trace|trace_id|traceid|span|span_id|spanid|message|body|pod|container|deployment|namespace|cluster|host):("[^"]+"|\S+)`)
 
+// existsRe matches `_exists_:<name>`; only bare short names are rewritten.
+var existsRe = regexp.MustCompile(`(^|[\s(])_exists_:([^\s()"]+)`)
+
 // expandShorthand rewrites common short field names to multi-shape
 // OR groups so the same query works against any shipping pipeline.
 // `level:error` becomes
@@ -3035,6 +3038,25 @@ func (s *ESStore) expandShorthand(q string) string {
 		"cluster":    {"openshift.labels.cluster", "openshift.cluster.name", "kubernetes.cluster.name", "k8s.cluster.name", "resource.k8s.cluster.name", "kubernetes.cluster_name", "cluster"},
 		"host":       {"host.name", "host.hostname", "resource.host.name", "hostname", "host"},
 	}
+	// `_exists_:level` — alan adı kısa adsa varlık da bütün yazımlarda aranır;
+	// yoksa indekste olmayan "level" alanı aranır ve liste boş döner.
+	q = existsRe.ReplaceAllStringFunc(q, func(m string) string {
+		sub := existsRe.FindStringSubmatch(m)
+		fields, ok := aliases[strings.ToLower(sub[2])]
+		if !ok {
+			return m
+		}
+		seen := map[string]struct{}{"": {}}
+		parts := make([]string, 0, len(fields))
+		for _, f := range fields {
+			if _, dup := seen[f]; dup {
+				continue
+			}
+			seen[f] = struct{}{}
+			parts = append(parts, "_exists_:"+f)
+		}
+		return sub[1] + "(" + strings.Join(parts, " OR ") + ")"
+	})
 	return shorthandRe.ReplaceAllStringFunc(q, func(m string) string {
 		sub := shorthandRe.FindStringSubmatch(m)
 		if len(sub) != 4 {

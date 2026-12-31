@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import type { LogsParams, LogsTemplatesParams } from '@/lib/api';
 import type { LogsResponse, LogsMyTeam, LogsScope, LogPatternsResult, LogPatternsCompareResult, LogTemplate, LogsSearchSettings, LogRow, LogFieldsError } from '@/lib/types';
@@ -207,6 +207,17 @@ export function useLogsFields(enabled = true) {
     staleTime: q => (q.state.data?.error ? 0 : 300_000),
     retry: false,
     refetchOnWindowFocus: false,
+  });
+}
+
+/**
+ * "İptal": süren log okumaları kesilir. Alan listesi ve alan araması HARİÇ:
+ * ilk okuması kesilen liste hatasız ve verisiz kalır, kendiliğinden dönmez.
+ */
+export function cancelLogSearches(qc: QueryClient): void {
+  void qc.cancelQueries({
+    queryKey: ['logs'],
+    predicate: q => q.queryKey[1] !== 'fields' && q.queryKey[1] !== 'fields-search',
   });
 }
 
