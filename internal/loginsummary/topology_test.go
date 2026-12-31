@@ -42,8 +42,8 @@ func TestPickSilhouetteDropsExternalAndNodeAndSelfLoops(t *testing.T) {
 	keys := map[string]SilNode{}
 	for _, n := range sil.Nodes {
 		keys[n.Key] = n
-		if strings.HasPrefix(n.Key, "ext:") || strings.HasPrefix(n.Key, "node:") {
-			t.Errorf("ext:/node: düğümü siluette olmamalı: %s", n.Key)
+		if strings.HasPrefix(n.Key, "ext:") || strings.HasPrefix(n.Key, "node:") || strings.HasPrefix(n.Key, "queue:") {
+			t.Errorf("ext:/node:/queue: düğümü siluette olmamalı: %s", n.Key)
 		}
 		if n.Name != n.Key && !n.Backend {
 			t.Errorf("servis adı = anahtar: %+v", n)
@@ -52,8 +52,8 @@ func TestPickSilhouetteDropsExternalAndNodeAndSelfLoops(t *testing.T) {
 			t.Errorf("backend adı yalnız sistem: %+v", n)
 		}
 	}
-	if len(sil.Nodes) != 7 { // 5 servis + oracle + kafka
-		t.Errorf("düğüm sayısı 7 beklenir, got %d: %v", len(sil.Nodes), keys)
+	if len(sil.Nodes) != 6 { // 5 servis + oracle; kafka konusu yok (operatör 2026-12-31)
+		t.Errorf("düğüm sayısı 6 beklenir, got %d: %v", len(sil.Nodes), keys)
 	}
 	for _, e := range sil.Edges {
 		if _, ok := keys[e.From]; !ok {
@@ -118,32 +118,26 @@ func TestPickSilhouetteCaps(t *testing.T) {
 	}
 }
 
-// v0.10.1931 (operatör: "postgres/queue yazmasın, isimleri gözüksün"):
-// kuyrukta konu adı çıkar; host ASLA çıkmaz.
+// Veritabanında sistem adı çıkar, host ASLA; kuyruk çizilmez (operatör
+// 2026-12-31: "Kafka mesaj çıkmasın, service to service, service to database").
 func TestBackendNameNeverHost(t *testing.T) {
-	type want struct {
-		name  string
-		queue bool
+	cases := map[string]string{
+		"db:oracle@db-host-1.acme.internal": "oracle",
+		"db:Redis@10.0.0.5:6379":            "redis",
+		"db:weird name@h":                   "db", // güvensiz sistem adı → genel etiket
+		"db:nohost":                         "db", // @ yok → genel
 	}
-	cases := map[string]want{
-		"db:oracle@db-host-1.acme.internal":       {"oracle", false},
-		"db:Redis@10.0.0.5:6379":                  {"redis", false},
-		"db:weird name@h":                         {"db", false}, // güvensiz sistem adı → genel etiket
-		"db:nohost":                               {"db", false}, // @ yok → genel
-		"queue:kafka@orders-topic":                {"kafka", true},
-		"queue:kafka:orders.events":               {"orders.events", true},
-		"queue:Kafka:bad topic":                   {"kafka", true}, // güvensiz konu → sistem
-		"queue:kafka:broker-1.acme.internal:9092": {"kafka", true}, // host:port konu kılığında → sistem
-		"queue:rabbitmq":                          {"rabbitmq", true},
-		"queue:weird name":                        {"queue", true},
-	}
-	for id, w := range cases {
-		got, q, ok := backendName(id)
-		if !ok || got != w.name || q != w.queue {
-			t.Errorf("backendName(%q) = %q,%v,%v want %q,%v", id, got, q, ok, w.name, w.queue)
+	for id, want := range cases {
+		if got, ok := backendName(id); !ok || got != want {
+			t.Errorf("backendName(%q) = %q,%v want %q", id, got, ok, want)
 		}
 	}
-	if _, _, ok := backendName("orders-api"); ok {
+	for _, id := range []string{"queue:kafka@orders-topic", "queue:kafka:orders.events", "queue:rabbitmq"} {
+		if _, ok := backendName(id); ok {
+			t.Errorf("kuyruk çizilmez: %q", id)
+		}
+	}
+	if _, ok := backendName("orders-api"); ok {
 		t.Error("düz servis backend değil")
 	}
 }
@@ -218,8 +212,8 @@ func TestDBLabel(t *testing.T) {
 	}
 }
 
-// v0.10.1931: db düğümü veritabanı adını alır; kuyruk ayrı katman.
-func TestNameDatabasesAndQueueTier(t *testing.T) {
+// v0.10.1931: db düğümü veritabanı adını alır; kuyruk düğümü ve kenarı yok.
+func TestNameDatabasesAndNoQueue(t *testing.T) {
 	sil := PickSilhouette([]chstore.ServiceTopologyEdge{
 		{ParentService: "orders-api", ChildNode: "payments-mobile", Calls: 10},
 		{ParentService: "orders-api", ChildNode: "db:oracle@db-host-1.acme.internal", NodeKind: "db", Calls: 9},
@@ -238,7 +232,7 @@ func TestNameDatabasesAndQueueTier(t *testing.T) {
 	for _, n := range topo.Nodes {
 		got[n.Name] = n.Tier
 	}
-	if got["ordersdb1"] != TierDB || got["oracle"] != TierDB || got["orders.events"] != TierQueue {
+	if got["ordersdb1"] != TierDB || got["oracle"] != TierDB || len(got) != 4 || len(topo.Edges) != 3 {
 		t.Fatalf("adlar/katmanlar: %v", got)
 	}
 	for name := range got {
@@ -282,5 +276,33 @@ func TestBuildStars(t *testing.T) {
 	}
 	if BuildStars(sil, edges, nil, 10) != nil {
 		t.Error("hacim yoksa yıldız yok")
+	}
+}
+
+// Kafka konusu tüketici kenarında EBEVEYN olarak da yazılır (konu → tüketici):
+// servis sayılıp düğüm ve kenar tavanını doldurmamalı (operatör 2026-12-31).
+func TestPickSilhouetteQueueParentsTakeNoSlots(t *testing.T) {
+	var es []chstore.ServiceTopologyEdge
+	for i := 0; i < 400; i++ {
+		es = append(es,
+			chstore.ServiceTopologyEdge{ParentService: fmt.Sprintf("queue:kafka:t%d", i), ChildNode: "orders-consumer", NodeKind: "service", Calls: 10000},
+			chstore.ServiceTopologyEdge{ParentService: fmt.Sprintf("svc-%d", i), ChildNode: fmt.Sprintf("svc-%d", i+1), NodeKind: "service", Calls: 100})
+	}
+	for _, c := range []string{"svc-1", "svc-2", "svc-3"} {
+		es = append(es, chstore.ServiceTopologyEdge{ParentService: "orders-consumer", ChildNode: c, NodeKind: "service", Calls: 500})
+	}
+	sil := PickSilhouette(es, 360)
+	if len(sil.Nodes) != 300 || len(sil.Edges) < 290 {
+		t.Fatalf("düğüm %d (300 beklenir), kenar %d", len(sil.Nodes), len(sil.Edges))
+	}
+	for _, n := range sil.Nodes {
+		if strings.HasPrefix(n.Key, "queue:") {
+			t.Fatalf("kuyruk servis sayıldı: %+v", n)
+		}
+		if n.Key == "orders-consumer" {
+			if tier := TierOf(n.Name, n.Backend, n.InDeg, n.OutDeg); tier != TierService {
+				t.Errorf("kuyruktan beslenen tüketici gateway değildir: %s", tier)
+			}
+		}
 	}
 }

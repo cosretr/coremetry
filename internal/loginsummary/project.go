@@ -81,7 +81,8 @@ func projectTopology(t *SnapTopology, mode string) *Topology {
 	for si, n := range t.Nodes {
 		// savunma: ext:/node:/db:/queue: ham kimlikler ya da instance işareti
 		// taşıyan bir ad (anlık görüntü bozuk/zehirli olsa bile) hiçbir kipte çıkmaz.
-		if n.ID == "" || isDroppedNode(n.Name) || strings.Contains(n.Name, "@") ||
+		// Eski sürüm liderin yazdığı anlık görüntüde kuyruk düğümü olabilir: o da çıkmaz.
+		if n.ID == "" || n.Tier == tierQueue || isDroppedNode(n.Name) || strings.Contains(n.Name, "@") ||
 			strings.HasPrefix(n.Name, "db:") || strings.HasPrefix(n.Name, "queue:") {
 			continue
 		}
@@ -90,8 +91,6 @@ func projectTopology(t *SnapTopology, mode string) *Topology {
 			switch {
 			case node.Tier == TierDB && !sysNameRe.MatchString(n.Name) && !dbLabelRe.MatchString(n.Name):
 				node.Name = "db"
-			case node.Tier == TierQueue && !sysNameRe.MatchString(n.Name) && !topicRe.MatchString(n.Name):
-				node.Name = "queue"
 			default:
 				node.Name = n.Name
 			}
@@ -133,7 +132,7 @@ func projectTopology(t *SnapTopology, mode string) *Topology {
 
 func tierOrSvc(t string) string {
 	switch t {
-	case TierGateway, TierBFF, TierService, TierDB, TierQueue:
+	case TierGateway, TierBFF, TierService, TierDB:
 		return t
 	}
 	return TierService

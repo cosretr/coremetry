@@ -15329,8 +15329,7 @@ export interface LoginSummaryHttp {
 export interface LoginSummaryActivity {
   logins: number; cosre_questions: number; // v0.10.1915: rollouts_tracked + traces_viewed kaldırıldı
 }
-// v0.10.1931: 'queue' — kuyruk (kafka, rabbitmq…) veritabanından ayrı katman.
-export interface LoginSummaryNode { id: string; tier: 'gw' | 'bff' | 'svc' | 'db' | 'queue'; weight: number; name?: string }
+export interface LoginSummaryNode { id: string; tier: 'gw' | 'bff' | 'svc' | 'db'; weight: number; name?: string }
 export interface LoginSummaryEdge { from: string; to: string; weight: number }
 // v0.10.1937 — stars: siluet dışındaki her servis ADSIZ yıldız: [yoğunluk 0..1, en yakın düğümün `nodes` dizini ya da -1].
 export interface LoginSummaryTopology { window_s: number; named: boolean; nodes: LoginSummaryNode[]; edges: LoginSummaryEdge[]; stars?: [number, number][];

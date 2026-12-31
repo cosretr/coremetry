@@ -77,7 +77,7 @@ type Topology struct {
 
 type Node struct {
 	ID     string  `json:"id"`             // 10 hex, tuzlu özet
-	Tier   string  `json:"tier"`           // gw | bff | svc | db | queue
+	Tier   string  `json:"tier"`           // gw | bff | svc | db
 	Weight float64 `json:"weight"`         // 0..1, 2 hane
 	Name   string  `json:"name,omitempty"` // yalnız loginTopology=named
 }
@@ -105,9 +105,8 @@ const (
 	TierBFF     = "bff"
 	TierService = "svc"
 	TierDB      = "db"
-	// TierQueue — v0.10.1931: kuyruk (kafka, rabbitmq…) veritabanından ayrı
-	// çizilir (halka); önceden ikisi de "db" idi.
-	TierQueue = "queue"
+	// tierQueue — artık üretilmez (operatör 2026-12-31); yalnız eski anlık görüntüden ayıklanır.
+	tierQueue = "queue"
 
 	StateOK       = "ok"
 	StateDegraded = "degraded"
@@ -167,7 +166,7 @@ type SnapStar struct {
 	Name string `json:"name,omitempty"`
 }
 
-// SnapNode — Name: servis adı ya da db/kuyruk için YALNIZ sistem adı.
+// SnapNode — Name: servis adı ya da veritabanı için YALNIZ sistem / veritabanı adı.
 type SnapNode struct {
 	ID     string  `json:"id"`
 	Name   string  `json:"name"`

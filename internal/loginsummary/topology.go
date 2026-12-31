@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	// topoMaxNodes — siluetin düğüm tavanı: 300 servis + 60 db/kuyruk.
+	// topoMaxNodes — siluetin düğüm tavanı: 300 servis + 60 veritabanı.
 	// v0.10.1934 (operatör, mockup karşılaştırması: "360"): 180 → 360; prod 1300
 	// servisin ~%25'i görünür (önceden ~%11).
 	topoMaxNodes = 360
@@ -31,15 +31,12 @@ const (
 var (
 	gwNameRe  = regexp.MustCompile(`(^|[-_.])(gw|gateway|ingress|edge|apigw)([-_.]|$)`)
 	bffNameRe = regexp.MustCompile(`(^|[-_.])bff([-_.]|$)`)
-	// sysNameRe — db/kuyrukta cevaba çıkabilecek sistem adı (redis, kafka, oracle…).
+	// sysNameRe — veritabanında cevaba çıkabilecek sistem adı (redis, oracle…).
 	sysNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,23}$`)
 	// dbLabelRe — v0.10.1931: veritabanı ADI (db.name'in ilk parçası, küçük
 	// harf; ör. ordersdb1). Nokta YOK: host/alan adı bu kalıptan geçemez.
 	dbLabelRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_$-]{0,31}$`)
-	// topicRe — v0.10.1931: kuyruk konusu (orders.events gibi). Boşluk, @, :
-	// ve / yok — host:port ya da URL konu kılığında geçemez.
-	topicRe  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,47}$`)
-	digitsRe = regexp.MustCompile(`^[0-9]+$`)
+	digitsRe  = regexp.MustCompile(`^[0-9]+$`)
 )
 
 // SilNode — siluet düğümü. Key: kimlik girdisi (servis adı ya da tam çocuk
@@ -48,8 +45,7 @@ var (
 type SilNode struct {
 	Key           string
 	Name          string
-	Backend       bool // db: / queue:
-	Queue         bool // queue: (v0.10.1931 — ayrı katman)
+	Backend       bool // db:
 	Calls         uint64
 	InDeg, OutDeg int
 }
@@ -66,37 +62,21 @@ type Silhouette struct {
 	Edges []SilEdge
 }
 
-// backendName — db:/queue: çocuk kimliğinden cevaba çıkabilecek ad. Host /
-// instance ASLA çıkmaz. db: sistem adı (veritabanı adı sonradan
-// NameDatabases ile gelir). queue: v0.10.1931 (operatör: "isimleri gözüksün")
-// — `queue:<sistem>:<konu>` → konu adı; `queue:<sistem>@<host>` ve
-// `queue:<sistem>` → sistem adı. Güvenli değilse genel etiket ("db"/"queue").
-func backendName(child string) (name string, queue, ok bool) {
+// backendName — db: çocuk kimliğinden cevaba çıkabilecek ad: sistem adı
+// (veritabanı adı sonradan NameDatabases ile gelir), güvenli değilse "db".
+// Host / instance ASLA çıkmaz. queue: bilerek YOK (operatör 2026-12-31: Kafka
+// konusu çıkmasın, yalnız servis → servis ve servis → veritabanı).
+func backendName(child string) (name string, ok bool) {
 	kind, rest := chstore.TopologyNodeIdentity(child)
-	switch kind {
-	case chstore.NodeKindDB:
-		if at := strings.Index(rest, "@"); at > 0 {
-			if sys := strings.ToLower(rest[:at]); sysNameRe.MatchString(sys) {
-				return sys, false, true
-			}
-		}
-		return "db", false, true
-	case chstore.NodeKindQueue:
-		at, colon := strings.Index(rest, "@"), strings.Index(rest, ":")
-		if colon > 0 && (at < 0 || colon < at) {
-			if topic := rest[colon+1:]; topicRe.MatchString(topic) {
-				return topic, true, true
-			}
-			rest = rest[:colon]
-		} else if at > 0 {
-			rest = rest[:at]
-		}
-		if sys := strings.ToLower(rest); sysNameRe.MatchString(sys) {
-			return sys, true, true
-		}
-		return "queue", true, true
+	if kind != chstore.NodeKindDB {
+		return "", false
 	}
-	return "", false, false
+	if at := strings.Index(rest, "@"); at > 0 {
+		if sys := strings.ToLower(rest[:at]); sysNameRe.MatchString(sys) {
+			return sys, true
+		}
+	}
+	return "db", true
 }
 
 // dbLabel — SAF. db.name değerinden gösterilecek veritabanı adı: ilk nokta
@@ -119,7 +99,7 @@ func dbLabel(raw string) string {
 func (s Silhouette) DatabaseKeys() []string {
 	var out []string
 	for _, n := range s.Nodes {
-		if n.Backend && !n.Queue {
+		if n.Backend {
 			if _, rest := chstore.TopologyNodeIdentity(n.Key); rest != "" {
 				out = append(out, rest)
 			}
@@ -136,7 +116,7 @@ func (s Silhouette) DatabaseKeys() []string {
 func NameDatabases(sil *Silhouette, names map[string]string) {
 	for i := range sil.Nodes {
 		n := &sil.Nodes[i]
-		if !n.Backend || n.Queue {
+		if !n.Backend {
 			continue
 		}
 		if _, rest := chstore.TopologyNodeIdentity(n.Key); rest != "" {
@@ -147,9 +127,9 @@ func NameDatabases(sil *Silhouette, names map[string]string) {
 	}
 }
 
-// PickSilhouette — SAF. 1) `ext:` çocuklu kenarlar atılır; 2) servis skoru =
+// PickSilhouette — SAF. 1) ucu `ext:` ya da `queue:` olan kenarlar atılır; 2) servis skoru =
 // servis↔servis kenarlarında giren+çıkan çağrı, ilk (maxNodes-maxNodes/6)
-// servis; 3) bu servislere bağlı db:/queue: düğümlerinden çağrıya göre ilk
+// servis; 3) bu servislere bağlı db: düğümlerinden çağrıya göre ilk
 // maxNodes/6; 4) iki ucu da seçili kenarlardan ağırlığa göre ilk 1,5×maxNodes
 // (v0.10.1934: 2× idi; 360 düğümde 540 kenar — en zayıf bağlar zaten görünmüyordu,
 // kare başına çizgi maliyeti sınırlı kalır).
@@ -180,6 +160,7 @@ func PickSilhouette(edges []chstore.ServiceTopologyEdge, maxNodes int) Silhouett
 		calls    uint64
 	}
 	var kept []rawEdge
+	fed := map[string]int{} // kuyruktan beslenen servis → konu sayısı
 	for _, e := range edges {
 		p, c := e.ParentService, e.ChildNode
 		if p == "" || c == "" || p == c || e.Calls == 0 {
@@ -188,7 +169,15 @@ func PickSilhouette(edges []chstore.ServiceTopologyEdge, maxNodes int) Silhouett
 		if isDroppedNode(p) || isDroppedNode(c) || e.NodeKind == chstore.NodeKindExternal {
 			continue
 		}
-		if _, _, isBackend := backendName(c); isBackend {
+		if kind, _ := chstore.TopologyNodeIdentity(p); kind != "" {
+			// konu → tüketici kenarı: konu servis yerine geçip tavanı doldurmasın.
+			// Tüketicinin bir çağıranı olduğu yine de bilinir (TierOf gateway saymasın).
+			if kind == chstore.NodeKindQueue {
+				fed[c]++
+			}
+			continue
+		}
+		if _, isBackend := backendName(c); isBackend {
 			kept = append(kept, rawEdge{p, c, true, e.Calls})
 			a := touch(svc, p)
 			a.out++
@@ -196,7 +185,7 @@ func PickSilhouette(edges []chstore.ServiceTopologyEdge, maxNodes int) Silhouett
 			continue
 		}
 		if kind, _ := chstore.TopologyNodeIdentity(c); kind != "" {
-			continue // tanınan ama kullanmadığımız önek (node: …)
+			continue // tanınan ama çizilmeyen önek (queue:, node: …)
 		}
 		kept = append(kept, rawEdge{p, c, false, e.Calls})
 		ap, ac := touch(svc, p), touch(svc, c)
@@ -226,7 +215,7 @@ func PickSilhouette(edges []chstore.ServiceTopologyEdge, maxNodes int) Silhouett
 		selSvc[n] = true
 	}
 
-	// db/kuyruk: yalnız seçili bir servise bağlı olanlar, çağrıya göre ilk dbCap
+	// veritabanı: yalnız seçili bir servise bağlı olanlar, çağrıya göre ilk dbCap
 	attached := map[string]uint64{}
 	for _, e := range kept {
 		if e.backend && selSvc[e.from] {
@@ -254,11 +243,11 @@ func PickSilhouette(edges []chstore.ServiceTopologyEdge, maxNodes int) Silhouett
 	var out Silhouette
 	for _, n := range svcNames {
 		a := svc[n]
-		out.Nodes = append(out.Nodes, SilNode{Key: n, Name: n, Calls: a.calls, InDeg: a.in, OutDeg: a.out})
+		out.Nodes = append(out.Nodes, SilNode{Key: n, Name: n, Calls: a.calls, InDeg: a.in + fed[n], OutDeg: a.out})
 	}
 	for _, k := range bkKeys {
-		name, queue, _ := backendName(k)
-		out.Nodes = append(out.Nodes, SilNode{Key: k, Name: name, Backend: true, Queue: queue, Calls: attached[k]})
+		name, _ := backendName(k)
+		out.Nodes = append(out.Nodes, SilNode{Key: k, Name: name, Backend: true, Calls: attached[k]})
 	}
 
 	// kenarlar: iki ucu da seçili, ağırlığa göre ilk 1,5×maxNodes (aynı çift birleşir)
@@ -295,7 +284,7 @@ func isDroppedNode(id string) bool {
 }
 
 // TierOf — SAF; yalnız katman çıkar, kural adı sunucuda kullanır. Sırayla:
-// db/kuyruk → db; ad gw kalıbı → gw; ad bff kalıbı → bff; servis çağıranı
+// veritabanı → db; ad gw kalıbı → gw; ad bff kalıbı → bff; servis çağıranı
 // yok ve çıkış ≥ 3 → gw; diğer → svc.
 func TierOf(name string, backend bool, inDeg, outDeg int) string {
 	switch {
@@ -366,13 +355,9 @@ func BuildTopology(sil Silhouette, salt string) *SnapTopology {
 	}
 	t := &SnapTopology{WindowS: topoWindowS}
 	for _, n := range sil.Nodes {
-		tier := TierOf(n.Name, n.Backend, n.InDeg, n.OutDeg)
-		if n.Backend && n.Queue {
-			tier = TierQueue
-		}
 		t.Nodes = append(t.Nodes, SnapNode{
 			ID: NodeID(salt, n.Key), Name: n.Name,
-			Tier: tier, Weight: norm(n.Calls, maxNode),
+			Tier: TierOf(n.Name, n.Backend, n.InDeg, n.OutDeg), Weight: norm(n.Calls, maxNode),
 		})
 	}
 	for _, e := range sil.Edges {

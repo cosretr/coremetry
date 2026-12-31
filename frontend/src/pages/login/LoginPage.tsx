@@ -168,7 +168,7 @@ export default function LoginPage() {
   const realTopo = topoData && topoData.nodes.length > 0 ? topoData : null;
   const source: GraphSource = realTopo ? 'real' : (!sumOn || !summary.isPending) ? 'synthetic' : 'pending';
   const bd = backdropMode({ setting: brand.loginTopology, wide, highContrast, reducedMotion: reduced, source });
-  // Gökyüzü hep koyu (operatör 2026-12-31): sayfa açıkken kök koyu temaya sabitlenir, giriş yapınca seçili tema döner.
+  // Gökyüzü seçili temayı izler: açıkta gündüz, koyuda gece (operatör 2026-12-31).
   const sky = useLoginSky();
   // v0.10.2151 — gökyüzü çizilirken (pano kullanımı) ekran uyanık kalır; sınırları lib/screenWakeLock.
   useScreenWakeLock(bd.kind === 'canvas');
@@ -219,7 +219,7 @@ export default function LoginPage() {
 
   // v0.10.1994 (operatör) — sol alt durum satırı: izlenen servis · ClickHouse sıkıştırılmamış · durum.
   const statusLine = bd.kind === 'canvas'
-    ? loginStatusLine(summary.data, realTopo ? realTopo.nodes.filter(n => n.tier !== 'db' && n.tier !== 'queue').length + (realTopo.stars?.length ?? 0) : 0)
+    ? loginStatusLine(summary.data, realTopo ? realTopo.nodes.filter(n => n.tier !== 'db').length + (realTopo.stars?.length ?? 0) : 0)
     : null;
 
   const invalidMsg = t('login.invalid');
@@ -231,13 +231,13 @@ export default function LoginPage() {
     // SSO + hata + bilgi bandı birlikte görününce alt kısmı erişilemez yapıyordu;
     // `dvh` iOS araç çubuğunu sayar). Zemin `--bg0` (redhat'te `--bg` ≠ uygulama
     // zemini; giriş → uygulama geçişinde zemin sıçramasın).
-    <div className={cn('relative grid min-h-dvh place-items-center overflow-auto px-6 pb-6 pt-16', sky ? 'login-sky' : 'bg-(--bg0)')}>
+    <div className={cn('relative grid min-h-dvh place-items-center overflow-auto px-6 pb-6 pt-16', sky ? `login-sky is-${sky}` : 'bg-(--bg0)')}>
       {bd.kind === 'canvas' && (
         <Suspense fallback={null}>
           <TopologyBackdrop graph={backdropGraph} animated={bd.animated} pace={pace} avoidRef={cardRef} calmRef={statusRef} bigBang={bang} bare={zen} />
         </Suspense>
       )}
-      {!zen && !banging && <LoginTopBar sky={sky} />}
+      {!zen && !banging && <LoginTopBar />}
       {quote && (
         <figure role="status" className="login-egg-quote pointer-events-none absolute inset-x-0 top-[14%] z-20 m-0 px-6 text-center">
           <blockquote className="m-0 text-[length:var(--fs-xl)] font-semibold text-(--text)">“{quote}”</blockquote>

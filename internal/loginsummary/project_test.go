@@ -64,6 +64,7 @@ func TestProjectNamedShowsServicesButNeverInternals(t *testing.T) {
 	resp := Project(snap, flags(now, TopologyNamed))
 	out := mustJSON(t, resp)
 	assertAbsent(t, out, internalNeedles, "isimli kip")
+	assertAbsent(t, out, []string{"kafka"}, "isimli kip")
 	if resp.Topology == nil || !resp.Topology.Named {
 		t.Fatal("isimli kip: topology.named=true beklenir")
 	}
@@ -74,7 +75,7 @@ func TestProjectNamedShowsServicesButNeverInternals(t *testing.T) {
 			t.Errorf("isimli kipte ad dolu olmalı: %+v", n)
 		}
 	}
-	for _, want := range append(append([]string{}, serviceNeedles...), "oracle", "kafka") {
+	for _, want := range append(append([]string{}, serviceNeedles...), "oracle") {
 		if !names[want] {
 			t.Errorf("isimli kipte %q beklenir (var: %v)", want, names)
 		}
@@ -168,17 +169,22 @@ func TestProjectPoisonedSnapshotNeverEmitsRawIdentifiers(t *testing.T) {
 		if n.Weight < 0 || n.Weight > 1 {
 			t.Errorf("ağırlık 0..1 olmalı: %+v", n)
 		}
-		if n.Tier != "gw" && n.Tier != "bff" && n.Tier != "svc" && n.Tier != "db" && n.Tier != "queue" {
+		if n.Tier != "gw" && n.Tier != "bff" && n.Tier != "svc" && n.Tier != "db" {
 			t.Errorf("bilinmeyen katman çıkmamalı: %+v", n)
 		}
 	}
-	// v0.10.1931: veritabanı adı ve konu adı geçer; güvensiz kuyruk adı genel etikete düşer.
+	// Veritabanı adı geçer; eski sürümün yazdığı kuyruk düğümü hiç çıkmaz (operatör 2026-12-31).
 	byID := map[string]Node{}
 	for _, n := range resp.Topology.Nodes {
 		byID[n.ID] = n
 	}
-	if byID["iiiiiiiiii"].Name != "ordersdb1" || byID["jjjjjjjjjj"].Name != "orders.events" || byID["hhhhhhhhhh"].Name != "queue" {
-		t.Errorf("db/kuyruk adları: %+v %+v %+v", byID["iiiiiiiiii"], byID["jjjjjjjjjj"], byID["hhhhhhhhhh"])
+	if byID["iiiiiiiiii"].Name != "ordersdb1" {
+		t.Errorf("db adı: %+v", byID["iiiiiiiiii"])
+	}
+	for _, id := range []string{"hhhhhhhhhh", "jjjjjjjjjj"} {
+		if n, ok := byID[id]; ok {
+			t.Errorf("kuyruk düğümü çıkmamalı: %+v", n)
+		}
 	}
 	for _, e := range resp.Topology.Edges {
 		if e.Weight > 1 {

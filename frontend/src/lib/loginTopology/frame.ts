@@ -28,7 +28,7 @@ export function loopNeeded(animated: boolean, sparks: number, orbit: boolean, ba
 // sönük yıldızlar dengeler (sky.ts).
 export const MAX_DRAW_NODES = 360;
 
-const THIN_RANK: Record<string, number> = { gw: 0, bff: 1, db: 2, queue: 2, svc: 3 };
+const THIN_RANK: Record<string, number> = { gw: 0, bff: 1, db: 2, svc: 3 };
 /**
  * Çizilecek düğümler: giriş → BFF → veri → servis (servisler ağırlığa göre),
  * en çok `max`. Girdi sırası korunur (tohum kararlı kalsın); kenarlar yalnız
@@ -37,8 +37,10 @@ const THIN_RANK: Record<string, number> = { gw: 0, bff: 1, db: 2, queue: 2, svc:
 export function thinGraph<N extends { id: string; tier: string; weight: number }, E extends { from: string; to: string }>(
   nodes: readonly N[], edges: readonly E[], max = MAX_DRAW_NODES,
 ): { nodes: N[]; edges: E[] } {
-  if (nodes.length <= max) return { nodes: [...nodes], edges: [...edges] };
-  const keep = new Set(nodes.map((n, i) => ({ n, i }))
+  // Yayın sırasında eski pod hâlâ kuyruk düğümü gönderebilir: Kafka konusu çizilmez (operatör 2026-12-31).
+  const drawn = nodes.filter(n => n.tier !== 'queue');
+  if (drawn.length === nodes.length && nodes.length <= max) return { nodes: [...nodes], edges: [...edges] };
+  const keep = new Set(drawn.map((n, i) => ({ n, i }))
     .sort((a, b) => (THIN_RANK[a.n.tier] ?? 9) - (THIN_RANK[b.n.tier] ?? 9) || b.n.weight - a.n.weight || a.i - b.i)
     .slice(0, max).map(x => x.n.id));
   return {
@@ -63,10 +65,7 @@ export interface BackdropInput {
   /** pending: özet henüz sonuçlanmadı (yerleşim ilk veriyi bekler). */
   source: GraphSource;
 }
-/**
- * Koyu gökyüzü: canvas çizilecekse sayfa VERİYİ BEKLERKEN de koyudur (açılışta açık → koyu parlaması olmasın).
- * Seçili tema ne olursa olsun giriş ekranı koyu çizilir (operatör 2026-12-31).
- */
+/** Gökyüzü: canvas çizilecekse zemini VERİYİ BEKLERKEN de durur (açılışta parlama olmasın). Açık mı koyu mu: lib/useLoginSky. */
 export const skyOn = (i: Omit<BackdropInput, 'source' | 'reducedMotion'>): boolean => i.setting !== 'off' && i.wide && !i.highContrast;
 
 export type BackdropMode =

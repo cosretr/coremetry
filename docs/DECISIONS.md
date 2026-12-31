@@ -19814,3 +19814,15 @@ Operatör: "Galaksi gezegenler çok büyük olmuş, ayrıca beğenmedim … Uzay
 - Kart dar pencerede yanlarda yer bırakmıyorsa takımyıldız çizilmez, yalnız yıldızlar görünür.
 - **Açılışta parlama yok.** Rota kabı (`LoginSkyGate`) sayfa paketi inerken de koyu zemini tutar; arka planı kapalı kurulum
   son hâlini tarayıcıda hatırlar. Koyu gökyüzünde kurum logosu beyaz altlıkta çizilir (saydam zeminli koyu logo kaybolmasın).
+
+## 2026-12-31 — Giriş ekranı: açık görünüm, logo altlıksız, kuyruk yok
+
+Operatör: "Logo niye yukarıda ve loginde neden light hali yok. Bir de Kafka mesajı çıkmasın, service to service, service to
+database çıksın." Yukarıdaki kaydın "Sayfa hep koyu" maddesi GEÇERSİZ.
+
+- **Gökyüzü seçili temayı izler:** açık temada gündüz (açık mavi zemin, mavi yıldızlar), koyuda gece. Kök yalnız gecede `gece`
+  temasına sabitlenir; sağ üstteki tema düğmesi ikisi arasında geçirir. Yüksek Kontrast, dar ekran ve kapalı topoloji değişmedi.
+- **Kurum logosu sol üst köşede kalır** (karta alma denendi, operatör: "sol üst köşe iyiydi"). Beyaz altlık kalktı: logo her
+  temada saydam durur ("transparan olabilir, beyaz olmasın"). Koyu yazılı logo koyu temada zor okunabilir; bilinen bedel.
+- **Kuyruk ve Kafka konusu hiç çizilmez** (2026-11-07 / 1931 kararı kalktı): sunucu `queue:` düğümünü ve iki yöndeki bağını seçmez, eski
+  sürümün yazdığı anlık görüntüden de ayıklar. Özet kartındaki toplam Kafka mesaj hızı duruyor.

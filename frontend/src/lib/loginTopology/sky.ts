@@ -28,8 +28,6 @@ export const FILLER = 500;
 export const MAX_STARS = 5000;
 
 const clamp01 = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
-/** Veri katmanı (veritabanı ya da kuyruk). */
-export const isBackendTier = (tier: string) => tier === 'db' || tier === 'queue';
 
 /** Gökyüzündeki bir yıldızın yeri: ekran oranı (x, y), derinlik (kayma payı), pırıltı evresi, parlaklık 0..1. */
 export interface Spot { x: number; y: number; z: number; ph: number; m: number }
@@ -73,7 +71,7 @@ export function buildSky(
   }
 
   // Merkezler: bağı olan gateway'ler (ağırlığa göre); yetmezse bağı olan en ağır diğer düğümler.
-  const heavy = nodes.map((_, i) => i).filter(i => adj[i].length > 0 && !isBackendTier(nodes[i].tier))
+  const heavy = nodes.map((_, i) => i).filter(i => adj[i].length > 0 && nodes[i].tier !== 'db')
     .sort((a, b) => Number(nodes[b].tier === 'gw') - Number(nodes[a].tier === 'gw') || clamp01(nodes[b].weight) - clamp01(nodes[a].weight) || a - b);
   const hubs = heavy.filter((i, k) => k < MAX_HUBS && (nodes[i].tier === 'gw' || k < MIN_HUBS));
 

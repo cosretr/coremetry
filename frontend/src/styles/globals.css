@@ -2352,13 +2352,13 @@ tbody td.dt-state.dt-state--loading, [data-density] tbody td.dt-state.dt-state--
 /* v0.10.678 — trace toplam süresi: şeridin en belirgin sayısı (operatör isteği);
    Trace.tsx özet şeridi + TraceKiosk başlığı aynı sınıfı kullanır. */
 .trace-summary__dur { font-weight: 700; font-size: var(--fs-lg); color: var(--text); font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
-/* Giriş ekranının gökyüzü (operatör 2026-12-31): seçili tema ne olursa olsun koyu; yıldızlar canvas'ta
-   (pages/login/TopologyBackdrop.tsx). Ana düğme marka renginden bağımsız: koyu zeminde hep okunur. */
-.login-sky {
+/* Giriş ekranının gökyüzü (operatör 2026-12-31): açık temada gündüz, koyuda gece; yıldızlar canvas'ta
+   (pages/login/TopologyBackdrop.tsx). Gecede ana düğme marka renginden bağımsız: koyu zeminde hep okunur. */
+.login-sky.is-day { background: linear-gradient(160deg, #f7faff, #e9f1fc 55%, #dbe7f8); }
+.login-sky.is-night {
   --primary: #2f6fe0; --primary-foreground: #fff;
   background: radial-gradient(60% 70% at 22% 24%, rgba(64, 96, 190, .13), transparent), radial-gradient(55% 60% at 82% 78%, rgba(112, 74, 170, .10), transparent), linear-gradient(160deg, #03060d, #081226 55%, #0c1a33);
 }
-.login-sky .login-logo { box-sizing: content-box; padding: 5px 9px; border-radius: 9px; background: #fff; }
 /* v0.10.1977/1978 — big bang sonrası SRE sözü: yavaşça belirir, kalır, söner (6,5 sn). */
 .login-egg-quote { animation: login-egg-quote 6.5s ease forwards; text-shadow: 0 1px 12px var(--bg0); }
 @keyframes login-egg-quote { 0% { opacity: 0; transform: translateY(6px); } 15% { opacity: 1; transform: none; } 85% { opacity: 1; } 100% { opacity: 0; } }

@@ -75,7 +75,7 @@ export function themePref(): ThemePref {
 export const resolveTheme = (p: ThemePref): Theme =>
   p === SYSTEM_PREF ? SYSTEM_THEMES[systemDark()?.matches ? 'dark' : 'light'] : p;
 
-// Giriş ekranı koyu gökyüzü üstündedir (operatör 2026-12-31): sayfa açıkken kök bir temaya sabitlenir,
+// Giriş ekranı koyu temada gece gökyüzü üstündedir (operatör 2026-12-31): sayfa açıkken kök bir temaya sabitlenir,
 // kullanıcının seçimi `chosen`da bekler ve sayfadan çıkınca geri gelir. Kök olması şart: grafikler ve
 // portallı menüler renklerini <html>'den okur, kapsamlı bir kap onları açık temada bırakırdı.
 let pinned: Theme | null = null;

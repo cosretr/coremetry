@@ -45,6 +45,7 @@ vi.mock('@/lib/branding', async (importOriginal) => {
 
 import LoginPage from './Login';
 import { setUserLang } from '@/lib/i18n';
+import { applyTheme } from '@/lib/theme';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -269,10 +270,11 @@ describe('Login — marka ve sürüm', () => {
     expect(h1.firstElementChild?.textContent).toBe('Coremetry');
   });
 
-  it('logo yüklüyse üst çubukta <img> çizilir', async () => {
+  it('logo yüklüyse üst çubukta, bir kez çizilir (kartta değil)', async () => {
     m.brand = { logoDataUri: 'data:image/png;base64,AAAA' };
     const h = await mount();
-    expect(h.querySelector('img[src^="data:image/png"]')).not.toBeNull();
+    expect(h.querySelectorAll('img[src^="data:image/png"]')).toHaveLength(1);
+    expect(h.querySelector('.login-card img[src^="data:image/png"]')).toBeNull();
   });
 
   it('/api/version dönerse sürüm satırı, boşsa çizilmez', async () => {
@@ -430,7 +432,7 @@ describe('Login — topoloji arka planı', () => {
     Object.defineProperty(document, 'hidden', { configurable: true, value: false });
   });
 
-  it('gerçek topoloji: canvas, koyu gökyüzü; sol alt not yok (N servis, db sayılmaz, son 15 dk)', async () => {
+  it('gerçek topoloji: canvas, gökyüzü; sol alt not yok (N servis, db sayılmaz, son 15 dk)', async () => {
     stubWide(true);
     m.summary = { ...READY, topology: TOPO };
     const h = await mount(); await settle();
@@ -456,18 +458,33 @@ describe('Login — topoloji arka planı', () => {
     expect(h.querySelector('aside')).not.toBeNull();
   });
 
-  // Operatör 2026-12-31: gökyüzü hep koyu; içerideki tema değişmez.
-  it('açık tema seçiliyken sayfa koyu; ayrılınca seçili tema döner', async () => {
+  // Operatör 2026-12-31: "loginde neden light hali yok" — gökyüzü seçili temayı izler.
+  it('açık temada gündüz: tema sabitlenmez', async () => {
     stubWide(true);
     document.documentElement.setAttribute('data-theme', 'legacy');
     m.summary = { ...READY, topology: TOPO };
     const h = await mount(); await settle();
     await canvasShown(h);
-    expect(document.documentElement.getAttribute('data-theme')).toBe('gece');
-    expect(document.documentElement.getAttribute('data-scheme')).toBe('dark');
-    act(() => root!.unmount()); root = null;
+    expect(h.querySelector('.login-sky.is-day')).not.toBeNull();
     expect(document.documentElement.getAttribute('data-theme')).toBe('legacy');
-    expect(document.documentElement.getAttribute('data-scheme')).toBe('light');
+  });
+
+  it('koyu temada gece; açık tema seçilince gündüze, ayrılınca seçili temaya döner', async () => {
+    stubWide(true);
+    document.documentElement.setAttribute('data-theme', 'slate');
+    m.summary = { ...READY, topology: TOPO };
+    const h = await mount(); await settle();
+    await canvasShown(h);
+    expect(h.querySelector('.login-sky.is-night')).not.toBeNull();
+    expect(document.documentElement.getAttribute('data-theme')).toBe('gece');
+    await act(async () => { applyTheme('legacy'); }); await settle();
+    expect(h.querySelector('.login-sky.is-day')).not.toBeNull();
+    expect(document.documentElement.getAttribute('data-theme')).toBe('legacy');
+    await act(async () => { applyTheme('slate'); }); await settle();
+    expect(h.querySelector('.login-sky.is-night')).not.toBeNull();
+    act(() => root!.unmount()); root = null;
+    expect(document.documentElement.getAttribute('data-theme')).toBe('slate');
+    expect(document.documentElement.getAttribute('data-scheme')).toBe('dark');
   });
 
   it('gökyüzü yokken (kapalı ya da dar ekran) seçili tema aynen kalır', async () => {
@@ -479,16 +496,21 @@ describe('Login — topoloji arka planı', () => {
   });
 
   // Marka ayarı gelmeden sayfa koyu açılıp sonra açığa dönmesin.
-  it('arka planı kapalı kurulum hatırlanır; koyu gökyüzünde logo beyaz altlıkta', async () => {
+  it('arka planı kapalı kurulum hatırlanır; logo iki görünümde de altlıksız', async () => {
     stubWide(true);
     m.brand = { loginTopology: 'off' };
     await mount(); await settle();
     expect(localStorage.getItem('coremetry.loginSky')).toBe('0');
     act(() => root!.unmount()); root = null; host!.remove();
     m.brand = { logoDataUri: 'data:image/png;base64,AA==' };
+    document.documentElement.setAttribute('data-theme', 'slate');
     const h = await mount(); await settle();
     expect(localStorage.getItem('coremetry.loginSky')).toBe('1');
-    expect(h.querySelector('.login-sky img.login-logo')).not.toBeNull();
+    for (const theme of ['slate', 'legacy'] as const) {
+      await act(async () => { applyTheme(theme); }); await settle();
+      expect(h.querySelector('.login-sky img')).not.toBeNull();
+      expect(h.querySelector('.login-logo')).toBeNull();
+    }
   });
 
   it('dar ekran: canvas yok', async () => {

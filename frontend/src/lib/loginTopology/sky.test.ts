@@ -71,7 +71,7 @@ describe('gökyüzü kurulumu', () => {
   it('gateway yoksa bağı olan en ağır düğümler merkez; veri katmanı merkez olmaz; en çok MAX_HUBS', () => {
     const t = syntheticGraph(), none = buildSky(t.nodes.map(n => (n.tier === 'gw' ? { ...n, tier: 'svc' as const } : n)), t.edges, 1);
     expect(none.cons).toHaveLength(MIN_HUBS);
-    for (const c of none.cons) expect(['db', 'queue']).not.toContain(none.nodes[c.hub].tier);
+    for (const c of none.cons) expect(none.nodes[c.hub].tier).not.toBe('db');
     const many = lopsided(20, 200);
     expect(buildSky(many.nodes, many.edges, 1).cons).toHaveLength(MAX_HUBS);
   });

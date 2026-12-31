@@ -57,7 +57,7 @@ describe('sentetik graf', () => {
     const ids = new Set(a.nodes.map(n => n.id));
     expect(ids.size).toBe(a.nodes.length);
     expect(a.edges.every(e => ids.has(e.from) && ids.has(e.to) && e.from !== e.to)).toBe(true);
-    expect(new Set(a.nodes.map(n => n.tier))).toEqual(new Set(['gw', 'bff', 'svc', 'db', 'queue']));
+    expect(new Set(a.nodes.map(n => n.tier))).toEqual(new Set(['gw', 'bff', 'svc', 'db']));
     expect(a.nodes.every(n => n.weight >= 0 && n.weight <= 1)).toBe(true);
   });
 });
@@ -91,6 +91,12 @@ describe('arka plan kipi', () => {
 });
 
 describe('seyreltme (thinGraph)', () => {
+  it('eski sunucunun gönderdiği kuyruk düğümü ve bağı çizilmez', () => {
+    const nodes = [...NODES.map(n => ({ ...n, tier: n.tier as string })), { id: 'q1', tier: 'queue', weight: 1 }];
+    const t = thinGraph(nodes, [...EDGES.slice(0, 4), { from: 'c1', to: 'q1', weight: 1 }]);
+    expect(t.nodes.map(n => n.id)).toEqual(NODES.map(n => n.id));
+    expect(t.edges).toEqual(EDGES.slice(0, 4));
+  });
   it('tavan altında aynen; üstünde giriş/BFF/veri önce, servis ağırlığa göre; kenarlar iki ucu kalanlar', () => {
     const small = thinGraph(NODES, EDGES);
     expect(small.nodes).toHaveLength(NODES.length);

@@ -100,9 +100,9 @@ const ALLOWED: { selector: string; why: string }[] = [
   {
     selector: '.login-sky',
     why:
-      'Giriş ekranının gökyüzü (operatör 2026-12-31): seçili temadan ' +
-      'BAĞIMSIZ, tek kullanımlık koyu sahne ve onun ana düğmesi; temaya ' +
-      'göre değişen bir değer değil, token açmak ölü token üretir.',
+      'Giriş ekranının gökyüzü (operatör 2026-12-31): tek kullanımlık iki ' +
+      'sahne (gündüz / gece) ve gecenin ana düğmesi; başka yüzeyin ' +
+      'okumadığı değerler, token açmak ölü token üretir.',
   },
 ];
 

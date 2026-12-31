@@ -1,22 +1,23 @@
 // TopologyBackdrop — giriş ekranının gökyüzü (operatör 2026-12-31: "galaksi gezegenler çok büyük olmuş, beğenmedim …
-// uzay olabilir"; seçilen örnek A: Takımyıldızlar, hep koyu gökyüzü). Yerleşim ve adlar SAF çekirdekte
+// uzay olabilir"; seçilen örnek A: Takımyıldızlar). Yerleşim ve adlar SAF çekirdekte
 // (lib/loginTopology/sky); burada yalnız canvas çizimi, hareket ve fare.
 //
 // Her takımyıldız bir gateway ve ona gerçekten bağlı servisler; kalan bütün servisler gökyüzündeki yıldızlar
 // (parlaklık = trafik). Kayma ve akan ışığın hızı = toplam throughput (`pace`). Durum/uyarı rengi YOK.
 // Sürükleme bütün gökyüzünü birlikte kaydırır, bırakınca yavaşça durur, boş yere çift tık başa alır.
-// Gökyüzü zemini CSS'te (`.login-sky`); renkler tema token'larından (sayfa koyu temaya sabitlenir, LoginPage).
+// Gökyüzü zemini CSS'te (`.login-sky`); renkler tema token'larından: açık temada gündüz, koyuda gece (lib/useLoginSky).
 //
 // Korunan operatör kararları:
 //  - üzerine gelince YALNIZ ad (kart ve tür satırı yok; v0.10.1949); bağlıların adı da yazılır (v0.10.2508)
 //  - açılış hareketi yok (v0.10.1938); adlar kartın altına girmez (v0.10.1943)
-//  - akan ışık Traces süre çizgisinin rengi, --orange (v0.10.1932); veritabanı mor, kuyruk turkuaz (v0.10.1931)
+//  - akan ışık Traces süre çizgisinin rengi, --orange (v0.10.1932); veritabanı mor (v0.10.1931); kuyruk / Kafka konusu YOK (2026-12-31)
 //  - tık bağlılara yıldız gönderir (v0.10.1973), 10 tık yörünge + yağmur, yıldız patlar (v0.10.1978 / 1989)
 //  - S R E kara delik + big bang (v0.10.1977); hepsi `prefers-reduced-motion`da da çalışır, çünkü uzak masaüstü
 //    animasyonu kapalı bildirir (v0.10.2150 / 2508). O kipte kendiliğinden hareket yok.
 // Performans: 30 fps tavanı, DPR ≤ 2, `document.hidden`'da rAF durur. Dekoratif: aria-hidden.
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { chartMonoFont, resolveVar } from '@/lib/chart/resolveVar';
+import { currentTheme, isLightTheme } from '@/lib/theme';
 import { useThemeTick } from '@/lib/useThemeTick';
 import { loopNeeded, shouldDraw, thinGraph } from '@/lib/loginTopology/frame';
 import {
@@ -33,12 +34,13 @@ export interface BackdropGraph {
   star_names?: string[];
 }
 
-interface Colors { bg: string; strong: string; star: string; svc: string; db: string; mq: string; flow: string; otel: string; label: string }
+interface Colors { bg: string; strong: string; star: string; svc: string; db: string; flow: string; otel: string; label: string }
 
 function readColors(): Colors {
   return {
     bg: resolveVar('var(--bg0)'), strong: resolveVar('var(--text)'), label: resolveVar('var(--text2)'),
-    star: resolveVar('var(--text)'), svc: resolveVar('var(--accent2)'), db: resolveVar('var(--purple)'), mq: resolveVar('var(--teal)'),
+    // Gündüz zemininde yazı rengindeki yüzlerce nokta kir gibi durur: yıldız mavi.
+    star: resolveVar(isLightTheme(currentTheme()) ? 'var(--accent2)' : 'var(--text)'), svc: resolveVar('var(--accent2)'), db: resolveVar('var(--purple)'),
     flow: resolveVar('var(--orange)'), otel: resolveVar('var(--otel-blue)') || '#425cc7',
   };
 }
@@ -146,7 +148,7 @@ function drawFrame(ctx: CanvasRenderingContext2D, f: Frame): { pos: (Pt | null)[
     y: mod(c.y + f.panY + Math.cos(f.sway * 0.09 + g.cons[k].ph * 9) * 6 + hh, h + 2 * hh) - hh,
   });
   const inCon = (i: number) => g.nodes[i].con >= 0 && !!mid[g.nodes[i].con];
-  const tint = (i: number) => { const t = g.nodes[i].tier; return t === 'db' ? col.db : t === 'queue' ? col.mq : t === 'gw' ? col.strong : col.svc; };
+  const tint = (i: number) => { const t = g.nodes[i].tier; return t === 'db' ? col.db : t === 'gw' ? col.strong : col.svc; };
   const raw = g.nodes.map((nd, i) => { const c = inCon(i) ? mid[nd.con] : null; return c ? P(c.x + nd.cx * CON_W * K, c.y + nd.cy * CON_H * K) : at(nd); });
   const pos: (Pt | null)[] = raw.map((p, i) => {
     if (inCon(i)) return popState(f.gone.get(i), f.tSec) === null || seen(p.x, p.y, 3) < 0.05 ? null : p;
@@ -195,7 +197,7 @@ function drawFrame(ctx: CanvasRenderingContext2D, f: Frame): { pos: (Pt | null)[
     if (!inCon(i)) { if (focus || linked.has(i)) discs.push({ i, x: p.x, y: p.y, r: fieldR(nd.m) * (focus ? 1.8 : 1) }); return; }
     const pop = popState(f.gone.get(i), f.tSec), hub = g.cons[nd.con].hub === i;
     const r = (hub ? HUB_R : memberR(nd.weight)) * (focus ? 1.4 : 1) * (pop?.scale ?? 1), a = seen(p.x, p.y, r) * (pop?.alpha ?? 1);
-    halo(ctx, p.x, p.y, r * (hub ? 6 : 4), tint(i), a * (hub ? 0.4 : 0.22));
+    halo(ctx, p.x, p.y, r * (hub ? 6 : 4), hub ? col.star : tint(i), a * (hub ? 0.4 : 0.22));
     ctx.globalAlpha = a * (hub || focus ? 1 : 0.92 * tw(nd.ph)); ctx.fillStyle = tint(i); dot(p.x, p.y, r);
     if (hub) {
       ctx.globalAlpha = a * 0.35; ctx.strokeStyle = col.strong; ctx.lineWidth = 0.8;
