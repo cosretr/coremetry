@@ -26,6 +26,7 @@ import { useSheetParam } from '@/components/coremetry/DetailSheet/useSheetParam'
 import { LogsHistogram } from '@/components/LogsHistogram';
 import { extractHighlightTerms } from '@/lib/logFilters';
 import { LogTable, DEFAULT_LOG_COLUMNS } from '@/components/LogTable';
+import { toggleLogColumn } from '@/lib/logColumnAlias';
 import { Pager } from '@/components/Pager';
 import { useAuth } from '@/components/AuthProvider';
 import { api } from '@/lib/api';
@@ -205,7 +206,7 @@ export function CompactLogSearch({ service, range, from, to, env, onZoom, onZoom
 
   // Kolonlar (yerel; "Logs'ta aç" taşır) + alan kenar çubuğu (kapalı başlar).
   const [cols, setCols] = useState<string[]>(DEFAULT_LOG_COLUMNS);
-  const toggleColumn = (id: string) => setCols(c => (c.includes(id) ? c.filter(x => x !== id) : [...c, id]));
+  const toggleColumn = (id: string) => setCols(c => toggleLogColumn(c, id));
   const [fieldsOpen, setFieldsOpen] = useState(() => getRaw(FIELDS_KEY) === '1');
   const setFieldsPanel = (open: boolean) => { setRaw(FIELDS_KEY, open ? '1' : '0'); setFieldsOpen(open); };
   const fieldsQ = useQuery({

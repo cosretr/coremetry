@@ -30,6 +30,7 @@ import type { ResolvedBusinessField } from '@/lib/logBusinessFields';
 import { count } from '@/lib/format/number';
 import { percent } from '@/lib/format/percent';
 import { t, tf, useLang } from '@/lib/i18n';
+import { logColumnIdOf } from '@/lib/logColumnAlias';
 
 const OPEN_KEY = 'logs.fieldsPanel.open';
 const LIFT_KEY = 'logs.fieldsPanel.lift'; // v0.10.509 (C5)
@@ -270,7 +271,7 @@ export function FieldSidebar({
         </Button>
         {isOpen && (
           <FieldValues field={f} scope={scope} lift={lift} windowTotal={windowTotal} paused={paused}
-            isColumn={selectedSet.has(f)} actions={actions} />
+            isColumn={selectedSet.has(logColumnIdOf(f))} actions={actions} />
         )}
       </div>
     );

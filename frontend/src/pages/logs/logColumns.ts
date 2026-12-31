@@ -5,6 +5,7 @@
 // sunucu tercihi + URL `cols=`) değişmez. Sıra normalizeLogColumns ile aynı
 // anatomide: 'message' listede yoksa sona eklenir (eski kayıtlı tercihler).
 import { normalizeLogColumns, isRemovableLogColumn } from '@/components/LogTable';
+import { logColumnIdOf } from '@/lib/logColumnAlias';
 
 /** id'yi bir sola (-1) / sağa (+1) taşır; uçta ya da yoksa liste aynen. */
 export function moveLogColumn(cols: string[], id: string, dir: -1 | 1): string[] {
@@ -26,7 +27,7 @@ export function removeLogColumn(cols: string[], id: string): string[] {
 /** Sona ekler; zaten varsa ya da boşsa liste aynen. */
 export function addLogColumn(cols: string[], id: string): string[] {
   const list = normalizeLogColumns(cols);
-  const k = id.trim();
+  const k = logColumnIdOf(id.trim());
   if (!k || list.includes(k) || k === 'time' || k === 'trace') return list;
   return [...list, k];
 }
@@ -37,7 +38,7 @@ export function addableLogColumns(cols: string[], builtin: readonly string[], fi
   const n = needle.trim().toLowerCase();
   const out: string[] = [];
   for (const f of [...builtin, ...fields]) {
-    if (have.has(f) || out.includes(f)) continue;
+    if (have.has(logColumnIdOf(f)) || out.includes(f)) continue;
     if (n && !f.toLowerCase().includes(n)) continue;
     out.push(f);
     if (out.length >= limit) break;

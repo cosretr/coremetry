@@ -33,7 +33,7 @@ vi.mock('@/lib/api', () => {
     logsTimeseries: () => Promise.resolve([]),
     clusters: () => Promise.resolve({ clusters: ['kxzone'] }),
     logsMyTeam: () => Promise.resolve({ team: 'orders-team', available: true, fields: ['labels.team'] }),
-    logsFields: () => Promise.resolve({ fields: ['k8s.pod.name'], total: 1, types: {} }),
+    logsFields: () => Promise.resolve({ fields: ['k8s.node.name'], total: 1, types: {} }),
     logsPatterns: () => Promise.resolve({ groups: [], sampled: 0, total: 0, cap: 2000, truncated: false, distinct: 0 }),
     logsTemplates: () => Promise.resolve([]),
     getKibanaSettings: () => Promise.resolve({ enabled: true, baseUrl: 'https://kibana.example.test' }),
@@ -205,7 +205,7 @@ describe('/logs — her yetenek ≤ 1 tık (v0.10.1498)', () => {
     expect(document.querySelector('[role="dialog"] ol[aria-label="Shown columns"]')).not.toBeNull();
     expect(btn('Reset columns')).toBeTruthy();
     // yüklenmiş alan listesinden aday (yeni istek yok)
-    expect(btn('+ k8s.pod.name')).toBeTruthy();
+    expect(btn('+ k8s.node.name')).toBeTruthy();
   });
 
   it('görünüm anahtarı (1 tık): Desenler; Şablonlar; Logs geri', async () => {

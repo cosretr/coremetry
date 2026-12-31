@@ -16,6 +16,7 @@ import type { LogRow, LogsLines, LogsDensity, LogsSortKey } from '@/lib/types';
 import type { ColumnModel } from '@/lib/columnModel';
 import { isSortableLogColumn, logsSortBadge, logsSortAriaLabel } from '@/lib/logsSort';
 import { traceHref } from '@/lib/traceHref';
+import { canonicalLogColumns, logColumnIdOf } from '@/lib/logColumnAlias';
 import { logLineSubjectOf } from '@/lib/logLineSubject'; // v0.10.1291 — ✨ log satırı
 import { AIExplainButton } from './ai/AIExplainButton';
 import { ExceptionBadge, StackBlock } from '@/components/coremetry/logs/StackBlock'; // v0.10.1882
@@ -59,7 +60,7 @@ const NON_REMOVABLE_COL_IDS = new Set(['time', 'message', 'trace']);
 // tercihler / eski ?cols= linkleri eski anatomiyle (dinamikler + Message)
 // çalışmaya devam eder. Pure — vitest pini logTableColumns.test.ts.
 export function normalizeLogColumns(columns?: string[]): string[] {
-  const ids = (columns ?? DEFAULT_LOG_COLUMNS).filter(id => !FRAME_COL_IDS.has(id));
+  const ids = canonicalLogColumns(columns ?? DEFAULT_LOG_COLUMNS).filter(id => !FRAME_COL_IDS.has(id));
   return ids.includes('message') ? ids : [...ids, 'message'];
 }
 const COL_LABELS: Record<string, string> = {
@@ -810,7 +811,7 @@ function LogRow({
                     {attrs.map(([k, v]) => (
                       <KvRow key={k} k={k} v={String(v)}
                         onAdd={onFilterAdd} onExclude={onFilterExclude}
-                        onToggleCol={onToggleColumn} isCol={colIds.includes(k)} />
+                        onToggleCol={onToggleColumn} isCol={colIds.includes(logColumnIdOf(k))} />
                     ))}
                   </KeyValue>
                 )}
@@ -823,7 +824,7 @@ function LogRow({
                       {res.map(([k, v]) => (
                         <KvRow key={k} k={k} v={String(v)}
                           onAdd={onFilterAdd} onExclude={onFilterExclude}
-                          onToggleCol={onToggleColumn} isCol={colIds.includes(k)} />
+                          onToggleCol={onToggleColumn} isCol={colIds.includes(logColumnIdOf(k))} />
                       ))}
                     </KeyValue>
                   </details>

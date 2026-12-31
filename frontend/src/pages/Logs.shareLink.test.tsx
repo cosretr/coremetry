@@ -103,7 +103,7 @@ afterEach(() => {
 
 describe('/logs paylaşılan link göndericinin tablosunu taşır (v0.10.1899)', () => {
   it('yerel kolon tercihi + varsayılan görünüm + göreli aralık linkte; adres çubuğu aynı', async () => {
-    const store = new Map<string, string>([['dt.logs.columns', JSON.stringify(['timestamp', 'severity', 'service', 'k8s.pod.name', 'body'])]]);
+    const store = new Map<string, string>([['dt.logs.columns', JSON.stringify(['timestamp', 'severity', 'service', 'k8s.node.name', 'body'])]]);
     vi.stubGlobal('localStorage', {
       getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); },
       removeItem: (k: string) => { store.delete(k); }, clear: () => store.clear(), key: () => null, length: 0,
@@ -121,7 +121,7 @@ describe('/logs paylaşılan link göndericinin tablosunu taşır (v0.10.1899)',
     const u = new URL(copied[0]);
     expect(u.searchParams.get('service')).toBe('orders-api');
     expect(u.searchParams.get('den')).toBe('compact');
-    expect(u.searchParams.get('cols')).toBe('timestamp,severity,service,k8s.pod.name,body');
+    expect(u.searchParams.get('cols')).toBe('timestamp,severity,service,k8s.node.name,body');
     expect(u.searchParams.get('rh')).toBe('1');
     expect(u.searchParams.get('smp')).toBe('500');
     expect(u.searchParams.get('range')).toMatch(/^custom:\d+-\d+$/);

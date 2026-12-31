@@ -70,6 +70,7 @@ import { groupRowsByTrace, parseLogsGroup, traceGroupSummary, NO_TRACE_GROUP } f
 import { absoluteShareHref } from '@/lib/shareUrl';
 import { resolveBusinessFields } from '@/lib/logBusinessFields'; // v0.10.1853 (dilim 2.2)
 import { businessCandidates, requestColumns, smartBusinessColumns, withSmartColumns } from '@/lib/logsSmartColumns'; // v0.10.1856 (dilim 2.5)
+import { canonicalLogColumns, toggleLogColumn } from '@/lib/logColumnAlias';
 import { LogsFilterRow } from './logs/LogsFilterRow';
 import { LogsNotices } from './logs/LogsNotices';
 import { LogsTraceErrorGap } from './logs/LogsTraceErrorGap'; // 2026-12-19 audit S10
@@ -1218,11 +1219,11 @@ function LogsInner() {
   const smartCols = useMemo(
     () => (smartEligible && fieldsBackend === 'elasticsearch' ? smartBusinessColumns(bizDefs, loadedRows) : []),
     [smartEligible, fieldsBackend, bizDefs, loadedRows]);
-  const viewCols = useMemo(() => withSmartColumns(logCols, smartCols), [logCols, smartCols]);
+  const viewCols = useMemo(() => canonicalLogColumns(withSmartColumns(logCols, smartCols)), [logCols, smartCols]);
   // v0.10.1856 — düzenleme GÖRÜNEN küme üzerinde (akıllı kolon kaldırılabilir).
   const removeColumn = (id: string) => changeCols(viewCols.filter(c => c !== id));
   const toggleColumn = (id: string) => {
-    changeCols(viewCols.includes(id) ? viewCols.filter(c => c !== id) : [...viewCols, id]);
+    changeCols(toggleLogColumn(viewCols, id));
   };
   // v0.10.1899 (Log Search Faz 5 dilim 5.2) — paylaşılan link göndericinin
   // gördüğü tabloyu taşır (URL'de olmayan görünüm anahtarları linke eklenir).
