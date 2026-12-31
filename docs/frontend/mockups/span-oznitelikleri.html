@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en" data-theme="legacy" data-sade-shell><meta charset="utf-8"><title>Span öznitelikleri: bugün ve öneri</title>
+<!-- Gerçek önyüz stilleri: önce `cd frontend && npx vite build`; CSS yolu ?css= ile verilir. -->
+<script>document.write('<link rel="stylesheet" href="'+(new URLSearchParams(location.search).get('css')||'')+'">')</script>
+<style>
+html,body{height:auto;overflow:visible}body{display:block;padding:20px 24px;width:1240px}h2{font-size:15px;margin:0 0 10px}h2+div{margin-bottom:26px}
+/* ── Öneri ── */
+.yeni .ps-kv{table-layout:fixed;font-size:13px;line-height:1.45}
+.yeni .ps-kv td{padding:3px 0}.yeni .ps-kv td:last-child{position:relative}
+.yeni .ps-kv td:first-child{width:200px;white-space:normal;overflow-wrap:anywhere;font-family:var(--font-sans);padding-right:var(--sp-6)}
+.yeni .ps-kv td:last-child{font-family:var(--font-sans);color:var(--text)}
+.yeni .ps-kv td.id{font-family:var(--font-mono);font-size:12.5px}
+.yeni .act{opacity:0;position:absolute;right:0;top:1px;padding:1px 4px 1px 10px;white-space:nowrap;background:var(--bg2)}.yeni tr:hover .act,.yeni tr:focus-within .act,.yeni tr.ust .act{opacity:1}
+.yeni tr.ust td{background:var(--bg2)}
+</style>
+<h2>Bugün</h2><div class="eski"></div><h2>Öneri <span style="font-weight:400;color:var(--text2);font-size:13px">(fare "server.address" satırında)</span></h2><div class="yeni"></div>
+<script>
+const S=[['HTTP',[['http.request.method','POST'],['server.address','odeme.example.com'],['url.full','http://odeme.example.com/TerminalService.asmx']]],['Network',[['network.protocol.version','1.1']]],['Custom',[['error.type','java.net.SocketTimeoutException'],['thread.name','default task-10']]]];
+const R=[['Service',4],['Deployment',1],['Kubernetes',[['k8s.cluster.name','cluster-a',1],['k8s.container.name','terminal-service'],['k8s.deployment.name','terminal-service'],['k8s.namespace.name','odeme'],['k8s.node.name','worker-10.example.com',1],['k8s.pod.name','terminal-service-8b478d6b9-r9898',1],['k8s.pod.uid','1682eb76-dcdc-4673-ad4c-729be3596689'],['k8s.replicaset.name','terminal-service-8b478d6b9'],['openshift.cluster.name','cluster-a',1]]],['Host',2],['Process',2]];
+const act='<span class="act"><button class="ghost xs copy-btn" style="margin-left:4px;vertical-align:middle;font-size:12px;line-height:1">⧉</button><a class="ps-attr-act" href="#">=</a><a class="ps-attr-act" href="#">≠</a></span>';
+const row=([k,v,l],u)=>`<tr class="${u&&k=='server.address'?'ust':''}"><td>${k}</td><td class="${/^[0-9a-f-]{16,}$/.test(v)?'id':''}">${l?`<a href="#">${v}</a>`:v}${act}</td></tr>`;
+const grp=([n,e],u)=>Array.isArray(e)?`<details open class="kiosk-span__group"><summary class="ps-sec-title">${n} <span class="kiosk-span__cnt">${e.length}</span></summary><table class="ps-kv"><tbody>${e.map(x=>row(x,u)).join('')}</tbody></table></details>`:`<details class="kiosk-span__group"><summary class="ps-sec-title">${n} <span class="kiosk-span__cnt">${e}</span></summary></details>`;
+for(const c of ['eski','yeni']){const u=c=='yeni';document.querySelector('.'+c).innerHTML=`<div class="span-panel-inline" id="span-panel"><div class="kiosk-span__cols"><div><div class="kiosk-span__col-title">Span attributes <span class="kiosk-span__cnt">6</span></div>${S.map(g=>grp(g,u)).join('')}</div><div><div class="kiosk-span__col-title">Resource attributes <span class="kiosk-span__cnt">18</span></div>${R.map(g=>grp(g,u)).join('')}</div></div></div>`}
+</script></html>

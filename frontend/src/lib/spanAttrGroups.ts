@@ -101,3 +101,12 @@ export function groupResourceAttrs(attrs: Record<string, unknown> | null | undef
 export function resourceGroupOpen(key: string): boolean {
   return key === 'k8s';
 }
+
+// attrValueMono — SAF: değer sabit genişlikli yazı ister mi (operatör onayı
+// 2026-12-31). Yalnız kimlik (uuid, hex, sha256:…) ve sorgu metni; ad, adres,
+// sayı arayüz yazısıyla okunur.
+const ID_VALUE = /^(?:[a-z0-9]+:)?(?=[^/]*\d)[0-9a-f][0-9a-f-]{14,}[0-9a-f]$/i;
+const QUERY_KEYS = new Set(['db.statement', 'db.query.text']);
+export function attrValueMono(key: string, value: string): boolean {
+  return QUERY_KEYS.has(key) || (ID_VALUE.test(value) && !/^\d+$/.test(value));
+}

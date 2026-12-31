@@ -19728,3 +19728,13 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - **Karar 2:** `release.yml` kapısı, commit'in `main`'e push ile koşan CI'ı bütünüyle yeşilse go vet + go test'i yinelemez (`scripts/ci-proof.sh`).
   Kanıt yok, okunamıyor ya da CI bitmemişse ikisi de kapıda koşar. Typecheck, gerçek SPA ile derleme ve `make audit` hep koşar.
 - **Reddedilen:** kapıyı tümden kaldırmak. Kırmızı `main`'den sürüm çıkmaması kuralı (v0.10.626) korunur; PR koşusu kanıt sayılmaz.
+
+## 2026-12-31 — Span öznitelikleri arayüz yazısıyla; RPC sekmesi filtreyle de okunur (v1.0.35, operatör onayı)
+
+- **Öznitelik paneli:** ad ve değer arayüz yazısıyla, mono yalnız kimlik ve sorgu metninde (`attrValueMono`); ad sütunu 200 px, değerler gruplar
+  arasında aynı hizada; kopyala / = / ≠ satır hover'ında ve klavye odağında, dokunmatikte hep. v0.10.686'nın "ad sütunu içeriğe sığar" kuralı
+  bu tablolarda geçersiz. Mockup: `docs/frontend/mockups/span-oznitelikleri.html`.
+- **RPC & Messaging + cluster / env süzgeci:** v0.9.313'ün "açıkça reddet" kararı bitti; ham okuma (`endpointsRawEntry`) MV okumasıyla aynı satır
+  tanımını kullanır (kind server/consumer, `http_route` boş). Bedeli HTTP sekmesinin süzgeçli okumasıyla aynı: sınırlı ham span taraması.
+- **`url.full` / `http.url`:** giden HTTP / RPC çağrısında `/external/host` sayfasına gider (`spanExternalHost`, sunucunun `outboundHostSQL` sırası;
+  `scope=all`, iç adresler de açılsın). Yol odağı verilmez: yol normalleştirmesi yalnız sunucuda.

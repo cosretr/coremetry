@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { spanAttrHref, spanEndpointHref, isEntrySpanKind } from './spanEntityLinks';
+import { spanAttrHref, spanEndpointHref, isEntrySpanKind, spanExternalHost } from './spanEntityLinks';
 
 // v0.10.34 — operatör isteği: "trace http route ile endpoint arasında
 // service name gibi bağlantı olsun".
@@ -137,5 +137,33 @@ describe('SpanDetail kablolaması', () => {
   it('künye satırında Endpoint linki var', () => {
     expect(src).toContain('spanEndpointHref(spanLinkCtx)');
     expect(src).toContain('<b>Endpoint:</b> <Link to={endpointLink.href}');
+  });
+});
+
+// Operatör, 2026-12-31: "url.full da tıklanabilir olur mu, External'dan".
+describe('url.full → External hedefi', () => {
+  const at = { 'url.full': 'http://odeme.example.com/Terminal.asmx', 'server.address': 'odeme.example.com' };
+  it('host sırası sunucuyla aynı: peer.service, server.address, net.peer.name', () => {
+    expect(spanExternalHost({ kind: 'client', peerService: 'odeme', attributes: at })).toBe('odeme');
+    expect(spanExternalHost({ kind: 'client', attributes: at })).toBe('odeme.example.com');
+    expect(spanExternalHost({ kind: 'client', attributes: { 'net.peer.name': 'eski.example.com' } })).toBe('eski.example.com');
+    expect(spanExternalHost({ kind: 'client', attributes: { 'url.full': 'http://x/' } })).toBe('');
+  });
+  it('geçit URL\'i "<servis>@<ip>:<port>"', () => {
+    expect(spanExternalHost({ kind: 'client', attributes: { ...at, 'url.full': 'http://gw.example.com/10.0.0.1_8080/Svc/Op' } })).toBe('Svc@10.0.0.1:8080');
+  });
+  it('eş adı olmayan geçit çağrısında yok (sunucu toplamasında da yok)', () => {
+    expect(spanExternalHost({ kind: 'client', attributes: { 'http.url': 'http://gw.example.com/10.0.0.1_8080/Svc/Op' } })).toBe('');
+  });
+  it('giriş, DB ve kuyruk span\'inde yok', () => {
+    expect(spanExternalHost({ kind: 'server', attributes: at })).toBe('');
+    expect(spanExternalHost({ kind: 'client', dbSystem: 'oracle', attributes: at })).toBe('');
+    expect(spanExternalHost({ kind: 'client', attributes: { ...at, 'messaging.system': 'kafka' } })).toBe('');
+  });
+  it('bağlantı External host sayfasına; public görünümde ve hostsuz yok', () => {
+    const href = spanAttrHref('url.full', at['url.full'], { on: true, externalHost: 'odeme.example.com' });
+    expect(href).toBe('/external/host?host=odeme.example.com&scope=all');
+    expect(spanAttrHref('url.full', at['url.full'], { on: false, externalHost: 'odeme.example.com' })).toBeNull();
+    expect(spanAttrHref('url.full', at['url.full'], { on: true })).toBeNull();
   });
 });

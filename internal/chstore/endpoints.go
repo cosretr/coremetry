@@ -10,13 +10,6 @@ import (
 
 // errEndpointsMVEnv — GetEndpointsMV's refusal when called with an
 // env filter (v0.8.385). See the guard inside GetEndpointsMV.
-// errEndpointsRPCRaw — the RPC entry tab combined with a cluster/env
-// filter (v0.9.313). Both force the raw-spans path, which has no
-// non-HTTP entry projection. Surfaced to the operator, never silently
-// answered with an empty table.
-var errEndpointsRPCRaw = errors.New(
-	"the RPC & Messaging tab needs the spanmetrics MV, which a cluster or env filter disables — clear that filter to list non-HTTP entry points")
-
 var errEndpointsMVEnv = errors.New(
 	"endpoints MV path cannot filter by env: spanmetrics_1m has no deploy_env dimension — route through GetEndpoints (raw fallback)")
 
@@ -442,21 +435,6 @@ func (s *Store) GetEndpoints(ctx context.Context, q EndpointsQuery) ([]EndpointR
 		q.To = time.Now()
 	}
 	if q.forcesRaw() {
-		// v0.9.313 (brief N1) — the RPC tab has NO raw equivalent: the
-		// raw path keys on http_route, and reproducing it would mean a
-		// second projection over rpc_system / rpc_method / messaging_*
-		// attributes. Rather than write that, refuse EXPLICITLY.
-		//
-		// The alternative — running the HTTP raw query anyway — returns
-		// an empty table under a tab labelled "RPC & Messaging", i.e.
-		// "you have no gRPC entry points" when the truth is "this
-		// combination cannot be answered". That silent-empty is exactly
-		// the class this whole slice exists to remove; a stated refusal
-		// costs the operator one sentence, an invisible one costs them
-		// a wrong conclusion.
-		if q.Entry == EntryRPC {
-			return nil, errEndpointsRPCRaw
-		}
 		return s.getEndpointsRaw(ctx, q)
 	}
 	return s.GetEndpointsMV(ctx, q)
@@ -1038,19 +1016,31 @@ const endpointKindPred = `(
 		      )
 		    )`
 
+// endpointsRawEntry — SAF: ham okumanın satır kimliği ve giriş yüklemi.
+// RPC & Messaging sekmesi cluster / env süzgecinde de cevap verir (operatör,
+// 2026-12-31: sekme HTTP 500 gösteriyordu). RPC popülasyonu MV okumasınınkiyle
+// (readEndpointsMV, entryWhere) birebir aynıdır: süzgeç konunca satırların
+// tanımı değişmesin. İkisi de tipli kolon; öznitelik dizisi okunmaz.
+func endpointsRawEntry(entry EntryKind) (pathExpr, pred string) {
+	if entry == EntryRPC {
+		return "name", "kind IN ('server', 'consumer') AND http_route = ''"
+	}
+	return `coalesce(
+		nullIf(http_route, ''),
+		nullIf(attr_values[indexOf(attr_keys, 'http.route')], ''),
+		nullIf(attr_values[indexOf(attr_keys, 'url.path')], ''),
+		nullIf(attr_values[indexOf(attr_keys, 'http.target')], ''),
+		''
+	)`, endpointKindPred
+}
+
 func (s *Store) getEndpointsRaw(ctx context.Context, q EndpointsQuery) ([]EndpointRow, error) {
 	from, to := q.From, q.To
 	limit, bySignature := q.Limit, q.BySignature
 	// Build a typed args slice; placeholders are positional so we
 	// must guard against the optional service/search clauses
 	// being absent.
-	const pathExpr = `coalesce(
-		nullIf(http_route, ''),
-		nullIf(attr_values[indexOf(attr_keys, 'http.route')], ''),
-		nullIf(attr_values[indexOf(attr_keys, 'url.path')], ''),
-		nullIf(attr_values[indexOf(attr_keys, 'http.target')], ''),
-		''
-	)`
+	pathExpr, entryPred := endpointsRawEntry(q.Entry)
 	filterSQL, filterArgs := s.endpointsRawFilters(q, pathExpr)
 	// EP-4 / EP-12 (2026-12-18) — only these (service, path) keys.
 	keySQL, keyArgs := endpointsKeyFilter(pathExpr, bySignature, q.OnlyServices, q.OnlyPaths)
@@ -1128,7 +1118,7 @@ func (s *Store) getEndpointsRaw(ctx context.Context, q EndpointsQuery) ([]Endpoi
 		         groupUniqArray(` + endpointMethodsCapSQL + `)(http_method) AS bv_methods
 		  FROM spans
 		  WHERE time >= ? AND time <= ?
-		    AND ` + endpointKindPred + `
+		    AND ` + entryPred + `
 		    AND ` + pathExpr + ` != ''` + filterSQL + `
 		  GROUP BY service_name, path, b
 		)
@@ -1199,6 +1189,11 @@ func (s *Store) getEndpointsRaw(ctx context.Context, q EndpointsQuery) ([]Endpoi
 			return nil, err
 		}
 		r.Methods = sortEndpointMethods(r.Method, methods)
+		if q.Entry == EntryRPC {
+			// MV okumasıyla aynı: bu sekmede metot ve HTTP durum sınıfı yok.
+			r.Method, r.Methods = "", nil
+			r.Http2xx, r.Http3xx, r.Http4xx, r.Http5xx = 0, 0, 0, 0
+		}
 		r.ErrorRate = safeF(errRate)
 		r.AvgMs = safeF(avgMs)
 		r.P50Ms = safeF(p50Ms)

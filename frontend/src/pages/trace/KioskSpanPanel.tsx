@@ -3,7 +3,7 @@ import { IconButton } from '@/components/ui';
 import { CopyButton } from '@/components/CopyButton';
 import { SvcBadge } from '@/components/traces/shared';
 import { LogTable } from '@/components/LogTable';
-import { groupSpanAttrs, groupResourceAttrs, resourceGroupOpen } from '@/lib/spanAttrGroups';
+import { groupSpanAttrs, groupResourceAttrs, resourceGroupOpen, attrValueMono } from '@/lib/spanAttrGroups';
 import { formatAttrValue } from './kioskModel';
 import { spanHasError } from '@/lib/otel';
 import { fmtNs, tsLong, displaySpanName } from '@/lib/utils';
@@ -119,10 +119,10 @@ function AttrGroup({ label, entries, open = true }: { label: string; entries: [s
       <summary className="ps-sec-title">{label} <span className="kiosk-span__cnt">{entries.length}</span></summary>
       {/* v0.10.947 — statik tablo (T1): Tempo yoğunluğunda öznitelik listesi (`.kiosk-span .ps-kv`,
           etiket içeriğe sığar); KeyValue sıkı kip kazanınca SpanDetail'in `.ps-kv`siyle birlikte göçer. */}
-      <table className="ps-kv"><tbody>
+      <table className="ps-kv ps-attrs"><tbody>
         {entries.map(([k, v]) => {
           const f = formatAttrValue(v); // v0.10.686 — Tempo: dizge tırnaklı, sayı mavi
-          return <tr key={k}><td>{k}</td><td className={f.numeric ? 'kiosk-span__num' : undefined}>{f.text}</td></tr>;
+          return <tr key={k}><td>{k}</td><td className={f.numeric ? 'kiosk-span__num' : attrValueMono(k, v) ? 'mono' : undefined}>{f.text}</td></tr>;
         })}
       </tbody></table>
     </details>

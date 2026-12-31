@@ -1,5 +1,6 @@
 import { serviceHref } from '@/lib/serviceHref';
 import { endpointDetailHref } from '@/pages/endpoints/endpointParam';
+import { externalHostHref } from '@/pages/external/externalHostHref';
 
 // spanEntityLinks — span detayındaki değerleri VARLIK sayfalarına bağlar
 // (v0.10.34, operatör isteği).
@@ -52,6 +53,32 @@ export interface SpanLinkCtx {
   kind?: string;
   /** Sunucunun çözdüğü şablonlanmış yol (SpanRow.httpRoute). */
   httpRoute?: string;
+  /** Giden çağrının dış host kimliği (spanExternalHost); boş = link yok. */
+  externalHost?: string;
+}
+
+// Sunucudaki gatewayPathRegex'in (internal/chstore/topology.go) ikizi:
+// geçit URL'i "/<ip>_<port>/<servis>" → host "<servis>@<ip>:<port>".
+const GATEWAY_URL = /^https*:\/\/[^/]+\/([^/_]*[.][^/_]+)_([0-9]+)\/([^/#?]+)/;
+
+/**
+ * spanExternalHost — SAF: giden HTTP / RPC çağrısının /external host adı,
+ * sunucunun outboundHostSQL'iyle aynı sıra: peer.service → server.address →
+ * net.peer.name; geçit URL'i önce. Giriş span'i, DB ve kuyruk çağrısı dış
+ * host değildir → ''.
+ */
+export function spanExternalHost(s: {
+  kind?: string; peerService?: string; dbSystem?: string;
+  attributes?: Record<string, unknown> | null;
+}): string {
+  const a = (k: string) => String(s.attributes?.[k] ?? '');
+  if ((s.kind ?? '').toLowerCase() !== 'client' || s.dbSystem || a('messaging.system')) return '';
+  // Eş adı hiç olmayan span'i sunucu toplamaya almaz (outboundSourceWhereSQL);
+  // geçit adı ancak bundan sonra uygulanır, yoksa bağlantı boş sayfa açar.
+  const peer = s.peerService || a('server.address') || a('net.peer.name');
+  if (!peer) return '';
+  const gw = GATEWAY_URL.exec(a('url.full') || a('http.url'));
+  return gw ? `${gw[3]}@${gw[1]}:${gw[2]}` : peer;
 }
 
 /** Giriş span'i mi — endpoint varlığı yalnız bunlarda var. */
@@ -71,6 +98,12 @@ export function spanAttrHref(k: string, v: string, ctx: SpanLinkCtx): string | n
 
   if (k === 'Service' || k === 'service.name' || k === 'peer.service') {
     return serviceHref(v, { range: ctx.window });
+  }
+
+  // ── DIŞ HOST ── (operatör, 2026-12-31) giden çağrının URL'i External
+  // sayfasındaki hedefine gider. scope=all: iç adresler orada varsayılan gizli.
+  if (k === 'url.full' || k === 'http.url') {
+    return ctx.externalHost ? externalHostHref(ctx.externalHost, { range: ctx.window, scope: 'all' }) : null;
   }
 
   // ── ENDPOINT ──────────────────────────────────────────────────────────

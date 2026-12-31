@@ -5218,10 +5218,27 @@ thead th:hover .th-remove, .th-remove:focus-visible { opacity: 1; }
 .kiosk-span .ps-kv td { padding: 2px 0; }
 .kiosk-span .ps-kv td:first-child { width: 1%; min-width: 0; max-width: none; white-space: nowrap; padding-right: var(--sp-8); color: var(--text2); }
 .kiosk-span .ps-kv td:last-child { color: var(--text); }
+/* Öznitelik tabloları (operatör onayı 2026-12-31, mockup span-oznitelikleri):
+   ad ve değer arayüz yazısıyla, mono yalnız kimlik / sorguda (attrValueMono);
+   ad sütunu sabit genişlikte, değerler gruplar arasında aynı hizada. */
+#span-panel .ps-attrs, .kiosk-span .ps-attrs { table-layout: fixed; font-size: 13px; line-height: 1.45; }
+#span-panel .ps-attrs td, .kiosk-span .ps-attrs td { padding: 3px 0; font-family: var(--font-sans); }
+#span-panel .ps-attrs td:first-child, .kiosk-span .ps-attrs td:first-child { width: 200px; min-width: 0; max-width: none; white-space: normal; overflow-wrap: anywhere; padding-right: var(--sp-6); }
+#span-panel .ps-attrs td:last-child, .kiosk-span .ps-attrs td:last-child { position: relative; }
+#span-panel .ps-attrs td.mono, .kiosk-span .ps-attrs td.mono { font-family: var(--font-mono); font-size: 12.5px; }
+/* Kopyala / = / ≠: satırın sağ ucunda, hover ve klavye odağında; yer tutmaz.
+   Dokunmatikte hover yok, düğmeler değerin yanında hep görünür. */
+.ps-attrs tr:hover td, .ps-attrs tr:focus-within td { background: var(--bg2); }
+.ps-attr-acts { position: absolute; right: 0; top: 1px; padding: 1px 4px 1px 10px; white-space: nowrap; background: var(--bg2); opacity: 0; }
+.ps-attrs tr:hover .ps-attr-acts, .ps-attrs tr:focus-within .ps-attr-acts { opacity: 1; }
+@media (hover: none) { .ps-attr-acts { position: static; opacity: 1; background: none; padding: 0; } }
+/* Yüzen dar panel (public trace, 340px): ad sütunu yarıyı aşmasın; düğmeler değerin üstünü örtmesin. */
+#span-panel:not(.span-panel-inline) .ps-attr-acts { position: static; opacity: 1; background: none; padding: 0; }
+#span-panel:not(.span-panel-inline) .ps-attrs td:first-child { width: 42%; }
 /* Telefonda uzun anahtar satırı kutudan taşırmasın: anahtar kırılır. */
 @media (max-width: 640px) {
   tbody td.cell-wrap > .wrap-words { min-width: 140px; }
-  .kiosk-span .ps-kv td:first-child, .span-panel-inline .ps-kv td:first-child { width: 45%; white-space: normal; overflow-wrap: anywhere; padding-right: var(--sp-4); }
+  .kiosk-span .ps-kv td:first-child, .span-panel-inline .ps-kv td:first-child, #span-panel .ps-attrs td:first-child, .kiosk-span .ps-attrs td:first-child { width: 45%; white-space: normal; overflow-wrap: anywhere; padding-right: var(--sp-4); }
 }
 .kiosk-span__num { color: var(--info); }
 /* v0.10.1955 — span detayında renkli SQL bloğu (coremetry/SqlCode) öznitelik kolonlarının üstünde. */

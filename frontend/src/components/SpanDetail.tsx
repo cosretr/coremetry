@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { useEscLayer } from '@/lib/escLayer';
 import { Link } from 'react-router';
 import type { SpanLinkEntry } from '@/lib/spanLinks';
-import { groupSpanAttrs, groupResourceAttrs, resourceGroupOpen } from '@/lib/spanAttrGroups';
+import { groupSpanAttrs, groupResourceAttrs, resourceGroupOpen, attrValueMono } from '@/lib/spanAttrGroups';
 import { traceHref } from '@/lib/traceHref';
 import type { SpanRow, ProfileRow, SpanHotspotsResponse, LogRow, TimeRange } from '@/lib/types';
 import { selfTimeMs } from '@/lib/selfTime';
@@ -12,7 +12,7 @@ import { getRaw, setRaw } from '@/lib/storage';
 import { logsRangeParam, logsHref } from '@/lib/logsUrl';
 import { momentLogsHref } from '@/lib/momentLogs'; // v0.10.2530
 import { serviceHref } from '@/lib/serviceHref';
-import { spanAttrHref, spanEndpointHref, type SpanLinkCtx } from './spanEntityLinks';
+import { spanAttrHref, spanEndpointHref, type SpanLinkCtx, spanExternalHost } from './spanEntityLinks';
 import {
   dbSpanRef, dbLinkWindow, dbSpanAttrHref, dbSpanDatabaseHref, dbSpanStatementHref, stmtVerdict,
   type DbSpanRef, type DbLinkKind,
@@ -160,6 +160,7 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
     // kendi servisi ve sunucunun çözdüğü route bağlama giriyor. kind de
     // şart: endpoint yalnız giriş span'lerinde var (giriş-span ilkesi).
     service: span.serviceName,
+    externalHost: spanExternalHost(span),
     kind: span.kind,
     httpRoute: span.httpRoute,
     // v0.10.1525 — DB KENARI (lib/dbSpanLinks.ts). Kimlik sunucunun damgası
@@ -440,10 +441,10 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
                 <b>{e.name}</b>{' '}
                 <span style={{ color: 'var(--text2)' }}>{tsLong(e.timeNano)}</span>
                 {Object.keys(e.attributes ?? {}).length > 0 && (
-                  <table className="ps-kv" style={{ marginTop: 4 }}>
+                  <table className="ps-kv ps-attrs" style={{ marginTop: 4 }}>
                     <tbody>
                       {Object.entries(e.attributes ?? {}).map(([k, v]) => (
-                        <tr key={k}><td>{k}</td><td>{String(v)}</td></tr>
+                        <tr key={k}><td>{k}</td><td className={attrValueMono(k, String(v)) ? 'mono' : undefined}>{String(v)}</td></tr>
                       ))}
                     </tbody>
                   </table>
@@ -486,10 +487,10 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
                   )}
                   {l.serviceName && <span style={{ color: 'var(--text3)', marginLeft: 6 }}>{l.serviceName}</span>}
                   {attrs.length > 0 && (
-                    <table className="ps-kv" style={{ marginTop: 4 }}>
+                    <table className="ps-kv ps-attrs" style={{ marginTop: 4 }}>
                       <tbody>
                         {attrs.map(([k, v]) => (
-                          <tr key={k}><td>{k}</td><td>{String(v)}</td></tr>
+                          <tr key={k}><td>{k}</td><td className={attrValueMono(k, String(v)) ? 'mono' : undefined}>{String(v)}</td></tr>
                         ))}
                       </tbody>
                     </table>
@@ -639,7 +640,7 @@ function Section({ title, children, wide }: { title: React.ReactNode; children: 
 // KioskSpanPanel ile ortak görünüm KeyValue'nun sabit 150px etiketinde yok.
 // İkisi birlikte, KeyValue sıkı bir kip kazanınca göçer.
 function KV({ children }: { children: React.ReactNode }) {
-  return <table className="ps-kv"><tbody>{children}</tbody></table>;
+  return <table className="ps-kv ps-attrs"><tbody>{children}</tbody></table>;
 }
 
 /**
@@ -823,23 +824,26 @@ function Row({ k, v, copyable, scope }: {
   const k8sHref = svcHref || dbLink ? undefined : k8sAttrHref(k, k8s);
   const href = svcHref ?? dbLink?.href ?? k8sHref;
   const title = dbLink ? tr(DB_LINK_HINT[dbLink.kind])
-    : k8sHref ? tf('ui.g.entityDetailsAtSpanTime', lang, { a: k }) : `Open ${v} service page`;
+    : k8sHref ? tf('ui.g.entityDetailsAtSpanTime', lang, { a: k }) : k === 'url.full' || k === 'http.url' ? tr('span.openExternalHint') : `Open ${v} service page`;
   return (
     <tr>
       <td>{k}</td>
-      <td>
+      <td className={attrValueMono(k, v) ? 'mono' : undefined}>
         {href
           ? <Link to={href} title={title}>{v}</Link>
           : v}
-        {copyable && v && <CopyButton value={v} title={uiT('ui.m.copy2', { a: k.toLowerCase() })} />}
-        {eqHref && (
-          <Link className="ps-attr-act" to={eqHref} title={tf('ui.g.tracesWhereLast24Hours', lang, { a: k, b: v })}
-            aria-label={tf('ui.g.searchTracesWith', lang, { a: k, b: v })}>=</Link>
-        )}
-        {neHref && (
-          <Link className="ps-attr-act" to={neHref} title={tf('ui.g.tracesWhereExcludeThisValue', lang, { a: k, b: v })}
-            aria-label={tf('ui.g.searchTracesWith2', lang, { a: k, b: v })}>≠</Link>
-        )}
+        {/* Eylemler satır hover'ında / klavye odağında görünür (operatör onayı 2026-12-31). */}
+        <span className="ps-attr-acts">
+          {copyable && v && <CopyButton value={v} title={uiT('ui.m.copy2', { a: k.toLowerCase() })} />}
+          {eqHref && (
+            <Link className="ps-attr-act" to={eqHref} title={tf('ui.g.tracesWhereLast24Hours', lang, { a: k, b: v })}
+              aria-label={tf('ui.g.searchTracesWith', lang, { a: k, b: v })}>=</Link>
+          )}
+          {neHref && (
+            <Link className="ps-attr-act" to={neHref} title={tf('ui.g.tracesWhereExcludeThisValue', lang, { a: k, b: v })}
+              aria-label={tf('ui.g.searchTracesWith2', lang, { a: k, b: v })}>≠</Link>
+          )}
+        </span>
       </td>
     </tr>
   );

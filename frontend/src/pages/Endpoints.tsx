@@ -795,9 +795,6 @@ export default function EndpointsPage() {
     funnelMethod || funnelStatus ? clearFunnels : null,
   ].filter((f): f is () => void => f !== null);
   const funnelOnly = filterClears.length === 1 && !!(funnelMethod || funnelStatus);
-  const rpcNeedsMv = entry === 'rpc' && (cluster || env)
-    ? tf('ep.rpcNeedsMv', lang, { f: cluster && env ? t('ep.clusterAndEnv', lang) : cluster ? 'cluster' : 'env' })
-    : null;
   // v0.10.1359 — metrik kipinde hata metni PromQL okumasından (VM yapılandırılmamışsa
   // sunucunun 400 cümlesi: "metricsrc=vm — VictoriaMetrics yapılandırılmamış …").
   const errDetail = metricMode
@@ -812,9 +809,7 @@ export default function EndpointsPage() {
     : rows === undefined ? { kind: 'loading' }
     : rows === null ? {
       kind: 'error',
-      message: errDetail || rpcNeedsMv
-        ? [`${t('ep.listErr', lang)}${errDetail ? `: ${errDetail}` : ''}`, rpcNeedsMv].filter(Boolean).join(' — ')
-        : undefined,
+      message: errDetail ? `${t('ep.listErr', lang)}: ${errDetail}` : undefined,
     }
     : filterClears.length > 0 ? {
       kind: 'no-match',
@@ -993,12 +988,7 @@ export default function EndpointsPage() {
         )}
 
         {/* v0.10.362 — Operator-reported: "request errored" sebepsizdi;
-            sunucunun hata metni (süre aşımı / VM hatası) hata satırında.
-            v0.9.313 — the RPC surface needs the spanmetrics MV, which a
-            cluster or env filter disables. The backend refuses that
-            combination EXPLICITLY rather than rendering an empty table
-            under an "RPC & Messaging" heading; the reason rides the error
-            row (rpcNeedsMv) so the refusal is actionable. */}
+            sunucunun hata metni (süre aşımı / VM hatası) hata satırında. */}
         <div className="table-wrap soft-wait" aria-busy={rowsStale}>
           <table {...dt.tableProps}>
             <DataTableColgroup dt={dt} leading={[22]} />

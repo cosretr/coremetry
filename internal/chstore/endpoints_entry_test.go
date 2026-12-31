@@ -47,38 +47,23 @@ func TestEntrySurfacesAreDisjoint(t *testing.T) {
 	}
 }
 
-// The RPC tab has no raw-path equivalent. Running the HTTP raw query
-// anyway would render an empty table under a tab labelled "RPC &
-// Messaging" — i.e. "you have no gRPC entry points" when the truth is
-// "this combination cannot be answered". A stated refusal costs one
-// sentence; a silent empty costs a wrong conclusion.
-func TestRPCEntryRefusesTheRawPath(t *testing.T) {
-	if errEndpointsRPCRaw == nil {
-		t.Fatal("the refusal must be a real error, not a nil check")
+// Operatör, 2026-12-31: ortam süzgeci açıkken RPC & Messaging sekmesi HTTP 500
+// gösteriyordu; ham okuma bu popülasyonu tanımıyordu (v0.9.313 bilerek
+// reddediyordu). Artık okuyor ve satır tanımı MV okumasınınkiyle aynı.
+func TestRawReadServesTheRPCEntry(t *testing.T) {
+	path, pred := endpointsRawEntry(EntryRPC)
+	if path != "name" {
+		t.Errorf("RPC satırının kimliği span adı olmalı, %q", path)
 	}
-	msg := errEndpointsRPCRaw.Error()
-	for _, want := range []string{"cluster", "env", "MV"} {
-		if !strings.Contains(msg, want) {
-			t.Errorf("the refusal must name what caused it and what to do; %q missing from %q", want, msg)
-		}
-	}
-	if strings.Contains(strings.ToLower(msg), "no entry points") ||
-		strings.Contains(strings.ToLower(msg), "not found") {
-		t.Fatalf("the message must not read as an empty result: %q", msg)
-	}
-
 	src := mustReadSource(t, "endpoints.go")
-	i := strings.Index(src, "if q.forcesRaw() {")
-	if i < 0 {
-		t.Fatal("raw dispatch not found — the scan has drifted")
+	if !strings.Contains(src, `entryWhere = " AND `+pred+`"`) {
+		t.Errorf("ham yüklem MV okumasınınkiyle aynı değil: %q", pred)
 	}
-	j := strings.Index(src[i:], "return s.getEndpointsRaw(ctx, q)")
-	if j < 0 {
-		t.Fatal("raw call not found")
-	}
-	// The refusal must come BEFORE the raw call, or it never fires.
-	if k := strings.Index(src[i:i+j], "errEndpointsRPCRaw"); k < 0 {
-		t.Fatal("the RPC refusal must be checked before falling through to the HTTP raw query")
+	for _, e := range []EntryKind{"", EntryHTTP} {
+		path, pred = endpointsRawEntry(e)
+		if !strings.Contains(path, "url.path") || pred != endpointKindPred {
+			t.Errorf("HTTP sekmesinin ham okuması değişmemeli (entry=%q)", e)
+		}
 	}
 }
 
