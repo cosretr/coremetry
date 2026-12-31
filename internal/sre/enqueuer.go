@@ -128,6 +128,9 @@ func (e *enqueuer) tick(ctx context.Context) {
 	all := snap.All()
 	open := make([]chstore.Problem, 0, len(all))
 	for _, p := range all {
+		if chstore.IsEngineProblem(p.RuleID) {
+			continue // aynı arızanın eski satırı araştırılıyor; iki kez harcanmasın
+		}
 		open = append(open, *p) // kopya: snapshot paylaşımlı
 	}
 	open = chstore.EnrichProblemsWithPriority(open)

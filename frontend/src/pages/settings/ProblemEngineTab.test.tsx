@@ -8,13 +8,14 @@ import type { ProblemEngineReport } from '@/lib/types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const m = vi.hoisted(() => ({ mode: vi.fn(), report: vi.fn(), save: vi.fn() }));
+const m = vi.hoisted(() => ({ mode: vi.fn(), report: vi.fn(), save: vi.fn(), confirm: vi.fn() }));
+vi.mock('@/components/coremetry/Confirm', () => ({ useConfirm: () => m.confirm }));
 vi.mock('@/lib/api', async orig => {
   const real = await orig<typeof import('@/lib/api')>();
   return { ...real, api: { ...real.api, problemEngine: m.mode, problemEngineReport: m.report, saveProblemEngine: m.save } };
 });
-import { ProblemEngineTab, coverageSentence, engineSummary } from './ProblemEngineTab';
-import { transitionSentences } from './ProblemEngineTransition';
+import { ProblemEngineTab, coverageSentence, engineSummary, liveSentence } from './ProblemEngineTab';
+import { switchBlockers, transitionSentences } from './ProblemEngineTransition';
 
 const REPORT: ProblemEngineReport = {
   at: 1.79e18, mode: 'shadow', oldOpen: 7, newOpen: 2, newAnalysis: 0, both: 6, oldOnly: 1, newOnly: 1, oldUnmeasured: 0, wouldSend: 1,
@@ -149,6 +150,41 @@ describe('ProblemEngineTab', () => {
     await vi.waitFor(() => { expect(boxes(el)[1]!.hasAttribute('disabled')).toBe(true); });
     expect(boxes(el)[1]!.getAttribute('aria-checked')).toBe('true');
     expect(el.textContent).not.toContain('tanesi ölçülüyor');
+  });
+
+  it('devreye alma: eksik şart uyarısı; onaysız yazılmaz', async () => {
+    expect(switchBlockers(undefined)).toHaveLength(1);
+    expect(switchBlockers(TRANSITION)).toEqual([
+      'Yeni motor kesintisiz 3 gün koştu, en az 7 gün gerekir.',
+      'Bugünkü motorun P1 saydığı 1 kaydı yeni motor hiç açmadı. Bunlara tek tek bakılmalı.',
+    ]);
+    expect(switchBlockers({ ...TRANSITION, ownSince: 1.79e18 - 8 * DAY, missed: [] })).toEqual([]);
+
+    m.mode.mockResolvedValue({ mode: 'shadow' });
+    m.report.mockResolvedValue({ ...REPORT, detect: 'own', transition: TRANSITION });
+    m.save.mockResolvedValue({ mode: 'on' });
+    m.confirm.mockResolvedValueOnce(false).mockResolvedValue(true);
+    const el = await mount();
+    await vi.waitFor(() => { expect(boxes(el)[2]?.hasAttribute('disabled')).toBe(false); });
+    await act(async () => { boxes(el)[2]!.click(); });
+    expect(m.confirm.mock.calls[0]?.[0]).toMatchObject({ title: 'Yeni motor devreye alınsın mı?', danger: true });
+    expect(m.save).not.toHaveBeenCalled();
+    await act(async () => { boxes(el)[2]!.click(); });
+    await vi.waitFor(() => { expect(m.save.mock.calls[0]?.[0]).toEqual({ mode: 'on' }); });
+    await vi.waitFor(() => { expect(boxes(el)[2]!.getAttribute('aria-checked')).toBe('true'); });
+    // Devredeyken öteki anahtarlar kilitli; geri dönüş gölgeye ve onayla.
+    expect(boxes(el)[0]!.hasAttribute('disabled')).toBe(true);
+    expect(boxes(el)[1]!.hasAttribute('disabled')).toBe(true);
+    m.save.mockResolvedValue({ mode: 'shadow' });
+    await act(async () => { boxes(el)[2]!.click(); });
+    expect(m.confirm.mock.calls[2]?.[0]).toMatchObject({ confirmLabel: 'Geri dön' });
+    await vi.waitFor(() => { expect(m.save.mock.calls[1]?.[0]).toEqual({ mode: 'shadow' }); });
+  });
+
+  it('devredeyken yalnız sorun varsa söylenir', () => {
+    const live = { since: 1.79e18, rows: 4, rowFailures: 0, waiting: 0, dropped: 0 };
+    expect(liveSentence(live)).toMatch(/^Yeni motor .+ tarihinden beri devrede, 4 açık Problemi var\.$/);
+    expect(liveSentence({ ...live, rowFailures: 2, waiting: 1, dropped: 3 })).toMatch(/2 Problem yazılamadı.+1 bildirim sırada.+3 açık kaydını/);
   });
 
   it('rapor yokken boş hâl', async () => {

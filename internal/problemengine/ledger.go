@@ -212,5 +212,8 @@ func (t *term) openedNow(ops []pc.Op) int {
 
 // sendable — Problemin en az bir açan olayı v2'nin bildirdiği ailedendir.
 func (t *term) sendable(id string) bool {
-	return slices.ContainsFunc(t.st.Events(id), func(e *pc.Event) bool { return e.Opens && !oldChannel(e) })
+	return slices.ContainsFunc(t.st.Events(id), func(e *pc.Event) bool {
+		src, _, _ := strings.Cut(e.ID, "@")
+		return e.Opens && !oldChannel(e) && !t.muted[src]
+	})
 }

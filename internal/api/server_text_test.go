@@ -313,6 +313,7 @@ var requestErrorKnown = map[string]string{
 	"rootcause bubbleup: tarama yuvaları dolu (bekleme süresi doldu)": "alt okuma yumuşak düşer, yalnız log",
 	"log exception groups okunamadı":                                  "nedenle birleşir: err.logExc (TestRequestErrorMsgs)",
 	"ortam / cluster süzgeçli okuma başarısız":                        "nedenle birleşir: err.scopedRead (TestRequestErrorMsgs)",
+	"yeni motor açılamaz: x açık Problem kimlik dizinine sığmıyor":    "yönetici: Problem motoru ayarı",
 }
 
 // requestErrorTR — cümle Türkçe mi (İngilizce hatalar anahtarsız kalır).

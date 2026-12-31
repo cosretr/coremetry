@@ -284,6 +284,9 @@ type Notifier struct {
 	// maint — bakım penceresinde açılanların geciken bildirimi (maintenance_notice.go).
 	maint maintBook
 
+	// engine — Problem motoru `on` iken düşen eski açılışlar (engine_gate.go).
+	engine engineBook
+
 	// logSink — test kancası: notification_log yazımı (nil = store).
 	logSink func(ctx context.Context, e chstore.NotificationLog) error
 
@@ -517,6 +520,15 @@ func (n *Notifier) SendProblemAlert(ctx context.Context, p chstore.Problem) {
 		n.Publish("problem.resolve", p)
 	case "acknowledged":
 		n.Publish("problem.acknowledge", p)
+	}
+	// Problem motoru v2 `on` iken sahiplendiği ailenin açılışı buradan gitmez.
+	if !n.engineGate(ctx, p) {
+		return
+	}
+	// Motorun P1'e yükselişi: şiddet zaten critical, 1 sa'lik tekrar tabanı onu
+	// aynı açılış sayıp yutardı. Bir kezliği motor tutar.
+	if chstore.IsEngineProblem(p.RuleID) && IsRefire(ctx) {
+		n.forgetProblem(p.ID)
 	}
 	// Maintenance windows — skip the live channel fan-out when
 	// an active window matches (service, severity). Done after

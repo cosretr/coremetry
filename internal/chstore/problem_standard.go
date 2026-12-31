@@ -327,6 +327,8 @@ func classifyProblem(p Problem) stdKindInfo {
 	id := p.RuleID
 	k := stdKindInfo{subject: p.Service, dwell: "unknown", source: StdSourceRule}
 	switch {
+	case IsEngineProblem(id):
+		return engineStdKind(p, k)
 	case p.Kind == NotifyKindIncident || strings.HasPrefix(id, "incident:"):
 		k.family, k.kind, k.dwell, k.source = StdFamilyIncident, "incident", "na", StdSourceRule
 		k.relation = true
@@ -711,6 +713,9 @@ func problemImpact(p Problem, k stdKindInfo, f StdFacts, ratio float64) StdImpac
 		} else {
 			im.Primary = StdMeasure{Text: StdImpactUnverified, Value: p.Value, Normal: p.Threshold, Unit: k.unit, Ratio: r, Msg: stdM("imp.unverified")}
 		}
+	case "engine":
+		im.Primary = StdMeasure{Text: engineImpactText(p), Value: p.Value, Normal: p.Threshold, Ratio: r}
+		im.Known = true
 	case "monitor":
 		im.Primary = StdMeasure{Text: "sentetik kontrol erişemiyor", Value: p.Value, Normal: p.Threshold, Ratio: r, Msg: stdM("imp.monitor")}
 		im.Known = true
@@ -842,6 +847,8 @@ func mlRawHeadline(p Problem) (string, bool) {
 func problemHeadline(p Problem, k stdKindInfo, im StdImpact) (string, *StdMsg) {
 	sp := subjectPrefix(k.subject)
 	switch k.kind {
+	case "engine":
+		return p.RuleName, nil // motorun düz cümlesi
 	case "anomaly.error_rate.ramp":
 		return sp + "teknik hata (5xx) sürekli artıyor — " + trPct(p.Value) + ", normal " + trPct(p.Threshold), stdM("h.errRamp", "sp", sp, "vPct", p.Value, "nPct", p.Threshold)
 	case "anomaly.error_rate":
@@ -1074,6 +1081,9 @@ func problemNextStep(p Problem, k stdKindInfo) StdNextStep {
 		return ns
 	}
 	svc := url.QueryEscape(p.Service)
+	if k.kind == "engine" && (p.Service == "" || IsTopologyNodeName(p.Service)) {
+		return StdNextStep{Text: "Kök neden panelinden yayılımı incele", Href: "/problems?problem=" + url.QueryEscape(p.ID), Msg: stdM("next.rootCause")}
+	}
 	switch k.family {
 	case StdFamilyError:
 		return StdNextStep{Text: "Servisin hata kırılımına bak", Href: "/service?name=" + svc, Msg: stdM("next.errBreakdown")}

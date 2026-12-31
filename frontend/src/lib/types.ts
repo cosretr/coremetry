@@ -15736,7 +15736,7 @@ export interface ProblemEngineOldRow {
   verdict: 'old_only' | 'unmeasured';
 }
 export interface ProblemEngineSetting {
-  mode: 'off' | 'shadow';
+  mode: 'off' | 'shadow' | 'on';
   detect?: 'legacy' | 'own'; // yok = own
 }
 /** Motorun kendi ölçümünün kapsaması; yalnız detect own iken gelir. */
@@ -15759,6 +15759,7 @@ export interface ProblemEngineTransition {
   clusters?: { services: number; extra: number; series: number };
 }
 export interface ProblemEngineReport {
+  live?: { since: number; rows: number; rowFailures: number; waiting: number; dropped: number }; // yalnız kip on
   detect?: string; coverage?: ProblemEngineCoverage; transition?: ProblemEngineTransition;
   at: number; mode: string; oldOpen: number; newOpen: number; newAnalysis: number; both: number;
   oldOnly: number; newOnly: number; oldUnmeasured: number; wouldSend: number;

@@ -14,6 +14,11 @@ const EngineProblemPrefix = "pm:"
 // döngüsü yalnız motordadır: bayat süpürme ve yaşla yükseltme dokunmaz.
 func IsEngineProblem(ruleOrID string) bool { return strings.HasPrefix(ruleOrID, EngineProblemPrefix) }
 
+// engineOwnsExceptions — exception gruplarının kendi P1/P2 bildirimi ve P1 maili
+// `on` kipinde kapansın mı. Operatörün son kararı bekleniyor (2026-12-31): kapalı,
+// yani bugünkü gibi gider. Karar değişirse yalnız bu değer değişir.
+var engineOwnsExceptions = false
+
 // EngineOwnsRule — SAF: eski kuralı `on` kipinde v2 sahiplenir mi: kendi
 // bildirimi düşer, Problems listesinin varsayılanında görünmez. Yalnız olayı v2'ye
 // verilen aileler sayılır; ötekini susturmak arızayı bildirimsiz bırakırdı.
@@ -23,6 +28,9 @@ func EngineOwnsRule(ruleID string) bool {
 	switch ruleID {
 	case "exception-storm", "db-slow-stmt", RuleHostDisk, RuleHostService, RuleIISPool:
 		return true
+	}
+	if strings.HasPrefix(ruleID, ExceptionGroupRulePrefix) {
+		return engineOwnsExceptions
 	}
 	if IsMLLiveProblem(ruleID) {
 		return true
@@ -36,7 +44,7 @@ func EngineOwnsRule(ruleID string) bool {
 }
 
 var engineOwnedPrefixes = []string{
-	ExceptionGroupRulePrefix, "exception:",
+	"exception:",
 	RuleDBHealthPrefix, RuleDBCapacityPrefix, "runtime:", "monitor:",
 	RuleExtDownPrefix, RuleExtCapPrefix, RuleExtSeriesPrefix, RuleExtClusterPrefix,
 }

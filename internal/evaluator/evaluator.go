@@ -1180,7 +1180,7 @@ func (e *Evaluator) sweepStaleProblems(ctx context.Context) {
 	// flapping. Karar SAF (staleSweepCandidates), testte pinli.
 	toClose, skipped := staleSweepCandidates(stale, e.pollerSourceLive)
 	if len(skipped) > 0 {
-		log.Printf("[evaluator] stale sweep: %d poller-owned problem(s) skipped (lifecycle belongs to the source poller)", len(skipped))
+		log.Printf("[evaluator] stale sweep: %d problem(s) skipped (lifecycle belongs to the source poller or the problem engine)", len(skipped))
 	}
 	resolved := 0
 	for i := range toClose {
@@ -1248,6 +1248,10 @@ func (e *Evaluator) dropLiveMLGroupProblems(ctx context.Context, stale []chstore
 // yok, resolve edecek kimse yok. live nil = hepsi muaf (592).
 func staleSweepCandidates(stale []chstore.Problem, live func(subject string) bool) (toClose, skipped []chstore.Problem) {
 	for _, p := range stale {
+		if chstore.IsEngineProblem(p.RuleID) { // yaşam döngüsü Problem motorunda
+			skipped = append(skipped, p)
+			continue
+		}
 		if subject, owned := chstore.PollerOwnedSubject(p.RuleID); owned && (live == nil || live(subject)) {
 			skipped = append(skipped, p)
 			continue

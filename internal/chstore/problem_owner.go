@@ -71,6 +71,8 @@ func anomalyServiceMetric(ruleID string) string {
 // ProblemMergeClass — SAF: kural kimliği → aile sınıfı (dosya başı tablo).
 func ProblemMergeClass(ruleID string) MergeClass {
 	switch {
+	case IsEngineProblem(ruleID):
+		return MergeSeparate // üyelerini motor kurar; eski üyelik karışmaz
 	case IsMLLiveProblem(ruleID):
 		return MergeOwner
 	case strings.HasPrefix(ruleID, RuleSvcSlowdownPrefix):

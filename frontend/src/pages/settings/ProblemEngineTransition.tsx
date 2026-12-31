@@ -37,6 +37,17 @@ export function transitionSentences(t: Transition): string[] {
   return out;
 }
 
+/** Karar şartlarından eksik kalanlar; boşsa hepsi tamam. */
+export function switchBlockers(t: Transition | undefined): string[] {
+  if (!t) return ['Yeni motor sorunları henüz kendisi bulmuyor. Kaç gün koştuğu ve hangi P1\'leri kaçırdığı bilinmiyor.'];
+  const out: string[] = [];
+  const days = ownDays(t);
+  if (days < READY_DAYS) out.push(`Yeni motor kesintisiz ${days} gün koştu, en az ${READY_DAYS} gün gerekir.`);
+  const missed = missedCount(t);
+  if (missed > 0) out.push(`Bugünkü motorun P1 saydığı ${missed} kaydı yeni motor hiç açmadı. Bunlara tek tek bakılmalı.`);
+  return out;
+}
+
 /** Sayıların neyi kapsamadığı ve karar 9'un ölçümü. */
 export function transitionNote(t: Transition): string {
   const c = t.clusters;

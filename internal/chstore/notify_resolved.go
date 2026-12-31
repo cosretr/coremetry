@@ -25,6 +25,7 @@ package chstore
 // flap süresi (varsayılan 15 dk):
 //
 //	kapanmamış / kapanış anı yok / notify-only       → uygulanmaz
+//	pm: satırı motorun kendi nedeniyle kapandı       → uygulanmaz (arıza bitmedi)
 //	karar anı gelmedi                                → bekle
 //	Problem için başarılı gönderim yok               → not_opened
 //	gönderilen en yüksek öncelik P3                  → p3
@@ -121,7 +122,7 @@ func resolvedSentPriority(p Problem, s ResolvedSendFacts, cfg ProblemPriorityCon
 // ResolvedNotifyVerdict — SAF: ÇÖZÜLDÜ kararı (dosya başı tablosu).
 func ResolvedNotifyVerdict(in ResolvedNotifyInput, now time.Time) ResolvedNotifyDecision {
 	p := in.Problem
-	if p.Status != "resolved" || p.ResolvedAt == nil || *p.ResolvedAt <= 0 || OpenHoldNotifyOnly(p.RuleID, p.Kind) {
+	if p.Status != "resolved" || p.ResolvedAt == nil || *p.ResolvedAt <= 0 || OpenHoldNotifyOnly(p.RuleID, p.Kind) || EngineQuietClosed(p) {
 		return ResolvedNotifyDecision{Verdict: ResolvedNotifyNA}
 	}
 	r := *p.ResolvedAt

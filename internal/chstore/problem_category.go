@@ -39,6 +39,8 @@ func ProblemCategory(p Problem) string {
 	rule, metric, cmp := p.RuleID, p.Metric, strings.TrimSpace(p.Comparator)
 	dropping := cmp == "<" || cmp == "<="
 	switch {
+	case IsEngineProblem(rule):
+		return engineCategory(rule)
 	// Dış kaynak (Oracle/Influx özneleri): down = kullanılamaz, tavan = kaynak.
 	case strings.HasPrefix(rule, "anomaly:ext-down:"):
 		return CategoryAvailability

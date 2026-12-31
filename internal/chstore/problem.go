@@ -476,6 +476,10 @@ func computePriorityMsg(p Problem, nowNs int64, cfg ProblemPriorityConfig) (stri
 	// çağıran bir test/çağıran, BigBreachRatio 0'da `ratio >= 0`
 	// yüzünden HER problemi büyük ihlal yapardı.
 	cfg = normalizeProblemPriorityKnobs(cfg) // v0.10.1072 — liste merdivene girmez
+	// Problem motoru v2: önceliği motor vermiştir.
+	if prio, why, ok := engineProblemPriority(p); ok {
+		return prio, why, nil
+	}
 	sev := p.Severity
 	if sev == "info" {
 		return "P3", "info", stdM("prio.info")
@@ -1616,6 +1620,7 @@ func (s *Store) ListStaleOpenProblems(ctx context.Context, staleCutoff time.Time
 		FROM problems FINAL
 		WHERE status IN ('open', 'acknowledged')
 		  AND updated_at < ?
+		  AND NOT startsWith(rule_id, '`+EngineProblemPrefix+`')
 		ORDER BY updated_at ASC
 		LIMIT 500
 		SETTINGS max_execution_time = 10`, staleCutoff)
@@ -1842,12 +1847,19 @@ func (o *OpenProblems) Len() int {
 // limit) çağrılarının snapshot karşılığı. status/severity boş = süzme yok;
 // started_at DESC (ListProblems ile aynı sıra), limit ≤0 = sınırsız. Kopya
 // döner (çağıran satırı değiştirebilir; snapshot paylaşımlı).
+//
+// Problem motoru v2'nin `pm:` satırları burada YOKTUR: çağıranların hepsi (yaşla
+// yükseltme, hipotez işçisi, kanıt toplama, AI özeti) satırı değiştirir ya da
+// arızayı iki kez sayardı. Tümü için All.
 func (o *OpenProblems) Filter(status, severity string, limit int) []Problem {
 	if o == nil {
 		return nil
 	}
 	out := make([]Problem, 0, len(o.all))
 	for _, p := range o.all {
+		if IsEngineProblem(p.RuleID) {
+			continue
+		}
 		if status != "" && p.Status != status {
 			continue
 		}

@@ -131,6 +131,9 @@ func sortUnits(us []graphUnit) {
 // kimliği (topoloji düğüm kimliğiyle birebir). Kalan her şey (alarm kuralı,
 // exception-storm, self-*, anomaly-cluster:, dış metrik kaynağı …) "".
 func graphUnitKey(p chstore.Problem) (key, typ, name string) {
+	if chstore.IsEngineProblem(p.RuleID) {
+		return "", "", "" // zaten birleşmiş
+	}
 	switch chstore.ProblemSubjectKind(p.Kind) {
 	case chstore.ProblemKindService:
 		if p.Service != "" && chstore.MemberEligibleRule(p.RuleID) {

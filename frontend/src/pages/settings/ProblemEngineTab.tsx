@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@/components/shadcn/button';
 import { CheckboxField } from '@/components/coremetry/Field';
+import { useConfirm } from '@/components/coremetry/Confirm';
 import { CollapsedSection } from '@/components/coremetry/CollapsedSection';
 import { KeyValue } from '@/components/coremetry/KeyValue';
 import { StatusBadge } from '@/components/coremetry/StatusBadge';
@@ -10,10 +11,11 @@ import { apiErrorText } from '@/lib/api';
 import { useProblemEngine } from '@/lib/queries/problemEngine';
 import type { ProblemEngineCoverage, ProblemEngineOldRow, ProblemEngineReport, ProblemEngineRow } from '@/lib/types';
 import { tsCompact, tsLong } from '@/lib/utils';
-import { ProblemEngineTransition } from './ProblemEngineTransition';
+import { ProblemEngineTransition, switchBlockers } from './ProblemEngineTransition';
 
 // Problem motoru v2 — bugünkü alarmlar ile yeni motorun Problemleri yan yana.
-// Motor gölgededir: Problemler listesini ve bildirimi değiştirmez.
+// Gölgede Problemler listesi ve bildirim değişmez; "devreye al" ikisini de yeni
+// motora verir. Motor kendiliğinden geçmez.
 
 const CONFIDENCE: Record<string, string> = { strong: 'güçlü', weak: 'zayıf', unclear: 'belirsiz' };
 
@@ -50,6 +52,15 @@ export function coverageSentence(c: ProblemEngineCoverage): string {
   const blind = c.services - c.measured;
   return `${c.services} servisin ${c.measured} tanesi ölçülüyor, ${c.learning} tanesi öğreniyor.`
     + (blind > 0 ? ` ${blind} servis şu an ölçülemiyor.` : '');
+}
+
+/** Devredeyken: kaç Problem yazıldı, geciken ya da yazılamayan var mı. */
+export function liveSentence(l: NonNullable<ProblemEngineReport['live']>): string {
+  const out = [`Yeni motor ${tsCompact(l.since)} tarihinden beri devrede, ${l.rows} açık Problemi var.`];
+  if (l.rowFailures > 0) out.push(`${l.rowFailures} Problem yazılamadı; yazılana kadar bildirilmez.`);
+  if (l.waiting > 0) out.push(`${l.waiting} bildirim sırada bekliyor.`);
+  if (l.dropped > 0) out.push(`Bugünkü motorun ${l.dropped} açık kaydını yeni motor bildirmedi; geri dönersen bunlar bildirilir.`);
+  return out.join(' ');
 }
 
 function CoverageDetails({ c, at }: { c: ProblemEngineCoverage; at: number }) {
@@ -105,7 +116,9 @@ function oldCell(r: ProblemEngineOldRow, col: ColumnDef<ProblemEngineOldRow>) {
 
 export function ProblemEngineTab() {
   const { mode, report, save } = useProblemEngine();
-  const on = mode.data?.mode === 'shadow';
+  const confirm = useConfirm();
+  const live = mode.data?.mode === 'on';
+  const on = live || mode.data?.mode === 'shadow';
   const own = !!mode.data && mode.data.detect !== 'legacy';
   const r = report.data;
   const coverage = on && own && r?.detect === 'own' ? r.coverage : undefined;
@@ -113,19 +126,45 @@ export function ProblemEngineTab() {
     report.isPending ? { kind: 'loading' }
     : report.isError ? { kind: 'error', message: 'Karşılaştırma okunamadı.', onRetry: () => { void report.refetch(); } }
     : { kind: 'empty', message: empty };
+  const switchLive = async (v: boolean) => {
+    const missing = switchBlockers(r?.transition);
+    if (!await confirm(v ? {
+      title: 'Yeni motor devreye alınsın mı?', confirmLabel: 'Devreye al', danger: missing.length > 0,
+      body: (
+        <>
+          {missing.length > 0 && (
+            <div role="alert" className="mb-3 text-(--err)">
+              <p className="font-semibold">Şartlar henüz tamam değil.</p>
+              {missing.map(s => <p key={s}>{s}</p>)}
+            </div>
+          )}
+          <p>Problemleri yeni motor açar ve bildirir. Bugünkü motor çalışmaya devam eder ama bu sorunlar için bildirim göndermez.</p>
+          <p>Hatalar sayfası, hata bildirimleri, senin yazdığın kurallar ve SLO değişmez. İstediğin an geri alabilirsin.</p>
+        </>
+      ),
+    } : {
+      title: 'Bugünkü motora dönülsün mü?', confirmLabel: 'Geri dön',
+      body: 'Yeni motorun açtığı Problemler "motor kapatıldı" notuyla kapanır. Bugünkü motorda hâlâ açık olup bildirilmemiş kayıtlar bir kez bildirilir. Hiçbir kayıt silinmez.',
+    })) return;
+    save.mutate({ mode: v ? 'on' : 'shadow' });
+  };
   const waiting = on ? 'Henüz sonuç yok. İlk karşılaştırma birkaç dakika içinde gelir.' : 'Karşılaştırma kapalı.';
   const partial = !!r && (r.read.mlTruncated || r.read.resolvedTruncated || r.read.topologyTruncated || r.rowsDropped + r.oldRowsDropped > 0);
 
   return (
     <div>
       <div className="controls mb-3">
-        <CheckboxField label="Yeni motoru yan yana çalıştır" hint="Problemler listesi ve bildirimler değişmez."
-          checked={on} disabled={!mode.data || save.isPending}
+        <CheckboxField label="Yeni motoru yan yana çalıştır" hint={live ? undefined : 'Problemler listesi ve bildirimler değişmez.'}
+          checked={on} disabled={!mode.data || live || save.isPending}
           onCheckedChange={v => save.mutate({ mode: v ? 'shadow' : 'off' })} />
         <CheckboxField label="Sorunları kendisi bulsun"
-          hint="VictoriaMetrics'e dakikada en çok 8 sorgu ekler. Problemler listesi ve bildirimler değişmez."
-          checked={own} disabled={!on || save.isPending}
+          hint={live ? "VictoriaMetrics'e dakikada en çok 8 sorgu ekler." : "VictoriaMetrics'e dakikada en çok 8 sorgu ekler. Problemler listesi ve bildirimler değişmez."}
+          checked={own} disabled={!on || live || save.isPending}
           onCheckedChange={v => save.mutate({ mode: 'shadow', detect: v ? 'own' : 'legacy' })} />
+<CheckboxField label="Yeni motoru devreye al"
+          hint="Problemleri yeni motor açar ve bildirir. Hatalar sayfası ve hata bildirimleri değişmez."
+          checked={live} disabled={!on || save.isPending}
+          onCheckedChange={v => { void switchLive(v); }} />
         <Button className="ml-auto" variant="outline" size="sm" disabled={report.isFetching}
           onClick={() => { void report.refetch(); }}>Yenile</Button>
       </div>
@@ -140,8 +179,10 @@ export function ProblemEngineTab() {
           <div className="mt-1 text-(--text2)">
             Son karşılaştırma <span title={tsLong(r.at)}>{tsCompact(r.at)}</span>.
             {!on && ' Motor kapalı, sonuç eski.'}
+            {live && !r.live && ' Yeni motor bir dakika içinde devreye girer.'}
             {partial && ' Veri çok olduğu için bir bölümü eksik.'}
           </div>
+          {live && r.live && <div className="mt-1">{liveSentence(r.live)}</div>}
           {coverage && <div className="mt-1">{coverageSentence(coverage)}</div>}
         </div>
       )}
