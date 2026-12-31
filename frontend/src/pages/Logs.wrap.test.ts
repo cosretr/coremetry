@@ -23,7 +23,8 @@ describe('log line wrap toggle (B5)', () => {
   it('LogTable: mesaj hücresi sınıfı (kırpma / sarma) ve title yalnız tek satırda', () => {
     const src = read('../components/LogTable.tsx');
     expect(src).toContain("className={clamp ? 'lt-clamp' : wrap ? 'lt-wrap' : undefined}");
-    expect(src).toContain('title={wrap ? undefined : l.body}');
+    // 2026-12-31: satırda yalnız JSON mesajı görünüyorsa ham gövde ipucunda kalır.
+    expect(src).toContain('title={wrap && shownBody === l.body ? undefined : l.body}');
     expect(src).toContain("const rowLines: LogsLines = display?.rowLines ?? (wrap ? 'auto' : 1);");
   });
   it('globals.css: kural tanımlı, .td-full ve telefon kuralı dokunulmamış', () => {

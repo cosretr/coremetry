@@ -11,6 +11,7 @@ import { podOfLog, podEntryOfLog } from '@/lib/logPod';
 import { clusterEntryOfLog } from '@/lib/logCluster'; // v0.10.501 (B4)
 import { tsCompact, tsLong, sevName, sevClass, isoStampLocal } from '@/lib/utils';
 import type { DataTableColumn } from '@/lib/dataTable';
+import { logMessageText } from '@/lib/logMessageText';
 import type { LogRow, LogsLines, LogsDensity, LogsSortKey } from '@/lib/types';
 import type { ColumnModel } from '@/lib/columnModel';
 import { isSortableLogColumn, logsSortBadge, logsSortAriaLabel } from '@/lib/logsSort';
@@ -540,6 +541,8 @@ function LogRow({
   // v0.10.1882 — satır içi katlı stack (yalnız `exceptions` açıkken).
   const [stackOpen, setStackOpen] = useState(false);
   const ex = exceptions ? l.exception : undefined;
+  // Operatör, 2026-12-31: JSON gövdeden yalnız mesaj; ham gövde ipucunda ve açılan satırda.
+  const shownBody = useMemo(() => logMessageText(l.body, highlightTerms), [l.body, highlightTerms]);
   const attrs = Object.entries(l.attributes ?? {});
   const res = Object.entries(l.resourceAttributes ?? {});
   // Doc viewer tab (Discover revamp 7/7). Per-row state — sticky
@@ -616,7 +619,7 @@ function LogRow({
           if (id === 'message') {
             return (
               // v0.10.945 — satır içi maxWidth sabit düzende etkisizdi (genişlik colgroup'ta).
-              <td key={id} className={clamp ? 'lt-clamp' : wrap ? 'lt-wrap' : undefined} title={wrap ? undefined : l.body}>
+              <td key={id} className={clamp ? 'lt-clamp' : wrap ? 'lt-wrap' : undefined} title={wrap && shownBody === l.body ? undefined : l.body}>
                 <MessageBody clamp={clamp}>
                 {ex && <span className="lt-ex-badge"><ExceptionBadge e={ex} /></span>}
                 {/* v0.8.407 — span-event pseudo rows (exceptions / log-bridge
@@ -638,9 +641,9 @@ function LogRow({
                   </span>
                 )}
                 {highlightTerms && highlightTerms.length > 0
-                  ? highlightSegments(l.body, highlightTerms).map((s, i) =>
+                  ? highlightSegments(shownBody, highlightTerms).map((s, i) =>
                       s.hl ? <mark key={i} className="log-mark">{s.text}</mark> : <span key={i}>{s.text}</span>)
-                  : l.body}
+                  : shownBody}
                 </MessageBody>
                 {ex && ex.frames > 0 && (
                   <span className="lt-ex-stack">
@@ -671,9 +674,8 @@ function LogRow({
                 {pivotCell('service.name', l.serviceName || '', (
                   <span className="dt-trunc" title={l.serviceName || undefined} style={{
                     display: 'inline-block', maxWidth: '100%', verticalAlign: 'bottom',
-                    fontSize: 11, padding: '1px 6px',
+                    fontSize: 12.5, padding: '1px 6px',
                     background: 'var(--bg3)', borderRadius: 3,
-                    fontFamily: 'var(--font-mono)',
                   }}>
                     {l.serviceName || '—'}
                   </span>

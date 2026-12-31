@@ -19743,3 +19743,9 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 
 - Yazılı "Ask CoSRE" düğmesi her yerde dolu birincil (`--pri`: Coremetry ve Legacy'de siyah); başlıkta normal, kutu ve çekmecede küçük boy.
   Tablo satırındaki simge / "AI" düğmesi nötr (`emphasis="row"`). Mavi tonlu (`accent`) hâli kalktı.
+
+## 2026-12-31 — Log satırları okunaklı yazı, JSON gövdeden yalnız mesaj (operatör onayı)
+
+- Ortak `LogTable` (Logs sayfası, trace, servis, pod): satırlar arayüz yazısıyla; gövde bütünüyle JSON ise satırda `message` / `msg`
+  (`logMessageText`), ham gövde ipucunda ve satır açılınca. Aranan sözcük yalnız başka alandaysa ham gövde. Bozuk / kesik JSON aynen.
+  Stack ve açılan ayrıntı mono kalır. Mockup: `docs/frontend/mockups/trace-loglari-yazi.html`.
