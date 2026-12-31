@@ -49,8 +49,10 @@ export function usePickerSearch<T>(
       runRef.current(query)
         .then(r => {
           if (seq !== seqRef.current) return;
-          itemsRef.current = r.items;
-          setState({ items: r.items, total: r.total, status: undefined, forQuery: query });
+          // Sunucu boş sonucu null gönderebilir: çizimde null.length sayfayı düşürür (2026-12-31).
+          const items = r.items ?? [];
+          itemsRef.current = items;
+          setState({ items, total: r.total ?? items.length, status: undefined, forQuery: query });
         })
         .catch(() => {
           if (seq !== seqRef.current) return;

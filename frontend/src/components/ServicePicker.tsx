@@ -92,9 +92,10 @@ export function ServicePicker({
   // 180 ms, /api/service-names, 200 satır); kanca durum ve sıra bekçisi ekler.
   const search = usePickerSearch(value, '', q =>
     api.serviceNames(q, 200).then(r => {
-      if (!preferred?.length) return { items: r.names, total: r.total };
-      const items = mergePreferred(preferred, q, r.names);
-      return { items, total: r.total + (items.length - r.names.length) };
+      const names = r.names ?? [];
+      if (!preferred?.length) return { items: names, total: r.total };
+      const items = mergePreferred(preferred, q, names);
+      return { items, total: r.total + (items.length - names.length) };
     }));
   const opts = search.items;
   const total = search.total;

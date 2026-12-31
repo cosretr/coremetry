@@ -118,6 +118,12 @@ func (s *Server) resolveServiceListName(ctx context.Context, q string) string {
 	return serviceListNameMatch(append(serverServiceNames(s.serverServicesLive()), s.knownServiceNames(ctx)...), q)
 }
 
+// namePage — seçici cevabı. Eşleşme yokken names boş DİZİ olur, null değil:
+// null arama kutusunda bütün sayfayı düşürüyordu (2026-12-31).
+func namePage(names []string, total, offset int) map[string]any {
+	return map[string]any{"names": nonNilSlice(names), "total": total, "hasMore": offset+len(names) < total}
+}
+
 // getServiceNames is the lookup endpoint behind every service-name picker
 // in the UI. Distinct service names from the MV (cheap — already
 // per-service grouped), with wildcard substring search and paging.
@@ -152,7 +158,7 @@ func (s *Server) getServiceNames(w http.ResponseWriter, r *http.Request) {
 	if offset == 0 {
 		if names, total, hit := s.cachedServiceNames(r.Context(), pattern, limit); hit {
 			w.Header().Set("X-Cache", "HIT-ACACHE")
-			writeJSON(w, map[string]any{"names": names, "total": total, "hasMore": len(names) < total})
+			writeJSON(w, namePage(names, total, 0))
 			return
 		}
 	}
@@ -163,10 +169,6 @@ func (s *Server) getServiceNames(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{
-			"names":   names,
-			"total":   total,
-			"hasMore": offset+len(names) < total,
-		}, nil
+		return namePage(names, total, offset), nil
 	})
 }

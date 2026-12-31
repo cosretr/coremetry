@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 )
@@ -55,5 +56,23 @@ func TestServiceListNameMatch(t *testing.T) {
 	}
 	if got := serviceListNameMatch(nil, "shpovw"); got != "shpovw" {
 		t.Errorf("ad kümesi yokken: %q", got)
+	}
+}
+
+// 2026-12-31 (operatör: Services sayfası "Cannot read properties of null
+// (reading 'length')") — uyan servis yokken names null gidiyordu.
+func TestNamePageNeverNull(t *testing.T) {
+	mem := memServiceNames([]string{"orders-api"})
+	names, total, _ := mem("no-such-service", 200)
+	names, total = appendFuzzyServiceNames(mem, "no-such-service", 200, names, total)
+	b, err := json.Marshal(namePage(names, total, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := string(b), `{"hasMore":false,"names":[],"total":0}`; got != want {
+		t.Fatalf("got %s, want %s", got, want)
+	}
+	if p := namePage([]string{"a", "b"}, 5, 2); p["hasMore"] != true {
+		t.Fatalf("hasMore = %v, want true", p["hasMore"])
 	}
 }

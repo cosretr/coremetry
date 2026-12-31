@@ -78,7 +78,7 @@ func (s *Server) getOperationNames(w http.ResponseWriter, r *http.Request) {
 	if service != "" && offset == 0 && !windowed {
 		if names, total, hit := s.autocomplete.GetOperations(r.Context(), service, pattern, limit); hit {
 			w.Header().Set("X-Cache", "HIT-ACACHE")
-			writeJSON(w, map[string]any{"names": names, "total": total, "hasMore": len(names) < total})
+			writeJSON(w, namePage(names, total, 0))
 			return
 		}
 	}
@@ -89,10 +89,6 @@ func (s *Server) getOperationNames(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{
-			"names":   names,
-			"total":   total,
-			"hasMore": offset+len(names) < total,
-		}, nil
+		return namePage(names, total, offset), nil
 	})
 }
