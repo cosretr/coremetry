@@ -7,7 +7,7 @@ import { IconButton } from '@/components/ui/IconButton';
 // v0.10.1849 (operatör onayı 2026-11-06, themes-proposal §6.4) — düğme
 // döngü yerine tema LİSTESİNİ açar (Açık / Koyu grupları, kayıttan).
 // Liste tembel yüklenir: bu düğme kabukta (Topbar), Radix ilk yüke binmez.
-import { applyTheme, currentTheme, DEFAULT_THEME, resolveTheme, THEME_LABEL as LABEL, THEME_GLYPH as GLYPH, themePref, type Theme, type ThemePref } from '@/lib/theme';
+import { applyTheme, selectedTheme, DEFAULT_THEME, resolveTheme, THEME_LABEL as LABEL, THEME_GLYPH as GLYPH, themePref, type Theme, type ThemePref } from '@/lib/theme';
 import { uiT, useLang } from '@/lib/i18n';
 
 const ThemeMenu = lazy(() => import('@/components/coremetry/ThemeMenu'));
@@ -27,12 +27,12 @@ export function ThemeToggle() {
   const btn = useRef<HTMLButtonElement>(null);
 
   // Read the theme that the boot script already applied to <html>
-  useEffect(() => { setTheme(currentTheme()); }, []);
+  useEffect(() => { setTheme(selectedTheme()); }, []);
 
   const toggle = () => {
     if (open) { setOpen(false); return; }
     setLoaded(true);
-    setTheme(currentTheme()); // kullanıcı menüsü / ⌘K arada değiştirmiş olabilir
+    setTheme(selectedTheme()); // kullanıcı menüsü / ⌘K arada değiştirmiş olabilir
     setOpen(true);
   };
   const pick = (p: ThemePref) => { applyTheme(p); setTheme(resolveTheme(p)); setOpen(false); };

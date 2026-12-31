@@ -11,8 +11,7 @@ import type {
 } from '@/lib/types';
 
 /** Kartın iki sütuna geçtiği alt genişlik (px). Altında özet çağrısı/yüklemesi YOK. */
-export const LOGIN_WIDE_MIN_PX = 1100;
-export const LOGIN_WIDE_QUERY = `(min-width: ${LOGIN_WIDE_MIN_PX}px)`;
+export { LOGIN_WIDE_MIN_PX, LOGIN_WIDE_QUERY } from '@/lib/loginWide';
 
 /** "canlı" etiketi: anlık görüntü bu kadar tazeyse (audit §7-9, 3 dk). */
 export const LIVE_WINDOW_MS = 3 * 60_000;

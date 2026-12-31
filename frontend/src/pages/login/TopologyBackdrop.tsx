@@ -1,45 +1,31 @@
-// TopologyBackdrop — v0.10.1909 (Login topoloji arka planı, audit §6.3).
-// v0.10.1928 (operatör: "veriye bağlı galaksi en iyisi"; mockup "Login Galaksi"):
-// topoloji kartın ARKASINDA bir sarmal GALAKSİ olarak çizilir (lib/loginTopology/
-// galaxy): her gateway bir kol, BFF ve servisler o kol boyunca; boyut/parlaklık =
-// trafik, dönüş ve akan noktaların hızı = toplam throughput (`pace`). Sürükleme
-// bütün galaksiyi BİRLİKTE döndürür (yatay) ve eğer (dikey), bırakınca yavaşça
-// durur; çift tık başa alır. Üzerine gelince düğüm büyür, bağlantıları parlar,
-// adı (isimli kipte) görünür. Kolların çevresinde yıldız tozu.
+// TopologyBackdrop — giriş ekranının gökyüzü (operatör 2026-12-31: "galaksi gezegenler çok büyük olmuş, beğenmedim …
+// uzay olabilir"; seçilen örnek A: Takımyıldızlar, hep koyu gökyüzü). Yerleşim ve adlar SAF çekirdekte
+// (lib/loginTopology/sky); burada yalnız canvas çizimi, hareket ve fare.
 //
-// Durum/uyarı rengi YOK; renkler yalnız tema token'ları (`resolveVar`): yıldız
-// v0.10.1933: etiketler zemin renginde (--bg0) ince çerçeveyle çizilir (toz üstünde okunur).
-// v0.10.1938 (operatör: "açılış efekti olmasın, direkt açılsın"): 1936'nın açılış hareketi söküldü.
-// v0.10.1949 (operatör son kararı: "kart çıkmasına gerek yok, sadece ismi yazsa olur") — üzerine gelince
-// YALNIZ ad (zemin çerçeveli etiket); 1946'nın kartı ve 1935'in tür satırı söküldü.
-// v0.10.1947: tüm servisler düğüm — servis yıldızları biraz daha belirgin; isimli kipte üzerine gelince
-// büyür ve adı yazar (bağlantılı düğüm isabette önce gelir).
-// v0.10.1945: kollar arası bağ çizgisi yalnız odakta (edgeVisible); akan noktalar sürer.
-// v0.10.1943: etiketler çakışmaz ve kartın altına girmez (placeLabels; kart kutusu `avoidRef`).
-// --accent2, kol/veri --purple, akan noktalar --orange (Traces süre çizgisiyle AYNI token; v0.10.1932),
-// etiket --text2. v0.10.1931: veritabanı mor YUVARLAK nokta + hafif hale (kare değil),
-// kuyruk --teal İÇİ BOŞ halka; ikisi de adıyla (veritabanı adı / konu), her ad bir kez. Parıltı gücü zeminin koyuluğuna göre (koyu temada güçlü).
-// Performans: 30 fps tavanı, DPR ≤ 2, `document.hidden`'da rAF durur,
-// `prefers-reduced-motion`'da kendiliğinden hareket yok (sürükleme çalışır).
-// v0.10.2150 — o kipte TIK da çalışır: yıldız uçarken geçici kare döngüsü koşar,
-// bitince durur (uzak masaüstü oturumları animasyonu kapalı bildirir; tık ölüydü).
-// v0.10.2508 — aynı gerekçeyle S R E (kara delik → big bang) ve Space × 3 de o kipte çalışır;
-// tık süresi olayın kendi zaman damgasıyla ölçülür (yavaş makinede geciken işleyici tıkı kaçırmasın).
-// v0.10.2508 (operatör: "bir nokta seçilince bağlantılı olduklarının isimleri çıkmıyor") — odaktaki
-// noktanın bağlı olduğu noktalar da adlarıyla yazılır (en çok MAX_TARGETS, kenar ağırlığına göre).
-// Galaksi ilk gelen grafikle BİR KEZ kurulur. Dekoratif: aria-hidden; olay alır
-// (sürükleme) — kart ve üst çubuk üstte olduğundan yalnız kart DIŞINDA.
+// Her takımyıldız bir gateway ve ona gerçekten bağlı servisler; kalan bütün servisler gökyüzündeki yıldızlar
+// (parlaklık = trafik). Kayma ve akan ışığın hızı = toplam throughput (`pace`). Durum/uyarı rengi YOK.
+// Sürükleme bütün gökyüzünü birlikte kaydırır, bırakınca yavaşça durur, boş yere çift tık başa alır.
+// Gökyüzü zemini CSS'te (`.login-sky`); renkler tema token'larından (sayfa koyu temaya sabitlenir, LoginPage).
+//
+// Korunan operatör kararları:
+//  - üzerine gelince YALNIZ ad (kart ve tür satırı yok; v0.10.1949); bağlıların adı da yazılır (v0.10.2508)
+//  - açılış hareketi yok (v0.10.1938); adlar kartın altına girmez (v0.10.1943)
+//  - akan ışık Traces süre çizgisinin rengi, --orange (v0.10.1932); veritabanı mor, kuyruk turkuaz (v0.10.1931)
+//  - tık bağlılara yıldız gönderir (v0.10.1973), 10 tık yörünge + yağmur, yıldız patlar (v0.10.1978 / 1989)
+//  - S R E kara delik + big bang (v0.10.1977); hepsi `prefers-reduced-motion`da da çalışır, çünkü uzak masaüstü
+//    animasyonu kapalı bildirir (v0.10.2150 / 2508). O kipte kendiliğinden hareket yok.
+// Performans: 30 fps tavanı, DPR ≤ 2, `document.hidden`'da rAF durur. Dekoratif: aria-hidden.
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { chartMonoFont, resolveVar } from '@/lib/chart/resolveVar';
 import { useThemeTick } from '@/lib/useThemeTick';
-import { MAX_LABELS, loopNeeded, shouldDraw, thinGraph } from '@/lib/loginTopology/frame';
+import { loopNeeded, shouldDraw, thinGraph } from '@/lib/loginTopology/frame';
 import {
-  alongArm, armAngle, boxHit, buildGalaxy, cardFade, depthOf, MAX_ARC, edgeVisible, flowPos, isDarkColor, placeNames, type Box, type Disc, type NameCand,
-  nodeAlpha, nodeRadius, pickBackendLabels, pickLabelSet, project, spinRate, TILT0, TILT_MAX, TILT_MIN, wantsLabel, type Galaxy, type Pt, type View,
-} from '@/lib/loginTopology/galaxy';
+  buildSky, cardFade, conScale, CON_H, CON_W, driftRate, fieldAlpha, fieldR, flowPos, HUB_R, layoutSky, memberR, placeNames,
+  type Box, type Disc, type NameCand, type Place, type Seg, type Sky,
+} from '@/lib/loginTopology/sky';
 import { seedOfIds } from '@/lib/loginTopology/prng';
-import { bigBangWarp, BH_TOTAL, NO_WARP, type Warp } from '@/lib/loginTopology/eggs'; // v0.10.1977
-import { burstSize, nextStreak, orbitProgress, popState, ORBIT_CLICKS, ORBIT_TARGETS, pruneSparks, sparkProgress, sparkTargets, spawnSparks, type Spark, type Streak } from '@/lib/loginTopology/sparks'; // v0.10.1973 / 1978
+import { bigBangWarp, BH_TOTAL, NO_WARP, type Warp } from '@/lib/loginTopology/eggs';
+import { burstSize, nextStreak, orbitProgress, popState, ORBIT_CLICKS, ORBIT_TARGETS, pruneSparks, sparkProgress, sparkTargets, spawnSparks, type Spark, type Streak } from '@/lib/loginTopology/sparks';
 import type { LoginSummaryEdge, LoginSummaryNode } from '@/lib/types';
 
 export interface BackdropGraph {
@@ -47,27 +33,21 @@ export interface BackdropGraph {
   star_names?: string[];
 }
 
-interface Colors { star: string; arm: string; mq: string; flow: string; otel: string; label: string; bg: string; strong: string; dark: boolean; glow: number; flowBoost: number }
+interface Colors { bg: string; strong: string; star: string; svc: string; db: string; mq: string; flow: string; otel: string; label: string }
 
 function readColors(): Colors {
-  const bg = resolveVar('var(--bg0)');
-  const dark = isDarkColor(bg);
   return {
-    bg, dark, strong: resolveVar('var(--text)'),
-    star: resolveVar('var(--accent2)'), arm: resolveVar('var(--purple)'), mq: resolveVar('var(--teal)'),
-    // v0.10.1929 (operatör-raporlu: kurumsal temada akan noktalar altın değil) — --warn açık temalarda
-    // kahverengi metin tonu (#795600); galaksiye ayrı altın token'ı.
-    // v0.10.1932 (operatör: "Traces sayfasındaki süre grafiğinin sarı tonunda değil") — ayrı altın token'ı
-    // kalktı; akan noktalar Traces response-time çizgisinin token'ını okur (components/traces/volumeSeries.ts).
-    flow: resolveVar('var(--orange)'), otel: resolveVar('var(--otel-blue)') || '#425cc7', label: resolveVar('var(--text2)'),
-    glow: dark ? 0.9 : 0.35, flowBoost: dark ? 0.7 : 1.1,
+    bg: resolveVar('var(--bg0)'), strong: resolveVar('var(--text)'), label: resolveVar('var(--text2)'),
+    star: resolveVar('var(--text)'), svc: resolveVar('var(--accent2)'), db: resolveVar('var(--purple)'), mq: resolveVar('var(--teal)'),
+    flow: resolveVar('var(--orange)'), otel: resolveVar('var(--otel-blue)') || '#425cc7',
   };
 }
 
 const TAU = Math.PI * 2;
 const HOVER_PX = 14;
-/** v0.10.1985 — düğüm halesi opaklık çarpanı (1983'te kaldırılan halenin ~%40'ı). */
-const HALO_K = 0.4;
+/** Yıldızların ekran dışına taşma payı (px): kenardan çıkan öbür kenardan girer. */
+const EDGE = 24;
+const mod = (v: number, m: number) => ((v % m) + m) % m;
 
 /** Yumuşak daire damgası (renk başına bir kez): kare başına yüzlerce degrade kurmak yerine drawImage. */
 const SPRITE = 64;
@@ -93,368 +73,247 @@ function halo(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, co
   ctx.drawImage(sprite(color), x - r, y - r, r * 2, r * 2);
 }
 
-/** Kol bulutunun disk düzlemindeki yarı genişliği (R biriminde) ve doku boyu (px). */
-const NEB = 1.25;
-const NEB_PX = 1200;
-/** Bulutun ekrandaki gücü: noktalar ve adlar önde, sarmal arkada kalsın (operatör 2026-12-31: "daha az mavi"). */
-const NEB_ALPHA = 0.38;
-/**
- * Kolların kesintisiz bulutu: disk düzleminde (kuş bakışı) BİR KEZ çizilir, her karede döndürülüp eğilerek
- * tek drawImage ile basılır. İçte mor, dışa doğru mavi; geniş pus + ince omurga. Çekirdek ışığı da burada.
- */
-function buildNebula(g: Galaxy, col: Colors): HTMLCanvasElement {
-  const c = document.createElement('canvas'); c.width = c.height = NEB_PX;
-  const ctx = c.getContext('2d');
-  if (!ctx) return c;
-  const U = NEB_PX / (2 * NEB), m = NEB_PX / 2;
-  const k = col.dark ? 1.1 : 1.15;
-  halo(ctx, m, m, U * 0.74, col.star, (col.dark ? 0.2 : 0.26) * k);
-  halo(ctx, m, m, U * 0.42, col.arm, (col.dark ? 0.12 : 0.26) * k);
-  for (let a = 0; a < g.arms; a++) {
-    // eşit yay adımı: r'ye göre değil açıya göre ilerle (boncuklanma olmasın)
-    const th0 = Math.log(0.18 + 0.1) * g.twist, th1 = Math.log(0.18 + 1.05) * g.twist;
-    const steps = Math.ceil((th1 - th0) / 0.022);
-    for (let i = 0; i <= steps; i++) {
-      const u = i / steps, r = Math.exp((th0 + (th1 - th0) * u) / g.twist) - 0.18;
-      const th = armAngle(g, a, r), x = m + r * Math.cos(th) * U, y = m + r * Math.sin(th) * U;
-      const env = Math.min(1, u / 0.12) * Math.min(1, (1 - u) / 0.1)
-        * (0.42 + 0.5 * Math.min(1, r / 0.6) + 0.45 * Math.min(1, Math.max(0, (r - 0.6) / 0.25))); // iki uç da söner; kartın arkası sakin, dış kol dolgun
-      const wob = 0.82 + 0.18 * Math.sin(th * 3.1 + a * 2.3); // hafif düzensizlik: şerit değil bulut
-      // geniş pus üç adımda bir, üç kat güçlü: çok düşük alfalar 8 bitte halka halka bant bırakıyordu
-      if (i % 3 === 0) halo(ctx, x, y, U * (0.06 + 0.075 * r) * wob, r < 0.5 ? col.arm : col.star, 0.066 * env * wob * k);
-      halo(ctx, x, y, U * (0.022 + 0.022 * r), col.star, 0.03 * env * wob * k);
-    }
-  }
-  return c;
-}
-
-/** Maske çözünürlüğü: bulanık olduğundan çeyrek boy yeter. */
-const MASK_K = 0.25;
-/**
- * Sakin alan maskesi: durum satırının arkası tamamen, kartın çevresi hafifçe silinir (kenarı yumuşak).
- * Bulanıklık pahalı olduğundan yalnız kutular değişince çizilir; her karede tek drawImage.
- */
-function buildMask(w: number, h: number, calm: Box | null, card: Box | null): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = Math.max(1, Math.round(w * MASK_K)); c.height = Math.max(1, Math.round(h * MASK_K));
-  const ctx = c.getContext('2d');
-  if (!ctx) return c;
-  const OFF = 6000;
-  const soft = (b: Box, blur: number, a: number) => {
-    ctx.globalAlpha = a; ctx.fillStyle = '#000'; ctx.shadowColor = '#000';
-    ctx.shadowBlur = blur * MASK_K; ctx.shadowOffsetX = OFF * MASK_K; // yalnız gölge görünür (şeklin kendisi ekran dışında)
-    ctx.fillRect(b.l - 8 - OFF, b.t - 6, b.r - b.l + 16, b.b - b.t + 12);
-  };
-  ctx.scale(MASK_K, MASK_K);
-  if (calm) soft(calm, 26, 1);
-  if (card) soft(card, 34, 0.42);
-  return c;
-}
+export interface Pt { x: number; y: number }
 
 interface Frame {
-  g: Galaxy; v: View; w: number; h: number; dpr: number; tSec: number; still: boolean;
-  col: Colors; pace: number; hover: number; labels: ReadonlySet<number>;
-  /** v0.10.1973 — tıkla gönderilen yıldızlar (kaynak/hedef `hover` kodlamasıyla). */
+  g: Sky; w: number; h: number; dpr: number; tSec: number; still: boolean;
+  /** Sürükleme + kendiliğinden kayma (px, en yakın yıldız) ve salınım saati (sn; odakta yavaşlar). */
+  panX: number; panY: number; sway: number;
+  /** Takımyıldız merkezleri (px); null = bu ekranda yeri yok, üyeleri gökyüzüne karışır. */
+  centers: readonly (Pt | null)[];
+  col: Colors; pace: number; hover: number;
+  /** Tıkla gönderilen yıldızlar (kaynak/hedef `hover` kodlamasıyla: düğüm dizini ya da nodes.length + yıldız). */
   sparks: readonly Spark[];
-  /** v0.10.1977 — S R E: kara delik → big bang (yarıçap çarpanı, ek dönüş, delik, parlama). */
   warp: Warp;
-  /** v0.10.1978 — 10 tık yörünge halkası: nokta (hover kodlaması) + başlangıç (sn); yoksa null. */
   orbit: { at: number; t0: number } | null;
-  /** v0.10.1989 — patlayan noktalar (hover kodlaması → patlama başı sn); sayfa yenilenene dek kalıcı. */
+  /** Patlayan yıldızlar (hover kodlaması → patlama başı sn); sayfa yenilenene dek kalıcı. */
   gone: ReadonlyMap<number, number>;
-  /** Etiket konmayacak kutu (login kartı), tuval koordinatında; yoksa null. */
-  avoid: Box | null;
-  /** Etiket konmayacak diğer kutular (üst çubuk, sol alt durum satırı) */
-  quiet: readonly Box[];
-  /** Sakin alan maskesi (buildMask). */
-  mask: HTMLCanvasElement;
-  neb: HTMLCanvasElement;
-  /** Etiketin yumuşak belirme durumu (düğüm → opaklık, yön); kareler arası yaşar. */
-  fade: Map<number, Slot & { a: number }>;
-  /** İlk karede etiketler doğrudan yerinde (açılış hareketi yok). */
+  /** Login kartı ve durum satırı, tuval koordinatında: arkalarında yıldız ve ad yok. */
+  card: Box | null; calm: Box | null;
+  /** Adın yumuşak belirme durumu (düğüm → opaklık, yer); kareler arası yaşar. */
+  fade: Map<number, { slot: number; a: number }>;
+  /** İlk karede adlar doğrudan yerinde (açılış hareketi yok). */
   fadeReady: boolean;
 }
 
-/** Adın yeri (placeNames) ve son karedeki kutusu. */
-interface Slot { slot: number; box: Box }
-/** Etiket belirme adımı (kare başına). */
+/** Ad belirme adımı (kare başına). */
 const FADE_STEP = 0.08;
 
-/** Etiket: zemin renginde ince çerçeve + metin (yıldız tozundan ayrışsın). */
+/** Ad: zemin renginde ince çerçeve + metin (yıldızlardan ayrışsın). */
 function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, col: Colors, strong = false) {
-  ctx.lineJoin = 'round'; ctx.lineWidth = 5; ctx.strokeStyle = col.bg;
+  ctx.lineJoin = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = col.bg;
   ctx.strokeText(text, x, y);
   ctx.fillStyle = strong ? col.strong : col.label; ctx.fillText(text, x, y);
 }
 
-/** Bir kare: toz → kenarlar → akan noktalar → düğümler (arkadan öne) → etiketler. Düğüm konumlarını döner (isabet testi için). */
-function drawFrame(ctx: CanvasRenderingContext2D, f: Frame): { pos: Pt[]; starPos: (Pt | null)[] } {
-  const { g, col, hover } = f;
-  // v0.10.1977 — her konum çarpıtmadan geçer (k: yarıçap, spin: ek açı); normalde k=1, spin=0.
-  const v = f.v, W = f.warp;
-  const P = W.k === 1 && W.spin === 0 ? (r: number, th: number, h: number) => project(v, r, th, h)
-    : (r: number, th: number, h: number) => project(v, r * W.k, th + W.spin * (1 + (1.2 - Math.min(1.2, r))), h * W.k);
-  ctx.setTransform(f.dpr, 0, 0, f.dpr, 0, 0);
-  ctx.clearRect(0, 0, f.w, f.h);
-  const tw = (ph: number, k = 1.3) => (f.still ? 1 : 0.7 + 0.3 * Math.sin(f.tSec * k + ph));
-
-  const core = P(0, 0, 0);
-  // kol bulutu + çekirdek ışığı: disk düzlemindeki doku, project() ile aynı dönüş ve eğimle
-  // S R E çöküşünde kollar kayarak büzülür; tek parça doku buna uymaz, o sırada söner.
-  const nebA = Math.max(0, 1 - Math.abs(1 - W.k) * 2.5) * Math.max(0, 1 - Math.abs(W.spin) * 0.8);
-  if (nebA > 0) {
-    ctx.save();
-    ctx.translate(v.cx, v.cy); ctx.scale(1, Math.cos(v.tilt)); ctx.rotate(v.angle + W.spin);
-    const s = v.R * NEB * W.k;
-    ctx.globalAlpha = nebA * NEB_ALPHA; ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(f.neb, -s, -s, s * 2, s * 2);
-    ctx.restore();
-  }
-
-  // yıldız tozu (1–1,5 px kareler: en ucuz çizim)
-  ctx.fillStyle = col.star;
-  const d = g.dust;
-  for (let o = 0; o < d.length; o += 5) {
-    const p = P(d[o], d[o + 1], d[o + 2]);
-    if (p.x < -3 || p.y < -3 || p.x > f.w + 3 || p.y > f.h + 3) continue;
-    ctx.globalAlpha = (0.55 + 0.1 * p.z) * d[o + 3] * tw(d[o + 4]);
-    const s = 1.1 + 0.4 * depthOf(p.z);
-    ctx.fillRect(p.x, p.y, s, s);
-  }
-
-  // v0.10.1937 — tüm servisler: adsız servis yıldızları; parlaklık ve boyut = yoğunluk (span sayısı)
-  const sv = g.stars;
-  const starPos: (Pt | null)[] = new Array(sv.length / 5).fill(null);
-  const nN = g.nodes.length;
-  for (let o = 0; o < sv.length; o += 5) {
-    const p = P(sv[o], sv[o + 1], sv[o + 2]);
-    if (p.x < -3 || p.y < -3 || p.x > f.w + 3 || p.y > f.h + 3) continue;
-    const k = o / 5, focus = hover === nN + k;
-    const pop = popState(f.gone.get(nN + k), f.tSec);
-    if (pop === null) continue; // patladı: çizilmez, tıklanmaz (starPos null kalır)
-    const cf = cardFade(p.x, p.y, 1, f.avoid);
-    if (cf < 0.05) continue; // kartın arkasında / kenarında
-    starPos[k] = p;
-    const depth = depthOf(p.z), lit = 0.3 + 0.7 * sv[o + 3];
-    // v0.10.1947 — her servis düğüm: biraz daha belirgin (×1,3 boy, ×1,15 opaklık), odakta ×2 ve tam opak
-    ctx.globalAlpha = cf * (pop?.alpha ?? 1) * (focus ? 1 : Math.min(1, (0.35 + 0.6 * lit) * (0.8 + 0.2 * depth) * tw(sv[o + 4], 0.9)));
-    const s = (1 + 1.8 * sv[o + 3]) * g.sizeK * (0.8 + 0.4 * depth) * 1.3 * (focus ? 2 : 1) * (pop?.scale ?? 1);
-    if (s < 1.6) { ctx.fillRect(p.x, p.y, s, s); continue; } // küçükler kare (ucuz)
-    ctx.beginPath(); ctx.arc(p.x, p.y, s / 2 + 0.3, 0, TAU); ctx.fill();
-  }
-
-  // düğüm konumları (hafif nefes)
-  const live = f.still ? g.nodes : g.nodes.map(nd => ({ ...nd, r: nd.r + Math.sin(f.tSec * 0.6 + nd.ph) * 0.004 }));
-  const pos = live.map(nd => P(nd.r, nd.th, nd.h));
-
-  // v0.10.1989 — tamamen patlamış düğüm (kenar, akış, etiket ve tıklama dışı).
-  const dead = (i: number) => popState(f.gone.get(i), f.tSec) === null;
-
-  // kenarlar: aynı koldaki bağ düz kiriş değil, kolu izleyen eğri (ekranı kesen çizgi yok)
-  const along = (a: number, b: number, t: number) => {
-    const A = live[a], B = live[b]; // nefes alan konum: eğri uçta kırılmaz
-    if (A.arm === B.arm) { const q = alongArm(g, A, B, t); return P(q.r, q.th, q.h); }
-    const d = Math.atan2(Math.sin(B.th - A.th), Math.cos(B.th - A.th)); // kollar arası: diskin çevresinden kısa yay
-    return P(A.r + (B.r - A.r) * t, A.th + d * t, A.h + (B.h - A.h) * t);
+/** Bir kare: gökyüzü → çizgiler → akan ışık → takımyıldızlar → adlar. Konumları döner (isabet testi için). */
+function drawFrame(ctx: CanvasRenderingContext2D, f: Frame): { pos: (Pt | null)[]; starPos: (Pt | null)[] } {
+  const { g, col, hover, w, h, warp: W } = f;
+  const mx = w / 2, my = h / 2, far = Math.hypot(mx, my), nN = g.nodes.length;
+  // S R E: her konum merkeze doğru büzülür ve döner; normalde olduğu gibi kalır.
+  const P = (x: number, y: number): Pt => {
+    if (W.k === 1 && W.spin === 0) return { x, y };
+    const dx = x - mx, dy = y - my, a = W.spin * (1.2 - 0.8 * Math.min(1, Math.hypot(dx, dy) / far)), c = Math.cos(a) * W.k, s = Math.sin(a) * W.k;
+    return { x: mx + dx * c - dy * s, y: my + dx * s + dy * c };
   };
-  ctx.strokeStyle = col.arm; ctx.lineWidth = 0.8; ctx.lineJoin = 'round';
-  const lit = hover >= 0 && hover < nN ? g.edges.map((_, k) => k).filter(k => g.edges[k].a === hover || g.edges[k].b === hover) : [];
-  for (const k of [...g.links, ...lit]) {
-    const e = g.edges[k];
-    if (dead(e.a) || dead(e.b)) continue;
-    const focus = hover >= 0 && (e.a === hover || e.b === hover);
-    if (!edgeVisible(g.nodes[e.a].arm, g.nodes[e.b].arm, focus)) continue;
-    const arc = Math.abs(g.nodes[e.a].th - g.nodes[e.b].th);
-    ctx.globalAlpha = focus ? 0.75 : 0.11 * (1 - 0.45 * arc / MAX_ARC);
-    ctx.beginPath(); ctx.moveTo(pos[e.a].x, pos[e.a].y);
-    const m = Math.max(1, Math.ceil(arc / 0.07));
-    for (let k = 1; k < m; k++) { const q = along(e.a, e.b, k / m); ctx.lineTo(q.x, q.y); }
-    ctx.lineTo(pos[e.b].x, pos[e.b].y); ctx.stroke();
-  }
+  ctx.setTransform(f.dpr, 0, 0, f.dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const tw = (ph: number) => (f.still ? 1 : 0.78 + 0.22 * Math.sin(f.tSec * 1.1 + ph));
+  const seen = (x: number, y: number, r: number) => Math.min(cardFade(x, y, r, f.card), cardFade(x, y, r, f.calm));
+  const dot = (x: number, y: number, r: number) => { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); };
 
-  // akan noktalar: kol boyunca süzülen küçük ışık + iki soluk iz, hız = kenar ağırlığı × tempo
-  ctx.fillStyle = col.flow;
-  const names = [...f.fade.values()]; // akan ışık adın altından geçerken söner
-  for (const k of g.flows) {
-    const e = g.edges[k];
-    if (dead(e.a) || dead(e.b)) continue;
-    const t = f.still ? 0.5 : flowPos(g.flowPh[k], f.tSec, e.w, f.pace);
-    const ends = Math.min(1, t / 0.12, (1 - t) / 0.12); // düğümde doğar, düğümde söner (sıçrama yok)
-    const back = 0.05 / Math.max(0.3, Math.abs(g.nodes[e.a].th - g.nodes[e.b].th));
-    for (let j = 2; j >= 0; j--) {
-      const q = along(e.a, e.b, Math.max(0, t - j * back)), depth = depthOf(q.z);
-      if (names.some(n => boxHit(n.box, { l: q.x, r: q.x, t: q.y, b: q.y }, 7))) continue;
-      const cf = cardFade(q.x, q.y, 2, f.avoid);
-      if (j === 0) halo(ctx, q.x, q.y, 6, col.flow, cf * (0.3 + 0.25 * depth) * ends * (0.6 + 0.4 * col.flowBoost));
-      ctx.globalAlpha = cf * Math.min(1, (0.7 + 0.3 * depth) * ends * (j === 0 ? 1 : 0.42 / j));
-      ctx.beginPath(); ctx.arc(q.x, q.y, 1.7 - j * 0.35, 0, TAU); ctx.fill();
+  // Gökyüzü: süs yıldızları, servisler ve takımyıldıza girmeyen düğümler. Uzaktaki yavaş kayar (derinlik).
+  const at = (s: { x: number; y: number; z: number }) => P(
+    mod(s.x * (w + 2 * EDGE) + f.panX * s.z, w + 2 * EDGE) - EDGE, mod(s.y * (h + 2 * EDGE) + f.panY * s.z, h + 2 * EDGE) - EDGE);
+  /** Tek yıldız; dönen değer: görünür mü. */
+  const star = (p: Pt, m: number, ph: number, color: string, id: number): boolean => {
+    const pop = id < 0 ? undefined : popState(f.gone.get(id), f.tSec);
+    if (pop === null) return false;
+    const focus = id >= 0 && id === hover, r = fieldR(m) * (focus ? 1.8 : 1) * (pop?.scale ?? 1), cf = seen(p.x, p.y, r);
+    if (cf < 0.05) return false;
+    if (m > 0.8 || focus) halo(ctx, p.x, p.y, r * 5, color, 0.22 * cf * (pop?.alpha ?? 1));
+    ctx.globalAlpha = cf * (pop?.alpha ?? 1) * (focus ? 1 : fieldAlpha(m) * tw(ph)); ctx.fillStyle = color;
+    if (r < 0.8) ctx.fillRect(p.x - r, p.y - r, r * 2, r * 2); else dot(p.x, p.y, r); // küçükler kare: ucuz
+    return true;
+  };
+  for (const s of g.filler) star(at(s), s.m, s.ph, col.star, -1);
+  const starPos = g.stars.map((s, k) => { const p = at(s); return star(p, s.m, s.ph, col.star, nN + k) ? p : null; });
+
+  // Düğüm konumları: takımyıldız üyesi merkezinin çevresinde (hafif salınır), diğerleri gökyüzünde.
+  const K = conScale(w, h), hw = CON_W * K + EDGE, hh = CON_H * K + EDGE;
+  const mid = f.centers.map((c, k) => c && {
+    x: mod(c.x + f.panX + Math.sin(f.sway * 0.11 + g.cons[k].ph * TAU) * 10 + hw, w + 2 * hw) - hw,
+    y: mod(c.y + f.panY + Math.cos(f.sway * 0.09 + g.cons[k].ph * 9) * 6 + hh, h + 2 * hh) - hh,
+  });
+  const inCon = (i: number) => g.nodes[i].con >= 0 && !!mid[g.nodes[i].con];
+  const tint = (i: number) => { const t = g.nodes[i].tier; return t === 'db' ? col.db : t === 'queue' ? col.mq : t === 'gw' ? col.strong : col.svc; };
+  const raw = g.nodes.map((nd, i) => { const c = inCon(i) ? mid[nd.con] : null; return c ? P(c.x + nd.cx * CON_W * K, c.y + nd.cy * CON_H * K) : at(nd); });
+  const pos: (Pt | null)[] = raw.map((p, i) => {
+    if (inCon(i)) return popState(f.gone.get(i), f.tSec) === null || seen(p.x, p.y, 3) < 0.05 ? null : p;
+    return star(p, g.nodes[i].m, g.nodes[i].ph, tint(i), i) ? p : null;
+  });
+
+  // Takımyıldız çizgileri: gerçek bağlar, yıldıza değmeden biter; üstünde tek akan ışık (hız = bağ ağırlığı × tempo).
+  const segs: Seg[] = [];
+  const line = (a: Pt, b: Pt, alpha: number): Seg | null => {
+    const d = Math.hypot(b.x - a.x, b.y - a.y);
+    if (d < 14) return null;
+    const gx = ((b.x - a.x) / d) * 6, gy = ((b.y - a.y) / d) * 6;
+    ctx.globalAlpha = alpha; ctx.beginPath(); ctx.moveTo(a.x + gx, a.y + gy); ctx.lineTo(b.x - gx, b.y - gy); ctx.stroke();
+    return [a.x + gx, a.y + gy, b.x - gx, b.y - gy] as const;
+  };
+  ctx.strokeStyle = col.svc; ctx.lineWidth = 0.9;
+  g.cons.forEach((c, k) => {
+    if (!mid[k]) return;
+    for (const l of c.lines) {
+      const a = pos[l.from], b = pos[l.to];
+      if (!a || !b) continue;
+      const mf = seen((a.x + b.x) / 2, (a.y + b.y) / 2, 0), on = hover === l.from || hover === l.to;
+      const s = line(a, b, mf * (on ? 0.8 : 0.34));
+      if (s) segs.push(s);
+      const t = f.still ? 0.5 : flowPos(l.ph, f.tSec, g.edges[l.edge].w, f.pace), ends = Math.min(1, t / 0.15, (1 - t) / 0.15);
+      const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
+      halo(ctx, x, y, 5, col.flow, 0.45 * ends * mf);
+      ctx.globalAlpha = 0.9 * ends * mf; ctx.fillStyle = col.flow; dot(x, y, 1.1);
     }
+  });
+  // Odaktaki düğümün takımyıldızda çizilmeyen diğer bağları: yalnız üzerindeyken, ince.
+  // Ad yerleşimine girmez: üzerine gelince gateway adları yer değiştirmesin.
+  const linked = new Set(hover >= 0 ? sparkTargets(g, hover) : []);
+  const from = hover < 0 ? null : hover < nN ? pos[hover] : starPos[hover - nN];
+  if (from) {
+    const own = new Set(g.cons.flatMap((c, k) => (mid[k] ? c.lines : [])).flatMap(l => (l.from === hover ? [l.to] : l.to === hover ? [l.from] : [])));
+    for (const i of linked) if (!own.has(i) && popState(f.gone.get(i), f.tSec) !== null) line(from, raw[i], 0.3); // karta girenler arkasında kalır
   }
 
-  // v0.10.1973 — tıkla gönderilen yıldızlar: kaynaktan bağlı noktaya, kısa kuyrukla, akan noktalarla aynı renk.
+  // Takımyıldız yıldızları. Gateway: beyaz nokta, yumuşak ışık, ince ışın; hiçbiri birkaç pikseli aşmaz.
+  const discs: Disc[] = [];
+  g.nodes.forEach((nd, i) => {
+    const p = pos[i];
+    if (!p) return;
+    const focus = i === hover;
+    if (!inCon(i)) { if (focus || linked.has(i)) discs.push({ i, x: p.x, y: p.y, r: fieldR(nd.m) * (focus ? 1.8 : 1) }); return; }
+    const pop = popState(f.gone.get(i), f.tSec), hub = g.cons[nd.con].hub === i;
+    const r = (hub ? HUB_R : memberR(nd.weight)) * (focus ? 1.4 : 1) * (pop?.scale ?? 1), a = seen(p.x, p.y, r) * (pop?.alpha ?? 1);
+    halo(ctx, p.x, p.y, r * (hub ? 6 : 4), tint(i), a * (hub ? 0.4 : 0.22));
+    ctx.globalAlpha = a * (hub || focus ? 1 : 0.92 * tw(nd.ph)); ctx.fillStyle = tint(i); dot(p.x, p.y, r);
+    if (hub) {
+      ctx.globalAlpha = a * 0.35; ctx.strokeStyle = col.strong; ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.moveTo(p.x - 10, p.y); ctx.lineTo(p.x + 10, p.y); ctx.moveTo(p.x, p.y - 10); ctx.lineTo(p.x, p.y + 10); ctx.stroke();
+    }
+    discs.push({ i, x: p.x, y: p.y, r: r + 1 });
+  });
+
+  // Tıkla gönderilen yıldızlar: kaynaktan bağlı yıldıza, kısa kuyrukla, akan ışıkla aynı renk.
+  ctx.fillStyle = col.flow;
   for (const sp of f.sparks) {
     const u = sparkProgress(sp, f.tSec);
     if (u === null) continue;
-    const a = sp.from < nN ? pos[sp.from] : starPos[sp.from - nN];
-    const b = sp.to < nN ? pos[sp.to] : starPos[sp.to - nN];
-    if (!a || !b) continue;
-    for (let j = 3; j >= 0; j--) { // kuyruk: geride kalan 3 soluk nokta
-      const t = Math.max(0, u - j * 0.035);
-      // çizgiyle aynı yolu izler (yıldızdan çıkan kısa uçuş düz)
-      const q = sp.from < nN && sp.to < nN ? along(sp.from, sp.to, t) : null;
-      const x = q ? q.x : a.x + (b.x - a.x) * t, y = q ? q.y : a.y + (b.y - a.y) * t;
-      if (j === 0) halo(ctx, x, y, 7, col.flow, Math.min(1, 0.55 * col.flowBoost));
-      ctx.globalAlpha = Math.min(1, (j === 0 ? 1 : 0.5 - j * 0.12) * col.flowBoost); ctx.fillStyle = col.flow;
-      ctx.beginPath(); ctx.arc(x, y, j === 0 ? 2 : 1.4 - j * 0.25, 0, TAU); ctx.fill();
+    const a = sp.from < nN ? raw[sp.from] : at(g.stars[sp.from - nN]);
+    // Hedef kartın arkasında kalsa da yıldız oraya uçar: tık boşa gitmiş görünmesin.
+    const b = raw[sp.to];
+    for (let j = 3; j >= 0; j--) {
+      const t = Math.max(0, u - j * 0.035), x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
+      if (j === 0) halo(ctx, x, y, 6, col.flow, 0.45);
+      ctx.globalAlpha = j === 0 ? 1 : 0.4 - j * 0.1; dot(x, y, j === 0 ? 1.6 : 1.2 - j * 0.2);
     }
   }
 
-  // görünen yarıçap (gateway yörüngesi / kuyruk halkası dahil): adlar bunların hiçbirine değmez
-  const discs: Disc[] = [];
-  const radOf = (i: number, r: number) => (g.nodes[i].tier === 'gw' ? r + 5 : g.nodes[i].tier === 'queue' ? r * 1.15 + 0.7 : r);
-
-  // düğümler: arkadan öne
-  const order = g.nodes.map((_, i) => i).sort((i, j) => (g.nodes[i].tier === 'gw' ? 9 : 0) - (g.nodes[j].tier === 'gw' ? 9 : 0) || pos[i].z - pos[j].z); // gateway hep üstte
-  for (const i of order) {
-    const pop = popState(f.gone.get(i), f.tSec);
-    if (pop === null) continue;
-    const nd = g.nodes[i], p = pos[i], depth = depthOf(p.z), focus = i === hover;
-    // v0.10.1983 (operatör: "yıldızların çevresinde gölge olmasın, bir tık daha küçük") — hale yok, %85 boy.
-    const r0 = nodeRadius(nd, depth, focus) * 0.85 * (pop?.scale ?? 1), cf = cardFade(p.x, p.y, radOf(i, r0), f.avoid);
-    if (cf < 0.05) continue; // kart kenarında yarım nokta kalmaz: küçülerek söner
-    const r = r0 * (0.35 + 0.65 * cf);
-    const fa = cf * (pop?.alpha ?? 1), a = nodeAlpha(nd, depth, focus) * fa;
-    discs.push({ i, x: p.x, y: p.y, r: radOf(i, r) });
-    // v0.10.1985 (operatör: "noktaların çevresinde hale tekrar olabilir ama daha az") — hale geri, eskinin
-    // ~%40 opaklığı ve daha dar yarıçapla (HALO_K).
-    // İri noktanın çevresinde zemin renginde ince boşluk: toz ve komşularıyla kaynaşmasın.
-    if (r > 2.6) { ctx.globalAlpha = 0.85 * fa; ctx.fillStyle = col.bg; ctx.beginPath(); ctx.arc(p.x, p.y, r + 1.5, 0, TAU); ctx.fill(); }
-    if (nd.tier === 'queue') { // kuyruk: turkuaz halka
-      halo(ctx, p.x, p.y, r * 2.2, col.mq, fa * HALO_K * (0.08 + 0.22 * col.glow) * (0.5 + depth));
-      ctx.globalAlpha = a; ctx.strokeStyle = col.mq; ctx.lineWidth = 1.4;
-      ctx.beginPath(); ctx.arc(p.x, p.y, r * 1.15, 0, TAU); ctx.stroke(); continue;
-    }
-    if (nd.tier === 'db') { // veritabanı: mor yuvarlak nokta + hafif hale
-      halo(ctx, p.x, p.y, r * 2.2, col.arm, fa * HALO_K * (0.1 + 0.25 * col.glow) * (0.5 + depth));
-      ctx.globalAlpha = a; ctx.fillStyle = col.arm;
-      ctx.beginPath(); ctx.arc(p.x, p.y, r * 0.9, 0, TAU); ctx.fill(); continue;
-    }
-    if (nd.tier === 'gw' || nd.weight > 0.55 || focus) {
-      halo(ctx, p.x, p.y, r * 2.8, col.star, fa * HALO_K * (0.12 + 0.3 * col.glow) * (0.35 + 0.65 * nd.weight) * (0.5 + depth));
-    }
-    ctx.globalAlpha = a; ctx.fillStyle = col.star;
-    ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, TAU); ctx.fill();
-    if (nd.tier === 'gw') { // giriş kapısı: dolu nokta + ince dış yörünge (kuyruğun içi boş halkasından ayrı)
-      ctx.globalAlpha = a * 0.45; ctx.strokeStyle = col.star; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.arc(p.x, p.y, r + 4.5, 0, TAU); ctx.stroke();
-    }
-  }
-
-  // sol alt satırın arkası ve kartın çevresi sakinleşir (metin çarpışması yok, kart kenarı buluttan ayrılır)
-  ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.globalAlpha = 1;
-  ctx.drawImage(f.mask, 0, 0, f.w, f.h);
-  ctx.restore();
-
-  // etiketler (yalnız isimli kipte ad gelir)
+  // Adlar (yalnız isimli kipte gelir): takımyıldızın gateway'i; üzerine gelince o yıldız ve bağlıları.
   ctx.font = chartMonoFont(12);
-  // Odaktaki noktanın adı hep, bağlılarınınki (etiket kümesinde olmasalar da) önce; sonra kendiliğinden adlar.
-  const linked = new Set(hover >= 0 ? sparkTargets(g, hover) : []);
-  const hn = hover < 0 ? undefined : hover < nN ? g.nodes[hover].name : g.starNames[hover - nN];
-  const cands: NameCand[] = [];
-  const textOf = new Map<number, string>();
-  const want = (i: number, name: string, x: number, y: number, rad: number, tier: string, weight: number, pri?: number) => {
+  const cands: NameCand[] = [], textOf = new Map<number, string>();
+  const want = (i: number, name: string | undefined, d: { x: number; y: number; r: number }, pri: 0 | 1 | 2) => {
+    if (!name || f.gone.has(i) || (W.k !== 1 && pri !== 0)) return; // S R E sürerken yalnız odağın adı
     textOf.set(i, name);
-    cands.push({ i, x, y, rad, w: ctx.measureText(name).width, tier, weight, pri, slot: f.fade.get(i)?.slot });
+    cands.push({ i, x: d.x, y: d.y, rad: d.r, w: ctx.measureText(name).width, pri, slot: f.fade.get(i)?.slot });
   };
   for (const d of discs) {
-    const nd = g.nodes[d.i], pri = d.i === hover ? 0 : linked.has(d.i) ? 1 : undefined;
-    if (!nd.name || f.gone.has(d.i) || (W.k !== 1 && pri !== 0)) continue; // S R E sürerken yalnız odağın adı
-    if (pri !== undefined || wantsLabel(nd, f.labels.has(d.i))) want(d.i, nd.name, d.x, d.y, d.r, nd.tier, nd.weight, pri);
+    const nd = g.nodes[d.i], pri = d.i === hover ? 0 : linked.has(d.i) ? 1 : g.cons[nd.con]?.hub === d.i ? 2 : undefined;
+    if (pri !== undefined) want(d.i, nd.name, d, pri);
   }
-  const hs = hover >= nN ? starPos[hover - nN] : null;
-  if (hs && hn) want(hover, hn, hs.x, hs.y, 3, 'svc', 1, 0); // v0.10.1949 — üzerine gelince yalnız ad
-  const placed = placeNames(cands, { w: f.w, h: f.h, card: f.avoid, quiet: f.quiet, discs });
+  if (hover >= nN && from) want(hover, g.starNames[hover - nN], { ...from, r: 3 }, 0);
+  const quiet: Box[] = [{ l: 0, r: w, t: 0, b: 58 }, ...(f.calm ? [f.calm] : [])];
+  const placed = placeNames(cands, { w, h, card: f.card, quiet, discs, segs });
   const shown = new Set(placed.map(p => p.i));
   for (const i of [...f.fade.keys()]) if (!shown.has(i)) f.fade.delete(i); // yer kaybeden ad hemen kalkar: iki ad üst üste binmez
   ctx.textAlign = 'left';
   for (const { i, slot, box } of placed) {
     const cur = f.fade.get(i), now = i === hover || linked.has(i) || f.still || !f.fadeReady;
     const a = now ? 1 : cur && cur.slot === slot ? Math.min(1, cur.a + FADE_STEP) : FADE_STEP;
-    f.fade.set(i, { a, slot, box });
+    f.fade.set(i, { a, slot });
     ctx.globalAlpha = a;
-    label(ctx, textOf.get(i) ?? '', box.l, box.t + 11, col, i === hover || (i < nN && g.nodes[i].tier === 'gw'));
+    label(ctx, textOf.get(i) ?? '', box.l, box.t + 11, col, i === hover || !linked.has(i));
   }
-  ctx.globalAlpha = 1;
-  // v0.10.1978 — yörünge halkası: noktanın çevresinde dönen kesikli halka + üç uydu, Traces süre rengi (--orange).
+
+  // 10 tık: yıldızın çevresinde dönen kesikli halka + üç uydu.
   if (f.orbit) {
-    const u = orbitProgress(f.orbit.t0, f.tSec);
-    const c = f.orbit.at < nN ? pos[f.orbit.at] : starPos[f.orbit.at - nN];
-    if (u !== null && c) {
-      const fade = u < 0.15 ? u / 0.15 : u > 0.8 ? (1 - u) / 0.2 : 1;
-      const rr = 10 + 12 * Math.min(1, u * 4);
+    const u = orbitProgress(f.orbit.t0, f.tSec), c = f.orbit.at < nN ? raw[f.orbit.at] : at(g.stars[f.orbit.at - nN]);
+    if (u !== null) {
+      const fade = u < 0.15 ? u / 0.15 : u > 0.8 ? (1 - u) / 0.2 : 1, rr = 10 + 12 * Math.min(1, u * 4), rot = -0.35;
       halo(ctx, c.x, c.y, rr * 1.8, col.flow, 0.35 * fade);
-      ctx.globalAlpha = 0.9 * fade; ctx.strokeStyle = col.flow; ctx.lineWidth = 1.4;
+      ctx.globalAlpha = 0.9 * fade; ctx.strokeStyle = col.flow; ctx.lineWidth = 1.2;
       ctx.setLineDash([4, 3]); ctx.lineDashOffset = -f.tSec * 20;
-      ctx.beginPath(); ctx.ellipse(c.x, c.y, rr, rr * 0.55, -0.35, 0, TAU); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(c.x, c.y, rr, rr * 0.55, rot, 0, TAU); ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = col.otel; // uydular OTel mavisi (halka Traces süre rengi)
+      ctx.fillStyle = col.otel;
       for (let m = 0; m < 3; m++) {
-        const a = f.tSec * 2.4 + (m * TAU) / 3;
-        const ox = Math.cos(a) * rr, oy = Math.sin(a) * rr * 0.55, rot = -0.35;
-        const x = c.x + ox * Math.cos(rot) - oy * Math.sin(rot), y = c.y + ox * Math.sin(rot) + oy * Math.cos(rot);
-        ctx.beginPath(); ctx.arc(x, y, 2, 0, TAU); ctx.fill();
+        const a = f.tSec * 2.4 + (m * TAU) / 3, ox = Math.cos(a) * rr, oy = Math.sin(a) * rr * 0.55;
+        dot(c.x + ox * Math.cos(rot) - oy * Math.sin(rot), c.y + ox * Math.sin(rot) + oy * Math.cos(rot), 1.8);
       }
     }
   }
 
-  // v0.10.1977 — kara delik (koyu disk + turuncu yığılma halkası) ve big bang parlaması.
+  // S R E: kara delik (koyu disk + turuncu halka) ve big bang parlaması.
+  const R = Math.min(w, h) * 0.6;
   if (W.hole > 0) {
-    const r = v.R * 0.07 * W.hole;
-    halo(ctx, core.x, core.y, r * 3.2, col.flow, 0.55 * W.hole);
-    ctx.globalAlpha = W.hole; ctx.fillStyle = '#000';
-    ctx.beginPath(); ctx.arc(core.x, core.y, r, 0, TAU); ctx.fill();
+    const r = R * 0.07 * W.hole;
+    halo(ctx, mx, my, r * 3.2, col.flow, 0.55 * W.hole);
+    ctx.globalAlpha = W.hole; ctx.fillStyle = '#000'; dot(mx, my, r);
     ctx.globalAlpha = 0.8 * W.hole; ctx.strokeStyle = col.flow; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(core.x, core.y, r * 1.15, 0, TAU); ctx.stroke();
+    ctx.beginPath(); ctx.arc(mx, my, r * 1.15, 0, TAU); ctx.stroke();
   }
   if (W.flash > 0) {
-    halo(ctx, core.x, core.y, v.R * (0.15 + 1.4 * (1 - W.flash)), '#ffffff', W.flash);
-    halo(ctx, core.x, core.y, v.R * (0.05 + 0.6 * (1 - W.flash)), col.flow, W.flash * 0.8);
+    halo(ctx, mx, my, R * (0.15 + 1.4 * (1 - W.flash)), '#ffffff', W.flash);
+    halo(ctx, mx, my, R * (0.05 + 0.6 * (1 - W.flash)), col.flow, W.flash * 0.8);
   }
   ctx.globalAlpha = 1;
   return { pos, starPos };
 }
 
-export default function TopologyBackdrop({ graph, animated, pace = 0.6, avoidRef, calmRef, bigBang = 0 }: {
+export default function TopologyBackdrop({ graph, animated, pace = 0.6, avoidRef, calmRef, bigBang = 0, bare = false }: {
   graph: BackdropGraph; animated: boolean;
   /** v0.10.1943 — etiketlerin girmeyeceği öğe (login kartı). */
   avoidRef?: RefObject<HTMLElement | null>;
   /** Sol alt durum satırı: arkasında nokta ve ad çizilmez. */
   calmRef?: RefObject<HTMLElement | null>;
-  /** Toplam throughput temposu ∈ [0,1] (son / 24 sa tepe): dönüş ve akış hızı. */
+  /** Toplam throughput temposu ∈ [0,1] (son / 24 sa tepe): kayma ve akış hızı. */
   pace?: number;
   /** v0.10.1977 — her artışında kara delik → big bang (LoginPage, S R E). 0 = hiç. */
   bigBang?: number;
+  /** Space × 3: kart gizli, yalnız gökyüzü. */
+  bare?: boolean;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const bangRef = useRef<(() => void) | null>(null);
   const goneRef = useRef(new Map<number, number>());
   useEffect(() => { if (bigBang > 0) bangRef.current?.(); }, [bigBang]);
+  const bareRef = useRef(bare);
+  const repaintRef = useRef<(() => void) | null>(null);
+  // Hareketsiz kipte kart gizlenip gelince kare yeniden çizilir (döngü yok).
+  useEffect(() => { bareRef.current = bare; repaintRef.current?.(); }, [bare]);
   const themeTick = useThemeTick();
-  // BİR KEZ: galaksi ilk gelen grafikle kurulur; `graph` sonradan değişse de yeniden kurulmaz.
-  const [galaxy] = useState<Galaxy>(() => {
+  // BİR KEZ: gökyüzü ilk gelen grafikle kurulur; `graph` sonradan değişse de yeniden kurulmaz.
+  const [sky] = useState<Sky>(() => {
     const t = thinGraph(graph.nodes, graph.edges);
-    // v0.10.1937 — yıldızın komşu dizini seyreltilmiş grafiğe çevrilir (düşen komşu → -1).
+    // Yıldızın komşu dizini seyreltilmiş grafiğe çevrilir (düşen komşu → -1).
     const at = new Map(t.nodes.map((n, i) => [n.id, i]));
     const stars = (graph.stars ?? []).map(([w, near], k) => ({
       w, near: at.get(graph.nodes[near]?.id ?? '') ?? -1, name: graph.star_names?.[k] || undefined,
     }));
-    return buildGalaxy(t.nodes, t.edges, graph.seed ?? seedOfIds(graph.nodes.map(n => n.id)), undefined, undefined, stars);
+    return buildSky(t.nodes, t.edges, graph.seed ?? seedOfIds(graph.nodes.map(n => n.id)), stars);
   });
-  // v0.10.1918 — etiketlenecek servisler her açılışta RASTGELE.
-  // v0.10.1931 — veri katmanı: her veritabanı/konu adı bir kez (en ağır düğümde).
-  const [labels] = useState<Set<number>>(() => new Set([...pickLabelSet(galaxy, MAX_LABELS, Math.random), ...pickBackendLabels(galaxy)]));
-  // Görünüm (açı/eğim/hız) efekt yeniden kurulunca (tema değişimi) korunur.
-  const view = useRef({ angle: 0, tilt: TILT0, vel: 0, tiltVel: 0 });
+  // Görünüm (kayma/hız) efekt yeniden kurulunca (tema değişimi) korunur.
+  const view = useRef({ x: 0, y: 0, vx: 0, vy: 0, drift: 0, sway: 0 });
   const paceRef = useRef(pace);
   useEffect(() => { paceRef.current = pace; }, [pace]);
 
@@ -464,16 +323,17 @@ export default function TopologyBackdrop({ graph, animated, pace = 0.6, avoidRef
     if (!canvas || !ctx) return;
     const col = readColors(); // tema değişince (themeTick) efekt yeniden kurulur
     const st = view.current;
-    const neb = buildNebula(galaxy, col);
-    const fade = new Map<number, Slot & { a: number }>();
+    const fade = new Map<number, { slot: number; a: number }>();
     let fadeReady = false;
-    let mask: { key: string; c: HTMLCanvasElement } | null = null;
-    let w = 0, h = 0, dpr = 1, R = 1;
+    let w = 0, h = 0, dpr = 1;
+    // Takımyıldız yerleri: pencere ya da kart değişince yeniden seçilir, yeni yerine süzülerek gider.
+    let layoutKey = '', places: (Place | null)[] = [];
+    const centers: (Pt | null)[] = sky.cons.map(() => null);
     let raf = 0, last = 0, prev = performance.now();
-    let pos: Pt[] = [];
+    let pos: (Pt | null)[] = [];
     let card: Box | null = null; // son çizimdeki kart kutusu (isabet testi de okur)
     let starPos: (Pt | null)[] = [];
-    let calm = 1; // dönüş çarpanı (odakta küçülür)
+    let calm = 1; // kayma çarpanı (odakta küçülür)
     let hover = -1, dragging = false, lx = 0, ly = 0, lt = 0;
     // v0.10.1973 — tık → yıldız: basış konumu/zamanı (sürüklemeden ayırmak için) + son tıklar (hız).
     let sparks: Spark[] = [], downX = 0, downY = 0, downT = 0;
@@ -494,24 +354,30 @@ export default function TopologyBackdrop({ graph, animated, pace = 0.6, avoidRef
       w = Math.max(1, r.width); h = Math.max(1, r.height);
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
-      // Diskin üst ve alt ucu ekranda kalır (üst çubuk ve durum satırı payı); yanlarda taşabilir.
-      R = Math.min(Math.max(w, h) * 0.6, (h / 2 - 46) / Math.cos(TILT0));
     };
     const boxOf = (el: HTMLElement | null | undefined): Box | null => {
       if (!el) return null;
       const a = el.getBoundingClientRect(), c = canvas.getBoundingClientRect();
       return { l: a.left - c.left, r: a.right - c.left, t: a.top - c.top, b: a.bottom - c.top };
     };
-    const paint = (tSec: number, still: boolean) => {
-      const calm = boxOf(calmRef?.current);
-      const quiet: Box[] = [{ l: 0, r: w, t: 0, b: 58 }, ...(calm ? [calm] : [])];
-      card = avoidRef?.current?.ariaHidden === 'true' ? null : boxOf(avoidRef?.current); // yalnız galaksi kipinde kart yok
-      const key = JSON.stringify([w, h, calm, card]);
-      if (mask?.key !== key) mask = { key, c: buildMask(w, h, calm, card) };
+    /** Takımyıldızları yerine oturtur; `dt` = 0 (ilk kare, durağan kip) doğrudan, aksi yumuşak. */
+    const settle = (dt: number) => {
+      const key = [w, h, ...(card ? [card.l, card.r, card.t, card.b] : [])].map(Math.round).join();
+      // Yalnız gökyüzü kipinde (Space × 3) boşalan yer de kullanılır; S R E sürerken kart kısa süre gizlenir, yerler oynamaz.
+      if (key !== layoutKey && (card || bareRef.current || !layoutKey)) { layoutKey = key; places = layoutSky(sky.cons.length, w, h, card, places); }
+      const k = dt > 0 ? Math.min(1, dt * 3) : 1;
+      places.forEach((p, i) => {
+        const c = centers[i];
+        centers[i] = !p ? null : c ? { x: c.x + (p.x - c.x) * k, y: c.y + (p.y - c.y) * k } : { x: p.x, y: p.y };
+      });
+    };
+    const paint = (tSec: number, still: boolean, dt = 0) => {
+      card = avoidRef?.current?.ariaHidden === 'true' ? null : boxOf(avoidRef?.current); // yalnız gökyüzü kipinde kart yok
+      settle(dt);
       ({ pos, starPos } = drawFrame(ctx, {
-        avoid: card, quiet, mask: mask.c, neb, fade, fadeReady,
-        g: galaxy, v: { angle: st.angle, tilt: st.tilt, cx: w / 2, cy: h / 2, R }, w, h, dpr, tSec, still,
-        col, pace: paceRef.current, hover, labels, sparks,
+        card, calm: boxOf(calmRef?.current), fade, fadeReady, centers,
+        panX: st.x + st.drift, panY: st.y, sway: st.sway,
+        g: sky, w, h, dpr, tSec, still, col, pace: paceRef.current, hover, sparks,
         warp: bangT0 >= 0 ? bigBangWarp(tSec - bangT0) : NO_WARP,
         orbit, gone,
       }));
@@ -519,23 +385,23 @@ export default function TopologyBackdrop({ graph, animated, pace = 0.6, avoidRef
     };
     // Durağan karede de saat işler: uçan yıldız / patlama / halka tSec'e bakar (parıltı ve akış `still` ile sabit).
     const paintStill = () => paint((performance.now() - t0) / 1000, true);
+    repaintRef.current = () => { if (!animated) paintStill(); };
     const tick = (now: number) => {
       raf = 0;
       if (document.hidden) return; // görünür olunca visibilitychange yeniden başlatır
       const dt = Math.min(0.1, (now - prev) / 1000); prev = now;
       if (!dragging && animated) {
-        st.angle += st.vel * dt; st.tilt += st.tiltVel * dt;
-        const fr = Math.pow(0.12, dt); st.vel *= fr; st.tiltVel *= fr; // bırakınca yavaşça durur
-        // Odakta dönüş yumuşakça yavaşlar: dış halkadaki nokta imlecin altından kaçmaz (on tık, ad okuma).
+        st.x += st.vx * dt; st.y += st.vy * dt;
+        const fr = Math.pow(0.12, dt); st.vx *= fr; st.vy *= fr; // bırakınca yavaşça durur
+        // Odakta kayma yumuşakça yavaşlar: yıldız imlecin altından kaçmaz (on tık, ad okuma).
         calm += ((hover >= 0 ? 0.06 : 1) - calm) * Math.min(1, dt * 6);
-        st.angle += spinRate(paceRef.current) * calm * dt; // dönüş hızı = throughput temposu
-        st.tilt += (TILT0 - st.tilt) * Math.min(1, dt * 0.25); // eğim yavaşça varsayılana döner
+        st.drift += driftRate(paceRef.current) * calm * dt; st.sway += calm * dt;
       }
       if (sparks.length) sparks = pruneSparks(sparks, (now - t0) / 1000);
       // yıldız uçarken kare atlanmaz (akıcı uçuş); aksi kare bütçesi aynen
       if (bangT0 >= 0 && (now - t0) / 1000 - bangT0 > BH_TOTAL) bangT0 = -1;
       if (orbit && orbitProgress(orbit.t0, (now - t0) / 1000) === null) orbit = null;
-      if (sparks.length || bangT0 >= 0 || orbit || shouldDraw(now, last)) { last = now; paint((now - t0) / 1000, !animated); }
+      if (sparks.length || bangT0 >= 0 || orbit || shouldDraw(now, last)) { const gap = last ? (now - last) / 1000 : 0; last = now; paint((now - t0) / 1000, !animated, animated ? gap : 0); }
       // Hareketsiz kipte döngü yalnız tıkla başlayan hareket sürerken yaşar; bitince son temiz kare.
       if (loopNeeded(animated, sparks.length, orbit !== null, bangT0 >= 0)) raf = requestAnimationFrame(tick);
       else paintStill();
@@ -544,29 +410,34 @@ export default function TopologyBackdrop({ graph, animated, pace = 0.6, avoidRef
     const start = () => { if (loopNeeded(animated, sparks.length, orbit !== null, bangT0 >= 0)) kick(); };
     const onVis = () => { if (document.hidden) { if (raf) cancelAnimationFrame(raf); raf = 0; } else start(); };
 
-    // ── sürükleme: bütün galaksi BİRLİKTE döner (yatay) ve eğilir (dikey) ──
+    // ── sürükleme: bütün gökyüzü birlikte kayar ──
     const local = (e: PointerEvent) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
     const onDown = (e: PointerEvent) => {
       if (e.button !== 0) return;
       e.preventDefault(); // metin seçimi başlamasın
       // v0.10.1982 (operatör: "arka plana tıklayıp yazınca da algılamıyor") — preventDefault odağı giriş
-      // kutusunda bırakıyordu; galaksiye tıklayınca odak bırakılır, kısayollar (Space × 3, S R E) çalışır.
+      // kutusunda bırakıyordu; gökyüzüne tıklayınca odak bırakılır, kısayollar (Space × 3, S R E) çalışır.
       const act = document.activeElement;
       if (act instanceof HTMLElement && act !== document.body) act.blur();
-      dragging = true; const p = local(e); lx = p.x; ly = p.y; lt = performance.now(); st.vel = 0; st.tiltVel = 0;
+      dragging = true; const p = local(e); lx = p.x; ly = p.y; lt = performance.now(); st.vx = 0; st.vy = 0;
       downX = p.x; downY = p.y; downT = e.timeStamp || lt;
       canvas.setPointerCapture?.(e.pointerId);
       canvas.style.cursor = 'grabbing';
     };
     const hitAt = (p: { x: number; y: number }) => {
       let best = -1, bd = HOVER_PX;
-      for (let i = 0; i < pos.length; i++) { if (gone.has(i) || cardFade(pos[i].x, pos[i].y, 5, card) < 0.05) continue; const d = Math.hypot(pos[i].x - p.x, pos[i].y - p.y) - (galaxy.nodes[i].tier === 'gw' ? 4 : 0); if (d < bd) { bd = d; best = i; } }
-      // v0.10.1947 — adı olan servis yıldızları; bağlantılı düğüm 4 px öncelikli
-      for (let k = 0; k < starPos.length; k++) {
+      // Takımyıldız üyesi 4 px önce gelir: çevresindeki sönük yıldız adını kapmasın.
+      for (let i = 0; i < pos.length; i++) {
+        const q = pos[i];
+        if (!q || gone.has(i)) continue;
+        const d = Math.hypot(q.x - p.x, q.y - p.y) - (sky.nodes[i].con >= 0 ? 4 : 0);
+        if (d < bd) { bd = d; best = i; }
+      }
+      for (let k = 0; k < starPos.length; k++) { // adı olan servis yıldızları
         const q = starPos[k];
-        if (!q || !galaxy.starNames[k] || gone.has(pos.length + k)) continue;
+        if (!q || !sky.starNames[k] || gone.has(pos.length + k)) continue;
         const d = Math.hypot(q.x - p.x, q.y - p.y);
-        if (d < bd - 4) { bd = d + 4; best = pos.length + k; }
+        if (d < bd) { bd = d; best = pos.length + k; }
       }
       return best;
     };
@@ -574,9 +445,9 @@ export default function TopologyBackdrop({ graph, animated, pace = 0.6, avoidRef
       const p = local(e);
       if (dragging) {
         const now = performance.now(), dts = Math.max(0.008, (now - lt) / 1000);
-        const da = (p.x - lx) / (R * 0.9), dtl = (p.y - ly) / (R * 1.6);
-        st.angle += da; st.tilt = Math.min(TILT_MAX, Math.max(TILT_MIN, st.tilt - dtl));
-        st.vel = st.vel * 0.6 + (da / dts) * 0.4; st.tiltVel = st.tiltVel * 0.6 + (-dtl / dts) * 0.4;
+        const dx = p.x - lx, dy = p.y - ly;
+        st.x += dx; st.y += dy;
+        st.vx = st.vx * 0.6 + (dx / dts) * 0.4; st.vy = st.vy * 0.6 + (dy / dts) * 0.4;
         lx = p.x; ly = p.y; lt = now;
         if (!animated) paintStill();
         return;
@@ -594,7 +465,7 @@ export default function TopologyBackdrop({ graph, animated, pace = 0.6, avoidRef
       const ts = e.timeStamp || now;
       const hit = ts - downT < 350 && Math.hypot(p.x - downX, p.y - downY) < 6 ? hitAt(p) : -1; // dokunmatikte hover yok
       if (hit >= 0) {
-        st.vel = 0; st.tiltVel = 0; // tık galaksiyi savurmasın
+        st.vx = 0; st.vy = 0; // tık gökyüzünü savurmasın
         clicks.push(ts); while (clicks.length > 20) clicks.shift();
         const nowSec = (now - t0) / 1000;
         streak = nextStreak(streak, hit, ts);
@@ -603,10 +474,10 @@ export default function TopologyBackdrop({ graph, animated, pace = 0.6, avoidRef
           // ve sayfa yenilenene dek kaybolur (operatör: "hepsini o şekilde patlatabilsin").
           orbit = { at: hit, t0: nowSec };
           gone.set(hit, nowSec); streak = null; hover = -1;
-          const all = sparkTargets(galaxy, hit, ORBIT_TARGETS);
+          const all = sparkTargets(sky, hit, ORBIT_TARGETS);
           if (all.length) sparks = pruneSparks([...sparks, ...spawnSparks(hit, all, nowSec, 4)], nowSec);
         } else {
-          const targets = sparkTargets(galaxy, hit);
+          const targets = sparkTargets(sky, hit);
           if (targets.length) sparks = pruneSparks([...sparks, ...spawnSparks(hit, targets, nowSec, burstSize(clicks, ts))], nowSec);
         }
         start(); // hareketsiz kipte: yıldız uçarken geçici döngü
@@ -619,7 +490,7 @@ export default function TopologyBackdrop({ graph, animated, pace = 0.6, avoidRef
     const onDbl = (e: MouseEvent) => {
       const r = canvas.getBoundingClientRect();
       if (hitAt({ x: e.clientX - r.left, y: e.clientY - r.top }) >= 0) return;
-      st.angle = 0; st.tilt = TILT0; st.vel = 0; st.tiltVel = 0; if (!animated) paintStill();
+      st.x = 0; st.y = 0; st.vx = 0; st.vy = 0; st.drift = 0; if (!animated) paintStill();
     };
 
     fit();
@@ -645,7 +516,7 @@ export default function TopologyBackdrop({ graph, animated, pace = 0.6, avoidRef
       canvas.removeEventListener('pointerleave', onLeave);
       canvas.removeEventListener('dblclick', onDbl);
     };
-  }, [galaxy, labels, animated, themeTick, avoidRef, calmRef]);
+  }, [sky, animated, themeTick, avoidRef, calmRef]);
 
   return <canvas ref={ref} aria-hidden="true" data-testid="login-topology"
     className="absolute inset-0 size-full select-none touch-none" />;

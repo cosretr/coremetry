@@ -1,7 +1,7 @@
 // sparks — v0.10.1973 (operatör: "noktaya tıklayınca yıldız göndersin; daha hızlı tıklayınca daha
 // fazla yıldız, bağlı olduğu diğer noktaya doğru"). SAF: tık → hedefler, tık hızı → demet boyu,
 // zaman → konum. Çizim TopologyBackdrop'ta (akan noktalarla aynı renk).
-import type { Galaxy } from './galaxy';
+import type { Sky } from './sky';
 
 /** Kaynak: düğüm dizini ya da (nodes.length + k) = k. yıldız — isabet testinin `hover` kodlaması. */
 export interface Spark { from: number; to: number; t0: number; dur: number }
@@ -21,7 +21,7 @@ export function burstSize(clicks: readonly number[], now: number): number {
 }
 
 /** Tıklanan noktanın bağlı olduğu düğümler: düğüm → komşuları (ağır kenar önce), yıldız → bağlı düğümü. */
-export function sparkTargets(g: Galaxy, hit: number, max = MAX_TARGETS): number[] {
+export function sparkTargets(g: Pick<Sky, 'nodes' | 'edges' | 'starNear'>, hit: number, max = MAX_TARGETS): number[] {
   const nN = g.nodes.length;
   if (hit < 0) return [];
   if (hit >= nN) {

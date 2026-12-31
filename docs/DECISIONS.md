@@ -19797,3 +19797,20 @@ Operatör `docs/frontend/mockups/loglar-discover.html` taslağını onayladı ("
   alan listesi açık 1350 px ve altında ipucuna iner.
 - Yerleşim CSS'i sayfayla yüklenen `pages/logs/logsPage.css` dosyasında; giriş CSS bütçesi (60 KB) yükselmedi. Ortak parçalar
   (`LogsHistogram`, `FieldSidebar`, `LogsExplainControl`) yeni hâli yalnız seçmeli prop'la alır; servis sekmesi değişmedi.
+
+## 2026-12-31 — Giriş ekranı: galaksi yerine koyu gökyüzünde takımyıldızlar
+
+Operatör: "Galaksi gezegenler çok büyük olmuş, ayrıca beğenmedim … Uzay olabilir, illa galaksi olmak zorunda değil";
+üç örnekten A seçildi: "Takımyıldızları koyu gökyüzüyle uygula". Sarmal galaksi (`galaxy.ts`) kalktı, yerine `sky.ts`.
+
+- **Takımyıldız = bir gateway ve ona gerçekten bağlı en çok 8 servis.** Çizgiler gerçek bağlardır. Kalan bütün servisler
+  gökyüzünde küçük yıldız; parlaklık trafik SIRASI. Hiçbir yıldızın yarıçapı 3 px'i aşmaz, halka yok.
+- **Sayfa hep koyu, içerideki tema değişmez.** Kök, sayfa açıkken `gece` temasına sabitlenir (`pinTheme`, lib/theme.ts) ve
+  çıkınca seçili tema döner. Kapsamlı bir kap yetmez: karttaki grafikler ve menüler rengini `<html>`den okur. Yüksek Kontrast,
+  dar ekran ve topoloji ayarı kapalıyken eskisi gibi seçili tema.
+- **Kendiliğinden ad yalnız gateway'lerde.** Galaksideki rastgele servis ve veritabanı adları kalktı; hepsi üzerine gelince yazar.
+- **Aynen kalan:** sürükleme ve çift tık, üzerine gelince yalnız ad (bağlılarıyla), tıkla yıldız gönderme, 10 tık patlatma,
+  Space × 3, S R E, trafik temposu, hareketi azalt kipi, host adının hiç yazılmaması, açılış hareketinin olmaması.
+- Kart dar pencerede yanlarda yer bırakmıyorsa takımyıldız çizilmez, yalnız yıldızlar görünür.
+- **Açılışta parlama yok.** Rota kabı (`LoginSkyGate`) sayfa paketi inerken de koyu zemini tutar; arka planı kapalı kurulum
+  son hâlini tarayıcıda hatırlar. Koyu gökyüzünde kurum logosu beyaz altlıkta çizilir (saydam zeminli koyu logo kaybolmasın).

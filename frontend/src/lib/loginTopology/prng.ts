@@ -1,5 +1,5 @@
 // prng — v0.10.1928. Tohumlu PRNG + kimliklerden kararlı tohum (login arka planı).
-// layout.ts'in kuvvet yerleşimi galaksiyle (galaxy.ts) değişti; yalnız bu iki
+// layout.ts'in kuvvet yerleşimi gökyüzüyle (sky.ts) değişti; yalnız bu iki
 // yardımcı yaşıyor.
 
 /** mulberry32 — küçük, hızlı, tohumlu PRNG ([0,1)). */

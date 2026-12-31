@@ -1,7 +1,7 @@
 // frame.test — v0.10.1928: login arka planının galaksiden bağımsız çekirdekleri
 // (PRNG/tohum, sentetik graf, kare kapısı, kip kararı, seyreltme). Önceki
 // layout.test.ts'ten taşındı; kuvvet yerleşimi / derinlik / nokta sürükleme
-// testleri galaksiyle (galaxy.test.ts) değişti.
+// testleri gökyüzüyle (sky.test.ts) değişti.
 import { describe, it, expect } from 'vitest';
 import { mulberry32, seedOfIds } from './prng';
 import { syntheticGraph, SYNTHETIC_SEED } from './synthetic';

@@ -1,4 +1,4 @@
-// Login galaksisinin akan noktalarının rengi.
+// Giriş gökyüzünün akan ışığının rengi.
 // v0.10.1929–1930: ayrı `--galaxy-gold` token'ı (önce altın, sonra OTel #f5a800).
 // v0.10.1932 (operatör-raporlu: "Traces sayfasındaki süre grafiğinin sarı tonunda
 // değil akan ışıklar") — ayrı token KALKTI; canvas Traces response-time
@@ -9,7 +9,7 @@ import { resolve } from 'node:path';
 
 const read = (rel: string) => readFileSync(resolve(__dirname, rel), 'utf8');
 
-describe('login galaksisi akan nokta rengi', () => {
+describe('giriş gökyüzü akan ışık rengi', () => {
   it('Traces süre çizgisi --orange kullanır', () => {
     expect(read('../../components/traces/volumeSeries.ts')).toMatch(/key: 'rt'[^\n]*color: 'var\(--orange\)'/);
   });

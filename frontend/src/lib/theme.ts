@@ -75,7 +75,31 @@ export function themePref(): ThemePref {
 export const resolveTheme = (p: ThemePref): Theme =>
   p === SYSTEM_PREF ? SYSTEM_THEMES[systemDark()?.matches ? 'dark' : 'light'] : p;
 
-function setThemeOnRoot(t: Theme): void {
+// Giriş ekranı koyu gökyüzü üstündedir (operatör 2026-12-31): sayfa açıkken kök bir temaya sabitlenir,
+// kullanıcının seçimi `chosen`da bekler ve sayfadan çıkınca geri gelir. Kök olması şart: grafikler ve
+// portallı menüler renklerini <html>'den okur, kapsamlı bir kap onları açık temada bırakırdı.
+let pinned: Theme | null = null;
+let pins = 0; // rota kabı ve sayfa birlikte sabitler; son bırakan geri koyar
+let chosen: Theme = DEFAULT_THEME;
+
+/** Kökü `t` temasına sabitler; dönen işlev kullanıcının (bu arada değişmiş olabilir) temasını geri koyar. */
+export function pinTheme(t: Theme): () => void {
+  chosen = selectedTheme();
+  pinned = t;
+  pins++;
+  setThemeOnRoot(chosen);
+  return () => {
+    if (--pins > 0) return;
+    pinned = null;
+    setThemeOnRoot(chosen);
+  };
+}
+/** Kullanıcının seçtiği tema: sabitleme yokken kökteki. Seçici ve menü bunu gösterir. */
+export const selectedTheme = (): Theme => (pinned ? chosen : currentTheme());
+
+function setThemeOnRoot(sel: Theme): void {
+  const t = pinned ?? sel;
+  if (pinned) chosen = sel;
   const el = document.documentElement;
   el.setAttribute('data-theme', t);
   el.setAttribute('data-scheme', themeScheme(t));

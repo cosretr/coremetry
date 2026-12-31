@@ -4,6 +4,7 @@
 // YOK — feedback-no-floating-strips): sayfa kayarsa birlikte kayar.
 // Dil seçici `coremetry/SegmentedControl`: mevcut `LangToggle` tek düğmedir ve
 // ÖBÜR dili gösterir; burada iki dil de görünür, seçili olan dolu çizilir.
+import { cn } from 'cn';
 import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { Wordmark } from '@/components/Wordmark';
@@ -15,7 +16,7 @@ const LANGS = [
   { value: 'en', label: 'EN' },
 ] as const;
 
-export function LoginTopBar() {
+export function LoginTopBar({ sky = false }: { sky?: boolean }) {
   const brand = useBranding();
   const t = useT();
   const lang = useLang();
@@ -26,7 +27,8 @@ export function LoginTopBar() {
       <div className="pointer-events-auto flex min-w-0 items-center text-[length:var(--fs-xl)] font-bold tracking-tight">
         {brand.logoDataUri ? (
           <img src={brand.logoDataUri} alt={brand.appName}
-            className="max-h-8 max-w-[160px] object-contain" />
+            // Koyu gökyüzünde beyaz altlık: saydam zeminli koyu logo kaybolmasın.
+            className={cn('max-h-8 max-w-[160px] object-contain', sky && 'login-logo')} />
         ) : (
           <>
             <span aria-hidden="true" className="login-mark mr-2 text-(--brand)">✦</span>

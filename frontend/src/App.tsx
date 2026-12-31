@@ -3,6 +3,7 @@ import { Routes, Route, Navigate, useParams, useLocation } from 'react-router';
 import { AuthProvider } from './components/AuthProvider';
 import { ConfirmProvider } from './components/ui/ConfirmDialog';
 import { ConfirmGate } from './components/coremetry/Confirm/ConfirmGate';
+import { LoginSkyGate } from '@/components/coremetry/LoginSkyGate';
 import { AppShell } from './components/AppShell';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { EntityViewGate } from './components/coremetry/EntityViewGate';
@@ -187,7 +188,7 @@ export default function App() {
         <Routes>
           <Route element={<AppShell />}>
             <Route path="/"               element={<HomeRedirect />} />
-            <Route path="/login"          element={<Login />} />
+            <Route path="/login"          element={<LoginSkyGate><Login /></LoginSkyGate>} />
             <Route path="/services"       element={<Services />} />
             {/* v0.10.2498 — /service, /endpoint, /pod: görünüm kapısı (kurulum anahtarı
                 ui.entityView + tarayıcı tercihi). Anahtar kapalıyken kapı yalnız klasik

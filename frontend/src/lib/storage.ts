@@ -36,6 +36,8 @@ export const STORAGE_KEYS = {
   lang:             'coremetry.lang',
   // v0.10.2400 — son sunucu marka dili; açılış kataloğu ipucu (lib/i18n.ts).
   brandLang:        'coremetry.brandLang',
+  // Son bilinen giriş arka planı ayarı ('0' = kapalı): marka ayarı gelene dek sayfa doğru zeminde açılsın.
+  loginSky:         'coremetry.loginSky',
   rum:              'coremetry-rum',
   recentServices:   'coremetry.recentServices',
   pinnedServices:   'coremetry.pinnedServices',

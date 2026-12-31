@@ -18,9 +18,10 @@ import { LOGIN_WIDE_QUERY, panelEnabled, shouldFetchSummary, summaryUsable } fro
 import { useLoginSummary } from '@/lib/queries/loginSummary';
 import { backdropMode, type GraphSource } from '@/lib/loginTopology/frame';
 import { syntheticGraph } from '@/lib/loginTopology/synthetic';
-import { paceFrom } from '@/lib/loginTopology/galaxy';
-import { currentTheme } from '@/lib/theme';
+import { paceFrom } from '@/lib/loginTopology/sky';
+import { selectedTheme } from '@/lib/theme';
 import { themeEntry } from '@/lib/themeRegistry';
+import { useLoginSky } from '@/lib/useLoginSky';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { useThemeTick } from '@/lib/useThemeTick';
 import { LoginTopBar } from './LoginTopBar';
@@ -149,9 +150,9 @@ export default function LoginPage() {
   const summary = useLoginSummary(sumOn);
   const sumData = panelOn && summaryUsable(summary.data) ? summary.data : null;
   const showSide = panelOn && (summary.isPending || !!sumData);
-  // v0.10.1943 — galaksi etiketleri kartın altına girmesin (TopologyBackdrop avoidRef).
+  // v0.10.1943 — yıldız adları kartın altına girmesin (TopologyBackdrop avoidRef).
   const cardRef = useRef<HTMLDivElement>(null);
-  // Sol alt durum satırı: galaksi bu satırın arkasında söner (TopologyBackdrop calmRef).
+  // Sol alt durum satırı: yıldızlar bu satırın arkasında söner (TopologyBackdrop calmRef).
   const statusRef = useRef<HTMLDivElement>(null);
 
   // v0.10.1909 — arka plan. Veri: özetteki topoloji (varsa ≥ 1 düğüm); özet sonuçlandı ama
@@ -159,7 +160,7 @@ export default function LoginPage() {
   // graf; özet sonuçlanmadıysa bekler (yerleşim ilk gelen grafikle BİR KEZ kurulur).
   const reduced = useMediaQuery('(prefers-reduced-motion: reduce)');
   const themeTick = useThemeTick();
-  const highContrast = useMemo(() => themeEntry(currentTheme()).contrast === 'aaa',
+  const highContrast = useMemo(() => themeEntry(selectedTheme()).contrast === 'aaa',
     // themeTick: tema değişince yeniden hesapla (data-theme gözlemcisi).
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [themeTick]);
@@ -167,16 +168,18 @@ export default function LoginPage() {
   const realTopo = topoData && topoData.nodes.length > 0 ? topoData : null;
   const source: GraphSource = realTopo ? 'real' : (!sumOn || !summary.isPending) ? 'synthetic' : 'pending';
   const bd = backdropMode({ setting: brand.loginTopology, wide, highContrast, reducedMotion: reduced, source });
-  // v0.10.2151 — galaksi çizilirken (pano kullanımı) ekran uyanık kalır; sınırları lib/screenWakeLock.
+  // Gökyüzü hep koyu (operatör 2026-12-31): sayfa açıkken kök koyu temaya sabitlenir, giriş yapınca seçili tema döner.
+  const sky = useLoginSky();
+  // v0.10.2151 — gökyüzü çizilirken (pano kullanımı) ekran uyanık kalır; sınırları lib/screenWakeLock.
   useScreenWakeLock(bd.kind === 'canvas');
   const synth = useMemo(() => syntheticGraph(), []);
   const backdropGraph = realTopo ?? synth;
-  // v0.10.1928 — galaksinin dönüş/akış temposu: toplam throughput (son / 24 sa tepe).
+  // v0.10.1928 — gökyüzünün kayma/akış temposu: toplam throughput (son / 24 sa tepe).
   const http = summary.data?.ready ? summary.data.http_24h : undefined;
   const pace = useMemo(() => paceFrom((http?.throughput ?? http?.grpc ?? http?.kafka)?.points.map(p => p.value)), [http]);
 
-  // v0.10.1977 — easter egg'ler (yazı alanı dışındayken): Space × 3 → yalnız galaksi (tekrar Space × 3
-  // ya da Esc geri getirir); S R E → kara delik + big bang. Galaksi yoksa (dar ekran, Yüksek Kontrast…) yok.
+  // v0.10.1977 — easter egg'ler (yazı alanı dışındayken): Space × 3 → yalnız gökyüzü (tekrar Space × 3
+  // ya da Esc geri getirir); S R E → kara delik + big bang. Gökyüzü yoksa (dar ekran, Yüksek Kontrast…) yok.
   // v0.10.2508 (operatör-raporlu: VDI'da patlatma çalışmıyor) — uzak masaüstü `prefers-reduced-motion`
   // bildirir; tuşla istenen efekt kullanıcının başlattığı harekettir, o kipte de çalışır (v0.10.2150 ile aynı kural).
   const [zen, setZen] = useState(false);
@@ -228,16 +231,13 @@ export default function LoginPage() {
     // SSO + hata + bilgi bandı birlikte görününce alt kısmı erişilemez yapıyordu;
     // `dvh` iOS araç çubuğunu sayar). Zemin `--bg0` (redhat'te `--bg` ≠ uygulama
     // zemini; giriş → uygulama geçişinde zemin sıçramasın).
-    <div className="relative grid min-h-dvh place-items-center overflow-auto bg-(--bg0) px-6 pb-6 pt-16">
+    <div className={cn('relative grid min-h-dvh place-items-center overflow-auto px-6 pb-6 pt-16', sky ? 'login-sky' : 'bg-(--bg0)')}>
       {bd.kind === 'canvas' && (
-        <>
-          <Suspense fallback={null}>
-            <TopologyBackdrop graph={backdropGraph} animated={bd.animated} pace={pace} avoidRef={cardRef} calmRef={statusRef} bigBang={bang} />
-          </Suspense>
-          {!zen && !banging && <div aria-hidden="true" className="login-veil pointer-events-none absolute inset-0" />}
-        </>
+        <Suspense fallback={null}>
+          <TopologyBackdrop graph={backdropGraph} animated={bd.animated} pace={pace} avoidRef={cardRef} calmRef={statusRef} bigBang={bang} bare={zen} />
+        </Suspense>
       )}
-      {!zen && !banging && <LoginTopBar />}
+      {!zen && !banging && <LoginTopBar sky={sky} />}
       {quote && (
         <figure role="status" className="login-egg-quote pointer-events-none absolute inset-x-0 top-[14%] z-20 m-0 px-6 text-center">
           <blockquote className="m-0 text-[length:var(--fs-xl)] font-semibold text-(--text)">“{quote}”</blockquote>
@@ -247,7 +247,7 @@ export default function LoginPage() {
           taban akışkan. */}
       <div ref={cardRef} aria-hidden={zen || banging || undefined} className={cn(
         'login-card relative z-10 border border-border bg-card shadow-pop transition-opacity duration-500',
-        (zen || banging) && 'pointer-events-none opacity-0', // v0.10.1977 — Space × 3 / S R E: yalnız galaksi
+        (zen || banging) && 'pointer-events-none opacity-0', // v0.10.1977 — Space × 3 / S R E: yalnız gökyüzü
         // Koyu şemada kart %86 opak + blur: arkadaki siluet yazıya karışmadan sezilir (açıkta düz).
         bd.kind === 'canvas' && 'dark:bg-card/86 dark:backdrop-blur-[6px]',
         showSide

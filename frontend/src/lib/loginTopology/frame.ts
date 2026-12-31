@@ -1,6 +1,5 @@
 // frame — v0.10.1909. SAF kare çekirdeği: kare hızı kapısı, çizim tavanları,
-// seyreltme ve arka plan KİP kararı. v0.10.1928 — galaksi (galaxy.ts) ile düğüm
-// stili / kayma / etiket seçimi oraya taşındı. Canvas çizimi
+// seyreltme ve arka plan KİP kararı. Yerleşim ve adlar sky.ts'te. Canvas çizimi
 // `pages/login/TopologyBackdrop.tsx`'te; burada DOM yok.
 
 /** 30 fps tavanı: önceki çizimden bu kadar ms geçmediyse kare atlanır. */
@@ -26,9 +25,8 @@ export function loopNeeded(animated: boolean, sparks: number, orbit: boolean, ba
 // daha iyiydi") — düğüm tavanı yeniden 180 (sunucunun gönderdiği tamamı);
 // sadeliği küçük düğüm ve derinlik sağlar, seyreltme değil.
 // v0.10.1934 (operatör: "360") — sunucu tavanıyla birlikte 360; kalabalığı
-// galaxy.ts'teki küçültme (DENSE_SIZE_K) dengeler.
+// sönük yıldızlar dengeler (sky.ts).
 export const MAX_DRAW_NODES = 360;
-export const MAX_LABELS = 24;
 
 const THIN_RANK: Record<string, number> = { gw: 0, bff: 1, db: 2, queue: 2, svc: 3 };
 /**
@@ -65,12 +63,18 @@ export interface BackdropInput {
   /** pending: özet henüz sonuçlanmadı (yerleşim ilk veriyi bekler). */
   source: GraphSource;
 }
+/**
+ * Koyu gökyüzü: canvas çizilecekse sayfa VERİYİ BEKLERKEN de koyudur (açılışta açık → koyu parlaması olmasın).
+ * Seçili tema ne olursa olsun giriş ekranı koyu çizilir (operatör 2026-12-31).
+ */
+export const skyOn = (i: Omit<BackdropInput, 'source' | 'reducedMotion'>): boolean => i.setting !== 'off' && i.wide && !i.highContrast;
+
 export type BackdropMode =
   | { kind: 'none' }
   | { kind: 'canvas'; animated: boolean; synthetic: boolean };
 
 /** Canvas çizilsin mi, hangi kipte? `off`, dar ekran, Yüksek Kontrast, veri bekleniyor → canvas yok. */
 export function backdropMode(i: BackdropInput): BackdropMode {
-  if (i.setting === 'off' || !i.wide || i.highContrast || i.source === 'pending') return { kind: 'none' };
+  if (!skyOn(i) || i.source === 'pending') return { kind: 'none' };
   return { kind: 'canvas', animated: !i.reducedMotion, synthetic: i.source === 'synthetic' };
 }

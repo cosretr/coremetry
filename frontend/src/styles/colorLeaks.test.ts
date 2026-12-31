@@ -97,6 +97,13 @@ const ALLOWED: { selector: string; why: string }[] = [
       'v0.9.1256 — sticky-right ile AYNI gerekçenin ayna hâli: yönlü ' +
       'örtme gölgesi (6px 0 8px -8px), yatay kademeli tek kullanım.',
   },
+  {
+    selector: '.login-sky',
+    why:
+      'Giriş ekranının gökyüzü (operatör 2026-12-31): seçili temadan ' +
+      'BAĞIMSIZ, tek kullanımlık koyu sahne ve onun ana düğmesi; temaya ' +
+      'göre değişen bir değer değil, token açmak ölü token üretir.',
+  },
 ];
 
 describe('globals.css renk literalleri', () => {
