@@ -151,6 +151,8 @@ export default function LoginPage() {
   const showSide = panelOn && (summary.isPending || !!sumData);
   // v0.10.1943 — galaksi etiketleri kartın altına girmesin (TopologyBackdrop avoidRef).
   const cardRef = useRef<HTMLDivElement>(null);
+  // Sol alt durum satırı: galaksi bu satırın arkasında söner (TopologyBackdrop calmRef).
+  const statusRef = useRef<HTMLDivElement>(null);
 
   // v0.10.1909 — arka plan. Veri: özetteki topoloji (varsa ≥ 1 düğüm); özet sonuçlandı ama
   // topoloji yoksa (kapalı/hata/429/ready:false/loginTopology=off değilken veri yok) SENTETİK
@@ -230,7 +232,7 @@ export default function LoginPage() {
       {bd.kind === 'canvas' && (
         <>
           <Suspense fallback={null}>
-            <TopologyBackdrop graph={backdropGraph} animated={bd.animated} pace={pace} avoidRef={cardRef} bigBang={bang} />
+            <TopologyBackdrop graph={backdropGraph} animated={bd.animated} pace={pace} avoidRef={cardRef} calmRef={statusRef} bigBang={bang} />
           </Suspense>
           {!zen && !banging && <div aria-hidden="true" className="login-veil pointer-events-none absolute inset-0" />}
         </>
@@ -370,7 +372,7 @@ export default function LoginPage() {
         )}
       </div>
       {statusLine && !banging && (
-        <div className="absolute bottom-7 left-10 z-10 text-[length:var(--fs-xs)] text-(--text3)" data-testid="login-status-line">{statusLine}</div>
+        <div ref={statusRef} className="absolute bottom-7 left-10 z-10 text-[length:var(--fs-xs)] text-(--text3)" data-testid="login-status-line">{statusLine}</div>
       )}
     </div>
   );

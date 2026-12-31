@@ -6,7 +6,7 @@ import { mulberry32 } from './prng';
 import { syntheticGraph, SYNTHETIC_SEED } from './synthetic';
 import {
   buildGalaxy, depthOf, flowPos, flowSpeed, isDarkColor, nodeAlpha, nodeRadius, paceFrom, pickBackendLabels, pickLabelSet, project,
-  sizeOf, spinRate, wantsLabel, DENSE_NODES, DENSE_SIZE_K, MAX_STARS, MIN_DUST, placeLabels, labelBox, LABEL_CARD_MARGIN, rebalanceArms, edgeVisible, MIN_ARMS, TILT0, DUST_ARM, DUST_CORE, FLOW_EDGES, type GNode,
+  sizeOf, spinRate, wantsLabel, DENSE_NODES, DENSE_SIZE_K, MAX_STARS, MIN_DUST, placeLabels, labelBox, LABEL_CARD_MARGIN, rebalanceArms, edgeVisible, MIN_ARMS, TILT0, DUST_ARM, DUST_CORE, FLOW_EDGES, alongArm, LEAD_R0, LEAD_R1, type GNode,
 } from './galaxy';
 import type { LoginSummaryEdge, LoginSummaryNode } from '@/lib/types';
 
@@ -37,13 +37,25 @@ describe('galaksi kurulumu', () => {
       }
     }
   });
-  it('gateway çekirdeğe yakın, BFF orta, servis ve veri dışta', () => {
+  // Ağır düğümler (gateway dahil) kartın arkasında değil, çevresindeki görünen halkada durur.
+  it('gateway\'ler ve kolun en yoğun düğümleri görünen halkada; hiçbir düğüm diskten taşmaz', () => {
     const gx = synth();
-    const mean = (t: string) => { const xs = gx.nodes.filter(n => n.tier === t).map(n => n.r); return xs.reduce((a, b) => a + b, 0) / xs.length; };
-    expect(mean('gw')).toBeLessThan(mean('bff'));
-    expect(mean('bff')).toBeLessThan(mean('svc'));
-    expect(mean('bff')).toBeLessThan(mean('db'));
+    const gws = gx.nodes.filter(n => n.tier === 'gw');
+    expect(gws.every(n => n.r >= LEAD_R0 && n.r <= LEAD_R1)).toBe(true);
+    for (let a = 0; a < gx.arms; a++) {
+      const top = gx.nodes.filter(n => n.arm === a && n.tier === 'svc').sort((x, y) => y.weight - x.weight).slice(0, 3);
+      expect(top.every(n => n.r >= LEAD_R0 && n.r <= LEAD_R1)).toBe(true);
+    }
     expect(gx.nodes.every(n => n.r > 0 && n.r <= 1.01 && Number.isFinite(n.th))).toBe(true);
+  });
+  it('akan noktalar yalnız aynı koldaki bağlarda; alongArm iki uçta düğümün kendisi', () => {
+    const gx = synth();
+    expect(gx.flows.length).toBeGreaterThan(0);
+    for (const i of gx.flows) expect(gx.nodes[gx.edges[i].a].arm).toBe(gx.nodes[gx.edges[i].b].arm);
+    const e = gx.edges[gx.flows[0]], a = gx.nodes[e.a], b = gx.nodes[e.b];
+    const p = alongArm(gx, a, b, 0), q = alongArm(gx, a, b, 1);
+    expect(p.r).toBeCloseTo(a.r); expect(p.th).toBeCloseTo(a.th);
+    expect(q.r).toBeCloseTo(b.r); expect(q.th).toBeCloseTo(b.th);
   });
   it('gateway yoksa en ağır düğümler kol başı olur (en az MIN_ARMS)', () => {
     const nodes: LoginSummaryNode[] = Array.from({ length: 30 }, (_, i) => ({ id: `s${i}`, tier: 'svc', weight: i / 30 }));
