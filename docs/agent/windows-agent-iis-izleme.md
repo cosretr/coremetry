@@ -53,7 +53,7 @@ Seçimden önce sonucu görmek için `pools` yeter.
 | Ne bulursa | Ne olur |
 |---|---|
 | Uygulama kendi OpenTelemetry'sini taşıyor | `izlenemez`: izleme açılsa uygulama hata verirdi |
-| Sunucunun ortak kitaplık klasöründe (GAC) başka bir ürünün koyduğu, farklı sürüm OpenTelemetry | `izlenemez`: .NET izlemenin kitaplığı yerine onu yükler, uygulama `TypeLoadException` ile hata verirdi. Dosyanın yolu listede yazar. Ajan onu silmez: başka bir uygulama kullanıyor olabilir |
+| Sunucunun ortak kitaplık klasöründe (GAC) başka bir ürünün koyduğu, farklı sürüm OpenTelemetry | `izlenemez`: .NET izlemenin kitaplığı yerine onu yükler, uygulama `TypeLoadException` ile hata verirdi. Dosyanın yolu listede yazar. Ajan onu kendiliğinden silmez: başka bir uygulama kullanıyor olabilir. Elle kaldırmak için aşağıda "GAC'taki yabancı OpenTelemetry" |
 | `web.config` izlemenin kitaplığını eski bir sürüme yönlendiriyor (`bindingRedirect`) | `izlenemez`: aynı neden. `oldVersion` aralığını uygulamanın kullandığı sürüme kadar daraltırsanız izlenebilir |
 | `web.config` ya da `bin` okunamıyor | `izlenemez`: uyumu görülemiyor |
 | Uygulamanın kitaplıkları izlemenin taşıdığından eski | İzlenir. Listenin altına not düşülür: uygulama izlenirken bu kitaplıkların yeni sürümüyle çalışır. Önce test ortamında deneyin |
@@ -123,6 +123,27 @@ yaptığınız ayar değişikliği de havuzu kendiliğinden yeniden başlatmaz**
   IIS'ten kaldırın.
 - Değişkenlerden birini elle silmek de izlemeyi kapatır: kalanları ajan siler ve havuz yeniden seçilene kadar yazmaz.
 - Paket klasörü ve GAC kayıtları kalır, çünkü çalışan bir uygulama kullanıyor olabilir.
+
+## GAC'taki yabancı OpenTelemetry
+
+Yönetici olarak açılmış komut penceresinde, sunucuda:
+
+| Komut | Ne yapar |
+|---|---|
+| `coremetry-agent gac` | Yalnız listeler: dosya yolu, dosya sürümü, tarih, kimlik, şu an kullanan havuz ve servisler, GAC'taki kurulum kaydı |
+| `coremetry-agent gac -remove` | İzlemeye engel olanları yedekler, yedeği doğrular, sorar, kaldırır |
+| `coremetry-agent gac restore` | Yedekten aynı kopyaları geri koyar ve doğrular. Birden çok yedek varsa sorar ya da `-backup <ad>` ister |
+
+- Konsol yoksa (dağıtım aracı) `-remove` ve `restore` yalnız `-yes` ile çalışır.
+- Kaldırılan yalnız izlemeye engel olandır: OpenTelemetry'nin sürümünü `1.0.0.0` yazan çekirdek kitaplıkları. Ajanın kendi kaydına, öteki sürümlere ve
+  Windows Installer gibi bir kurucunun GAC'ta kaydı olan kopyaya dokunulmaz; son durumda o ürünü kaldırın ya da güncelleyin.
+- **Kitaplığı yalnız GAC'tan alan bir uygulama, kaldırıldıktan sonraki ilk yeniden başlamasında hata verir.** Önce listede kimin kullandığına bakın.
+  Liste o an çalışanları gösterir, duran havuzu göstermez.
+- Hiçbir şey yeniden başlatılmaz. Seçili havuza izleme 5 dakika içinde yazılır; `pools` listesinde `bekleyen-restart` görününce, sakin bir saatte
+  havuzu yeniden başlatın.
+- Uygulamanın `bin` klasöründeki ya da .NET Framework klasöründeki kopya için yalnız uyarı yazılır.
+- Yedekler `<kurulum klasörü>\gac-backup` altındadır, ajan onları silmez. Kaldırma ve geri koyma Event Log'a yazılır (`coremetry-agent`, 123).
+- Ajan servisi bu komutları çalıştırmaz, Coremetry'den de başlatılamaz.
 
 ## Eski sürümden kalan ortak kitaplıklar
 

@@ -142,7 +142,8 @@ func (w *iisIT) oldCache(installed string, round func()) {
 // foreignCache — another product has put its OpenTelemetry into the global
 // assembly cache. A traced application gets it in the place of ours and fails
 // when it starts anew; "pools" names the file, a pool that is not traced yet
-// cannot be, and nobody but the other product takes the copy away.
+// cannot be, and the agent does not take the copy away on its own: only "gac
+// -remove" does, and "gac restore" puts it back.
 func (w *iisIT) foreignCache(installed string) {
 	w.t.Helper()
 	cached := filepath.Join(os.Getenv("windir"), `Microsoft.NET\assembly\GAC_MSIL\OpenTelemetry\v4.0_1.0.0.0__7bd6737fe5b67e3c\OpenTelemetry.dll`)
@@ -180,8 +181,74 @@ func (w *iisIT) foreignCache(installed string) {
 	if _, err := os.Stat(cached); err != nil {
 		w.t.Errorf("the copy of the other product is gone: %v", err)
 	}
-	gac("GacRemove")
+	w.gacCommand(installed, cached)
 	restart()
 	w.waitState(installed, orders, "aktif")
 	w.second()
+}
+
+// gacCommand — "gac", "gac -remove" and "gac restore" against the real cache;
+// afterwards the copy is out. Nothing is restarted by it.
+func (w *iisIT) gacCommand(installed, cached string) {
+	w.t.Helper()
+	was, err := os.ReadFile(cached)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	workers := func() string { // the pool answers with an error now, so not w.pids
+		out, err := exec.Command(appcmdPath(), "list", "wp", "/apppool.name:"+orders).CombinedOutput()
+		if err != nil {
+			w.t.Fatalf("list wp: %v: %s", err, out)
+		}
+		return string(out)
+	}
+	before := workers()
+	names := func() string { // of the other assemblies of OpenTelemetry in the cache: ours
+		all, err := filepath.Glob(filepath.Join(os.Getenv("windir"), `Microsoft.NET\assembly\GAC_MSIL\OpenTelemetry*\*\*.dll`))
+		if err != nil {
+			w.t.Fatal(err)
+		}
+		return strings.Join(slices.DeleteFunc(all, func(at string) bool { return strings.EqualFold(at, cached) }), "\n")
+	}
+	ours := names()
+	run := func(ok bool, args ...string) string {
+		w.t.Helper()
+		out, err := exec.Command(installed, append([]string{"gac"}, args...)...).CombinedOutput()
+		if (err == nil) != ok {
+			w.t.Fatalf("gac %v: %v: %s", args, err, out)
+		}
+		return string(out)
+	}
+	there := func(when string, want bool) {
+		w.t.Helper()
+		now, err := os.ReadFile(cached)
+		if want && string(now) != string(was) || !want && !os.IsNotExist(err) {
+			w.t.Fatalf("%s: %s: %v", when, cached, err)
+		}
+	}
+
+	// Who runs with it, and that nobody has installed it, comes from Windows.
+	out := run(true)
+	w.t.Logf("gac:\n%s", out)
+	for _, want := range []string{cached, "kaldırılabilir", "IIS havuzu " + orders + " (izleniyor)", "GAC'ta kayıt yok"} {
+		if !strings.Contains(out, want) {
+			w.t.Errorf("gac does not say %q", want)
+		}
+	}
+	run(false, "-remove") // nobody to ask
+	there("without -yes", true)
+	w.t.Logf("gac -remove:\n%s", run(true, "-remove", "-yes"))
+	there("gac -remove", false)
+	run(true, "restore", "-yes")
+	there("gac restore", true)
+	run(true, "-remove", "-yes")
+	there("gac -remove again", false)
+	run(false, "restore", "-yes") // which of the two?
+	there("gac restore without a name", false)
+	if now := names(); now != ours {
+		w.t.Errorf("the agent's own assemblies in the cache changed:\n%s\nwere:\n%s", now, ours)
+	}
+	if now := workers(); now != before {
+		w.t.Errorf("gac restarted something: %s, was %s", now, before)
+	}
 }

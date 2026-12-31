@@ -2,10 +2,12 @@ package tracing
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -83,4 +85,101 @@ func ReadProcess(pid uint32) (p Process, err error) {
 	}
 	p.Modules, err = modules(pid)
 	return p, err
+}
+
+// Pool — the IIS application pool the process works for, "" = none.
+func (p Process) Pool() string {
+	sys32, err := windows.GetSystemDirectory()
+	if err != nil || !isWorker(p.Exe, sys32) {
+		return ""
+	}
+	pool, _ := poolOf(p.Line)
+	return pool
+}
+
+var procMappedFile = windows.NewLazySystemDLL("kernel32.dll").NewProc("K32GetMappedFileNameW")
+
+// MappedFiles lists the files in the memory of a process, 64 or 32 bit, that
+// want takes. .NET may map an assembly without loading it as a module, and
+// Modules does not show it then.
+func MappedFiles(pid uint32, want func(path string) bool) ([]string, error) {
+	h, err := openProcess(windows.PROCESS_QUERY_INFORMATION|windows.PROCESS_VM_READ, pid)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = windows.CloseHandle(h) }()
+	const image, mapped = 0x1000000, 0x40000 // MEM_IMAGE, MEM_MAPPED
+	var out []string
+	drives, seen := devices(), map[string]bool{}
+	buf := make([]uint16, windows.MAX_LONG_PATH)
+	var m windows.MemoryBasicInformation
+	var last uintptr
+	for at, n := uintptr(0), 0; ; n++ {
+		// Fails behind the last address.
+		if err := windows.VirtualQueryEx(h, at, &m, unsafe.Sizeof(m)); err != nil {
+			if n == 0 {
+				return nil, err
+			}
+			return out, nil
+		}
+		next := m.BaseAddress + m.RegionSize
+		if next <= at {
+			return out, nil
+		}
+		at = next
+		if m.Type != image && m.Type != mapped || m.AllocationBase == last {
+			continue
+		}
+		last = m.AllocationBase
+		size, _, _ := procMappedFile.Call(uintptr(h), m.AllocationBase, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+		if size == 0 {
+			continue // memory without a file
+		}
+		path := windows.UTF16ToString(buf[:size])
+		for device, drive := range drives {
+			if rest, ok := strings.CutPrefix(path, device+`\`); ok {
+				path = drive + `\` + rest
+				break
+			}
+		}
+		if !seen[path] && want(path) {
+			seen[path] = true
+			out = append(out, path)
+		}
+	}
+}
+
+// devices — the drive letter of each \Device\HarddiskVolume…
+func devices() map[string]string {
+	out := map[string]string{}
+	buf := make([]uint16, windows.MAX_PATH)
+	for c := 'A'; c <= 'Z'; c++ {
+		drive := string(c) + ":"
+		name, err := windows.UTF16PtrFromString(drive)
+		if err != nil {
+			continue
+		}
+		if _, err := windows.QueryDosDevice(name, &buf[0], uint32(len(buf))); err == nil {
+			out[windows.UTF16ToString(buf)] = drive
+		}
+	}
+	return out
+}
+
+// FileVersion — the product version of a file, "" = it has none.
+func FileVersion(path string) string {
+	n, err := windows.GetFileVersionInfoSize(path, nil)
+	if err != nil || n == 0 {
+		return ""
+	}
+	buf := make([]byte, n)
+	if windows.GetFileVersionInfo(path, 0, n, unsafe.Pointer(&buf[0])) != nil {
+		return ""
+	}
+	var v *windows.VS_FIXEDFILEINFO
+	size := uint32(unsafe.Sizeof(*v))
+	if windows.VerQueryValue(unsafe.Pointer(&buf[0]), `\`, unsafe.Pointer(&v), &size) != nil || v == nil {
+		return ""
+	}
+	return fmt.Sprintf("%d.%d.%d.%d", v.ProductVersionMS>>16, v.ProductVersionMS&0xffff, v.ProductVersionLS>>16, v.ProductVersionLS&0xffff)
 }

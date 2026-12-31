@@ -72,6 +72,17 @@ type system struct {
 	lock func(ctx context.Context, dir string) (unlock func(), err error)
 	// cached — where the cache keeps an assembly.
 	cached func(n netasm.Name) (string, error)
+
+	// For the command "gac" (gac.go).
+
+	windir func() (string, error)
+	admin  func() (bool, error)
+	// fileVersion of a file, "" = it has none.
+	fileVersion func(path string) string
+	// processes of .NET Framework, and the programs that could not be read.
+	processes func(ctx context.Context) ([]process, []string, error)
+	// references — who keeps each assembly in the cache.
+	references func(ctx context.Context, of []Place) ([][]string, error)
 }
 
 // New — installDir is the folder of the installed agent. Nothing is touched.

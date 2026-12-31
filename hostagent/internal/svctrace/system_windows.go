@@ -412,20 +412,11 @@ func alive(pid uint32) bool {
 
 // fileVersion — the product version of the file, for a Java without "release".
 func fileVersion(path string) string {
-	n, err := windows.GetFileVersionInfoSize(path, nil)
-	if err != nil || n == 0 {
-		return ""
+	v := tracing.FileVersion(path)
+	if i := strings.LastIndexByte(v, '.'); i >= 0 {
+		v = v[:i]
 	}
-	buf := make([]byte, n)
-	if windows.GetFileVersionInfo(path, 0, n, unsafe.Pointer(&buf[0])) != nil {
-		return ""
-	}
-	var v *windows.VS_FIXEDFILEINFO
-	size := uint32(unsafe.Sizeof(*v))
-	if windows.VerQueryValue(unsafe.Pointer(&buf[0]), `\`, unsafe.Pointer(&v), &size) != nil || v == nil {
-		return ""
-	}
-	return fmt.Sprintf("%d.%d.%d", v.ProductVersionMS>>16, v.ProductVersionMS&0xffff, v.ProductVersionLS>>16)
+	return v
 }
 
 // maxEnv — Windows itself allows 32 767 characters per variable.

@@ -459,13 +459,11 @@ func (s *server) worker(pid uint32) (Worker, bool, error) {
 // PoolOf — the IIS pool a w3wp.exe works for; false = not one of IIS. h needs
 // PROCESS_QUERY_LIMITED_INFORMATION, sys32 is the system folder.
 func PoolOf(h windows.Handle, sys32 string) (string, bool, error) {
-	// Only the real one, 64 or 32 bit; anybody can call a program w3wp.exe.
 	exe, err := imagePath(h)
 	if err != nil {
 		return "", false, err
 	}
-	if !strings.EqualFold(exe, filepath.Join(sys32, `inetsrv\w3wp.exe`)) &&
-		!strings.EqualFold(exe, filepath.Join(filepath.Dir(sys32), `SysWOW64\inetsrv\w3wp.exe`)) {
+	if !isWorker(exe, sys32) {
 		return "", false, nil
 	}
 	line, err := commandLine(h)
@@ -474,6 +472,13 @@ func PoolOf(h windows.Handle, sys32 string) (string, bool, error) {
 	}
 	pool, ok := poolOf(line)
 	return pool, ok, nil
+}
+
+// isWorker — only the real one, 64 or 32 bit; anybody can call a program
+// w3wp.exe.
+func isWorker(exe, sys32 string) bool {
+	return strings.EqualFold(exe, filepath.Join(sys32, `inetsrv\w3wp.exe`)) ||
+		strings.EqualFold(exe, filepath.Join(filepath.Dir(sys32), `SysWOW64\inetsrv\w3wp.exe`))
 }
 
 func unless(gone bool, err error) error {
