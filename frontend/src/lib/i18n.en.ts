@@ -9049,6 +9049,8 @@ export const EN: Record<string, string> = {
   "setNav.team-routing": "Team routing",
   "setNav.notify-policy": "Notification policy",
   "setNav.api-tokens": "API Tokens",
+  "problemEngine.transition": "Switch decision",
+  "problemEngine.missed": "P1s the new engine did not open",
   "setNav.problem-engine": "Problem engine",
   "setNav.maintenance": "Maintenance windows",
   "setNav.ai": "CoSRE",

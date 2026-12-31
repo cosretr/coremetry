@@ -10,6 +10,7 @@ import { apiErrorText } from '@/lib/api';
 import { useProblemEngine } from '@/lib/queries/problemEngine';
 import type { ProblemEngineCoverage, ProblemEngineOldRow, ProblemEngineReport, ProblemEngineRow } from '@/lib/types';
 import { tsCompact, tsLong } from '@/lib/utils';
+import { ProblemEngineTransition } from './ProblemEngineTransition';
 
 // Problem motoru v2 — bugünkü alarmlar ile yeni motorun Problemleri yan yana.
 // Motor gölgededir: Problemler listesini ve bildirimi değiştirmez.
@@ -145,6 +146,7 @@ export function ProblemEngineTab() {
         </div>
       )}
       {r && coverage && <CoverageDetails c={coverage} at={r.at} />}
+      {coverage && r?.transition && <ProblemEngineTransition t={r.transition} />}
       <div className="table-wrap">
         <DataTable<ProblemEngineRow> storageKey="settings-problem-engine-new" columns={NEW_COLS} rows={r?.rows ?? []}
           sort={{ initial: { id: 'since', dir: 'desc' } }} contentVisibility

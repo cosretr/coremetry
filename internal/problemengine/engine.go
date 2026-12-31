@@ -149,6 +149,10 @@ type term struct {
 	carry    problemdetect.Carry    // dedektörün son başarılı tikinden
 	detErr   string                 // günlüğe yazılmış son dedektör hatası
 
+	ledger  *ledger                          // yalnız kendi tespitinde (karar 3)
+	history *chstore.ProblemEngineTransition // önceki raporun dönemi; ledger bundan sürer
+	multi   map[string]int                   // birden çok cluster'da koşan servis → cluster sayısı
+
 	index  blobGate
 	shadow blobGate
 	// shadowDetect — son yazılan raporun olay kaynağı; değişince rapor beklemez.
@@ -287,7 +291,9 @@ func (e *Engine) Tick(ctx context.Context, now time.Time) error {
 	t.countDrops(now)
 	suppressed := t.wouldSend(ops, now)
 
-	rep := Compare(in.old, t.withMembers(), now)
+	cur := t.withMembers()
+	rep := Compare(in.old, cur, now)
+	t.account(in, cur, t.openedNow(ops), now)
 	t.fill(&rep, in, suppressed, now)
 	return e.write(ctx, t, rep, now)
 }
@@ -296,7 +302,8 @@ func (e *Engine) Tick(ctx context.Context, now time.Time) error {
 type input struct {
 	batch    pc.Batch
 	old      []chstore.Problem
-	partial  bool // olay okuması kesildi: bu tikte bağ kurulmaz
+	resolved []chstore.Problem // son 30 dakikada kapanan eski kayıtlar
+	partial  bool              // olay okuması kesildi: bu tikte bağ kurulmaz
 	unmapped map[string]int
 	none     int        // hedefi hiçbir varlığa uymayan
 	many     int        // birden çok varlığa uyan
@@ -341,6 +348,7 @@ func (e *Engine) read(ctx context.Context, t *term, own bool, now time.Time) (in
 		in.old = append(in.old, *p)
 		add(*p, false)
 	}
+	in.resolved = resolved
 	for _, p := range resolved {
 		add(p, true)
 	}
@@ -530,6 +538,7 @@ func (e *Engine) refreshTopology(ctx context.Context, t *term, evs []pc.Event, n
 	if e.live != nil {
 		if vs, ok := e.live.ClusterViews(ctx); ok {
 			views, t.liveOK = append(views, vs...), true
+			t.multi = multiCluster(vs)
 		}
 		if h, ok := e.live.HostView(ctx); ok && h != nil {
 			views, t.hostOK = append(views, h), true
@@ -575,8 +584,10 @@ func (e *Engine) restore(ctx context.Context, t *term, in pc.Batch, now time.Tim
 			log.Printf("[problem-engine] %v; kimlikler yeniden tohumlanıyor", err)
 		}
 		t.index.sum = digest(raw)
-		e.titles(ctx, idx)
 		t.inheritFatal(idx, in.Events)
+	}
+	if err := e.lastReport(ctx, t, idx); err != nil {
+		return err
 	}
 	var open []pc.Event // ölçülemeyenler de: çekirdek yalnız dizinde adı geçeni devralır
 	for _, ev := range in.Events {
@@ -594,17 +605,19 @@ func (e *Engine) restore(ctx context.Context, t *term, in pc.Batch, now time.Tim
 	return nil
 }
 
-// titles — devralınan Problemlerin son başlığı önceki rapordan gelir. Yalnız
-// görünüm içindir: rapor okunamazsa ya da bozuksa devir sürer.
-func (e *Engine) titles(ctx context.Context, idx []pc.IndexEntry) {
+// lastReport — önceki rapordan devralınan Problemlerin son başlığı ve geçiş
+// kararının birikimi. Rapor okunamazsa tik yinelenir: okunmadan yazılan yeni rapor
+// 7 günlük birikimi silerdi. Bozuk rapor taşınmaz.
+func (e *Engine) lastReport(ctx context.Context, t *term, idx []pc.IndexEntry) error {
 	raw, ok, err := e.r.GetProblemEngineShadow(ctx)
-	if err != nil || !ok {
-		return
+	if err != nil {
+		return fmt.Errorf("önceki rapor: %w", err)
 	}
 	var rep chstore.ProblemEngineShadow
-	if json.Unmarshal(raw, &rep) != nil {
-		return
+	if !ok || json.Unmarshal(raw, &rep) != nil {
+		return nil
 	}
+	t.history = rep.Transition
 	by := make(map[string]string, len(rep.Rows))
 	for _, x := range rep.Rows {
 		by[x.ID] = x.Title
@@ -612,6 +625,25 @@ func (e *Engine) titles(ctx context.Context, idx []pc.IndexEntry) {
 	for i := range idx {
 		idx[i].Title = by[idx[i].ProblemID]
 	}
+	return nil
+}
+
+// account — geçiş kararının birikimi; yalnız motor kendisi ölçerken.
+func (t *term) account(in input, cur []*pc.Problem, opened int, now time.Time) {
+	if !t.own {
+		t.ledger, t.history = nil, nil // kesintisiz dönem bitti
+		return
+	}
+	if t.ledger == nil {
+		t.ledger, t.history = newLedger(t.history), nil
+	}
+	t.ledger.tick(in.old, in.resolved, covered(t.notifying(cur), in.old, in.resolved), opened, now)
+}
+
+// notifying — v2'nin bildireceği Problemler. Yalnız kullanıcı kuralından doğan
+// Problem eski bir kaydı karşılamış sayılmaz: v2 onu bildirmez.
+func (t *term) notifying(cur []*pc.Problem) []*pc.Problem {
+	return slices.DeleteFunc(slices.Clone(cur), func(p *pc.Problem) bool { return !t.sendable(p.ID) })
 }
 
 // countReseeded — devirden sonraki ilk adımda, dizinde olmayan ama dizinin
@@ -692,7 +724,7 @@ func (t *term) wouldSend(ops []pc.Op, now time.Time) (suppressed int) {
 		t.mag[p.ID] = max(t.mag[p.ID], magnitude(evs))
 		past := t.hist[pc.Signature(p)]
 		p.Frequent = pc.IsFrequent(past, p.StartNs)
-		if !slices.ContainsFunc(evs, func(e *pc.Event) bool { return e.Opens && !oldChannel(e) }) {
+		if !t.sendable(p.ID) {
 			continue
 		}
 		if p.Notified && t.prio[p.ID] == "" { // devralınan Problem
@@ -752,6 +784,9 @@ func (t *term) fill(r *chstore.ProblemEngineShadow, in input, suppressed int, no
 	r.Detect, r.Coverage = chstore.ProblemEngineDetectLegacy, nil
 	if t.own {
 		r.Detect, r.Coverage = chstore.ProblemEngineDetectOwn, t.coverage
+	}
+	if t.ledger != nil {
+		r.Transition = t.ledger.report(t.multi, t.liveOK, t.coverage)
 	}
 	r.Read = t.lastRead
 	r.Read.SkippedTicks, r.Read.FailedTicks, r.Read.WriteFailures = t.skipped, t.failed, t.writeFailed
@@ -829,6 +864,14 @@ func reportSum(r chstore.ProblemEngineShadow) (uint64, error) {
 		c := *r.Coverage
 		c.Queries, c.DurationMs, c.RouteScanAgeSec, c.RoutesNarrow = 0, 0, 0, 0
 		r.Coverage = &c
+	}
+	if r.Transition != nil {
+		c := *r.Transition
+		c.LastAt, c.Days = 0, slices.Clone(c.Days)
+		for i := range c.Days {
+			c.Days[i].Minutes = 0
+		}
+		r.Transition = &c
 	}
 	b, err := json.Marshal(r)
 	return digest(b), err

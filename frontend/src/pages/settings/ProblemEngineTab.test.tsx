@@ -14,6 +14,7 @@ vi.mock('@/lib/api', async orig => {
   return { ...real, api: { ...real.api, problemEngine: m.mode, problemEngineReport: m.report, saveProblemEngine: m.save } };
 });
 import { ProblemEngineTab, coverageSentence, engineSummary } from './ProblemEngineTab';
+import { transitionSentences } from './ProblemEngineTransition';
 
 const REPORT: ProblemEngineReport = {
   at: 1.79e18, mode: 'shadow', oldOpen: 7, newOpen: 2, newAnalysis: 0, both: 6, oldOnly: 1, newOnly: 1, oldUnmeasured: 0, wouldSend: 1,
@@ -73,6 +74,41 @@ describe('ProblemEngineTab', () => {
     expect(coverageSentence(COVERAGE)).toBe('40 servisin 37 tanesi ölçülüyor, 5 tanesi öğreniyor. 3 servis şu an ölçülemiyor.');
     expect(coverageSentence({ ...COVERAGE, measured: 40 })).toBe('40 servisin 40 tanesi ölçülüyor, 5 tanesi öğreniyor.');
     expect(coverageSentence({ ...COVERAGE, services: 0, measured: 0, learning: 0 })).toBe('Henüz ölçülen servis yok.');
+  });
+
+  const DAY = 86_400e9;
+  const TRANSITION: NonNullable<ProblemEngineReport['transition']> = {
+    ownSince: 1.79e18 - 3 * DAY, lastAt: 1.79e18,
+    missed: [
+      { id: 'm1', ruleId: 'anomaly-auto:svc:sepet', service: 'sepet', reason: 'critical + 4.0x threshold', startedAt: 1.79e18, p1At: 1.79e18, closed: true },
+      { id: 'm2', ruleId: 'monitor:site', service: 'site', startedAt: 1.79e18, p1At: 1.79e18, pending: true },
+    ],
+    days: [{ day: '2026-01-01', old: 14, oldP1: 3, new: 5, minutes: 1440 }, { day: '2026-01-02', old: 6, oldP1: 0, new: 2, minutes: 900 }],
+    clusters: { services: 3, extra: 3, series: 240 },
+  };
+
+  it('geçiş cümleleri: süre, kaçırılan P1, günlük sayı', () => {
+    expect(transitionSentences(TRANSITION)).toEqual([
+      'Yeni motor sorunları 3 gündür kesintisiz kendisi buluyor. Karar için en az 7 gün gerekir.',
+      'Bugünkü motorun P1 saydığı 1 kaydı yeni motor hiç açmadı. Aşağıdan tek tek bak.',
+      'Son günlerde bugünkü motor 20, yeni motor 7 Problem açtı.',
+    ]);
+    const ready = { ...TRANSITION, ownSince: 1.79e18 - 8 * DAY, missed: [] };
+    expect(transitionSentences(ready).slice(0, 2)).toEqual([
+      'Yeni motor sorunları 8 gündür kesintisiz kendisi buluyor.',
+      'Bugünkü motorun P1 saydığı 3 kaydın hepsini yeni motor da açtı.',
+    ]);
+    expect(transitionSentences({ ...ready, days: [] })[1]).toBe('Bu sürede bugünkü motor hiç P1 açmadı.');
+  });
+
+  it('geçiş bölümü: kaçırılan P1 listelenir, süresi dolmayan listelenmez', async () => {
+    m.mode.mockResolvedValue({ mode: 'shadow' });
+    m.report.mockResolvedValue({ ...REPORT, detect: 'own', coverage: COVERAGE, transition: TRANSITION });
+    const el = await mount();
+    await vi.waitFor(() => { expect(el.textContent).toMatch(/Geçiş kararı|Switch decision/); });
+    expect(el.textContent).toContain('anomaly-auto:svc:sepet');
+    expect(el.textContent).not.toContain('monitor:site');
+    expect(el.textContent).toContain("3 servis birden çok cluster'da çalışıyor");
   });
 
   it('kendisi bulsun anahtarı detect yazar', async () => {

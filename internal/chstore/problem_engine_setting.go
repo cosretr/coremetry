@@ -320,6 +320,8 @@ type ProblemEngineShadow struct {
 	// Detect — olayların kaynağı; Coverage yalnız own iken dolu.
 	Detect   string                 `json:"detect,omitempty"`
 	Coverage *ProblemEngineCoverage `json:"coverage,omitempty"`
+	// Transition — `on` kararının birikimi; yalnız own iken dolu.
+	Transition *ProblemEngineTransition `json:"transition,omitempty"`
 
 	OldOpen       int `json:"oldOpen"`
 	NewOpen       int `json:"newOpen"`
@@ -360,7 +362,8 @@ type ProblemEngineShadow struct {
 }
 
 // FitProblemEngineShadow — SAF: raporu max bayta sığdırır; önce karşılıksız
-// eski satırların, sonra v2 satırlarının sonundan düşer ve düşeni sayar.
+// eski satırların, sonra v2 satırlarının sonundan düşer ve düşeni sayar. Geçiş
+// kararının birikimi en son düşer: yeniden üretilemez.
 func FitProblemEngineShadow(r ProblemEngineShadow, max int) ([]byte, error) {
 	for {
 		raw, err := json.Marshal(r)
@@ -374,6 +377,11 @@ func FitProblemEngineShadow(r ProblemEngineShadow, max int) ([]byte, error) {
 		case len(r.Rows) > 0:
 			n := len(r.Rows)/8 + 1
 			r.Rows, r.RowsDropped = r.Rows[:len(r.Rows)-n], r.RowsDropped+n
+		case r.Transition != nil && len(r.Transition.Missed) > 0:
+			t := *r.Transition
+			n := len(t.Missed)/4 + 1
+			t.Missed, t.MissedDropped = t.Missed[:len(t.Missed)-n], t.MissedDropped+n
+			r.Transition = &t
 		default:
 			return nil, fmt.Errorf("problem_engine_shadow %d bayt, tavan %d", len(raw), max)
 		}
