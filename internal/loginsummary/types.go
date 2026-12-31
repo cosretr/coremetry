@@ -77,7 +77,7 @@ type Topology struct {
 
 type Node struct {
 	ID     string  `json:"id"`             // 10 hex, tuzlu özet
-	Tier   string  `json:"tier"`           // gw | bff | svc | db
+	Tier   string  `json:"tier"`           // gw | bff | svc | db | queue
 	Weight float64 `json:"weight"`         // 0..1, 2 hane
 	Name   string  `json:"name,omitempty"` // yalnız loginTopology=named
 }
@@ -105,8 +105,9 @@ const (
 	TierBFF     = "bff"
 	TierService = "svc"
 	TierDB      = "db"
-	// tierQueue — artık üretilmez (operatör 2026-12-31); yalnız eski anlık görüntüden ayıklanır.
-	tierQueue = "queue"
+	// TierQueue — v0.10.1931: Kafka konusu, veritabanından ayrı renk. Adında
+	// "log" geçen konu hiç çıkmaz (showTopic, operatör 2026-12-31).
+	TierQueue = "queue"
 
 	StateOK       = "ok"
 	StateDegraded = "degraded"
@@ -166,7 +167,7 @@ type SnapStar struct {
 	Name string `json:"name,omitempty"`
 }
 
-// SnapNode — Name: servis adı ya da veritabanı için YALNIZ sistem / veritabanı adı.
+// SnapNode — Name: servis adı veritabanı için YALNIZ sistem / veritabanı adı, kuyruk için konu adı.
 type SnapNode struct {
 	ID     string  `json:"id"`
 	Name   string  `json:"name"`

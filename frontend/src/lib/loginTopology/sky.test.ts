@@ -71,9 +71,38 @@ describe('gökyüzü kurulumu', () => {
   it('gateway yoksa bağı olan en ağır düğümler merkez; veri katmanı merkez olmaz; en çok MAX_HUBS', () => {
     const t = syntheticGraph(), none = buildSky(t.nodes.map(n => (n.tier === 'gw' ? { ...n, tier: 'svc' as const } : n)), t.edges, 1);
     expect(none.cons).toHaveLength(MIN_HUBS);
-    for (const c of none.cons) expect(none.nodes[c.hub].tier).not.toBe('db');
+    for (const c of none.cons) expect(['db', 'queue']).not.toContain(none.nodes[c.hub].tier);
     const many = lopsided(20, 200);
     expect(buildSky(many.nodes, many.edges, 1).cons).toHaveLength(MAX_HUBS);
+  });
+  // Operatör 2026-12-31: "servis → servis, database olabilir … event driven Kafka ile ilgili servisler de var".
+  it('zayıf bağlı da olsa her takımyıldızda veritabanı ve konu → servis zinciri görünür', () => {
+    const { nodes: ns, edges: es } = lopsided(6, 200);
+    for (let i = 0; i < 6; i++) {
+      ns.push({ id: `d${i}`, tier: 'db', weight: 0.1 }, { id: `q${i}`, tier: 'queue', weight: 0.1 }, { id: `c${i}`, tier: 'svc', weight: 0.1 });
+      es.push({ from: `g${i}`, to: `d${i}`, weight: 0.01 }, { from: `g${i}`, to: `q${i}`, weight: 0.01 }, { from: `q${i}`, to: `c${i}`, weight: 0.01 });
+    }
+    const s = buildSky(ns, es, 5);
+    expect(s.cons).toHaveLength(6);
+    for (const c of s.cons) {
+      const tiers = c.members.map(i => s.nodes[i].tier);
+      expect(tiers).toContain('db'); expect(tiers).toContain('queue');
+      expect(c.members.length).toBeLessThanOrEqual(MAX_MEMBERS);
+      expect(c.lines.some(l => s.nodes[l.from].tier === 'queue' && s.nodes[l.to].tier === 'svc')).toBe(true);
+    }
+  });
+  it('en güçlü konunun ucu kümede doluysa zinciri tamamlanabilen konu seçilir', () => {
+    const ns: LoginSummaryNode[] = [], es: LoginSummaryEdge[] = [];
+    for (let g = 0; g < 6; g++) {
+      const n = (id: string, tier: LoginSummaryNode['tier'], w = 0.5) => { ns.push({ id: id + g, tier, weight: w }); };
+      const l = (a: string, b: string, w: number) => { es.push({ from: a + g, to: b + g, weight: w }); };
+      n('gw', 'gw', 1);
+      for (const x of ['A', 'B', 'C', 'D']) { n(x, 'svc'); l('gw', x, 0.9); for (const y of ['1', '2']) { n(x + y, 'svc'); l(x, x + y, 0.6); } }
+      n('T1', 'queue'); n('T2', 'queue'); n('X', 'svc'); n('db', 'db');
+      l('A', 'T1', 0.55); l('T1', 'B', 0.55); l('C', 'T2', 0.5); l('T2', 'X', 0.5); l('D', 'db', 0.5);
+    }
+    const s = buildSky(ns, es, 1);
+    for (const c of s.cons) expect(c.lines.some(l => s.nodes[l.from].tier === 'queue')).toBe(true);
   });
   it('boş graf, bağsız düğüm, bilinmeyen uç ve öz-döngü patlamaz', () => {
     expect(buildSky([], [], 1).cons).toEqual([]);

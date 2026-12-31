@@ -219,7 +219,7 @@ export default function LoginPage() {
 
   // v0.10.1994 (operatör) — sol alt durum satırı: izlenen servis · ClickHouse sıkıştırılmamış · durum.
   const statusLine = bd.kind === 'canvas'
-    ? loginStatusLine(summary.data, realTopo ? realTopo.nodes.filter(n => n.tier !== 'db').length + (realTopo.stars?.length ?? 0) : 0)
+    ? loginStatusLine(summary.data, realTopo ? realTopo.nodes.filter(n => n.tier !== 'db' && n.tier !== 'queue').length + (realTopo.stars?.length ?? 0) : 0)
     : null;
 
   const invalidMsg = t('login.invalid');

@@ -2,7 +2,7 @@
 // uzay olabilir"; mockup docs/frontend/mockups/login-uzay.html, seçilen A: Takımyıldızlar, koyu gökyüzü).
 // SAF çekirdek: DOM / canvas yok. Çizim pages/login/TopologyBackdrop.tsx'te.
 //
-//   - Her TAKIMYILDIZ bir gateway ve ona GERÇEKTEN bağlı servisler; çizgiler gerçek bağlardır.
+//   - Her TAKIMYILDIZ bir gateway ve ona GERÇEKTEN bağlı servisler, veritabanları, Kafka konuları; çizgiler gerçek bağlardır.
 //   - Kalan her düğüm ve servis arka plandaki gökyüzünde küçük bir yıldızdır: çoğu sönük, azı parlak
 //     (parlaklık = trafik SIRASI; ağırlık dağılımı nasıl olursa olsun gökyüzü aynı dengede kalır).
 //   - Takımyıldızlar kartın ÇEVRESİNDEKİ yuvalara oturur; yuvası kartla çakışan kaydırılır ya da çizilmez.
@@ -28,6 +28,8 @@ export const FILLER = 500;
 export const MAX_STARS = 5000;
 
 const clamp01 = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
+/** Veri katmanı (veritabanı ya da kuyruk). */
+export const isBackendTier = (tier: string) => tier === 'db' || tier === 'queue';
 
 /** Gökyüzündeki bir yıldızın yeri: ekran oranı (x, y), derinlik (kayma payı), pırıltı evresi, parlaklık 0..1. */
 export interface Spot { x: number; y: number; z: number; ph: number; m: number }
@@ -71,7 +73,7 @@ export function buildSky(
   }
 
   // Merkezler: bağı olan gateway'ler (ağırlığa göre); yetmezse bağı olan en ağır diğer düğümler.
-  const heavy = nodes.map((_, i) => i).filter(i => adj[i].length > 0 && nodes[i].tier !== 'db')
+  const heavy = nodes.map((_, i) => i).filter(i => adj[i].length > 0 && !isBackendTier(nodes[i].tier))
     .sort((a, b) => Number(nodes[b].tier === 'gw') - Number(nodes[a].tier === 'gw') || clamp01(nodes[b].weight) - clamp01(nodes[a].weight) || a - b);
   const hubs = heavy.filter((i, k) => k < MAX_HUBS && (nodes[i].tier === 'gw' || k < MIN_HUBS));
 
@@ -80,25 +82,46 @@ export function buildSky(
   const depth = new Array<number>(n).fill(0);
   const kids: number[][] = nodes.map(() => []);
   const cons: Constellation[] = hubs.map((h, k) => { con[h] = k; return { hub: h, members: [h], lines: [], ph: rand() }; });
-  for (let grew = true; grew;) {
-    grew = false;
-    cons.forEach((c, k) => {
-      if (c.members.length >= MAX_MEMBERS) return;
-      let best: { from: number; to: number; e: number; s: number } | null = null;
-      for (const u of c.members) {
-        if (depth[u] >= MAX_DEPTH || kids[u].length >= (u === c.hub ? HUB_KIDS : NODE_KIDS)) continue;
-        for (const x of adj[u]) {
-          if (con[x.to] >= 0) continue;
-          const s = x.w - 0.2 * depth[u];
-          if (!best || s > best.s || (s === best.s && x.to < best.to)) best = { from: u, to: x.to, e: x.e, s };
-        }
+  /** `k`. takımyıldıza en güçlü uygun komşuyu ekler; `from` = eklenebilecek dallar, `fits` = aranan tür. Eklenen düğüm ya da -1. */
+  const attach = (k: number, from: readonly number[], fits: (i: number) => boolean, maxDepth: number, extra: number): number => {
+    const c = cons[k];
+    if (c.members.length >= MAX_MEMBERS) return -1;
+    let best: { from: number; to: number; e: number; s: number } | null = null;
+    for (const u of from) {
+      if (depth[u] >= maxDepth || kids[u].length >= (u === c.hub ? HUB_KIDS : NODE_KIDS) + extra) continue;
+      for (const x of adj[u]) {
+        if (con[x.to] >= 0 || !fits(x.to)) continue;
+        const s = x.w - 0.2 * depth[u];
+        if (!best || s > best.s || (s === best.s && x.to < best.to)) best = { from: u, to: x.to, e: x.e, s };
       }
-      if (!best) return;
-      con[best.to] = k; depth[best.to] = depth[best.from] + 1; kids[best.from].push(best.to);
-      c.members.push(best.to); c.lines.push({ edge: best.e, from: best.from, to: best.to, ph: rand() });
-      grew = true;
-    });
-  }
+    }
+    if (!best) return -1;
+    con[best.to] = k; depth[best.to] = depth[best.from] + 1; kids[best.from].push(best.to);
+    c.members.push(best.to); c.lines.push({ edge: best.e, from: best.from, to: best.to, ph: rand() });
+    return best.to;
+  };
+  const grow = (limit: number) => {
+    for (let grew = true; grew;) {
+      grew = false;
+      cons.forEach((c, k) => { if (c.members.length < limit && attach(k, c.members, () => true, MAX_DEPTH, 0) >= 0) grew = true; });
+    }
+  };
+  // Son üç yer ayrılır: bağı olan her takımyıldızda bir Kafka konusu ve onu okuyan / yazan başka bir servis, bir de
+  // veritabanı görünsün (operatör 2026-12-31). Bağı olmayanın yeri yine en güçlü komşuyla dolar.
+  grow(MAX_MEMBERS - 3);
+  cons.forEach((c, k) => {
+    const has = (tier: string) => c.members.filter(i => nodes[i].tier === tier);
+    const service = (i: number) => !isBackendTier(nodes[i].tier);
+    const topics = has('queue');
+    if (!topics.some(i => kids[i].length) && attach(k, topics, service, MAX_DEPTH, 0) < 0) {
+      // Zinciri tamamlanabilecek konu önce: ucu boş kalan konu, yalnız başkası yoksa.
+      const t = attach(k, c.members, i => nodes[i].tier === 'queue' && adj[i].some(x => con[x.to] < 0 && service(x.to)), MAX_DEPTH - 1, 1);
+      if (t >= 0) attach(k, [t], service, MAX_DEPTH, 0);
+      else if (!topics.length) attach(k, c.members, i => nodes[i].tier === 'queue', MAX_DEPTH, 1);
+    }
+    if (!has('db').length) attach(k, c.members, i => nodes[i].tier === 'db', MAX_DEPTH, 2);
+  });
+  grow(MAX_MEMBERS);
 
   // Dışa açılan ağaç: her dala yaprak sayısı kadar açı düşer, çizgiler birbirini kesmez.
   const px = new Array<number>(n).fill(0), py = new Array<number>(n).fill(0);

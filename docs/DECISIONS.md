@@ -19826,3 +19826,15 @@ database çıksın." Yukarıdaki kaydın "Sayfa hep koyu" maddesi GEÇERSİZ.
   temada saydam durur ("transparan olabilir, beyaz olmasın"). Koyu yazılı logo koyu temada zor okunabilir; bilinen bedel.
 - **Kuyruk ve Kafka konusu hiç çizilmez** (2026-11-07 / 1931 kararı kalktı): sunucu `queue:` düğümünü ve iki yöndeki bağını seçmez, eski
   sürümün yazdığı anlık görüntüden de ayıklar. Özet kartındaki toplam Kafka mesaj hızı duruyor.
+
+## 2026-12-31 — Giriş gökyüzü: iş konuları görünür, log konuları hiç
+
+Operatör: "Bazı event driven Kafka ile ilgili servisler de var", ardından "Kafka operasyon mesajı gözüksün ama log geçiyorsa
+loginde olmasın". Yukarıdaki kaydın "Kuyruk ve Kafka konusu hiç çizilmez" maddesi GEÇERSİZ.
+
+- **Konu çizilir** (turkuaz, adı üzerine gelince): servis → konu → servis. Tüketici yönü de artık okunur; `topology_edges_5m`
+  bu kenarda konuyu EBEVEYN yazar, önceden servis sanılıp 300 servislik tavanı dolduruyordu.
+- **Adında "log" geçen konu ve bağları hiç çıkmaz** (`showTopic`). Tam iş sözcükleri (catalog, login, logout, dialog, logistics …)
+  log sayılmaz. Konusu bilinmeyen kuyruk (`queue:kafka@host`) da çizilmez: ilgisiz servisleri birbirine bağlardı.
+- Konular veri katmanının 60 yerinin en çok üçte birini alır.
+- **Her kümede, bağı varsa, en az bir veritabanı ve bir konu → servis zinciri** için yer ayrılır (`sky.ts`).

@@ -156,6 +156,8 @@ func TestProjectPoisonedSnapshotNeverEmitsRawIdentifiers(t *testing.T) {
 		{ID: "hhhhhhhhhh", Name: "Broker Host:9092", Tier: "queue", Weight: 0.5},
 		{ID: "iiiiiiiiii", Name: "ordersdb1", Tier: "db", Weight: 0.5},
 		{ID: "jjjjjjjjjj", Name: "orders.events", Tier: "queue", Weight: 0.5},
+		{ID: "kkkkkkkkkk", Name: "log.service", Tier: "queue", Weight: 0.5},
+		{ID: "llllllllll", Name: "kafka", Tier: "queue", Weight: 0.5},
 	}, Edges: []Edge{
 		{From: "aaaaaaaaaa", To: "bbbbbbbbbb", Weight: 1},
 		{From: "aaaaaaaaaa", To: "eeeeeeeeee", Weight: 1},
@@ -169,19 +171,19 @@ func TestProjectPoisonedSnapshotNeverEmitsRawIdentifiers(t *testing.T) {
 		if n.Weight < 0 || n.Weight > 1 {
 			t.Errorf("ağırlık 0..1 olmalı: %+v", n)
 		}
-		if n.Tier != "gw" && n.Tier != "bff" && n.Tier != "svc" && n.Tier != "db" {
+		if n.Tier != "gw" && n.Tier != "bff" && n.Tier != "svc" && n.Tier != "db" && n.Tier != "queue" {
 			t.Errorf("bilinmeyen katman çıkmamalı: %+v", n)
 		}
 	}
-	// Veritabanı adı geçer; eski sürümün yazdığı kuyruk düğümü hiç çıkmaz (operatör 2026-12-31).
+	// Veritabanı ve konu adı geçer; eski sürümün yazdığı log konusu ve güvensiz ad çıkmaz.
 	byID := map[string]Node{}
 	for _, n := range resp.Topology.Nodes {
 		byID[n.ID] = n
 	}
-	if byID["iiiiiiiiii"].Name != "ordersdb1" {
-		t.Errorf("db adı: %+v", byID["iiiiiiiiii"])
+	if byID["iiiiiiiiii"].Name != "ordersdb1" || byID["jjjjjjjjjj"].Name != "orders.events" {
+		t.Errorf("db/konu adı: %+v %+v", byID["iiiiiiiiii"], byID["jjjjjjjjjj"])
 	}
-	for _, id := range []string{"hhhhhhhhhh", "jjjjjjjjjj"} {
+	for _, id := range []string{"hhhhhhhhhh", "kkkkkkkkkk", "llllllllll"} {
 		if n, ok := byID[id]; ok {
 			t.Errorf("kuyruk düğümü çıkmamalı: %+v", n)
 		}

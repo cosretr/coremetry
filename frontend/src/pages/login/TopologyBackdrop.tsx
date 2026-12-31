@@ -10,7 +10,7 @@
 // Korunan operatör kararları:
 //  - üzerine gelince YALNIZ ad (kart ve tür satırı yok; v0.10.1949); bağlıların adı da yazılır (v0.10.2508)
 //  - açılış hareketi yok (v0.10.1938); adlar kartın altına girmez (v0.10.1943)
-//  - akan ışık Traces süre çizgisinin rengi, --orange (v0.10.1932); veritabanı mor (v0.10.1931); kuyruk / Kafka konusu YOK (2026-12-31)
+//  - akan ışık Traces süre çizgisinin rengi, --orange (v0.10.1932); veritabanı mor, Kafka konusu turkuaz (v0.10.1931); adında log geçen konu sunucudan hiç gelmez (2026-12-31)
 //  - tık bağlılara yıldız gönderir (v0.10.1973), 10 tık yörünge + yağmur, yıldız patlar (v0.10.1978 / 1989)
 //  - S R E kara delik + big bang (v0.10.1977); hepsi `prefers-reduced-motion`da da çalışır, çünkü uzak masaüstü
 //    animasyonu kapalı bildirir (v0.10.2150 / 2508). O kipte kendiliğinden hareket yok.
@@ -34,13 +34,13 @@ export interface BackdropGraph {
   star_names?: string[];
 }
 
-interface Colors { bg: string; strong: string; star: string; svc: string; db: string; flow: string; otel: string; label: string }
+interface Colors { bg: string; strong: string; star: string; svc: string; db: string; mq: string; flow: string; otel: string; label: string }
 
 function readColors(): Colors {
   return {
     bg: resolveVar('var(--bg0)'), strong: resolveVar('var(--text)'), label: resolveVar('var(--text2)'),
     // Gündüz zemininde yazı rengindeki yüzlerce nokta kir gibi durur: yıldız mavi.
-    star: resolveVar(isLightTheme(currentTheme()) ? 'var(--accent2)' : 'var(--text)'), svc: resolveVar('var(--accent2)'), db: resolveVar('var(--purple)'),
+    star: resolveVar(isLightTheme(currentTheme()) ? 'var(--accent2)' : 'var(--text)'), svc: resolveVar('var(--accent2)'), db: resolveVar('var(--purple)'), mq: resolveVar('var(--teal)'),
     flow: resolveVar('var(--orange)'), otel: resolveVar('var(--otel-blue)') || '#425cc7',
   };
 }
@@ -148,7 +148,7 @@ function drawFrame(ctx: CanvasRenderingContext2D, f: Frame): { pos: (Pt | null)[
     y: mod(c.y + f.panY + Math.cos(f.sway * 0.09 + g.cons[k].ph * 9) * 6 + hh, h + 2 * hh) - hh,
   });
   const inCon = (i: number) => g.nodes[i].con >= 0 && !!mid[g.nodes[i].con];
-  const tint = (i: number) => { const t = g.nodes[i].tier; return t === 'db' ? col.db : t === 'gw' ? col.strong : col.svc; };
+  const tint = (i: number) => { const t = g.nodes[i].tier; return t === 'db' ? col.db : t === 'queue' ? col.mq : t === 'gw' ? col.strong : col.svc; };
   const raw = g.nodes.map((nd, i) => { const c = inCon(i) ? mid[nd.con] : null; return c ? P(c.x + nd.cx * CON_W * K, c.y + nd.cy * CON_H * K) : at(nd); });
   const pos: (Pt | null)[] = raw.map((p, i) => {
     if (inCon(i)) return popState(f.gone.get(i), f.tSec) === null || seen(p.x, p.y, 3) < 0.05 ? null : p;
