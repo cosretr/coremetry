@@ -36,3 +36,10 @@ describe('loginStatusLine', () => {
       .toBe('1,300 services monitored · 4.2B spans stored · All operational');
   });
 });
+
+// 2026-12-31 — altbilgide "OpenTelemetrytabanlı" bitişik yazılıyordu: ek, bağlantının hemen ardına gelir.
+it('Türkçe altbilgi eki boşlukla, İngilizce eki tireyle başlar', async () => {
+  const [{ TR }, { EN }] = await Promise.all([import('@/lib/i18n.tr'), import('@/lib/i18n.en')]) as unknown as [{ TR: Record<string, string> }, { EN: Record<string, string> }];
+  expect(TR['ui.m.nativePlatform']).toBe(' tabanlı platform');
+  expect(EN['ui.m.nativePlatform']).toBe('-native platform');
+});

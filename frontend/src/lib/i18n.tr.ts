@@ -12019,7 +12019,7 @@ export const TR: Record<string, string> = {
   'ui.m.namespaceDetected': "{a} namespace bulundu",
   'ui.m.namespaces': "Namespace'ler",
   'ui.m.narratingTheRankedEvidence': "Kanıtlar özetleniyor…",
-  'ui.m.nativePlatform': "tabanlı platform",
+  'ui.m.nativePlatform': " tabanlı platform",
   'ui.m.neighborStat': "{n} çağrı · ort. {a} · p99 {b} · {c} hata",
   'ui.m.neighborStat_one': "{n} çağrı · ort. {a} · p99 {b} · {c} hata",
   'ui.m.neighborhood': "komşuluk",

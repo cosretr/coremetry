@@ -111,7 +111,7 @@ describe('satır metinleri', () => {
   it('bileşenler: ok + boyut + saat; boyut yoksa o parça düşer', () => {
     const at = new Date(2026, 10, 6, 20, 34).getTime();
     expect(componentsLine({ state: 'ok', checked_at: at, clickhouse_uncompressed_bytes: 4.2 * 1024 ** 4 }, t))
-      .toBe('Tüm bileşenler çalışıyor · ClickHouse 4.20 TiB · son kontrol 20:34');
+      .toBe('Tüm bileşenler çalışıyor · ClickHouse 4.6 TB · son kontrol 20:34');
     expect(componentsLine({ state: 'ok', checked_at: at }, t))
       .toBe('Tüm bileşenler çalışıyor · son kontrol 20:34');
   });

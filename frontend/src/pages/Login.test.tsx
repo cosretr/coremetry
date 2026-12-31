@@ -337,7 +337,7 @@ describe('Login — özet sütunu', () => {
     expect(aside!.textContent).toContain('47 sign-ins · CoSRE answered 61 questions');
     expect(aside!.textContent).not.toContain('rollouts tracked');
     expect(aside!.textContent).not.toContain('traces inspected');
-    expect(aside!.textContent).toContain('All components running · ClickHouse 4.20 TiB');
+    expect(aside!.textContent).toContain('All components running · ClickHouse 4.6 TB');
     expect(h.innerHTML).toContain('grid-cols-[420px_1fr]');
   });
 
