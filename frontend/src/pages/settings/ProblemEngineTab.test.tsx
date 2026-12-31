@@ -76,7 +76,7 @@ describe('ProblemEngineTab', () => {
   });
 
   it('kendisi bulsun anahtarı detect yazar', async () => {
-    m.mode.mockResolvedValue({ mode: 'shadow' });
+    m.mode.mockResolvedValue({ mode: 'shadow', detect: 'legacy' });
     m.report.mockResolvedValue({ ...REPORT, detect: 'legacy' });
     m.save.mockResolvedValue({ mode: 'shadow', detect: 'own' });
     const el = await mount();
@@ -87,6 +87,13 @@ describe('ProblemEngineTab', () => {
     await act(async () => { boxes(el)[1]!.click(); });
     await vi.waitFor(() => { expect(m.save.mock.calls[0]?.[0]).toEqual({ mode: 'shadow', detect: 'own' }); });
     await vi.waitFor(() => { expect(boxes(el)[1]!.getAttribute('aria-checked')).toBe('true'); });
+  });
+
+  it('seçim kaydedilmemişse motor kendisi bulur', async () => {
+    m.mode.mockResolvedValue({ mode: 'shadow' });
+    m.report.mockResolvedValue(REPORT);
+    const el = await mount();
+    await vi.waitFor(() => { expect(boxes(el)[1]?.getAttribute('aria-checked')).toBe('true'); });
   });
 
   it('motor kapanınca seçim korunur ve devre dışı kalır', async () => {

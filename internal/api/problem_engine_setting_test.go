@@ -77,7 +77,7 @@ func TestProblemEnginePutKeepsDetect(t *testing.T) {
 	if _, err := decodeProblemEnginePut([]byte(`{"mode":"shadow","detect":"both"}`)); !errors.Is(err, chstore.ErrProblemEngineDetect) {
 		t.Errorf("geçersiz detect: %v", err)
 	}
-	if got := problemEngineAudit(own, old, nil); got != `{"mode":"shadow","previous":"shadow","detect":"own","previousDetect":"legacy"}` {
+	if got := problemEngineAudit(own, old, nil); got != `{"mode":"shadow","previous":"shadow","detect":"own","previousDetect":"own"}` {
 		t.Errorf("audit %s", got)
 	}
 	if got := problemEngineAudit(own, old, gone); !strings.Contains(got, `"previousDetect":"okunamadı"`) {

@@ -15737,7 +15737,7 @@ export interface ProblemEngineOldRow {
 }
 export interface ProblemEngineSetting {
   mode: 'off' | 'shadow';
-  detect?: 'legacy' | 'own'; // yok = legacy
+  detect?: 'legacy' | 'own'; // yok = own
 }
 /** Motorun kendi ölçümünün kapsaması; yalnız detect own iken gelir. */
 export interface ProblemEngineCoverage {

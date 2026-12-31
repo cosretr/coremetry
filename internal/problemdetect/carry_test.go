@@ -363,8 +363,8 @@ func TestFaultEndedDuringHandover(t *testing.T) {
 	t.Error("kapanmadı")
 }
 
-// Mutlak kuralın olayı devirden sonra da Problem açmaz (karar 4).
-func TestPendingSurvivesHandover(t *testing.T) {
+// Mutlak kuralın olayı devirden sonra aynı kimlikle, Problem açarak sürer.
+func TestAbsoluteSurvivesHandover(t *testing.T) {
 	const from = 60
 	f := fault(fault(steady(600, 0.002, 1), -99999, 0, func(m *vmtest.Minute) { m.Absent = true }), from, 9999, broke(0.5))
 	_, d := setup(t, Options{}, http("fresh", f))
@@ -379,7 +379,7 @@ func TestPendingSurvivesHandover(t *testing.T) {
 	open := 0
 	for m := from + 30; m < from+400; m++ {
 		e := find(tick(t, d, m), "fresh", pc.MErr)
-		if e == nil || e.ID != id || e.Opens || e.State == pc.StClosed {
+		if e == nil || e.ID != id || !e.Opens || e.State == pc.StClosed {
 			t.Fatalf("dk %d: %q %+v", m, id, e)
 		}
 		if e.State == pc.StOpen {

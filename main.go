@@ -1548,8 +1548,8 @@ func main() {
 		// ayarındadır: varsayılan shadow; off'ta hiç okumaz
 		// (Ayarlar → Problem motoru, PUT /api/admin/problem-engine).
 		// detect=own iken servis, bağımlılık, kuyruk ve havuzu VM'den, iş yükünü
-		// Thanos'tan kendisi ölçer (varsayılan legacy: ikisine de hiç sormaz); bu
-		// yüzden vmSvc'nin kayıtlı ayarı yüklendikten sonra başlar.
+		// Thanos'tan kendisi ölçer (varsayılan; detect=legacy ikisine de hiç sormaz);
+		// bu yüzden vmSvc'nin kayıtlı ayarı yüklendikten sonra başlar.
 		store.LoadProblemEngine(ctx)
 		cfgRefresh.Add("problem-engine", func(ctx context.Context) error { store.LoadProblemEngine(ctx); return nil })
 		engineLeader := cache.NewLeaderHolder(lockImpl, problemengine.LockKey, cache.LeaderTTL(time.Minute))

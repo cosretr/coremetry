@@ -8,9 +8,9 @@ package chstore
 //	  shadow  VARSAYILAN: motor koşar, yalnız kendi iki blob'una yazar; problems, bildirim
 //	          ve liste değişmez
 //	  on      bu sürümde YOK: yazılamaz, saklı bulunursa varsayılan sayılır
-//	               + "detect":"legacy"|"own" (yok = legacy)
+//	               + "detect":"own"|"legacy" (yok = own)
 //	  legacy  olaylar eski dedektörlerden gelir; motor VictoriaMetrics'e hiç sormaz
-//	  own     servis, rota, bağımlılık ve kuyruk ölçülerini motor kendisi okur (§8b)
+//	  own     VARSAYILAN: servis, rota, bağımlılık ve kuyruk ölçülerini motor kendisi okur (§8b)
 //	problem_engine_shadow  iki motorun karşılaştırma raporu
 //	problem_engine_index   lider devrinde Problem kimliğini taşıyan dizin
 
@@ -54,18 +54,18 @@ var ErrProblemEngineDetect = errors.New("problem_engine: detect legacy ya da own
 // ProblemEngineSetting — ayar blobu.
 type ProblemEngineSetting struct {
 	Mode   string `json:"mode"`
-	Detect string `json:"detect,omitempty"` // boş = legacy
+	Detect string `json:"detect,omitempty"` // boş = own
 }
 
 // OwnDetect — SAF: motor metrikleri kendisi mi okuyor.
 func (c ProblemEngineSetting) OwnDetect() bool {
-	return c.Mode == ProblemEngineShadowMode && c.Detect == ProblemEngineDetectOwn
+	return c.Mode == ProblemEngineShadowMode && c.DetectName() == ProblemEngineDetectOwn
 }
 
-// DetectName — SAF: etkin kaynağın adı (boş = legacy).
+// DetectName — SAF: etkin kaynağın adı (boş = own).
 func (c ProblemEngineSetting) DetectName() string {
 	if c.Detect == "" {
-		return ProblemEngineDetectLegacy
+		return ProblemEngineDetectOwn
 	}
 	return c.Detect
 }
@@ -227,7 +227,7 @@ type ProblemEngineCoverage struct {
 
 	Queries    int   `json:"queries"` // bu dakikada harcanan VM isteği (üst sınırıyla sayılır)
 	DurationMs int64 `json:"durationMs"`
-	Pending    int   `json:"pending"` // onay bekleyen kuralın (karar 4, 10) açık olayı; Problem açmaz
+	Pending    int   `json:"pending"` // mutlak kuralın, olağanı henüz okunmamış serideki açık bulgusu; okunana dek Problem açmaz
 
 	Skipped []string `json:"skipped,omitempty"` // bütçeye ya da süreye sığmayan işler
 	Backoff []string `json:"backoff,omitempty"` // beklemedeki aileler

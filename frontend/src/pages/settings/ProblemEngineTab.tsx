@@ -61,7 +61,7 @@ function CoverageDetails({ c, at }: { c: ProblemEngineCoverage; at: number }) {
         { id: 'dropped', k: 'Sınırı aştığı için izlenmeyen endpoint', v: c.routesDropped + c.routesUnasked },
         { id: 'scan', k: 'Son tam tarama', v: c.routeScanAgeSec > 0 ? when(at - c.routeScanAgeSec * 1e9) : null },
         { id: 'queries', k: 'Son dakikadaki sorgu', v: c.queries },
-        { id: 'pending', k: 'Karar bekleyen bulgu', v: c.pending },
+        { id: 'pending', k: 'Geçmişi okununca karar verilecek bulgu', v: c.pending },
         { id: 'unmeasured', k: 'Ölçülemeyenler', v: c.unmeasured?.join('\n') },
         { id: 'skipped', k: 'Bu dakika atlananlar', v: c.skipped?.join('\n') },
         { id: 'errors', k: 'Hatalar', v: c.errors?.join('\n') },
@@ -105,7 +105,7 @@ function oldCell(r: ProblemEngineOldRow, col: ColumnDef<ProblemEngineOldRow>) {
 export function ProblemEngineTab() {
   const { mode, report, save } = useProblemEngine();
   const on = mode.data?.mode === 'shadow';
-  const own = mode.data?.detect === 'own';
+  const own = !!mode.data && mode.data.detect !== 'legacy';
   const r = report.data;
   const coverage = on && own && r?.detect === 'own' ? r.coverage : undefined;
   const tableState = <T,>(empty: string): DataTableStateInput<T> =>

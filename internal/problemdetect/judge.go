@@ -83,7 +83,8 @@ type episode struct {
 	chronic bool
 	peak    float64
 	fam     int  // olayı süren aile; −1 = devralındı, henüz bilinmiyor
-	pending bool // mutlak kural açtı: karar 4 onaylanana dek Problem açmaz
+	abs     bool // mutlak kural açtı (karar 4c); göreli taban gelene dek onunla yargılanır
+	pending bool // mutlak kural ateşledi ama olağan hâlâ okunuyor: o bitene dek yalnız kanıt
 	last    pc.Event
 	adopted int64              // devralındığı dakika; ilk ölçümde 0 olur
 	heir    bool               // devralındı: yükün ilk tabanı görülmedi
@@ -245,6 +246,7 @@ type reading struct {
 	pool     detect.Pool
 	base     float64
 	absolute bool
+	learning bool // mutlak kural: serinin geçmişi hâlâ okunuyor
 
 	// Örnek halkası olmayan kararlar (iş yükü, havuz, kesilen lag).
 	seen    bool   // bu dakika ölçüldü
@@ -339,11 +341,11 @@ func (d *Detector) judgeErr(v *view, r *run, hours []int64, out *[]pc.Event) (le
 			reads = append(reads, x)
 			continue
 		}
+		x.learning = !has && !b.errRead || has && !d.poolsDone(k, r.end)
 		if i == 0 {
-			learning = !has && !b.errRead || has && !d.poolsDone(k, r.end)
-			weak = !learning
+			learning, weak = x.learning, !x.learning
 		}
-		if open && !ep.pending { // göreli kuralla açıldı ya da devralındı
+		if open && !ep.abs { // göreli kuralla açıldı ya da devralındı
 			blind = true
 			continue
 		}
@@ -484,10 +486,9 @@ func classOf(measure string) pc.Class {
 	return pc.ClsSlow
 }
 
-// opensAlone — ölçü tek başına Problem açar mı. Lag kesilmesi karar 10'u bekler.
-func opensAlone(measure string) bool {
-	return measure != pc.MLoad && measure != pc.MPool && measure != pc.MLagCut
-}
+// opensAlone — ölçü tek başına Problem açar mı. Yük değişimi (karar 4a) ve havuz
+// doluluğu yalnız kanıttır.
+func opensAlone(measure string) bool { return measure != pc.MLoad && measure != pc.MPool }
 
 // track — kararı olay bölümüne işler. x nil: karar verilemedi; açık olay
 // ölçülemedi olarak taşınır, temiz sayılmaz.
@@ -507,7 +508,7 @@ func (d *Detector) track(key epKey, x *reading, r *run, out *[]pc.Event) {
 			start = detect.RunStart(time.Unix(r.end, 0), ringSize, x.v.Onset, 0)
 		}
 		ep.begin(key.name(), start)
-		ep.pending = x.absolute
+		ep.abs, ep.pending = x.absolute, x.absolute && x.learning
 		d.noteOpen(key, ep)
 	}
 	if x == nil || !x.lastOK() {
@@ -524,8 +525,8 @@ func (d *Detector) track(key epKey, x *reading, r *run, out *[]pc.Event) {
 		return
 	}
 	ep.fam, ep.seen, ep.adopted = x.fam, end, 0
-	if ep.pending && !x.absolute && x.v.Fire {
-		ep.pending = false
+	if ep.abs && x.v.Fire && (!x.absolute || ep.pending && !x.learning) {
+		ep.abs, ep.pending = x.absolute, false
 		d.noteOpen(key, ep)
 	}
 	e := key.event()
@@ -675,11 +676,12 @@ func (d *Detector) learning(key epKey, end int64) bool {
 	return false
 }
 
-// countPending — onay bekleyen kuralların (karar 4 ve 10) açık olayları.
+// countPending — olağanı henüz okunmamış serilerde mutlak kuralın bulguları:
+// okuma bitince Problem açar ya da kapanırlar.
 func (d *Detector) countPending(res *Result) {
 	ids := map[string]bool{}
-	for k, ep := range d.eps {
-		if ep.open && (ep.pending || k.measure == pc.MLagCut) {
+	for _, ep := range d.eps {
+		if ep.open && ep.pending {
 			ids[ep.id] = true
 		}
 	}

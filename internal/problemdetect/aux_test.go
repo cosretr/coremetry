@@ -269,6 +269,8 @@ func TestLag(t *testing.T) {
 	}
 }
 
+// Karar 10: lag serisi 10 dakika kesilir ve son lag > 0 ise açar; toplu iş
+// tüketicisinde ve birikmesi olmayan konuda açmaz.
 func TestLagCut(t *testing.T) {
 	const from = 40
 	cut := func(v float64) func(time.Time) (float64, bool) {
@@ -283,14 +285,11 @@ func TestLagCut(t *testing.T) {
 	for m := range from + 45 {
 		r := tick(t, d, m)
 		for _, e := range r.Events {
-			if e.Measure != pc.MLagCut || e.Entity != "queue:cart/a" || e.Opens || e.Peak != 50 {
+			if e.Measure != pc.MLagCut || e.Entity != "queue:cart/a" || !e.Opens || e.Peak != 50 {
 				t.Fatalf("dk %d: %+v", m, e)
 			}
 			if first == 0 {
 				first = m
-				if r.Coverage.Pending != 1 {
-					t.Errorf("karar bekleyen %d", r.Coverage.Pending)
-				}
 			}
 			closed = e.State == pc.StClean
 		}

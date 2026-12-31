@@ -63,6 +63,9 @@ func basePriority(evs []*Event) (prio, reason string) {
 		if e.Class == ClsUnavail {
 			return "P1", "erişilemezlik"
 		}
+		if e.Measure == MNameErr && opens(e) {
+			return "P1", "bir bağımlılığın adı çözülemiyor"
+		}
 		dep := isDep(e)
 		if e.Class == ClsError && !dep && e.Kind != "db" && e.Kind != "ext" {
 			if e.Failed >= p1Failed && e.Observed >= p1FailedRate {

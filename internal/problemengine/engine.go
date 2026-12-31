@@ -7,8 +7,9 @@
 // problem_engine_* blob'udur: Problem satırı, olay ve bildirim yazan hiçbir
 // yol yoktur (Writer arayüzü; test kilitler).
 //
-// Ayarda detect=own iken servis hata oranı ve yanıt süresini motorun kendi
-// dedektörü (problemdetect) verir; eski motorun aynı iki ailesi okunmaz.
+// Ayarda detect=own iken (varsayılan) servis, rota, bağımlılık ve kuyruk
+// ölçülerini motorun kendi dedektörü (problemdetect) verir; eski motorun aynı
+// aileleri okunmaz.
 package problemengine
 
 import (
@@ -144,8 +145,9 @@ type term struct {
 	failing  map[string]failing  // bağımlılık hatası: varlık + ham hedef → bittiği görülmemiş hata
 	owned    map[string]pc.Event // değişebilir kaynağın (ownedDetector ya da det) açık olayları
 	coverage *chstore.ProblemEngineCoverage
-	carry    problemdetect.Carry // dedektörün son başarılı tikinden
-	detErr   string              // günlüğe yazılmış son dedektör hatası
+	fatal    map[string]*fatalCount // çözülemeyen ad satırları (karar 6)
+	carry    problemdetect.Carry    // dedektörün son başarılı tikinden
+	detErr   string                 // günlüğe yazılmış son dedektör hatası
 
 	index  blobGate
 	shadow blobGate
@@ -412,6 +414,7 @@ func (e *Engine) read(ctx context.Context, t *term, own bool, now time.Time) (in
 			c.HoldLoad(append(t.hung.Open(), t.failingTargets(in.batch.Events[from:to], now)...))
 		}
 	}
+	t.fatalOpens(in.batch.Events, now)
 	t.markChronic(in.batch.Events, now)
 	in.partial = truncated || len(resolved) >= resolvedLimit
 
@@ -573,6 +576,7 @@ func (e *Engine) restore(ctx context.Context, t *term, in pc.Batch, now time.Tim
 		}
 		t.index.sum = digest(raw)
 		e.titles(ctx, idx)
+		t.inheritFatal(idx, in.Events)
 	}
 	var open []pc.Event // ölçülemeyenler de: çekirdek yalnız dizinde adı geçeni devralır
 	for _, ev := range in.Events {

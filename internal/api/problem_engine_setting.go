@@ -7,7 +7,7 @@ package api
 //	GET /api/admin/problem-engine/shadow   admin — son karşılaştırma raporu; yoksa null
 //	PUT /api/admin/problem-engine   admin — {"mode":"off|shadow","detect":"legacy|own"}; audit
 //	                                problem_engine.mode. detect yoksa kayıtlı değer korunur;
-//	                                kayıt okunamıyorsa yalnız "off" yazılır (detect legacy olur).
+//	                                kayıt okunamıyorsa yalnız "off" yazılır (detect boş kalır = own).
 //
 // Gölge kipi Problem listesini ve bildirimi değiştirmez; yalnız worker'da ek
 // okuma ve iki ayar satırı demektir. "on" bu sürümde yoktur, reddedilir. Worker
@@ -71,7 +71,7 @@ func decodeProblemEnginePut(body []byte) (chstore.ProblemEngineSetting, error) {
 
 // mergeProblemEnginePut — SAF: gövdede detect yoksa kayıtlı değer korunur.
 // Kayıtlı değer okunamadıysa korunacak şey bilinmez: yazılmaz. Kapatma bunun
-// dışındadır: bozuk satır motoru açık tutmasın; detect boş (legacy) yazılır.
+// dışındadır: bozuk satır motoru açık tutmasın; detect boş (own) yazılır.
 func mergeProblemEnginePut(in, stored chstore.ProblemEngineSetting, readErr error) (chstore.ProblemEngineSetting, error) {
 	if in.Detect != "" {
 		return in, nil

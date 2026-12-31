@@ -167,6 +167,8 @@ func sentence(e *Event) string {
 		return where + " hazır pod yok"
 	case e.Measure == MNodeNotReady:
 		return shortName(e.Entity) + " node'u hazır değil"
+	case e.Measure == MNameErr:
+		return where + " bir bağımlılığın adını çözemiyor"
 	case e.Measure == MHostService:
 		return where + " servis durdu"
 	case e.Measure == MOOM && e.Class == ClsError:

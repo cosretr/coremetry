@@ -402,7 +402,7 @@ Plan 2026-12-30, taban v1.0.20. Motor metrikleri kendisi okur ve §2 kurallarıy
 2. **Bu yüzden taban `ml_series`'ten okunmaz.** Tablodaki `svc_count` ve `svc_p50/p90` aynı kesik cevaplardan yazılıyor (`ml/trace_red.go` `agg.add`). Faz 2 tabanını kendisi, VM'den kurar.
 
 ### Anahtar
-`problem_engine` ayarına `detect` alanı eklenir: `legacy` ya da `own`. Boş ya da yok = `legacy`; başka değer reddedilir. `{"mode":"shadow"}` geçerli kalır, `on` yine reddedilir. PUT'ta `detect` yoksa kayıtlı değer korunur; kayıt okunamıyorsa yalnız `off` yazılır (`detect` legacy olur), `shadow` reddedilir. Denetim kaydına eski ve yeni değer yazılır. `own` değilken okuyucu hiç çağrılmaz: VM ve Thanos sorgusu 0 (test kilitler).
+`problem_engine` ayarına `detect` alanı eklenir: `legacy` ya da `own`. Boş ya da yok = `own` (karar 2026-12-31; önce `legacy`); açıkça `legacy` kaydedilmişse ona uyulur; başka değer reddedilir. `{"mode":"shadow"}` geçerli kalır, `on` yine reddedilir. PUT'ta `detect` yoksa kayıtlı değer korunur; kayıt okunamıyorsa yalnız `off` yazılır (`detect` boş kalır), `shadow` reddedilir. Denetim kaydına eski ve yeni değer yazılır. `own` değilken okuyucu hiç çağrılmaz: VM ve Thanos sorgusu 0 (test kilitler).
 `own` iken v2'nin devraldığı ailelerin eski olayı motora verilmez; kalan aileler (monitör, sonda, ES log, exception, `db-*`, `runtime:*`, kullanıcı kuralı, SLO, `self-*`) eskisi gibi gelir. Anahtar dönünce bellek sıfırlanır; devreden kaynağın açık olayları "kaynak değişti" nedeniyle kapanır.
 
 ### Metrik aileleri ve kurallar
@@ -450,14 +450,14 @@ Sorgu düştü, kesildi, kısmi geldi, beklemede, etiket yok ya da aile yok → 
 - **Arıza ayıklama, iki kat:** (1) o saatte aynı serviste P1 ya da P2 kayıt varsa gün atılır (eski çözülmüş Problemler + motorun kendi kapanışları); (2) medyan, kaçan tek kötü günü etkisiz bırakır. Ayıklama 3 günden az bırakırsa taban "zayıf" işaretlenir ve göreli kural çalışmaz.
 - Okuma: saat bitince `[1h]` pencereli tek anlık tur. Soğuk açılışta önce şimdiki ve sonraki saatin 1–7 gün öncesi `offset` ile okunur: 7 gün × 2 saat × ~5 sorgu = 70 sorgu. Sıra: şimdiki saatin 3 günü (15 sorgu), oynaklık (32), kalanı (55). Boş yer 2/dk ise yanıt süresi ~8 dk, hata oranı ~24 dk, tamamı ~50 dk sonra hazır olur (hesap).
 - **Oynaklık** (`detect.Spread`) 5 dakikalık havuzlardan; en az 250 havuz ister. Soğuk açılışta anlık sorguya 8 `offset` konur: 32 sorguda 256 havuz (~21 saat), sonra 3 güne kadar bellekte birikir. 1.300 servis × 2 ölçü × 8 = 20.800 seri; tavana sığmayan ailede `offset` sayısı düşer. O saatlerin tabanı henüz yoksa beklenen değer serinin kendi medyan oranından hesaplanır; arızalı saat atılır. 250'ye varmadan `Spread` 0 döner, yani kural düz Poisson olur ve oynak serviste fazla öter; bu sürede göreli hata kararı **verilmez**, seri "öğreniyor" sayılır.
-- Lider devri ve yeniden başlatma soğuk açılıştır: belleğe geri dönülür, blob'a yazılmaz; yalnız açık olayların tabanı devredilir (aşağıda, "Açık olayların devri"). Öğrenme bitene dek tabanı gelmeyen açık olaylar `StBlind` taşınır, yeni göreli olay açılmaz. Mutlak kural karar 4'e bağlıdır.
+- Lider devri ve yeniden başlatma soğuk açılıştır: belleğe geri dönülür, blob'a yazılmaz; yalnız açık olayların tabanı devredilir (aşağıda, "Açık olayların devri"). Öğrenme bitene dek tabanı gelmeyen açık olaylar `StBlind` taşınır, yeni göreli olay açılmaz. Mutlak kural bu sürede yalnız kanıt üretir.
 - Bellek (hesap): 1.300 servis × 168 × 16 B ≈ 3,5 MB; bağımlılık çifti tavanı 5.000 ≈ 10 MB. Tavana takılan çift sayılır.
 
 ### Temiz bağımlılık
 `Measured(çağıran, hedef, sınıf)` yalnız şu durumda doğrudur: çiftin istemci serisi son 5 dakikada en az 3 dakika ölçüldü, yükü ≥ 10 istek/dk, hedef `ResolveTarget` ile **tek** varlığa çözüldü ve sınıfın ölçüsü var (hata için `error_type` etiketi, yavaşlık için bucket). Biri eksikse "bilinmiyor". Yanlış "temiz" gerçek bağı reddeder, o yüzden kuşkuda "bilinmiyor" denir.
 
-### Karar bekleyen kurallar
-Karar 4 (mutlak kural, yük düşüşü, asılı servis) ve 10 (lag kesilmesi) onaylanmadan bu olaylar üretilir ama `Opens = false` gider ve raporda ayrı sayılır. OOM bugünkü gibi açar (karar 5). `-batch` serviste yük hiçbir yönde, lag kesilmesi hiçbir durumda açmaz; yüklem `IsBatchService`. Lag tabanı 1.000 kalır.
+### Karar 4, 5, 6 ve 10'un kuralları (onay 2026-12-31)
+Yük düşüşü tek başına açmaz; çağıranlar o hedefe hata alıyorsa servis erişilemezdir ve P1 açar (4a, 4b). Tabanı olmayan seride hata ≥ %20 ve 5 dakikada ≥ 30 başarısız istek açar (4c); serinin geçmişi hâlâ okunuyorsa (her lider değişiminde ilk dakikalar) bulgu yalnız kanıttır, okuma bitince ya açar ya kapanır. Mutlak kuralın açtığı arıza kendi tabanına girmez. Lag serisi 10 dakika kesilir ve son lag > 0 ise açar (10). OOM bugünkü gibi açar, CPU kısma yalnız kanıttır (5). Çözülemeyen ad (`UnknownHost`) 5 dakikada ≥ 3 oluşumla P1 açar, altı bilgi olayıdır; sayı eski kuralın ömür boyu sayacının dakikalık farkıdır, eski kural değişmez (6). `-batch` serviste yük hiçbir yönde, lag kesilmesi hiçbir durumda açmaz; yüklem `IsBatchService`. Lag tabanı 1.000 kalır.
 
 ### Dilimler (sırayla; her biri tek başına derlenir ve test edilir)
 1. **F2-1 Anahtar, okuyucu çekirdeği, servis düzeyi.** `detect` anahtarı; tavanlı VM metodu; bütçe, geri çekilme, halka; taban ve oynaklık; hata oranı, p50, p90, yük (yalnız kanıt). Mutlak kural `e2e`'den `detect`'e taşınır.
@@ -472,7 +472,7 @@ Kabul, her dilimde: sahte VM ile uçtan uca tik testi (dakikada ≤ 8 sorgu say�
 - 8 MiB ya da 40.000 seri aşılınca bölme hash ile değil, servis adının bir karakterine göre `regex` ile yapılır; adlar VM'den listelenir. Listede olmayan ad da tam bir gruba düşer.
 - Lider devrinde açık olaylar kimlik dizininden alınır (`varlık|ölçü|başlangıç dakikası`) ve başlıkta "yeniden ölçülüyor" denir. Dizinde öncelik yoktur; devralınan Problemin önceliği yeniden ölçülünce hesaplanır.
 - Arıza ayıklama eski motorun P1/P2 kayıtlarını gün gün okur. Bir gün 2.000 satır tavanına takılırsa liste hiç kullanılmaz, yalnız medyan kalır ve kapsama `incidentsUnknown` der.
-- Sahte VM'de 4 servisle öğrenme 17 dakikada bitti (test). Prod'daki süre ve yük ölçülmedi.
+- Sahte VM'de 4 servisle öğrenme 17, 1.400 servis × 2 bağımlılık × 2 rotayla 25 dakikada bitti; dakikada en çok 8 (ortalama 7,5) sorgu, tik ortancası 1,3 sn, en uzunu 2,7 sn (`fleet_test.go`; süreye sahte VM'in işi dahil, gerçek VM'in cevap süresi değil). Prod'daki süre ve yük ölçülmedi.
 
 **F2-2 uygulandı** (`problemdetect/{sources,dependency,saturation,workload}.go`, `problemcore/detect/fact.go`). Plandan sapanlar ve sınırlar:
 - `own` iken `dependency_error_rate`, `dependency_latency`, `svc_downstream_error`, `metric_kafka` ve `pod_oom` eski yoldan okunmaz. `metric_kafka`'nın "fetch kısıtlaması" kanıtı da bu kipte yoktur. `metric_pool` kanıtı yalnız kendi havuz olayımız olan serviste alınmaz.

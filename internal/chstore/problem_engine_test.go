@@ -228,12 +228,12 @@ func TestFitProblemEngineShadow(t *testing.T) {
 
 func TestProblemEngineDetect(t *testing.T) {
 	for raw, own := range map[string]bool{
-		`{"mode":"shadow"}`:                   false, // alanı olmayan eski kayıt
-		`{"mode":"shadow","detect":""}`:       false,
+		`{"mode":"shadow"}`:                   true, // alanı olmayan kayıt
+		`{"mode":"shadow","detect":""}`:       true,
 		`{"mode":"shadow","detect":"legacy"}`: false,
 		`{"mode":"shadow","detect":"own"}`:    true,
 		`{"mode":"off","detect":"own"}`:       false, // kapalı motor okumaz
-		``:                                    false,
+		``:                                    true,  // kayıt yok
 	} {
 		c, err := decodeProblemEngine([]byte(raw))
 		if err != nil || c.OwnDetect() != own {
