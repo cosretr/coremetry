@@ -2496,8 +2496,11 @@ export interface StackFramesResult {
   frames: StackFrameLink[];
 }
 
-// Kod yeri (2026-12-30) — Go: internal/api/code_origin.go. Kod gövdesi alanı yok.
-export interface CodeLinkInput { service: string; version: string; class: string; file: string; line: number }
+// Kod yeri (2026-12-30) — Go: internal/api/code_origin.go. Dosya, satır ve
+// sürüm gönderilmez: sunucu onları kayıtlı span'den okur.
+export interface CodeLinkInput { traceId: string; spanId: string }
+/** Kodun line. satırı ve ±1 komşusu; from ilk satırın numarası. */
+export interface CodeLinkCode { from: number; line: number; lines: string[] }
 export interface CodeLinkResult {
   /** devops.CodeOutcome; 'ok' iken url dolu. */
   outcome: string;
@@ -2514,6 +2517,9 @@ export interface CodeLinkResult {
   /** Depo eksik okundu, dosyaların tamamına bakılmadı. */
   capped: boolean;
   reason: string;
+  code: CodeLinkCode | null;
+  /** code null iken nedeni: devops.NoCode* (line, version, path, denied, read). */
+  noCode: string;
 }
 /** likely = uygulama öneki ayarlı ama hiçbir çerçeve tutmadı. */
 export interface StackOriginResult { frame: { class: string; method: string; file: string; line: number; likely: boolean } | null }

@@ -19546,7 +19546,7 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - Java, Scala, Groovy'de paketin tamamı tutmalı. .NET ve Kotlin'de sonu tutan dosya "doğrulanamadı" notuyla açılır.
 - "Kodu aç" yalnız tıklanınca DevOps'a gider ve var olan depo / sürüm zincirini kullanır (`devops.ResolveCodeOrigin`). Eşit iki aday varsa
   dosya seçilmez, söylenir.
-- Kod metni gösterilmez: v0.9.1254 kuralı yalnız CoSRE cevabının andığı satırlar için kalktı (2026-12-17). Burada göstermek operatör kararı bekler.
+- Kod metni gösterilmez. (2026-12-31'de değişti: hatanın satırı ve ±1 komşusu bütün rollere gösterilir.)
 ## 2026-12-29 — Herhangi bir metriğe alarm, dilim 1: arka uç
 - VictoriaMetrics'teki her metriğe sabit eşikli kural kurulabilir. Tanım `alert_rules.target_json` içinde yeni tür `vm_metric`; şema ve
   eski kurallar değişmedi. Varsayılan kural yok. Serbest PromQL yok: ad, `=` / `!=` süzgeç, avg / sum / max / min / rate, en çok 2 gruplama etiketi.
@@ -19639,3 +19639,12 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
   grup hâlâ mailin koşullarını taşıyorsa (P1, son 5 dk içinde görülmüş) ilk tik bir kez gönderir. Lider değişimi bir şey kaybettirmez. Metin aynıdır.
 - Soru kanal bildirimininkiyle aynı kapıya sorulur (`maintenanceSilenced`, şiddet `critical`): yalnız `warning` susturan pencere P1 mailini susturmaz;
   pencere listesi okunamazsa son bilinen liste geçerlidir. Kanalın geciken bildirimi ile mail birbirini "gönderildi" saymaz, ikisi de birer kez gider.
+
+## 2026-12-31 — Hatanın kod satırlarını bütün roller görür
+- Karar (operatör): "viewer rolü de görsün." "Kodu aç" tıklanınca hatanın satırı ve ±1 komşusu span ayrıntısında çizilir; sunucu dosyanın tamamını asla
+  dönmez, satır 400 karakterde kırpılır. Rol kapısı, audit ve önbellek duruşu aynı (kapı yok, satır yok, `no-store`).
+- İstemci yol seçemez: `POST /api/devops/code-link` yalnız trace ve span kimliği alır; servis, sürüm, dosya ve satır kayıtlı span'den çözülür. Eski uç bu
+  alanları istemciden alıyordu (yalnız link dönerdi). Önyüz etiketi ile sunucu aynı kuralı iki dilde taşır, ortak tablo `codeOriginCases.json`.
+- Satır yalnız yer kesinse gösterilir: çalışan sürümün commit'i bulundu, dizin tam tuttu, depo ağacı eksiksiz okundu, satır dosyada var ve boş değil.
+  Değilse nedeni yazılır, bağlantı kalır. Yolu telemetri gönderen belirlediği için yapılandırma ve sır dosyaları gösterilmez (`ClassifySourcePath`).
+- Satırlar çizilince DevOps sekmesi kendiliğinden açılmaz, düğme "DevOps'ta aç" olur. Satır yoksa eskisi gibi açılır.

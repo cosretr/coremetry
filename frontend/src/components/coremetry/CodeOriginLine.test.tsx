@@ -13,9 +13,9 @@ import { CodeOriginLine } from './CodeOriginLine';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const ATTRS = { 'code.function.name': 'com.example.OrderService.place', 'code.file.path': 'OrderService.java', 'code.line.number': '130' };
-const span = (p: Partial<SpanRow>) => ({ spanId: 's1', serviceName: 'orders', attributes: {}, resourceAttributes: {}, events: [], ...p }) as SpanRow;
+const span = (p: Partial<SpanRow>) => ({ traceId: 't1', spanId: 's1', serviceName: 'orders', attributes: {}, resourceAttributes: {}, events: [], ...p }) as SpanRow;
 const failed = (stack: string, spanId = 's1') => span({ spanId, events: [{ name: 'exception', timeNano: 1, attributes: { 'exception.stacktrace': stack } }] as SpanRow['events'] });
-const result = (p: Partial<CodeLinkResult>): CodeLinkResult => ({ outcome: 'ok', url: '', path: '', repo: 'orders', branch: 'release', version: '', commit: '', reason: '', uncertain: false, capped: false, ...p });
+const result = (p: Partial<CodeLinkResult>): CodeLinkResult => ({ outcome: 'ok', url: '', path: '', repo: 'orders', branch: 'release', version: '', commit: '', reason: '', uncertain: false, capped: false, code: null, noCode: '', ...p });
 
 let host: HTMLDivElement; let root: Root; let qc: QueryClient;
 const settle = async () => { for (let i = 0; i < 3; i++) await act(async () => { await new Promise(r => setTimeout(r, 5)); }); };
@@ -83,11 +83,11 @@ describe('CodeOriginLine', () => {
     for (const f of Object.values(api)) expect(f).not.toHaveBeenCalled();
   });
 
-  it('Kodu aç: sürümle sorar, açar, bağlantı düğmede kalır', async () => {
+  it('Kodu aç: yalnız kimlik gönderir, açar, bağlantı düğmede kalır', async () => {
     api.codeLink.mockResolvedValue(result({ url: 'https://scm.example.invalid/x', version: '1.4.2', commit: 'c0ffee0012345678' }));
     await show(span({ attributes: ATTRS, resourceAttributes: { 'container.image.tag': '1.4.2' } }));
     await click();
-    expect(api.codeLink.mock.calls[0][0]).toEqual({ service: 'orders', version: '1.4.2', class: 'com.example.OrderService', file: 'OrderService.java', line: 130 });
+    expect(api.codeLink.mock.calls[0][0]).toEqual({ traceId: 't1', spanId: 's1' });
     expect(window.open).toHaveBeenCalledWith('https://scm.example.invalid/x', '_blank', 'noopener,noreferrer');
     expect(host.querySelector('a')!.getAttribute('href')).toBe('https://scm.example.invalid/x');
     expect(host.textContent).toContain('Sürüm 1.4.2, commit c0ffee00.');
@@ -100,6 +100,12 @@ describe('CodeOriginLine', () => {
     [result({ outcome: 'tree-miss', capped: true }), 'orders deposu çok büyük, dosyaların tamamına bakılamadı.', 'The orders repository is too large to check every file.'],
     [result({ url: 'https://scm.example.invalid/x', uncertain: true }), 'Dosyanın tam yolu doğrulanamadı, başka bir dosya olabilir.', 'The full path of the file could not be confirmed, so it may be a different file.'],
     [result({ outcome: 'repo-not-found' }), 'Bu servisin deposu bulunamadı.', 'No repository was found for this service.'],
+    [result({ url: 'https://scm.example.invalid/x', noCode: 'version' }), 'Satırlar bu sürüm için doğrulanamadı', 'The lines could not be confirmed for this version'],
+    [result({ url: 'https://scm.example.invalid/x', noCode: 'path' }), 'Dosya kesin olarak doğrulanamadı', 'The file could not be confirmed for certain'],
+    [result({ url: 'https://scm.example.invalid/x', noCode: 'line' }), 'Satır numarası doğrulanamadı', 'The line number could not be confirmed'],
+    [result({ url: 'https://scm.example.invalid/x', noCode: 'denied' }), 'kaynak kod sayılmadığı için', 'does not count as source code'],
+    [result({ url: 'https://scm.example.invalid/x', noCode: 'read' }), 'Dosya okunamadı', 'The file could not be read'],
+    [result({ outcome: 'span-not-found' }), "Bu span'in kaydı bulunamadı.", 'The record of this span was not found.'],
     [result({ outcome: 'ambiguous' }), 'birden çok dosya var', 'several files with this name'],
     [result({ outcome: 'backend-error' }), 'Kod bağlantısı alınamadı.', 'Could not get the code link.'],
   ])('sonuç cümlesi TR + EN: $outcome', async (r, trText, enText) => {
@@ -111,6 +117,27 @@ describe('CodeOriginLine', () => {
     expect(host.textContent).toContain(enText);
     expect(host.textContent).toContain('Code location: ');
     expect(vi.mocked(window.open).mock.calls.length).toBe(r.url ? 1 : 0);
+  });
+
+  it('kod satırları: hata satırı vurgulu, yeni sekme kendiliğinden açılmaz', async () => {
+    api.codeLink.mockResolvedValue(result({
+      url: 'https://scm.example.invalid/x', path: 'src/OrderService.java', version: '1.4.2', commit: 'c0ffee0012345678',
+      code: { from: 129, line: 130, lines: ['    var o = load(id);', '    throw new IllegalStateException();', '  }'] },
+    }));
+    await show(span({ attributes: ATTRS }));
+    expect(host.querySelector('pre')).toBeNull();
+    await click();
+    expect([...host.querySelectorAll('.cm-md-code-no')].map(e => e.textContent)).toEqual(['129', '130', '131']);
+    const hl = host.querySelectorAll('.cm-md-code-line.hl');
+    expect(hl.length).toBe(1);
+    expect(hl[0].textContent).toContain('throw new IllegalStateException();');
+    expect(hl[0].textContent).toContain('İşaretli satır:');
+    expect(host.querySelector('.cm-md-code-file')!.textContent).toBe('src/OrderService.java:129-131');
+    expect(window.open).not.toHaveBeenCalled();
+    expect(host.querySelector('a')!.textContent).toBe("DevOps'ta aç");
+    act(() => setUserLang('en'));
+    expect(host.querySelector('a')!.textContent).toBe('Open in DevOps');
+    expect(host.textContent).toContain('Highlighted line:');
   });
 
   it('istek düşerse düz cümle', async () => {

@@ -12,7 +12,7 @@ import { CopyButton } from './CopyButton';
 import { HlText, ChainFlow } from '@/components/ai/HlText'; // v0.10.2374
 import { splitChain } from '@/components/ai/callChain';
 import { splitListLabel } from '@/components/ai/listLabel';
-import { t, tf, useCatalogs, useLang } from '@/lib/i18n';
+import { t, tf, useCatalogs, useLang, type Lang } from '@/lib/i18n';
 // RenderedMarkdown — a deliberately small markdown renderer extracted
 // from the old Notebook page (v0.7.0, when Notebook was replaced by
 // Runbooks). Handles the subset operators actually use in incident
@@ -203,7 +203,9 @@ export function codeLineMark(l: string): { text: string; hl: boolean } {
 //     «kaynak penceresi» etiketi (uzantı sezgisi; DTO alanı dilim 2).
 //   - STACK KATLAMA: ≥6 kareli çit ilk N kareyi gösterir (N en derin
 //     uygulama karesini kapsar), kalanı DisclosureButton ile açılır.
-export function CodeBlock({ lang, lines, anatomy }: { lang: string; lines: string[]; anatomy?: boolean }) {
+//   - `ui`: blok model cevabı değil, sayfanın kendi parçasıysa (Kod yeri)
+//     sayfanın dili ve işaretli satırın ekran okuyucu adı.
+export function CodeBlock({ lang, lines, anatomy, ui }: { lang: string; lines: string[]; anatomy?: boolean; ui?: { lang: Lang; markLabel: string } }) {
   const [open, setOpen] = useState(false);
   const split = anatomy ? splitHeader(lines) : { ref: null, headerText: null, body: lines };
   const { ref, headerText, body } = split;
@@ -219,7 +221,7 @@ export function CodeBlock({ lang, lines, anatomy }: { lang: string; lines: strin
   // geç gelirse useCatalogs yeniden çizer.
   const pageLang = useLang();
   useCatalogs();
-  const uiLang = anatomy ? 'tr' : pageLang;
+  const uiLang = ui?.lang ?? (anatomy ? 'tr' : pageLang);
   const plain = ((ref ? [`// ${ref.path}:${ref.from}-${ref.to}`] : headerText ? [`// ${headerText}`] : []) as string[])
     .concat(gutter ? gutterLines(body).map(g => g.text) : body.map(l => codeLineMark(l).text)).join('\n');
   const res = resourceLabel(ref?.path, uiLang);
@@ -239,7 +241,7 @@ export function CodeBlock({ lang, lines, anatomy }: { lang: string; lines: strin
         {rows.map((m, k) => (
           <span key={k} className={m.hl ? 'cm-md-code-line hl' : 'cm-md-code-line'}>
             {gutter && <span className="cm-md-code-no" aria-hidden="true">{m.no ?? ''}</span>}
-            {m.hl && <span className="sr-only">{t('ui.t.errorLine', uiLang)} </span>}
+            {m.hl && <span className="sr-only">{ui?.markLabel ?? t('ui.t.errorLine', uiLang)} </span>}
             {m.text}{'\n'}
           </span>
         ))}

@@ -396,6 +396,8 @@ func TestTelemetryReadConnCallSurface(t *testing.T) {
 		"db_table_usage.go": true,
 		// v1.0.2 (başlık süzgeci) — SAF telemetri: spans (zaman sınırlı, LIMIT 500).
 		"trace_column_lookup.go": true,
+		// 2026-12-31 (Kod yeri) — SAF telemetri: spans'te tek span (zaman sınırlı, LIMIT 1).
+		"trace_span.go": true,
 		// TAŞINMAZ ÜÇÜNCÜ SINIF: sysstats.go + cluster.go system.* okuyor.
 		// Bunlar NODE-LOKAL tablolar; RoundRobin'e verilirse disk/utilizasyon
 		// panelleri her çağrıda BAŞKA node'u raporlar (SQL konsolunun in-order
