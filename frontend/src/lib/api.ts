@@ -2646,8 +2646,8 @@ export const api = {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ service, stack, ...(version ? { version } : {}) }), signal,
     }),
-  // Kod yeri (2026-12-30): kurulu mu (ağ yok), tek kod yerinin depo linki
-  // (yalnız tıklanınca), stack izinin ilk uygulama çerçevesi (ağ yok).
+  // Kod yeri (2026-12-30): kurulu mu (ağ yok), span'in depo linki ve kod
+  // satırları (yalnız tıklanınca), stack izinin ilk uygulama çerçevesi (ağ yok).
   codeLinkStatus: (signal?: AbortSignal) => request<{ configured: boolean }>(`/api/devops/code-link`, { signal }),
   codeLink: (b: CodeLinkInput) => request<CodeLinkResult>(`/api/devops/code-link`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b),

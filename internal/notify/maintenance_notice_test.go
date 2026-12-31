@@ -282,12 +282,11 @@ func TestMaintenanceNoticeNotSent(t *testing.T) {
 	}
 }
 
-// Kayıt yalnız AÇILIŞ için: yükselme ve çözülme yazmaz.
-func TestMaintenanceNoticeOnlyOpenings(t *testing.T) {
+// Çözülme kayıt yazmaz (yükselme: maintenance_escalation_test.go).
+func TestMaintenanceNoticeNotForResolved(t *testing.T) {
 	r := newMaintRig(t)
 	n := r.attach(New(nil))
 	r.wins = []chstore.MaintenanceWindow{r.window(-time.Hour, time.Hour)}
-	r.open(n, WithRefire(context.Background()), holdProblem("yukselme", time.Hour))
 	res := holdProblem("cozulen", time.Hour)
 	res.Status = "resolved"
 	r.open(n, context.Background(), res)

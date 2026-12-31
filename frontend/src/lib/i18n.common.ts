@@ -514,7 +514,7 @@ export const EN_EAGER: Record<string, string> = {
   'std.m.err.fromRequired': 'from is required and must be before to',
   'std.m.err.serviceRequired': 'service is required',
   'std.m.err.serviceName': 'service name is required',
-  'std.m.err.codeLinkParams': 'service and either class or file are required',
+  'std.m.err.codeLinkParams': 'traceId and spanId are required',
   'std.m.err.logBackendOff': 'the log backend is not configured',
   'std.m.err.logBackendNone': 'there is no log backend',
   'std.m.err.clusterMax': 'cluster can be at most {n} characters',

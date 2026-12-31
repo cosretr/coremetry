@@ -69,7 +69,7 @@ func (n *Notifier) prepareAlertView(ctx context.Context, p chstore.Problem) cont
 	}
 	view := &alertView{Life: life, Thread: th, Std: std, Now: now}
 	if r := maintReleaseOf(ctx); r != nil {
-		view.Maint, _ = maintNote(r.m.Kind)
+		view.Maint, _ = maintNote(r.m)
 	}
 	return withAlertView(ctx, view)
 }

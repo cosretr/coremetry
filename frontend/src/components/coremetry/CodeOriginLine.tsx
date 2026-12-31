@@ -1,11 +1,11 @@
 import { ExternalLink } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
+import { CodeBlock, dedent } from '@/components/Markdown';
 import { codeLocationFromAttrs, codeLocationLabel, codeLocationTitle, spanStack } from '@/lib/codeOrigin';
 import { useCodeLink, useCodeLinkConfigured, useStackOrigin } from '@/lib/queries';
-import { runningVersion } from '@/lib/runningVersion';
 import { appLinkKind, openSafeLink } from '@/lib/safeAppPath';
 import { tf, useLang, useT } from '@/lib/i18n';
-import type { CodeLinkResult, SpanRow } from '@/lib/types';
+import type { CodeLinkCode, CodeLinkResult, SpanRow } from '@/lib/types';
 
 // CodeOriginLine — 2026-12-30: span'i üreten kodun yeri, tek satır.
 //
@@ -13,7 +13,9 @@ import type { CodeLinkResult, SpanRow } from '@/lib/types';
 // stack izinin ilk uygulama çerçevesi ("Hatanın çıktığı yer"). İkisi de yoksa
 // satır HİÇ çizilmez. DevOps'a yalnız "Kodu aç" tıklanınca gidilir; bulunan
 // adres düğmede gerçek bağlantı olarak kalır (açılır pencere engellense de çalışır).
-// Kod metni gösterilmez: tarayıcıya kod göndermek ayrı operatör kararı.
+// 2026-12-31: cevap hatanın satırını ve ±1 komşusunu taşır; satır kesinse altta
+// çizilir ve yeni sekme kendiliğinden açılmaz. Kesin değilse satır yok, nedeni
+// yazılır, sayfa DevOps'ta açılır. Dosyayı sunucu span'den bulur.
 //
 // Çağıran `key={spanId}` verir: tıklama sonucu başka span'e taşınmaz.
 
@@ -26,7 +28,27 @@ const FAIL_KEY: Partial<Record<string, string>> = {
   'empty-tree': 'codeOrigin.fail.file',
   ambiguous: 'codeOrigin.fail.ambiguous',
   deadline: 'codeOrigin.fail.deadline',
+  'span-not-found': 'codeOrigin.fail.span',
 };
+const NO_CODE_KEY: Partial<Record<string, string>> = {
+  line: 'codeOrigin.noCode.line',
+  version: 'codeOrigin.noCode.version',
+  path: 'codeOrigin.noCode.path',
+  denied: 'codeOrigin.noCode.denied',
+  read: 'codeOrigin.noCode.read',
+};
+
+function CodeLines({ path, code }: { path: string; code: CodeLinkCode }) {
+  const lang = useLang();
+  const tr = useT();
+  const lines = dedent(code.lines).map((l, i) => `${code.from + i === code.line ? '>>> ' : ''}${code.from + i}| ${l}`);
+  return (
+    <div data-testid="span-code-lines">
+      <CodeBlock lang={/\.(\w+)$/.exec(path)?.[1] ?? ''} anatomy ui={{ lang, markLabel: tr('codeOrigin.markedLine') }}
+        lines={[`// ${path}:${code.from}-${code.from + code.lines.length - 1}`, ...lines]} />
+    </div>
+  );
+}
 
 function LinkNote({ r }: { r: CodeLinkResult }) {
   const lang = useLang();
@@ -42,6 +64,7 @@ function LinkNote({ r }: { r: CodeLinkResult }) {
         : r.version ? tf('codeOrigin.ref.versionMissing', lang, { v: r.version, branch })
           : tf('codeOrigin.ref.versionUnknown', lang, { branch })}
       {r.uncertain && ` ${tr('codeOrigin.ref.uncertain')}`}
+      {NO_CODE_KEY[r.noCode] && ` ${tr(NO_CODE_KEY[r.noCode]!)}`}
     </span>
   );
 }
@@ -61,12 +84,13 @@ export function CodeOriginLine({ span, linksOn }: {
   if (!loc) return null;
 
   const open = () => link.mutate(
-    { service: span.serviceName, version: runningVersion(span.resourceAttributes), class: loc.class, file: loc.file, line: loc.line },
-    { onSuccess: r => { openSafeLink(r.url, () => {}); } },
+    { traceId: span.traceId, spanId: span.spanId },
+    { onSuccess: r => { if (!r.code) openSafeLink(r.url, () => {}); } },
   );
   const url = link.data && appLinkKind(link.data.url) === 'external' ? link.data.url : '';
-  const label = <>{tr('codeOrigin.open')}<ExternalLink aria-hidden="true" /></>;
+  const label = <>{tr(link.data?.code ? 'codeOrigin.openRepo' : 'codeOrigin.open')}<ExternalLink aria-hidden="true" /></>;
   return (
+    <>
     <div className="kiosk-span__facts items-center" data-testid="span-code-origin">
       <span>
         <b>{fromAttrs ? tr('codeOrigin.label') : tr(stackQ.data?.frame?.likely ? 'codeOrigin.errorLabelLikely' : 'codeOrigin.errorLabel')}:</b>{' '}
@@ -78,5 +102,7 @@ export function CodeOriginLine({ span, linksOn }: {
       {link.data && <LinkNote r={link.data} />}
       {link.isError && <span role="status">{tr('codeOrigin.fail.other')}</span>}
     </div>
+    {link.data?.code && <CodeLines path={link.data.path} code={link.data.code} />}
+    </>
   );
 }

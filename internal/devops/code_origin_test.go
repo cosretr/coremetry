@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -81,7 +82,10 @@ func TestResolveCodeOrigin(t *testing.T) {
 			!strings.Contains(got.URL, "version=GBrelease") || !strings.Contains(got.URL, "line=130") {
 			t.Fatalf("%+v", got)
 		}
-		// Dosya İÇERİĞİ hiç istenmez.
+		if got.Code != nil || got.NoCode != NoCodeVersion {
+			t.Fatalf("sürüm bilinmiyor: satır gösterilmez: %+v", got)
+		}
+		// Gösterilmeyecek dosyanın içeriği istenmez.
 		for _, r := range f.reqs {
 			if strings.Contains(r, "CardService") {
 				t.Fatalf("dosya içeriği istendi: %s", r)
@@ -143,4 +147,85 @@ func TestResolveCodeOrigin(t *testing.T) {
 			t.Fatalf("%+v", got)
 		}
 	})
+}
+
+func TestOriginNoCode(t *testing.T) {
+	ok, bad := &Revision{Verified: true}, &Revision{Version: "9.9"}
+	const java = "/src/main/java/com/example/A.java"
+	for _, c := range []struct {
+		name   string
+		rev    *Revision
+		m      OriginMatch
+		capped bool
+		path   string
+		line   int
+		want   string
+	}{
+		{"kesin", ok, OriginExact, false, java, 3, ""},
+		{"satır yok", ok, OriginExact, false, java, 0, NoCodeLine},
+		{"sürüm bilinmiyor", nil, OriginExact, false, java, 3, NoCodeVersion},
+		{"sürüm eşleşmedi", bad, OriginExact, false, java, 3, NoCodeVersion},
+		{"dizinin sonu tuttu", ok, OriginPartial, false, java, 3, NoCodePath},
+		{"yalnız dosya adı", ok, OriginNameOnly, false, java, 3, NoCodePath},
+		{"ağaç eksik okundu", ok, OriginExact, true, java, 3, NoCodePath},
+		{"sır dosyası", ok, OriginExact, false, "/deploy/.env", 3, NoCodeDenied},
+		{"yapılandırma", ok, OriginExact, false, "/src/main/resources/application.yml", 3, NoCodeDenied},
+		{"ayar kodu", ok, OriginExact, false, "/app/settings.py", 3, NoCodeDenied},
+	} {
+		if got := originNoCode(c.rev, c.m, c.capped, c.path, c.line); got != c.want {
+			t.Errorf("%s: %q, istenen %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestOriginSnippet(t *testing.T) {
+	long := strings.Repeat("ş", sourceLineMaxRunes+50)
+	for _, c := range []struct {
+		name, body string
+		line, from int
+		want       []string
+	}{
+		{"orta", "a\nb\nc\nd\n", 3, 2, []string{"b", "c", "d"}},
+		{"ilk satır", "a\nb\nc\n", 1, 1, []string{"a", "b"}},
+		{"son satır, CRLF", "a\r\nb\r\nc\r\n", 3, 2, []string{"b", "c"}},
+		{"dosyada yok", "a\nb\n", 3, 0, nil},
+		{"boş satır", "a\n  \nc\n", 2, 0, nil},
+		{"boş dosya", "", 1, 0, nil},
+		{"satır yok", "a\n", 0, 0, nil},
+		{"uzun satır kırpılır", long, 1, 1, []string{long[:2*sourceLineMaxRunes] + " …"}},
+		{"kesik dosyanın yarım satırı", "a\n" + strings.Repeat("x", fileBodyCap), 2, 0, nil},
+	} {
+		got := originSnippet(c.body, c.line)
+		if (got == nil) != (c.want == nil) {
+			t.Errorf("%s: %+v", c.name, got)
+			continue
+		}
+		if got != nil && (got.From != c.from || got.Line != c.line || !slices.Equal(got.Lines, c.want)) {
+			t.Errorf("%s: %+v", c.name, got)
+		}
+	}
+}
+
+// Satırlar yalnız çalışan sürümün commit'inden okunur; dosya okunamazsa link kalır.
+func TestResolveCodeOriginSnippet(t *testing.T) {
+	f, svc, _ := revisionFixture(t)
+	const p = "/src/main/java/com/example/card/CardService.java"
+	f.files[p] = javaFile("com.example.card", "CardService", 400, 246)
+	ask := func(line int) CodeOriginLink {
+		return svc.ResolveCodeOrigin(context.Background(), "shop-core-service-prod", PinRead{}, CodeLocation{Class: "com.example.card.CardService", Line: line}, "release.20260817.1")
+	}
+	got := ask(246)
+	if got.Code == nil || got.Code.From != 245 || len(got.Code.Lines) != 3 || !strings.Contains(got.Code.Lines[1], "HostException") || got.NoCode != "" {
+		t.Fatalf("%+v", got)
+	}
+	if v := f.itemVersions; len(v) != 1 || !strings.HasPrefix(v[0], "commit:c0ffee") {
+		t.Fatalf("dosya commit'ten okunmalı: %v", v)
+	}
+	if got := ask(9000); got.Code != nil || got.NoCode != NoCodeLine || got.URL == "" {
+		t.Fatalf("satır dosyada yok: %+v", got)
+	}
+	delete(f.files, p)
+	if got := ask(246); got.Outcome != CodeOK || got.URL == "" || got.Code != nil || got.NoCode != NoCodeRead {
+		t.Fatalf("dosya okunamadı: %+v", got)
+	}
 }

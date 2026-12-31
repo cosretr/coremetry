@@ -526,7 +526,7 @@ func (n *Notifier) SendProblemAlert(ctx context.Context, p chstore.Problem) {
 	// 1h window don't hammer CH.
 	if n.maintenanceSilenced(ctx, p.Service, p.Severity) {
 		log.Printf("[notify] maintenance window active — skipping channel fan-out: %s · %s", p.Service, p.RuleName)
-		n.holdForMaintenance(ctx, p) // açılışsa pencere bitince bildirilir (maintenance_notice.go)
+		n.holdForMaintenance(ctx, p) // açılış ya da yükselmeyse pencere bitince bildirilir (maintenance_notice.go)
 		return
 	}
 	// Acknowledged — operator already saw this problem and
@@ -1398,6 +1398,9 @@ func composeAltEmailH(fromHeader string, to []string, subject, plain, htmlBody s
 // birebir eski kalır — zayıf bir tahmini alarm mailine basmak yanlış
 // yönlendirir (dürüstlük ilkesi: emin değilsek susarız).
 func (n *Notifier) hypothesisForMail(ctx context.Context, p chstore.Problem) *chstore.RootCauseHypothesis {
+	if n.store == nil {
+		return nil
+	}
 	rc, err := n.store.GetHypothesis(ctx, "problem", p.ID)
 	if err != nil || rc == nil {
 		return nil

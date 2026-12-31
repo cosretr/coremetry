@@ -15,9 +15,12 @@ import (
 // Zincir AYNI: ResolveRepo → resolveProject → sourceChain (dal + ağaç, sürüm →
 // commit). Burada eklenen tek şey ağaçta eşleme kuralı.
 //
-// Aynı duruşlar: kod GÖVDESİ okunmaz ve dönmez; "Kodu da incele" sayaçları
-// (RecordCodeOutcome) kıpırdamaz; katalog pini okunamazsa fail-closed.
-// Eşleme TAHMİN ETMEZ: aynı iyilikte iki dosya varsa CodeOriginAmbiguous.
+// Aynı duruşlar: "Kodu da incele" sayaçları (RecordCodeOutcome) kıpırdamaz;
+// katalog pini okunamazsa fail-closed. Eşleme TAHMİN ETMEZ: aynı iyilikte iki
+// dosya varsa CodeOriginAmbiguous.
+//
+// 2026-12-31: yer KESİNSE satır ±1 de döner (originSnippet), dosyanın tamamı
+// asla. Kesin değilse satır yok, nedeni NoCode'da; link yine döner.
 
 // CodeOriginAmbiguous — ağaçta aynı derecede uyan birden çok dosya var.
 const CodeOriginAmbiguous CodeOutcome = "ambiguous"
@@ -45,6 +48,67 @@ type CodeOriginLink struct {
 	Capped bool
 	// Reason — teknik gerekçe (kod içermez, PAT'tan arındırılmış).
 	Reason string
+	// Code — kod satırları; nil ise neden NoCode'da.
+	Code   *CodeSnippet
+	NoCode string
+}
+
+// CodeSnippet — Line ve ±originSnippetRadius komşusu; From ilk satırın numarası.
+type CodeSnippet struct {
+	From  int
+	Line  int
+	Lines []string
+}
+
+const originSnippetRadius = 1
+
+// NoCode* — dosya bulundu ama satır gösterilmiyor.
+const (
+	NoCodeLine    = "line"    // satır bilinmiyor, dosyada yok ya da boş
+	NoCodeVersion = "version" // çalışan sürümün commit'i kesin değil: satır kaymış olabilir
+	NoCodePath    = "path"    // dosyanın o dosya olduğu kesin değil
+	NoCodeDenied  = "denied"  // kaynak kod değil (yapılandırma, sır)
+	NoCodeRead    = "read"    // dosya okunamadı
+)
+
+// originNoCode — SAF: satırlar neden gösterilemez ("" = dosya okunabilir).
+// Yol span özniteliğinden gelir, onu telemetri gönderen herkes yazabilir:
+// yapılandırma ve sır dosyaları kaynak okuma listesiyle elenir.
+func originNoCode(rev *Revision, m OriginMatch, capped bool, p string, line int) string {
+	if ok, _ := ClassifySourcePath(p); !ok {
+		return NoCodeDenied
+	}
+	switch {
+	case line <= 0:
+		return NoCodeLine
+	case rev == nil || !rev.Verified:
+		return NoCodeVersion
+	case m != OriginExact || capped: // eksik okunan ağaçta eşit aday görülmemiş olabilir
+		return NoCodePath
+	}
+	return ""
+}
+
+// originSnippet — SAF: satır ve ±1 komşusu; satır dosyada yoksa ya da boşsa nil
+// (o satırda hata çıkmış olamaz).
+func originSnippet(body string, line int) *CodeSnippet {
+	body, truncated := trimTruncatedBody(body, fileBodyCap)
+	lines := strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n")
+	if n := len(lines); truncated || lines[n-1] == "" { // yarım kalan ya da sondaki boş parça
+		lines = lines[:n-1]
+	}
+	if line <= 0 || line > len(lines) || strings.TrimSpace(lines[line-1]) == "" {
+		return nil
+	}
+	from, to := max(line-originSnippetRadius, 1), min(line+originSnippetRadius, len(lines))
+	out := &CodeSnippet{From: from, Line: line}
+	for _, l := range lines[from-1 : to] {
+		if r := []rune(l); len(r) > sourceLineMaxRunes {
+			l = string(r[:sourceLineMaxRunes]) + " …"
+		}
+		out.Lines = append(out.Lines, l)
+	}
+	return out
 }
 
 // originClass — SAF: iç sınıf, tür parametresi ve dil ayraçları soyulmuş sınıf.
@@ -161,7 +225,7 @@ func originAffinity(p, ext, pkg, fileDir string, modulePath bool) (OriginMatch, 
 	return OriginPartial, sc
 }
 
-// ResolveCodeOrigin — kod yeri → DevOps dosya linki. Ağa yalnız depo çözülünce çıkar.
+// ResolveCodeOrigin — kod yeri → DevOps dosya linki ve satırları. Ağa yalnız depo çözülünce çıkar.
 func (s *Service) ResolveCodeOrigin(ctx context.Context, service string, pin PinRead, loc CodeLocation, version string) CodeOriginLink {
 	cfg := s.CurrentSettings()
 	var out CodeOriginLink
@@ -216,5 +280,16 @@ func (s *Service) ResolveCodeOrigin(ctx context.Context, service string, pin Pin
 	}
 	out.Uncertain = match == OriginPartial || (match == OriginNameOnly && sc.capped)
 	out.Outcome, out.Path = CodeOK, strings.TrimPrefix(p, "/")
+	if out.NoCode = originNoCode(sc.rev, match, sc.capped, p, loc.Line); out.NoCode != "" {
+		return out
+	}
+	body, err := sc.fetch(ctx, p)
+	if err != nil {
+		out.NoCode = NoCodeRead
+		return out
+	}
+	if out.Code = originSnippet(body, loc.Line); out.Code == nil {
+		out.NoCode = NoCodeLine
+	}
 	return out
 }

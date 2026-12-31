@@ -8,6 +8,7 @@ package chstore
 //
 //	id            "nmw:" + problemId + ":" + heldAt (kapanış yalnız kendi kaydını kapatır)
 //	              incident / exception: "nmx:" + tür + ":" + kimlik + ":" + heldAt
+//	              Problem yükselmesi:   "nmx:escalation:" + problemId + ":" + heldAt
 //	owner_id      ""                    (sistem satırı)
 //	page          "notify-maintenance"  (genel /api/views yazamaz)
 //	name          "pending"             ("" = sonuçlandı, mezar taşı)
@@ -16,6 +17,7 @@ package chstore
 //
 // İki önek: v1.0.25 yalnız "nmw:" okur ve her satırı Problem sanır; bulamadığı
 // Problem'in kaydını kapatırdı. Yeni türler ona görünmez, onun kayıtları aynen okunur.
+// Yükselme kaydını v1.0.26 ve sonrası da tanımaz (kimlik tutmaz): açılış sanıp göndermez.
 //
 // notification_log işareti seçilmedi: pencere haftalarca sürebilir ve bekleyen
 // küme 30 sn'de bir okunur; burada yalnız bekleyenler okunur. Mezar taşlarını
@@ -34,7 +36,8 @@ const NotifyMaintenancePage = "notify-maintenance"
 
 const (
 	notifyMaintenancePrefix     = "nmw:"
-	notifyMaintenanceKindPrefix = "nmx:" // incident / exception
+	notifyMaintenanceKindPrefix = "nmx:" // incident / exception / yükselme
+	notifyMaintenanceEscalation = "escalation"
 	// notifyMaintenanceRows — liste ve süpürmenin ortak satır koşulu.
 	notifyMaintenanceRows = `(startsWith(id, '` + notifyMaintenancePrefix + `') OR startsWith(id, '` + notifyMaintenanceKindPrefix + `'))`
 	// maintenanceNoticeListMax — bir okumada en çok bekleyen (en eskiler önce).
@@ -50,7 +53,7 @@ const (
 	maintenanceSweepMax = 1000
 )
 
-// MaintenanceNotice — açılış bildirimi pencere yüzünden atlanan bir kayıt.
+// MaintenanceNotice — bildirimi (açılış ya da yükselme) pencere yüzünden atlanan bir kayıt.
 type MaintenanceNotice struct {
 	ProblemID string `json:"problemId"` // bildirim kimliği (Problem.ID)
 	HeldAt    int64  `json:"heldAt"`    // atlanma anı (unix ns)
@@ -62,6 +65,9 @@ type MaintenanceNotice struct {
 	// Lowered — P1 kaydı, grup P2 iken bırakıldı: P2 kendi kimliğiyle ayrı kayıt,
 	// bu kayıt yalnız grubun yeniden P1 olmasını bekler. Satır kimliğine girmez.
 	Lowered bool `json:"lowered,omitempty"`
+	// Escalated — atlanan açılış değil, açık bir Problem'in yükselmesi (Kind "").
+	// Pencere bitince yalnız hâlâ P1 ise bildirilir.
+	Escalated bool `json:"escalated,omitempty"`
 }
 
 // Fresh — SAF: atlanma, gecikmiş replika okumasını kesin saymayacak kadar yeni mi.
@@ -72,8 +78,8 @@ func (m MaintenanceNotice) Fresh(now time.Time) bool {
 // Notified — SAF: lastSend (0 = yok) bu açılışı zaten bildirmiş mi. Ölçü yalnız
 // atlanma anıdır, StartedAt DEĞİL: kimliği sabit Problem'lerde (ölümcül
 // exception, küme) StartedAt önceki açılışlardan eski olabilir ve onların
-// gönderimi bu açılışı bildirilmiş gösterirdi. Pencereden önce bildirilmiş
-// Problem'in penceredeki yükselmesi zaten kayıt yazmaz (notify.WithRefire).
+// gönderimi bu açılışı bildirilmiş gösterirdi. Yükselme kaydında da aynı ölçü:
+// Problem'in pencereden önceki bildirimi yükselmeyi bildirmiş sayılmaz.
 func (m MaintenanceNotice) Notified(lastSend int64) bool {
 	return lastSend > 0 && lastSend >= m.HeldAt
 }
@@ -88,15 +94,21 @@ func maintenanceNoticeFromRow(id, owner, name, page, query string) (MaintenanceN
 		return MaintenanceNotice{}, false
 	}
 	switch m.Kind {
-	case "", NotifyKindIncident, NotifyKindException:
+	case "":
 		return m, true
+	case NotifyKindIncident, NotifyKindException:
+		return m, !m.Escalated
 	}
 	return MaintenanceNotice{}, false
 }
 
 func maintenanceNoticeID(m MaintenanceNotice) string {
-	if m.Kind != "" {
-		return notifyMaintenanceKindPrefix + m.Kind + ":" + m.ProblemID + ":" + strconv.FormatInt(m.HeldAt, 10)
+	kind := m.Kind
+	if kind == "" && m.Escalated {
+		kind = notifyMaintenanceEscalation
+	}
+	if kind != "" {
+		return notifyMaintenanceKindPrefix + kind + ":" + m.ProblemID + ":" + strconv.FormatInt(m.HeldAt, 10)
 	}
 	return notifyMaintenancePrefix + m.ProblemID + ":" + strconv.FormatInt(m.HeldAt, 10)
 }
@@ -242,6 +254,20 @@ func MaintenanceNoticeVerdict(m MaintenanceNotice, p *Problem, silenced bool, no
 		return MaintenanceNoticeDrop
 	}
 	return MaintenanceNoticeSend
+}
+
+// MaintenanceEscalationVerdict — SAF: yükselme kaydının kararı. Açılışınkinin
+// aynısı; ayrıca Problem hâlâ P1 değilse bildirilmez. Satır gecikmiş replikadan
+// yükselmeden önceki hâliyle gelmiş olabilir: kayıt yeniyken beklenir.
+func MaintenanceEscalationVerdict(m MaintenanceNotice, p *Problem, priority string, silenced bool, now time.Time) string {
+	v := MaintenanceNoticeVerdict(m, p, silenced, now)
+	if v != MaintenanceNoticeSend || priority == "P1" {
+		return v
+	}
+	if m.Fresh(now) {
+		return MaintenanceNoticeWait
+	}
+	return MaintenanceNoticeDrop
 }
 
 // maintenanceSweepListSQL — bütün sürümleri boş adlı ve eski kimlikler. FINAL

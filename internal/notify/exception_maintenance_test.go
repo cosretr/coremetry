@@ -547,7 +547,7 @@ func TestMaintenanceMixedKinds(t *testing.T) {
 func TestMaintSummaryTexts(t *testing.T) {
 	for want, c := range map[string]maintCounts{
 		"6 Problem": {problems: 6}, "7 hata": {exceptions: 7}, "4 Problem ve 3 hata": {problems: 4, exceptions: 3},
-		"4 Problem, 2 incident ve 3 hata": {4, 2, 3},
+		"4 Problem, 2 incident ve 3 hata": {problems: 4, incidents: 2, exceptions: 3},
 	} {
 		if c.String() != want {
 			t.Errorf("%q, want %q", c.String(), want)
