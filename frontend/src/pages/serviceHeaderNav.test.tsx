@@ -130,7 +130,7 @@ describe('v0.10.1320 — servis başlığı kaynağı', () => {
   });
 
   it('Problems rozeti yalnız açık problem > 0 iken; sayı bundle problemlerinden', () => {
-    expect(page).toContain("problems.filter(p => p.status === 'open').length");
+    expect(page).toContain("problems.filter(p => p.status !== 'resolved').length");
     expect(head).toContain('{openProblems > 0 && <span className="badge b-err">{openProblems}</span>}');
     // Anomali sayısı yok (sayfada veri yok); başlıkta RED sayısı yok (v0.9.211).
     expect(head).not.toMatch(/info\??\.(errorRate|p99|rps|throughput)/);

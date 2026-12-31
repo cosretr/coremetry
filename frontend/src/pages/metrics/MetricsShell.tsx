@@ -10,7 +10,7 @@
 // okunur ve URL'den silinir (replace) — `?mq=`, `?tab=promql&promql=`
 // (CoSRE kanıt çipi), `?metric=` (Overview kapısı; S3: artık burada açılır),
 // `?editor=0` (Keşif).
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Topbar } from '@/components/Topbar';
@@ -51,20 +51,29 @@ export function MetricsShell() {
 
   const raw = sp.get(MX_PARAM);
   const model = useMemo<MxModel>(() => decodeMx(raw) ?? defaultMxModel(), [raw]);
-  const setModel = (next: MxModel) => {
+  // Tek tıkla sorgu değişimi (`push`) yeni geçmiş adımıdır: tarayıcı Geri önceki
+  // sorguyu getirir. Yazma ve süzgeç düzenlemesi aynı kaydı günceller.
+  const setModel = (next: MxModel, opts?: { push?: boolean }) => {
+    const push = !!opts?.push && encodeMx(next) !== encodeMx(model);
     setSearchParams(prev => {
       const p = new URLSearchParams(prev);
       const enc = encodeMx(next);
       if (enc === '{}') p.delete(MX_PARAM); else p.set(MX_PARAM, enc);
       return p;
-    }, { replace: true });
+    }, { replace: !push });
   };
   const tab = sp.get('tab') === 'discover' ? 'discover' : 'query';
-  const setTab = (t: string) => setSearchParams(prev => {
-    const p = new URLSearchParams(prev);
-    if (t === 'discover') p.set('tab', 'discover'); else p.delete('tab');
-    return p;
-  }, { replace: true });
+  // Sekme basışı ve odağı aynı seçimi iki kez bildirebilir: tek geçmiş adımı.
+  const askedTab = useRef(tab); askedTab.current = tab;
+  const setTab = (t: string) => {
+    if (t === askedTab.current) return;
+    askedTab.current = t;
+    setSearchParams(prev => {
+      const p = new URLSearchParams(prev);
+      if (t === 'discover') p.set('tab', 'discover'); else p.delete('tab');
+      return p;
+    });
+  };
 
   const trial = parseMetricSource(sp.toString());
   const capsQ = useQuery({

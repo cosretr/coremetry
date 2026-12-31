@@ -8,6 +8,7 @@
 // kararı 2026-09-18: "SLO üstte yazmasın, varsa problem veya exception
 // gözüksün"), anomali satırları varsayılan dışarıda ("∿ Anomalies" düğmesi
 // zaten var). Sıra sunucunun sırası (P1 → P2 → P3, sonra son görülme).
+import { FROM_LIST, type ListOriginState } from './backToList';
 import type { InboxItem } from './types';
 import { anomalyRowHref } from './anomalyHref';
 
@@ -173,9 +174,10 @@ export function withInboxDetail(prev: URLSearchParams, param: InboxDetailParam, 
  *  — Ctrl/⌘/orta tık yeni sekme, "bağlantıyı kopyala" aynı hedef. Adresler
  *  bugünküyle AYNI: tam sayfa `o.href` (push; incident'te kuyruğa geri dönüş
  *  durumu), yerinde detay `withInboxDetail`in yazdığı kuyruk adresi
- *  (`replace`). 'none' → null: satır açılmaz, link / işaret / el imleci yok.
+ *  (2026-12-31: push, `FROM_LIST` durumuyla: tarayıcı Geri ve "← Problems"
+ *  listeye döner, lib/backToList). 'none' → null: satır açılmaz, link / işaret / el imleci yok.
  *  `pathname` + `search` = şu anki kuyruk adresi (useLocation). */
-export interface InboxRowLink { to: string; replace: boolean; state?: IncidentBackState }
+export interface InboxRowLink { to: string; replace: boolean; state?: IncidentBackState | ListOriginState }
 export function inboxRowLink(o: InboxRowOpen, pathname: string, search: string): InboxRowLink | null {
   if (o.to === 'page') {
     return {
@@ -186,7 +188,7 @@ export function inboxRowLink(o: InboxRowOpen, pathname: string, search: string):
   }
   if (o.to === 'detail') {
     const qs = withInboxDetail(new URLSearchParams(search), o.param, o.id).toString();
-    return { to: qs ? `${pathname}?${qs}` : pathname, replace: true };
+    return { to: qs ? `${pathname}?${qs}` : pathname, replace: false, state: FROM_LIST };
   }
   return null;
 }

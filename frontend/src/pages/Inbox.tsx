@@ -9,6 +9,8 @@ import { HelpTip } from '@/components/coremetry/HelpTip'; // liste şablonu K29 
 import { Link, useLocation, useNavigate, useSearchParams, Navigate } from 'react-router';
 import { ProblemSourceBreakdownEntry } from '@/components/coremetry/problems/ProblemSourceBreakdown'; // v0.10.2478
 import { anomalyEventHref } from '@/lib/anomalyHref';
+import { useBackToList } from '@/lib/backToList'; // 2026-12-31 — tarayıcı Geri
+import { useStripNotifySrc } from '@/lib/notifySrc';
 import { Topbar } from '@/components/Topbar';
 import { useInbox, useServicesMetadata, useProblemGraphSummary } from '@/lib/queries';
 import { tsCompact, tsLong, fmtAgoNs, rowClickHandlers } from '@/lib/utils';
@@ -32,7 +34,6 @@ import { ExportButton } from '@/components/coremetry/ExportButton';
 // sayfa detayına açılır; eski ?item= linkleri oraya yönlendirilir.
 import {
   isInboxExcFamily, inboxRowOpen, inboxRowLink, inboxItemIdTarget, incidentBackState, readInboxDetail, withInboxDetail,
-  type InboxDetailParam,
 } from '@/lib/inboxHref';
 // v0.9.837 (operator-reported) — "Alert rules" bölümü Exceptions
 // sayfasından buraya taşındı: alert kuralları triage kuyruğunun
@@ -133,6 +134,7 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
     : incidentsOn ? KIND_DEFAULT : KIND_DEFAULT_RETIRED;
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  useStripNotifySrc(); // bildirim bağlantısı /problems'ten buraya yönlenir; ?src=notify ölçümden sonra silinir
   // Arama kutusunun ref'i. `/` artık ListPage'in arama yuvasından (data-shortcut-search) gelir;
   // useDataTable'a ref verilmez (C3: tek sahip). Detay açıkken kuyruk gizli: GlobalShortcuts
   // görünmeyen kutuyu atlar, yani eski "detayda searchRef yok" kuralı aynen sağlanır.
@@ -373,15 +375,16 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
   // row navigates to its full page (/incident?id=, readable top since this
   // release), carrying the queue URL so its back link returns here. Bulk
   // checkboxes and keyboard j/k + Enter are unchanged.
-  // Tam sayfa detayı aç / kapat — tek yazıcı, replace:true, yabancı
-  // parametreler (süzgeçler, ?env=) korunur; ?item= ve diğer detay silinir.
-  const openDetail = (param: InboxDetailParam, id: string | null) =>
-    setSearchParams(prev => withInboxDetail(prev, param, id), { replace: true });
+  // Tam sayfa detaydan dönüş (2026-12-31): listeden açıldıysa bir adım geri
+  // (lib/backToList), yoksa parametre silinir; yabancı parametreler (süzgeçler,
+  // ?env=) korunur, ?item= ve diğer detay silinir.
+  const backToList = useBackToList(problemParam,
+    () => setSearchParams(prev => withInboxDetail(prev, 'problem', null), { replace: true }));
   // v0.10.1414 (tablo satırları gerçek link) — kararın BAĞLANTI hâli
   // (lib/inboxHref inboxRowLink): başlık hücresi <Link to replace state>,
   // satırın boş yeri rowClickHandlers, klavye Enter/o (onOpen) aynı hedef.
   // Adresler değişmedi: tam sayfa push (incident'te kuyruğa geri dönüş
-  // durumu), yerinde detay withInboxDetail'in kuyruk adresi (replace).
+  // durumu), yerinde detay withInboxDetail'in kuyruk adresi (2026-12-31: push).
   const rowLinkOf = (it: InboxItem) => inboxRowLink(inboxRowOpen(it), location.pathname, location.search);
   // v0.10.2481 — Problem satırının sinyalleri yerinde (kapalı başlar; ilk
   // açılışta yüklenir, kapatınca DOM'da gizli kalır → tekrar istek yok).
@@ -1340,7 +1343,7 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
                 </tr>
                 {signalsOf(it) && expand.wasOpened(it.id) && (
                   <ProblemSignalsRow id={`ib-sig-${it.id}`} open={expand.isOpen(it.id)} problemId={it.problem!.id}
-                    service={it.service} href={link?.to ?? null} colSpan={dt.shownColumns.length + 1} />
+                    service={it.service} href={link?.to ?? null} state={link?.state} colSpan={dt.shownColumns.length + 1} />
                 )}
                 </Fragment>
                 );
@@ -1373,7 +1376,7 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
             id={problemParam}
             isAdmin={isAdmin}
             backLabel={tn('nav.inbox')}
-            onBack={() => openDetail('problem', null)}
+            onBack={backToList}
           />
         </>
       )}

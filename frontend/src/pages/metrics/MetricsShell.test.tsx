@@ -12,7 +12,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, useLocation } from 'react-router';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { decodeMx } from '@/lib/metricsExplorer/model';
 
@@ -69,7 +69,8 @@ import { MetricsShell } from './MetricsShell';
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 let loc = '';
-function Loc() { const l = useLocation(); loc = l.search; return null; }
+let nav: ReturnType<typeof useNavigate>;
+function Loc() { const l = useLocation(); loc = l.search; nav = useNavigate(); return null; }
 
 beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); m.promql = []; m.hist = []; m.fail400 = false; });
 afterEach(() => { act(() => root?.unmount()); host?.remove(); document.body.innerHTML = ''; });
@@ -214,6 +215,29 @@ describe('MetricsShell', () => {
     const conv = [...document.querySelectorAll('button')].find(b => b.textContent === "Convert to builder")!;
     expect(conv.disabled).toBe(true);
     expect(document.body.textContent).toContain("A WITH template cannot be shown in the builder");
+  });
+
+  // 2026-12-31 — tek tıkla sorgu değişimi ve sekme yeni geçmiş adımıdır.
+  it('Geri: sekme değişimi ve kod koşusu geri alınır', async () => {
+    const mx = encodeURIComponent(JSON.stringify({ md: 'c', c: 'sum(up)' }));
+    await mount(`/metrics?mx=${mx}&range=1h`);
+    const first = decodeMx(new URLSearchParams(loc).get('mx'))!.code;
+    const ta = document.querySelector('textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(ta, 'sum(down)');
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const run = [...document.querySelectorAll('button')].find(b => /^(Run|Çalıştır)/.test(b.textContent ?? ''))!;
+    await act(async () => { run.click(); });
+    expect(decodeMx(new URLSearchParams(loc).get('mx'))!.code).toBe('sum(down)');
+    const tab = [...document.querySelectorAll<HTMLElement>('[role="tab"]')][1];
+    await act(async () => { tab.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })); tab.click(); });
+    expect(new URLSearchParams(loc).get('tab')).toBe('discover');
+    await act(async () => { void nav(-1); });
+    expect(new URLSearchParams(loc).has('tab')).toBe(false);
+    expect(decodeMx(new URLSearchParams(loc).get('mx'))!.code).toBe('sum(down)');
+    await act(async () => { void nav(-1); });
+    expect(decodeMx(new URLSearchParams(loc).get('mx'))!.code).toBe(first);
   });
 
   it('yalnız formül görünürken (hata oranı) boş bir Sonuç paneli çizilmez', async () => {

@@ -98,7 +98,7 @@ const ROWS: InboxItem[] = [
 function Loc() {
   const l = useLocation();
   const st = l.state as { backTo?: string } | null;
-  return <div data-loc={l.pathname + l.search} data-back={st?.backTo ?? ''} />;
+  return <div data-loc={l.pathname + l.search} data-back={st?.backTo ?? ''} data-key={l.key} />;
 }
 
 let host: HTMLDivElement | null = null;
@@ -157,6 +157,20 @@ describe('Problems kuyruğu — satır tıkı nereye açılır', () => {
     expect(anyDrawer(el)).toBeNull();
     expect(queueHidden(el)).toBe(true);
     expect(row(el, 'High error rate')).toBeTruthy(); // gizli ama DOM'da
+  });
+
+  // 2026-12-31 — detay yeni geçmiş adımıdır; "← Problems" o adımı geri alır.
+  it('listeden açılan detayın geri düğmesi liste kaydına döner (çift kayıt yok)', async () => {
+    const el = await mount();
+    const key = () => el.querySelector('[data-loc]')?.getAttribute('data-key');
+    const list = key();
+    act(() => { row(el, 'High error rate').click(); });
+    await settle();
+    expect(key()).not.toBe(list);
+    act(() => { (el.querySelector('[data-host="problem"] button') as HTMLButtonElement).click(); });
+    await settle();
+    expect(params(el).has('problem')).toBe(false);
+    expect(key()).toBe(list);
   });
 
   it('anomali satırı: /anomalies/:id tam sayfaya gider (C1, v0.10.1770)', async () => {

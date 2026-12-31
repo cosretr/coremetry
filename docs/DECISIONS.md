@@ -19764,3 +19764,17 @@ Yalnız Faz 1: `/logs` değişmez. Tasarım: `docs/plans/server-logs-table-spec.
 - Yer: Logs "Sıfırla" ve "Dışa aktar" açıkta; Clusters "Tüm kolonlar" tablonun üstünde; ayar formlarında Kaydet sağda; Runbook'ta Kaydet hep
   görünür ve Sil'den ayrı; boş SLO / Runbook / Pano ekranında oluşturma düğmesi; SQL ifadesinde Trace'ler grubun sonunda.
 - Dokunulmayan: Hatalar sayfaları, "Runbook AI" (kapalı Teknik kanıtta, v0.10.2127), Pano'da Sil'in yeri (v0.9.1006).
+
+## 2026-12-31 — Problem bağlantısı, üstlenilen Problem, tarayıcı Geri, şüpheli bağlantısı, kısa geçmiş (operatör onayı)
+
+- **`/problems?problem=<id>` → `/inbox?problem=<id>`** (replace, öteki parametreler kalır; `?exc=` varsa o kazanır). Bildirim bağlantıları aynı adresi
+  yazar. Parametresiz `/problems` (Hatalar) değişmedi; oradaki ikinci Problem detayı kalktı (`lib/problemsRedirect`).
+- **Üstlenilen (acknowledged) Problem açıktır:** servis, pod ve endpoint sayfalarında başlık, sekme sayacı, nokta ve tablo onu sayar; tablo
+  kimin ilgilendiğini yazar. Sunucu tek durum süzdüğü için servis başına iki okuma.
+- **Tarayıcı Geri:** v0.10.1032'de ertelenen madde onaylandı. Problems satırı, cluster kartı, Metrics'te tek tıkla sorgu değişimi ve sekme yeni
+  geçmiş adımıdır; yazma ve süzgeç düzenlemesi replace kalır. "← Problems", "← Clusters" ve Esc, detay listeden açıldıysa o adıma döner,
+  değilse parametreyi siler (`lib/backToList`).
+- **Olası neden:** şüphelinin adı kendi sayfasına (problem penceresiyle) gider; başka servisse "Ne yapılabilir"in ilk satırı da odur.
+  Sayfası olmayan şüpheli (veritabanı, kuyruk, dış metrik) düz metindir.
+- **Kısa geçmiş:** deploy ve rollout satırlarını `/api/annotations`'tan kendisi okur (başlangıçtan 30 dk önce, en çok 24 saat sonrasına dek);
+  5 satır sınırı "Tespit edildi"yi düşürmez. Ağır kök neden okuması kapalı "Teknik kanıt"ta kalır.

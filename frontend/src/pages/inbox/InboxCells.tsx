@@ -239,7 +239,7 @@ export function graphClusterSummary(c: InboxCluster, t: (k: string, v: Record<st
 // Yalnız sunucu katladıysa (S4 açık) gelir; kapalıyken satırda hiçbir şey
 // çizilmez. Her üye kendi Problem detayına açılır (katlanan satır erişilebilir
 // kalır). Kapalı <details>: satır yüksekliği değişmez.
-export function GraphClusterMembers({ cluster, hrefOf }: { cluster?: InboxCluster; hrefOf: (problemId: string) => { to: string; replace?: boolean } | null }) {
+export function GraphClusterMembers({ cluster, hrefOf }: { cluster?: InboxCluster; hrefOf: (problemId: string) => { to: string; replace?: boolean; state?: unknown } | null }) {
   const lang = useLang();
   if (!cluster || cluster.members.length < 2) return null;
   return (
@@ -251,7 +251,7 @@ export function GraphClusterMembers({ cluster, hrefOf }: { cluster?: InboxCluste
           const label = `${m.name}${m.title ? ` · ${m.title}` : ''}`;
           return (
             <li key={m.problemId} data-testid="pg-cluster-member">
-              {l ? <Link to={l.to} replace={l.replace} className="cell-link">{label}</Link> : label}
+              {l ? <Link to={l.to} replace={l.replace} state={l.state} className="cell-link">{label}</Link> : label}
               {m.priority ? ` · ${m.priority}` : ''}
               {m.owner ? ` · ${tf('pg.owner', lang)}` : m.link ? ` · ${m.link}` : ''}
               {m.late ? ` · ${tf('pg.late', lang)}` : ''}

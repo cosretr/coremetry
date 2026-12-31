@@ -28,11 +28,11 @@ export function healthFromServer(h: string | null | undefined): HealthLevel | un
   return undefined;
 }
 
-/** SAF: Problem listesinden seviye — yalnız `status === 'open'` olanlar sayılır. */
+/** SAF: Problem listesinden seviye — açık ve üstlenilmiş (acknowledged) olanlar sayılır. */
 export function healthFromProblems(ps: ReadonlyArray<{ status?: string; severity?: string }>): HealthLevel {
   let warn = false;
   for (const p of ps) {
-    if (p.status !== 'open') continue;
+    if (p.status !== 'open' && p.status !== 'acknowledged') continue;
     if (p.severity === 'critical') return 'critical';
     warn = true;
   }

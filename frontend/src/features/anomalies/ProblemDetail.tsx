@@ -43,7 +43,9 @@ import { ProblemEventTimeline, ProblemEventEvidence } from './ProblemEventTimeli
 import { ProblemRequestsSection } from './ProblemRequestsSection'; // v0.10.2380 — başarılı / başarısız istek
 import { breakdownCapable } from '@/lib/problemBreakdown'; // v0.10.2388 — "Hata nerede" yüklemi (bölüm tembel)
 import { ProblemGraphSection, ProblemOriginLine, ProblemFrequentChip, ProblemRepeatSection } from './ProblemGraphSection'; // v0.10.2275 — entity grafı gölge bağları; v0.10.2279 köken satırı
-import type { ExceptionGroup, ExceptionGroupState, Problem, ProblemStandard, RolloutEvidence } from '@/lib/types';
+import { historyChanges, splitHistory, useProblemHistory } from './problemHistory'; // 2026-12-31 — kısa geçmiş kendi okur
+import { causeTarget } from './causeTarget';
+import type { AnnotationItem, ExceptionGroup, ExceptionGroupState, Problem, ProblemStandard, RolloutEvidence } from '@/lib/types';
 import { Button } from '@/components/ui/Button';
 import { LinkButton } from '@/components/ui'; // v0.10.2529 — "tümü ▸" (ExceptionPodsPanel deseni)
 import { DataTableState, type DataTableStateStaticProps } from '@/components/ui/DataTable'; // v0.10.977 (T12, P-2)
@@ -989,16 +991,33 @@ function claimIdentity(user: { email?: string; username?: string } | null | unde
 
 // ProblemTimelineList — v0.10.2127 (S7): "Problem timeline" satırları tek
 // yerde; sağ sütunun "Kısa geçmiş"i ilk `limit` satırı (en çok 5), Teknik
-// kanıttaki tam liste hepsini çizer. Rollout satırları kök neden panelinin
-// okumasından gelir (panel Teknik kanıtta; açılmadan boş — ikinci istek yok).
-function ProblemTimelineList({ problem, rollouts, limit, kind }: {
-  problem: Problem; rollouts: RolloutEvidence[]; limit?: number;
+// kanıttaki tam liste hepsini çizer. Tam listenin rollout satırları kök neden
+// panelinin okumasından gelir (panel de Teknik kanıtta).
+// 2026-12-31 — kısa liste değişiklikleri KENDİSİ okur (`changes`,
+// ./problemHistory); sınır yalnız değişiklik satırlarını keser, "Tespit edildi"
+// ve "Çözüldü" hep durur.
+function ProblemTimelineList({ problem, rollouts = [], changes, limit, kind }: {
+  problem: Problem; rollouts?: RolloutEvidence[]; changes?: AnnotationItem[] | null; limit?: number;
   /** v0.10.2300 (S3) — std.kind: yerleşik kural adının EN görünümü. */
   kind?: string;
 }) {
   const lang = useLang(); // v0.10.2284
   const titleV = problemTitleView(problem, kind, lang);
+  const resolved = problem.status === 'resolved' && !!problem.resolvedAt;
+  const own = problem.recentDeploy ?? problem.priorDeploy;
+  const fixed = 1 + (resolved ? 1 : 0) + (own ? 1 : 0);
+  const changeText = (a: AnnotationItem) => a.title.replace(/^(rollout ↻|deploy) /, '');
+  const change = (a: AnnotationItem) => (
+    <li key={`${a.kind}-${a.ts}-${a.version ?? ''}`} data-change={a.kind}>
+      <b>{tl(a.kind === 'rollout' ? 'probD.tl.rollout' : 'probD.tl.deploy', lang)}</b>{' '}
+      {a.version && <code className="mono">{a.version}</code>}
+      {!a.version && changeText(a)}
+      <span className="mono pd-tl-ts">{fmtStartedTs(a.ts)}</span>
+    </li>
+  );
+  const { early, late, after } = splitHistory(historyChanges(changes, problem, (limit ?? Infinity) - fixed), problem);
   const items: ReactElement[] = [
+    ...early.map(change),
     ...rollouts.map(ev => (
       <li key={`${ev.clusterId}/${ev.namespace}/${ev.workload}@${ev.revision}`} className={ev.band === 'high' ? 'warn' : ''}>
         <b>{tl('probD.tl.rollout', lang)}</b>{' '}
@@ -1028,21 +1047,41 @@ function ProblemTimelineList({ problem, rollouts, limit, kind }: {
       </li>,
     );
   }
+  items.push(...late.map(change));
   items.push(
     <li key="detected" className="err">
       <b>{tl('probD.tl.detected', lang)}</b> — {titleV.orig ? <OrigLang>{titleV.text}</OrigLang> : titleV.text}
       <span className="mono pd-tl-ts">{fmtStartedTs(problem.startedAt)}</span>
     </li>,
   );
-  if (problem.status === 'resolved' && problem.resolvedAt) {
+  items.push(...after.map(change));
+  if (resolved) {
     items.push(
       <li key="resolved" className="ok">
         <b>{tl('probD.tl.resolved', lang)}</b>
-        <span className="mono pd-tl-ts">{fmtStartedTs(problem.resolvedAt)}</span>
+        <span className="mono pd-tl-ts">{fmtStartedTs(problem.resolvedAt!)}</span>
       </li>,
     );
   }
-  return <ul className="pb-tl">{limit ? items.slice(0, limit) : items}</ul>;
+  return <ul className="pb-tl">{items}</ul>;
+}
+
+/** "Kısa geçmiş": en çok 5 satır; okuma sürerken ve başarısızken bunu söyler. */
+function ProblemRecentHistory({ problem, kind }: { problem: Problem; kind?: string }) {
+  const lang = useLang();
+  const h = useProblemHistory(problem, !hostServiceProblem(problem, lang));
+  return (
+    <>
+      <ProblemTimelineList problem={problem} changes={h.items} limit={5} kind={kind} />
+      {h.loading && <div className="pd-pivot-note" role="status">{tl('pd.recent.loading', lang)}</div>}
+      {h.failed && (
+        <div className="pd-pivot-note" role="status">
+          {tl('pd.recent.failed', lang)}{' '}
+          <Button variant="secondary" size="sm" onClick={h.retry}>{tl('pd.host.retry', lang)}</Button>
+        </div>
+      )}
+    </>
+  );
 }
 
 // AlertDetailBoxes — v0.10.2127 (Problems sadeleştirme S7). Dört kısa kutu;
@@ -1069,6 +1108,9 @@ function AlertDetailBoxes({ problem, std, window: win, dbHealthLinks, svcSlowLin
   const details = hs ? [] : alertDetailLines(problem, std, nameV, plain, lang);
   const who = hs ? hs.who : plain ? alertWhoPlainText(problem, std, lang) : alertWhoText(problem, std, lang);
   const cause = alertCause(problem, lang);
+  // Şüphelinin kendi sayfası (problem penceresiyle); öznesi sunucu olan Problem'in kendisi servis sayfası taşımaz.
+  const self = cause?.suspect === problem.service;
+  const suspect = cause && !(hs && self) ? causeTarget(cause.suspect, win) : null;
   const kind = subjectKind(problem.service, problem.kind);
   const thr = latencyThresholdMs(problem);
   const lag = std?.lag && problem.service ? lagProblemLinks(problem.service, std.lag, win) : null;
@@ -1093,10 +1135,15 @@ function AlertDetailBoxes({ problem, std, window: win, dbHealthLinks, svcSlowLin
       )}
       {cause && (
         <Sect title={tl('pd.box.cause', lang)} sub={cause.confidence}>
-          <p className="pd-box-text" data-testid="box-cause">{cause.text}</p>
+          <p className="pd-box-text" data-testid="box-cause">
+            {cause.before}{suspect && <EntityLink to={suspect.to}>{cause.label}</EntityLink>}{!suspect && cause.label}{cause.after}
+          </p>
         </Sect>
       )}
       <Sect title={tl('pd.box.do', lang)}>
+        {cause && suspect && !self && (
+          <SignalLink to={suspect.href} label={tf('pd.box.suspectPage', lang, { s: cause.label })} sub={tl('pd.box.svcPage.sub', lang)} />
+        )}
         {hs ? (
           <SignalLink to={hs.href} label={tl(hs.host ? 'pd.box.hostPage' : 'pd.box.hostList', lang)} sub={tl(hs.host ? 'pd.box.hostPage.sub' : 'pd.box.hostList.sub', lang)} />
         ) /* i18n-exempt: ternary chain, not text */ : dbHealthLinks ? (<>
@@ -1326,7 +1373,7 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
         </div>
         <div className="pd-col">
           <Sect title={tl('pd.recent', lang)}>
-            <ProblemTimelineList problem={problem} rollouts={rcRollouts} limit={5} kind={std?.kind} />
+            <ProblemRecentHistory problem={problem} kind={std?.kind} />
           </Sect>
         </div>
       </div>

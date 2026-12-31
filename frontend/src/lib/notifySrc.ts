@@ -3,7 +3,7 @@
 // susturma sayfasının "aç" bağlantısı) `?src=notify` taşır; tarayıcı RUM
 // documentLoad span'inin url.full'u bunu kaydeder → "bildirimden tıklandı"
 // ölçülür. Uygulama parametreyi OKUMAZ (hiçbir süzgeç, sorgu anahtarı ya da
-// bağlam onu kullanmaz). Problems sayfası sayfa YÜKLENDİKTEN sonra (RUM ölçüsü
+// bağlam onu kullanmaz). Problems ve Hatalar sayfaları sayfa YÜKLENDİKTEN sonra (RUM ölçüsü
 // alınmış olsun) parametreyi adres çubuğundan siler: kopyalanıp paylaşılan
 // bağlantı tıklamayı yanlışlıkla "bildirimden" saymasın. Diğer parametreler ve
 // geçmiş kaydı korunur (replace).

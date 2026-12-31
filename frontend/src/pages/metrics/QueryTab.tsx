@@ -50,7 +50,8 @@ import { serverText } from '@/lib/serverText';
 
 export interface QueryTabProps {
   model: MxModel;
-  onModel(next: MxModel): void;
+  /** `push` = tek tıkla sorgu değişimi, yeni geçmiş adımı. */
+  onModel(next: MxModel, opts?: { push?: boolean }): void;
   from: number;
   to: number;
   /** Bağlam çubuğunun cluster seçimi ('' = yok). */
@@ -71,6 +72,9 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
   const rangeSec = Math.max(1, (to - from) / 1e9);
   const set = (p: Partial<MxModel>) => onModel({ ...model, ...p });
   const setQuery = (id: string, q: MxQuery) => set({ queries: model.queries.map(x => (x.id === id ? q : x)) });
+  // Tek tıkla başka sorguya geçiş: tarayıcı Geri önceki sorguya döner.
+  const go = (p: Partial<MxModel>) => onModel({ ...model, ...p }, { push: true });
+  const goQuery = (id: string, q: MxQuery) => go({ queries: model.queries.map(x => (x.id === id ? q : x)) });
 
   // Kapsam (S6): bağlam çubuğunun cluster'ı, çip ✕ ile bu görünümde kapanır.
   const scopeSupported = caps ? caps.clusterScope.promql : true;
@@ -133,12 +137,12 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
     pending.current = { text: code.trim(), after: Date.now() };
     // Aynı metin: önbellekteki cevap yerine YENİDEN koş (Çalıştır = taze sonuç).
     if (model.mode === 'code' && code.trim() === model.code.trim() && rawResults[0]) rawResults[0].refetch();
-    else set({ mode: 'code', code });
+    else go({ mode: 'code', code });
   };
   const toBuilder = (text: string) => {
     const r = parseBuilderForm(text);
     if (!r.ok) { toast.error(r.reason); return; }
-    set({ mode: 'builder', queries: [{ ...r.query, id: 'A' }] });
+    go({ mode: 'builder', queries: [{ ...r.query, id: 'A' }] });
     if (r.notes.length) toast.info(r.notes.join(' · '));
   };
   // Son sorgular: builder biçimindeyse builder'da, değilse kod kipinde açılır.
@@ -184,7 +188,7 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
 
   const switchToBucket = (name: string) => {
     if (!firstQ) return;
-    setQuery(firstQ.id, { ...firstQ, metric: name, metricKind: 'histogram', kindEstimated: true, fn: 'p95', agg: 'sum' });
+    goQuery(firstQ.id, { ...firstQ, metric: name, metricKind: 'histogram', kindEstimated: true, fn: 'p95', agg: 'sum' });
   };
 
   // Tıklanan an: süzgeçler ilk görünür metrik sorgusundan; kod kipinde metin
@@ -293,7 +297,7 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
                   </div>
                 ))}
                 <Button type="button" variant="link" size="xs" className="h-auto px-0"
-                  onClick={() => set({ mode: 'code', code: generated[0].text })}>{t('mx.x.openMql', lang)}</Button>
+                  onClick={() => go({ mode: 'code', code: generated[0].text })}>{t('mx.x.openMql', lang)}</Button>
               </details>
             )}
           </>
@@ -302,7 +306,7 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
             onRun={runCode} onSrc={(src: MxSrc) => set({ src })} error={codeErr} errorPos={codeErrPos} scopeChip={scopeChipCode}
             cluster={scopeOn ? cluster : undefined}
             onToBuilder={(q, notes) => {
-              set({ mode: 'builder', queries: [{ ...q, id: 'A' }] });
+              go({ mode: 'builder', queries: [{ ...q, id: 'A' }] });
               if (notes.length) toast.info(notes.join(' · '));
             }} />
         )}
@@ -329,7 +333,7 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
         strip={<>
           {why && pivotQ
             ? <WhyStrip query={pivotQ} spike={why} stepSec={plan.stepSec} cluster={scopeOn ? cluster : ''} scopeLabel={scopeLabel} unit={spikeUnit}
-              onQuery={n => (model.mode === 'builder' ? setQuery(n.id, n) : set({ mode: 'builder', queries: [{ ...n, id: 'A' }] }))} onClose={() => setAsked(null)} />
+              onQuery={n => (model.mode === 'builder' ? goQuery(n.id, n) : go({ mode: 'builder', queries: [{ ...n, id: 'A' }] }))} onClose={() => setAsked(null)} />
             : spike && <SpikeOffer spike={spike} unit={spikeUnit} onAsk={() => setAsked({ spike, sig: pointSig })} />}
           {picked && <PointStrip window={picked} pivot={pointPivot(pivotQ, picked, scopeOn ? cluster : '', scopeLabel)} onClose={() => setPoint(null)} />}
         </>}
@@ -337,13 +341,13 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
 
       {firstQ && (
         <LazyMount minHeight={200} rootMargin="0px">
-          <NearPanel query={firstQ} onQuery={n => setQuery(firstQ.id, n)} from={from} to={to}
+          <NearPanel query={firstQ} onQuery={n => goQuery(firstQ.id, n)} from={from} to={to}
             cluster={scopeOn ? cluster : undefined} scopeLabel={scopeLabel} />
         </LazyMount>
       )}
 
       {model.mode === 'code' && (
-        <HistoryTable onRun={runCode} onEdit={q => set({ mode: 'code', code: q })} onBuilder={toBuilder} />
+        <HistoryTable onRun={runCode} onEdit={q => go({ mode: 'code', code: q })} onBuilder={toBuilder} />
       )}
 
       <AddToDashboardDialog open={dashOpen} onOpenChange={setDashOpen}

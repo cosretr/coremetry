@@ -521,8 +521,8 @@ function ServiceDetailInner() {
   // eşiği (>5 / >1) noktadan çıktı; o sapma rengidir (errorTone).
   const headHealth = useMemo(() => healthFromProblems(problems), [problems]);
   // v0.10.1320 — Problems çipinin sayısı: bundle'ın zaten getirdiği
-  // problemlerden (ek istek yok); yalnız açık olanlar (Problem.status).
-  const openProblems = useMemo(() => problems.filter(p => p.status === 'open').length, [problems]);
+  // problemlerden (ek istek yok); çözülmemiş olanlar (üstlenilmiş de açıktır).
+  const openProblems = useMemo(() => problems.filter(p => p.status !== 'resolved').length, [problems]);
   // 2026-12-19 audit S8 (D4 a) — nokta ipucu: başlıkta RED sayısı yine yok, oran yalnız ipucunda.
   const headDotTitle = info ? healthDotTitle(headHealth, lang, { errorRatePct: info.errorRate, openProblems }) : undefined;
 

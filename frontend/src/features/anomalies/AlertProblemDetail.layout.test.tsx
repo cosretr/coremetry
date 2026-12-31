@@ -38,13 +38,14 @@ const m = vi.hoisted(() => {
     addListener: () => {}, removeListener: () => {},
     addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
   })) as unknown as typeof window.matchMedia;
-  return { role: 'editor', notifyMounts: 0, runbookMounts: 0, assigned: [] as unknown[][], acked: [] as unknown[][] };
+  return { ann: [] as unknown[][], annItems: [] as unknown[], annFail: false, role: 'editor', notifyMounts: 0, runbookMounts: 0, assigned: [] as unknown[][], acked: [] as unknown[][] };
 });
 vi.mock('@/lib/api', () => {
   const stub: Record<string, (...a: unknown[]) => Promise<unknown>> = {
     serviceOperations: async () => [],
     problemVerdicts: async () => ({ verdicts: [] }),
     servicesMetadata: async () => ({}),
+    annotations: (...a: unknown[]) => { m.ann.push(a); return m.annFail ? Promise.reject(new Error('x')) : Promise.resolve({ items: m.annItems, truncated: false }); },
     setProblemAssignee: async (...a: unknown[]) => { m.assigned.push(a); return {}; },
     acknowledgeProblems: async (...a: unknown[]) => { m.acked.push(a); return {}; },
   };
@@ -130,6 +131,7 @@ const button = (el: HTMLElement, text: string) =>
   [...el.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.includes(text));
 
 beforeEach(() => {
+  m.ann = []; m.annItems = []; m.annFail = false;
   m.role = 'editor'; m.notifyMounts = 0; m.runbookMounts = 0; m.assigned = []; m.acked = [];
   onBack.mockReset(); onChanged.mockReset();
 });
@@ -492,5 +494,52 @@ describe('AlertProblemDetail — dört kutu + Teknik kanıt kapalı (v0.10.2127,
     await settle();
     expect(sect(el, 'Ayrıntılar')!.querySelector('dd.mono')!.textContent).toBe('builtin:error_rate');
     expect(el.querySelector('[data-rcpanel]')).not.toBeNull();
+  });
+});
+
+// 2026-12-31 — "Kısa geçmiş" değişiklikleri kendisi okur; şüpheli bağlantıdır.
+describe('Kısa geçmiş ve şüpheli (2026-12-31)', () => {
+  const ann = (min: number, version: string, p: Problem) => ({ ts: p.startedAt + min * 60e9, kind: 'deploy' as const, title: `deploy ${version}`, version, service: 'checkout' });
+  it('Teknik kanıt kapalıyken deploy satırları gelir; 5 satır sınırı "Tespit edildi"yi düşürmez', async () => {
+    const p = prob();
+    m.annItems = [-25, -20, -15, -10, -5, 2].map((x, i) => ann(x, `v${i}`, p));
+    const el = await mount(p);
+    const lis = [...sect(el, 'Kısa geçmiş')!.querySelectorAll('li')].map(li => li.textContent ?? '');
+    expect(lis).toHaveLength(5);
+    expect(lis.map(x => x.slice(0, 5))).toEqual(['Deplo', 'Deplo', 'Deplo', 'Tespi', 'Deplo']);
+    expect(m.ann).toHaveLength(1);
+    expect(m.ann[0][0]).toBe('checkout');
+    expect(m.ann[0][1]).toBe(p.startedAt - 30 * 60e9);
+    expect(el.querySelector('[data-rcpanel]')).toBeNull();
+  });
+  it('okunamazsa söyler; "Tespit edildi" durur', async () => {
+    m.annFail = true;
+    const el = await mount();
+    await act(async () => { await new Promise(r => setTimeout(r, 1200)); });
+    const t = sect(el, 'Kısa geçmiş')!.textContent!;
+    expect(t).toContain('Tespit edildi');
+    expect(t).toContain('Değişiklikler okunamadı.');
+  });
+  it('veritabanı öznesi: istek yok', async () => {
+    await mount(prob({ service: 'db:oracle@db-1', kind: 'db' }));
+    expect(m.ann).toHaveLength(0);
+  });
+  it('şüpheli başka servis: ad bağlantı, "Ne yapılabilir"in ilk satırı onun sayfası', async () => {
+    const el = await mount(prob({ rootCause: { topSuspect: 'odeme-servisi', topScore: 1, confidence: 0.8 } }));
+    const a = el.querySelector('[data-testid="box-cause"] a')!;
+    expect(a.textContent).toBe('odeme-servisi');
+    expect(a.getAttribute('href')).toMatch(/^\/service\?name=odeme-servisi&.*range=/);
+    const first = sect(el, 'Ne yapılabilir')!.querySelector('a')!;
+    expect(first.textContent).toContain('odeme-servisi sayfası');
+    expect(first.getAttribute('href')).toBe(a.getAttribute('href'));
+  });
+  it('şüpheli servisin kendisi: bağlantı var, ek satır yok; sayfasız şüpheli düz metin', async () => {
+    const el = await mount(prob({ rootCause: { topSuspect: 'checkout', topScore: 1, confidence: 0.8 } }));
+    expect(el.querySelector('[data-testid="box-cause"] a')).not.toBeNull();
+    expect(sect(el, 'Ne yapılabilir')!.textContent).not.toContain('checkout sayfası');
+    act(() => { root?.unmount(); }); host?.remove();
+    const db = await mount(prob({ rootCause: { topSuspect: 'db:oracle@db-1', topScore: 1, confidence: 0.8 } }));
+    expect(db.querySelector('[data-testid="box-cause"]')!.textContent).toContain('oracle · db-1');
+    expect(db.querySelector('[data-testid="box-cause"] a')).toBeNull();
   });
 });

@@ -33,14 +33,13 @@ import type {
 } from '@/lib/types';
 import { SearchField } from '@/components/ui/SearchField';
 import { ProblemDetail, TriageStatusBadge } from './ProblemDetail';
-import { withProblemParam, withExcParam, excDetailHref } from './problemLink';
+import { withExcParam, excDetailHref } from './problemLink';
 import { emptySamplesNote, type SampleScanEnvelope } from './exceptionSamples';
 import { PageControls } from '@/components/coremetry/PageControls';
 import { ExportButton } from '@/components/coremetry/ExportButton';
 // v0.9.837 — the "Alert rules" section moved to /inbox ("Problems").
 // The ?problem= deep-link host stays HERE too: notification e-mails
 // point at /problems?problem=<id> and that contract is test-locked.
-import { AlertProblemHost } from './ProblemsSection';
 import { SampleTraceId } from './ExceptionSampleRow'; // v0.10.1369
 import { QueryErrorInline } from '@/components/QueryError';
 import { PageShell } from '@/components/coremetry/PageShell';
@@ -636,28 +635,14 @@ export default function ProblemsPage() {
     );
   }
 
-  // v0.8.426/428 — a firing alert problem opens as a Variant-B
-  // full-page detail on the same route (?problem=<id>). The classic
-  // table list stays MOUNTED underneath (display:none) so facet /
-  // team / bulk-selection state survives "← Exceptions" / Esc.
-  const problemParam = searchParams.get('problem');
-
   return (
     <>
       {/* v0.9.323 — this list is exception GROUPS; "Problems" now names the
           merged triage queue at /inbox. Same page, same route, honest label. */}
-      {!problemParam && <Topbar title={tn('nav.problems')} showEnv envApplies />}
-      {/* Hidden (NOT unmounted) while the full-page detail is open — facet /
-          team / bulk-selection state survives "← Exceptions" / Esc.
-          v0.9.981 (D3.1) — kap artık `id="content"` YERİNE `.page-body`.
-          Eski yorum "duplicate #content id burada inert" diyerek kendi
-          gerekçesini yazıyordu: doğruydu AMA yalnız `useContentWidth`in
-          bugünkü çağrı listesi (Dashboard / ServiceCharts / Explore)
-          sayesinde. Bu sayfaya bir sparkline eklendiği gün
-          `getElementById('content')` GİZLİ düğümü döndürür (clientWidth 0)
-          ve grafik adımı sessizce yanlış hesaplanır. Sınıfa geçmek
-          gerekçeyi çağrı listesine bağımlı olmaktan çıkarıyor. */}
-      <div className="page-body" style={problemParam ? { display: 'none' } : undefined}>
+      <Topbar title={tn('nav.problems')} showEnv envApplies />
+      {/* v0.9.981 (D3.1) — kap `id="content"` değil `.page-body`. ?problem= artık
+          burada açılmaz (2026-12-31): App.tsx /inbox?problem='e yönlendirir. */}
+      <div className="page-body">
         <TriageCrumb label={uiT('ui.m.crumbErrors')} />
         <SavedViewsBar page="problems" />
 
@@ -938,23 +923,6 @@ export default function ProblemsPage() {
             lastReachablePage={Math.max(0, Math.ceil(total / PAGE_SIZE) - 1)} />
         )}
       </div>
-      {problemParam && (
-        <>
-          {/* Singular: this is ONE problem, reached from a notification deep
-              link. Plural "Problems" is the merged queue (v0.9.323). v0.10.2170
-              — Topbar host'tan buraya taşındı (görünüm aynı). */}
-          <Topbar title={tn('page.problem')} showEnv envApplies />
-          {/* v0.10.1032 (inceleme) — kimlikle anahtarlı: A'dan B'ye geçişte
-              açılır bölümlerin ve triyajın meşgul/hata durumu taşınmaz. */}
-          <AlertProblemHost
-            key={problemParam}
-            id={problemParam}
-            isAdmin={isAdmin}
-            backLabel={tn('nav.problems')}
-            onBack={() => setSearchParams(prev => withProblemParam(prev, null), { replace: true })}
-          />
-        </>
-      )}
     </>
   );
 }
