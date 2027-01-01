@@ -357,13 +357,13 @@ describe('Genel sekmesinin cümleleri (D12)', () => {
     expect(new URL(line(el)!.querySelector('a')!.href).searchParams.getAll('op')).toEqual(['POST /orders']);
     expect(line(el)!.textContent).toContain("tüm cluster'lar).");
   });
-  it('artış yoksa cümle yok; kıyas kapalıyken istek de yok', async () => {
+  it('artış yoksa cümle yok; kıyas kapalıyken cümle yok, tablo işaretleri için tek istek', async () => {
     m.stub.serviceOperations = () => [{ ...grown, priorSpanCount: 5000 }];
     expect(line(await mount('/service?name=branch-web&compare=prior&range=1h'))).toBeNull();
     act(() => root!.unmount()); host!.remove(); m.calls = [];
     m.stub.serviceOperations = () => [grown];
     expect(line(await mount('/service?name=branch-web&range=1h'))).toBeNull();
-    expect(m.calls.filter(c => c.k === 'serviceOperations')).toHaveLength(0);
+    expect(m.calls.filter(c => c.k === 'serviceOperations')).toHaveLength(1);
   });
   const nbs = () => ({ upstream: [{ id: 'a', name: 'web-bff', kind: 'service', calls: 62 }, { id: 'b', name: 'mobile-bff', kind: 'service', calls: 38 }], downstream: [], upstreamTotal: 2, downstreamTotal: 0 });
   it('çağıran satırı; ortam seçiliyken kapsamını yazar', async () => {
