@@ -297,7 +297,7 @@ Beklenti önce yazıldı, motor sonra koştu (`sim/exam.go` 201–220; `e2e/exam
 | Az trafikte süren hata (219b, 219c) | 27 ve 40, 1 | 20 ve 7, 1 |
 | İş yükü ayakta değil | 12, P2/P3; platformda 0 | bu girdiyle koşmadı |
 
-- **Hız (doğrulama tohumu 101–110, ağır arıza):** önce medyan 7, en kötü 8; sonra medyan 4, en kötü 6; 101–103 son hâliyle yeniden koştu: medyan 4, en kötü 5. Arızasız 1.220 koşuda yanlış açılış önce 0, sonra 0.
+- **Hız (doğrulama tohumu 101–110, ağır arıza):** önce medyan 7, en kötü 8; sonra medyan 4, p95 5, en kötü 6. Problem beklenmeyen koşularda yanlış açılış önce 0 (1.220 koşu), sonra 0 (1.460 koşu). Son hâliyle 4.570 koşunun 9'u düştü: 219c bir tohumda iki Problem'e bölünüyor (6 koşu), 1, 21 ve 201 birer koşu (201: 6 dakika, sınır 5).
 - **Geç veri:** 1, 2, 3 dakika gecikmede tespit 4, 5, 6 dakika; Problem sayısı değişmez.
 - **Sayılar (gerçek dedektör ve motor, `vmtest`):** oran, en yüksek, toplam başarısız istek, etkilenen sayısı, başlangıç ve bitiş %0 sapma; olağan değer +%0,1. Sayaç sıfırlanması ve çok pod sorgunun biçimiyle güvence altında (önce seri başına `increase`, sonra toplam); ayrı benzetimi yok.
 - **Servis sayfasıyla fark:** motor VictoriaMetrics'teki GİRİŞ isteklerini sayar, servis sayfasının VM grafikleriyle aynı metrik aileleri (`anomaly.REDFamilyPins`). ClickHouse özeti (`service_summary_5m`) bütün hatalı span'leri sayar, istemci ve iç span dahil: iki sayı eşit olmaz.
