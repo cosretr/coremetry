@@ -11,7 +11,7 @@ import type { SpanChartAgg } from '@/pages/explore/spanChartHref';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { navHref } from '@/lib/navHref';
 import { Sparkles, Turtle } from 'lucide-react';
-import { emitAiPrefill } from '@/components/ai/aiEvents';
+import { emitCosreQuestion } from '@/components/ai/aiEvents';
 import { useCopilotEnabled } from '@/components/ai/useCopilotEnabled';
 import { Card, PanelTitle, StatTile } from '@/components/ui';
 import { Button } from '@/components/shadcn/button';
@@ -159,7 +159,7 @@ export function DatabaseIdentityHeader({ refObj, env, range, physicalAddrs }: {
           {/* Operatör, 2026-12-31: veritabanı için hazır açıklama türü yok; soru sohbete yazılır, operatör gönderir (pod emsali). */}
           {cosreOn === true && (
             <Button size="sm" title={tr('ai.askCosreDatabaseHint')}
-              onClick={() => emitAiPrefill({ question: tf('dbDetail.ask.q', lang, { db: refObj.dbName || refObj.instance, system: refObj.system, instance: refObj.instance }) })}>
+              onClick={() => emitCosreQuestion(l => tf('dbDetail.ask.q', l, { db: refObj.dbName || refObj.instance, system: refObj.system, instance: refObj.instance }))}>
               <Sparkles aria-hidden="true" /> {tr('ai.askCosre')}
             </Button>
           )}

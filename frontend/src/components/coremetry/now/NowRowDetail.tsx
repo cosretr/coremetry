@@ -16,7 +16,7 @@ import { Sparkline } from '@/components/Sparkline';
 import { Button, buttonVariants } from '@/components/shadcn/button';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { KeyValue, KeyValueRow } from '@/components/coremetry/KeyValue';
-import { emitAiPrefill } from '@/components/ai/aiEvents';
+import { emitCosreQuestion } from '@/components/ai/aiEvents';
 import { useCopilotEnabled } from '@/components/ai/useCopilotEnabled';
 import type { NowPage, NowPoint, NowRow } from '@/lib/types';
 import { nowChangeText, nowRowWindow, nowSince } from './nowModel';
@@ -98,7 +98,7 @@ export function NowRowDetail({ row, page }: { row: NowRow; page: NowPage }) {
           </>
         )}
         {aiOn && (
-          <Button variant="outline" size="sm" onClick={() => emitAiPrefill({ question: tf('now.ask', lang, { s: row.service }) })}>
+          <Button variant="outline" size="sm" onClick={() => emitCosreQuestion(l => tf('now.ask', l, { s: row.service }))}>
             {t('ai.askCosre', lang)}
           </Button>
         )}

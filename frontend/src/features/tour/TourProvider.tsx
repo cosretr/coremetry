@@ -33,9 +33,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/components/AuthProvider';
 import { StatTile } from '@/components/ui/StatTile';
 import { loadCopilotConfig } from '@/components/ai/useCopilotEnabled';
-import { emitAiPrefill } from '@/components/ai/aiEvents';
+import { emitCosreQuestion } from '@/components/ai/aiEvents';
 import { api } from '@/lib/api';
-import { useT, useCatalogs } from '@/lib/i18n';
+import { t as tIn, useT, useCatalogs, type Lang } from '@/lib/i18n';
 import { fmtNum } from '@/lib/utils';
 import { getRaw, setRaw, getSessionRaw, setSessionRaw, STORAGE_KEYS, tourSeenKey } from '@/lib/storage';
 import type { TourStateResponse } from '@/lib/types';
@@ -134,7 +134,7 @@ export function TourProvider() {
   const frame = running ? currentFrame(state) : null;
   const frameKey = frame?.key ?? null;
   const prefillQuestion = frame?.effect === 'cosre-prefill'
-    ? (state.ctx?.service ? formatCosrePrompt(t(TOUR_COSRE_PROMPT_KEY), state.ctx.service) : t(TOUR_COSRE_PROMPT_FLEET_KEY))
+    ? (l: Lang) => (state.ctx?.service ? formatCosrePrompt(tIn(TOUR_COSRE_PROMPT_KEY, l), state.ctx.service) : tIn(TOUR_COSRE_PROMPT_FLEET_KEY, l))
     : null;
   const prefillRef = useRef(prefillQuestion);
   prefillRef.current = prefillQuestion;
@@ -142,7 +142,7 @@ export function TourProvider() {
     // Kareye her GİRİŞTE bir kez (Geri → İleri yeniden doldurur). GÖNDERMEZ.
     const q = prefillRef.current;
     if (!running || blocked || !frameKey || !q) return;
-    emitAiPrefill({ question: q });
+    emitCosreQuestion(q);
   }, [running, blocked, frameKey]);
   if (running) {
     keepFocusRef.current = frame?.keepFocus && tour.target.status === 'found' ? frame.keepFocus : null;

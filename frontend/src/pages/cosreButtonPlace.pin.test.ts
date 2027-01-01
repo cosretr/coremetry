@@ -20,6 +20,6 @@ it.each([
 
 it('servis başlığında servis sağlığı öznesi; veritabanında soru sohbete yazılır', () => {
   expect(read('features/entityTrio/ServicePage.tsx')).toContain("<AIExplainButton subject={{ kind: 'service-health', id: service, fromNs: w.from, toNs: w.to }}");
-  expect(read('pages/databases/detailSections.tsx')).toContain('emitAiPrefill({ question: tf(');
+  expect(read('pages/databases/detailSections.tsx')).toContain('emitCosreQuestion(l => tf(');
   expect(t('dbDetail.ask.q', 'tr')).toContain('{db}');
 });
