@@ -4051,9 +4051,9 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	//       users sign in with their AD creds; first successful LDAP
 	//       login auto-provisions a row in our users table (role
 	//       resolved via group→role mapping).
-	user, err := s.store.GetUserByEmail(r.Context(), body.Email)
+	user, err := userByEmail(s, r.Context(), body.Email)
 	if err != nil {
-		writeErr(w, err)
+		writeUserUnread(w, err)
 		return
 	}
 	authed := user != nil && user.PasswordHash != "" && auth.CheckPassword(user.PasswordHash, body.Password)
@@ -4067,6 +4067,10 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 			log.Printf("[auth] LDAP login OK for %q (role=%s, dn-trail in [ldap] lines above)", user.Email, user.Role)
 		} else {
 			log.Printf("[auth] LDAP login FAILED for %q: %v", body.Email, lerr)
+			if errors.Is(lerr, errUserUnread) {
+				writeUserUnread(w, lerr)
+				return
+			}
 		}
 	} else if !authed {
 		log.Printf("[auth] local check failed for %q (LDAP disabled)", body.Email)
@@ -4275,11 +4279,11 @@ func (s *Server) loginViaLDAP(ctx context.Context, email, password string, exist
 	//       admin's manually-set role — that's a deliberate override.
 	// v0.10.1558 — engelli hesap burada durur (users_block.go); aksi halde
 	// GetUserByEmail onu görmez ve aşağıdaki (a) dalı yeni satır açardı.
-	if err := s.refuseBlockedLDAPLogin(ctx, finalEmail, res.User.Username); err != nil {
+	if err := refuseBlockedLDAP(s, ctx, finalEmail, res.User.Username); err != nil {
 		return nil, err
 	}
-	if existing == nil {
-		existing, _ = s.store.GetUserByEmail(ctx, finalEmail)
+	if existing, err = ldapLoginRow(s, ctx, finalEmail, existing); err != nil {
+		return nil, err
 	}
 	role := resolveLdapLoginRole(existing, res.Role, res.RoleFromGroup)
 
@@ -4446,59 +4450,6 @@ func (s *Server) inspectLDAPUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, res)
-}
-
-// provisionLDAPUser inserts a row in the users table for an LDAP
-// directory entry, with a role chosen by the admin. This is the "pre-
-// provision before first login" path — useful when group→role
-// mapping isn't enough or you want to grant admin to a single user
-// that doesn't belong to the AD admin group.
-func (s *Server) provisionLDAPUser(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Email string `json:"email"`
-		Role  string `json:"role"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		http.Error(w, "invalid body", http.StatusBadRequest)
-		return
-	}
-	body.Email = strings.ToLower(strings.TrimSpace(body.Email))
-	if body.Email == "" {
-		http.Error(w, "email required", http.StatusBadRequest)
-		return
-	}
-	if !auth.IsValidRole(body.Role) {
-		http.Error(w, "role must be admin, editor or viewer", http.StatusBadRequest)
-		return
-	}
-	existing, _ := s.store.GetUserByEmail(r.Context(), body.Email)
-	u := chstore.User{
-		Email:        body.Email,
-		Role:         body.Role,
-		AuthProvider: "ldap",
-	}
-	if existing != nil {
-		// v0.10.1731 — whole-row replace: TÜM satır taşınır (takım, özel rol,
-		// foto, dizin kimliği, rol kilidi); önceden yalnız 4 alan taşınıp
-		// gerisi siliniyordu. Şifre özeti de kalır (dönüşen yerel hesap).
-		u = *existing
-		u.Role, u.AuthProvider = body.Role, "ldap"
-	} else {
-		idBytes := make([]byte, 8)
-		_, _ = rand.Read(idBytes)
-		u.ID = hex.EncodeToString(idBytes)
-	}
-	if err := s.store.UpsertUser(r.Context(), u); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	s.meUsers.clear() // v0.8.519 — /api/auth/me cache'i
-	saved, _ := s.store.GetUserByEmail(r.Context(), body.Email)
-	if saved == nil {
-		saved = &u
-	}
-	s.audit(r, "user.provision_ldap", "user", u.ID, fmt.Sprintf(`{"email":%q,"role":%q}`, body.Email, body.Role))
-	writeJSON(w, saved)
 }
 
 // authConfig describes which auth methods the UI should offer. Public on

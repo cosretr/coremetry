@@ -2154,6 +2154,7 @@ export const TR: Record<string, string> = {
   'login.demoBody':    'bilgiler önceden dolduruldu, Giriş yap düğmesine basmanız yeterli. Bu adresi bilen herkes aynı erişime sahiptir.',
   'login.ldapNote':    '{account} ile giriş yapın (kullanıcı adı veya e-posta).',
   'login.ldapAccount': 'Etki alanı hesabınız',
+  'login.unread':      'Kullanıcı kaydı şu an okunamadı. Biraz sonra tekrar deneyin.',
   'login.failed':      'Giriş başarısız',
   'login.demoFailed':  'Demo girişi başarısız',
   'login.language':    'Dil',

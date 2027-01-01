@@ -2090,6 +2090,7 @@ export const EN: Record<string, string> = {
   'login.demoBody':    'credentials are pre-filled, just hit Sign in. Anyone with this URL has the same access.',
   'login.ldapNote':    'Sign in with your {account} (username or email).',
   'login.ldapAccount': 'domain account',
+  'login.unread':      'Your user record could not be read right now. Please try again shortly.',
   'login.failed':      'Login failed',
   'login.demoFailed':  'Demo login failed',
   'login.language':    'Language',

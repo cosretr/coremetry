@@ -23,6 +23,7 @@ export function LDAPUserPicker() {
   const [provisionFor, setProvisionFor] = useState<LDAPDirectoryUser | null>(null);
   const [role, setRole] = useState<Role>('viewer');
   const [provisionMsg, setProvisionMsg] = useState<string | null>(null);
+  const [provisionFailed, setProvisionFailed] = useState(false);
   // v0.10.967 — sonucun ait olduğu arama metni (kutu sonradan değişebilir):
   // sıfır sonuç, bir terimle arandıysa "eşleşme yok", boş terimle "dizin boş".
   const [searched, setSearched] = useState('');
@@ -48,10 +49,14 @@ export function LDAPUserPicker() {
     setBusy(true); setProvisionMsg(null);
     try {
       await api.provisionLDAPUser(email, role);
+      setProvisionFailed(false);
       setProvisionMsg(`Provisioned ${email} as ${role}.`);
       setProvisionFor(null);
     } catch (err) {
-      setProvisionMsg(err instanceof Error ? err.message : 'Provision failed');
+      const msg = err instanceof Error ? err.message : 'Provision failed';
+      setProvisionFailed(true);
+      setProvisionMsg(msg.includes('account record unreadable')
+        ? "The user's Coremetry record could not be read right now, so nothing was saved. Please try again." : msg);
     } finally {
       setBusy(false);
     }
@@ -137,6 +142,9 @@ export function LDAPUserPicker() {
                 <option value="editor">Editor (dashboards / monitors / alerts)</option>
                 <option value="admin">Admin (full access)</option>
               </SelectField>
+              {provisionFailed && provisionMsg && (
+                <p role="alert" className="text-[length:var(--fs-sm)] text-(--err)">{provisionMsg}</p>
+              )}
               <DialogFooter>
                 <Button type="button" variant="secondary" size="sm" onClick={() => setProvisionFor(null)}>Cancel</Button>
                 <Button type="button" size="sm" onClick={() => { void provision(); }} loading={busy}>
@@ -147,7 +155,7 @@ export function LDAPUserPicker() {
           )}
         </DialogContent>
       </Dialog>
-      {provisionMsg && (
+      {provisionMsg && !provisionFailed && (
         <div className="mt-2.5 text-[length:var(--fs-sm)] text-(--ok)">{provisionMsg}</div>
       )}
     </div>
