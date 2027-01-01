@@ -226,7 +226,7 @@ describe('Yedi sekme + alt görünümler', () => {
     const el = await mount('/service?name=branch-web&tab=gitops');
     expect(el.querySelector('.trio-tabs')!.nextElementSibling!.className).toBe('trio-views');
     expect([selected(el), view(el)]).toEqual(['Altyapı', 'GitOps']);
-    await clickTab(el, 'Log');
+    await clickTab(el, 'Problemler');
     expect(el.querySelector('.trio-views')).toBeNull();
   });
 });

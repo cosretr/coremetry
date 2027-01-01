@@ -57,7 +57,7 @@ const APP_COLS = (lang: Lang): ColumnDef<ArgoServiceApp>[] => [
   { id: 'name', label: t('gitops.col.app', lang), flex: true, minWidth: 180, priority: 1, naturalDir: 'asc', sortValue: a => a.name },
   { id: 'sync', label: 'Sync', width: 110, minWidth: 90, naturalDir: 'asc', sortValue: a => a.syncStatus ?? '' },
   { id: 'health', label: 'Health', width: 110, minWidth: 90, naturalDir: 'asc', sortValue: a => a.healthStatus ?? '' },
-  { id: 'auto', label: 'Autosync', width: 96, minWidth: 90, priority: 3, naturalDir: 'asc', sortValue: a => autoSyncLabel(a.autoSync) },
+  { id: 'auto', label: 'Autosync', width: 140, minWidth: 90, priority: 3, naturalDir: 'asc', sortValue: a => autoSyncLabel(a.autoSync) },
   // v0.10.1263 — "Senkron (24 sa)" ve "Hedef" kolonları KALDIRILDI (operatör
   // 2026-10-17: "Senkron ve hedef kolonlarına gerek yok").
   // v0.10.1290 — "Eşleme" (tahmini %70) ve "İş yükü" kolonları KALDIRILDI
@@ -68,15 +68,15 @@ const APP_COLS = (lang: Lang): ColumnDef<ArgoServiceApp>[] => [
 ];
 
 const RO_COLS = (lang: Lang): ColumnDef<WorkloadRollout>[] => [
-  { id: 'status', label: t('podpage.col.status', lang), width: 110, minWidth: 96, naturalDir: 'asc', sortValue: r => r.status },
-  { id: 'workload', label: 'Workload', flex: true, minWidth: 180, naturalDir: 'asc', sortValue: r => r.workload },
-  { id: 'cluster', label: 'Cluster', width: 140, minWidth: 100, naturalDir: 'asc', sortValue: r => r.clusterId },
-  { id: 'change', label: t('ro.col.change', lang), width: 150, minWidth: 104, naturalDir: 'asc', sortValue: r => rolloutChangeKind(r) },
-  { id: 'image', label: t('ro.col.image', lang), width: 260, minWidth: 150, mono: true, sortValue: r => r.imageTag },
-  { id: 'argo', label: t('gitops.col.argo', lang), width: 180, minWidth: 132 },
-  { id: 'started', label: t('aed.fact.started', lang), width: 150, keepWidth: true, numeric: true, sortValue: r => r.startedAt },
-  { id: 'dur', label: t('podpage.col.dur', lang), width: 80, keepWidth: true, numeric: true, sortValue: r => rolloutDurationSec(r, Date.now()) },
-  { id: 'links', label: t('gitops.col.links', lang), kind: 'actions', width: 110 },
+  { id: 'status', label: t('podpage.col.status', lang), width: 96, minWidth: 90, naturalDir: 'asc', sortValue: r => r.status },
+  { id: 'workload', label: 'Workload', width: 250, minWidth: 182, naturalDir: 'asc', sortValue: r => r.workload },
+  { id: 'cluster', label: 'Cluster', width: 150, minWidth: 96, naturalDir: 'asc', sortValue: r => r.clusterId },
+  { id: 'change', label: t('ro.col.change', lang), width: 130, minWidth: 111, naturalDir: 'asc', sortValue: r => rolloutChangeKind(r) },
+  { id: 'image', label: t('ro.col.image', lang), width: 260, minWidth: 143, mono: true, sortValue: r => r.imageTag },
+  { id: 'argo', label: t('gitops.col.argo', lang), width: 240, minWidth: 126 },
+  { id: 'started', label: t('aed.fact.started', lang), width: 142, keepWidth: true, numeric: true, sortValue: r => r.startedAt },
+  { id: 'dur', label: t('podpage.col.dur', lang), width: 84, keepWidth: true, numeric: true, sortValue: r => rolloutDurationSec(r, Date.now()) },
+  { id: 'links', label: t('gitops.col.links', lang), kind: 'actions', width: 88, hiddenAffordPx: 0 },
 ];
 
 export function ServiceGitOpsTab({ service }: { service: string }) {

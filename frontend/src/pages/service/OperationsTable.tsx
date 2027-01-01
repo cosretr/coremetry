@@ -107,12 +107,12 @@ const OP_COLS: DataTableColumn<OperationRow>[] = [
   // hangisinin hangi metrik olduğunu söyleyen hiçbir şey yoktu. Genişlik
   // gerçek içeriğe çekildi, her mini grafiğe renk lekesi + etiket eklendi.
   { id: 'trend',     label: 'Trend',     width: 220, minWidth: 160 },
-  { id: 'impact',    label: 'opsT.impact', sortValue: r => impactOf(r),       numeric: true,      width: 130 },
+  { id: 'impact',    label: 'opsT.impact', sortValue: r => impactOf(r),       numeric: true,      width: 118 },
   // v0.10.1179 — süre kolonları "1234.5ms" ve başlık + sıralama oku sığsın diye genişledi (kırpılıyordu).
   { id: 'spanCount', label: 'opsT.calls', sortValue: r => r.spanCount,       numeric: true,      width: 104 },
   // v0.10.2153 (operatör: "avg ile err% yer değiştirsin") — Avg önce, Err % sonra.
   { id: 'avg',       label: 'opsT.avg',  sortValue: r => r.avgDurationMs,   numeric: true,      width: 100 },
-  { id: 'errorRate', label: 'err.col.span', sortValue: r => r.errorRate,       numeric: true,      width: 92 },
+  { id: 'errorRate', label: 'err.col.span', sortValue: r => r.errorRate,       numeric: true,      width: 104 },
   { id: 'p50',       label: 'P50',       numeric: true,                     width: 100 },
   // v0.10.2153 (operatör: "p95 gerek yok") — P95 kolonu kalktı; sıra Operation · Trend · Impact · Calls · Avg · Err % · P50 · P99.
   { id: 'p99',       label: 'P99',       sortValue: r => r.p99DurationMs,   numeric: true,      width: 100 },

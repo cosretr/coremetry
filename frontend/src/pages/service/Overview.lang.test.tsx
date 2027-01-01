@@ -182,7 +182,7 @@ describe('Servis genel bakış — İngilizce arayüz (v0.10.2315)', () => {
       'metrik bulunamadı — span gösteriliyor', 'eksik: hata oranı (durum sorgusu başarısız), P50/P95/P99 (birim bilinmiyor), env daraltması (çözülemedi)',
       'env daraltması (metrikte bu ortam yok)', 'Toplam istek', 'Seçili pencerede toplam istek: ',
       'metrik RED okunamadı', 'gRPC de var → HTTP/GRPC', 'metrik ailesi bilinemedi', 'Trafik metriği okunamadı.',
-      'Bu filtrede veri yok', 'birim tanınmadı', 'Trafik · metrik', 'Hata oranı · metrik',
+      'Bu filtrede veri yok', 'birim tanınmadı', 'Trafik · metrik', 'Başarılı ve hatalı istek (req/s) · metrik',
       '1 anomali · bantlar grafiklerde: kapalı · ', ' · satır → çekmece', 'Anomaliler · bu pencere',
       'Süre payı', "giriş span'leri", 'Bu aralıkta veritabanı sorgusu görülmedi.',
       'Bu metrikten trafik hesaplanamıyor.', 'Metrik bu kurulumda yok.', 'Denenen adlar:', ' parametresi geçilebilir.',

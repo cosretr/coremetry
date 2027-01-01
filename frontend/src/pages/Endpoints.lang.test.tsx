@@ -161,7 +161,7 @@ describe('Endpoints / endpoint detayı / HTTP metrikleri — Türkçe arayüzde 
   it('bilinen Türkçe metin', async () => {
     m.lang = 'tr';
     const r = await all();
-    for (const tr of ["Metrik kipinde servis seçin — liste, seçili servisin HTTP/GRPC sekmesiyle aynı PromQL'i okur", 'Kaynak: span', 'Kaynak: metrik',
+    for (const tr of ["Metrik kipinde servis seçin — liste, seçili servisin Metrik › HTTP/GRPC görünümüyle aynı PromQL'i okur", 'Kaynak: span', 'Kaynak: metrik',
       'Listelenen 2 satırın toplamı: ', ' çağrı · ', 'En çok çağrılan ilk 100 satır.', 'Bu pencerede endpoint yok',
       'Genel Bakış', 'Toplam İstek', 'Trafik', 'İstek hızı (Route bazında)', 'İstek Dağılımı (Route, Top 10)', 'Status Code Dağılımı',
       'Latency Yüzdelikleri (p50 / p90 / p95 / p99)', 'P95 gecikme (route)', '5xx Hataları (Route bazında)', 'Endpoint Detayları',

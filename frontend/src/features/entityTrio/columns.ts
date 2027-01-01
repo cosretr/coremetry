@@ -42,7 +42,7 @@ export type InstanceKind = 'k8s' | 'host' | 'mixed';
 
 export function podColumns(s: L, of: InstanceKind = 'k8s'): ColumnDef<PodRowT>[] {
   return [
-    { id: 'name', label: s(of === 'host' ? 'kind.host' : of === 'mixed' ? 'col.podHost' : 'col.pod'), width: 280, sortValue: r => r.name, naturalDir: 'asc', mono: true, truncate: 'middle' },
+    { id: 'name', label: s(of === 'host' ? 'kind.host' : of === 'mixed' ? 'col.podHost' : 'col.pod'), width: 280, minWidth: 172, sortValue: r => r.name, naturalDir: 'asc', mono: true, truncate: 'middle' },
     // v0.10.2501 — operatör: pod hangi cluster'da (span'in cluster değeri; satırda zaten var).
     { id: 'cluster', label: s('col.cluster'), width: 150, sortValue: r => r.cluster, naturalDir: 'asc', mono: true, truncate: 'middle' },
     { id: 'state', label: s('col.state'), width: 148, keepWidth: true, sortValue: r => r.phase ?? (r.lastSeenNs ?? 0) },
