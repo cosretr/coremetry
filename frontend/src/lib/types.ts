@@ -15864,6 +15864,7 @@ export interface ProblemEngineOldRow {
 export interface ProblemEngineSetting {
   mode: 'off' | 'shadow' | 'on';
   detect?: 'legacy' | 'own'; // yok = own
+  notify?: boolean; // yok = kapalı; yalnız kip on iken anlamlı
 }
 /** Motorun kendi ölçümünün kapsaması; yalnız detect own iken gelir. */
 export interface ProblemEngineCoverage {
@@ -15881,11 +15882,11 @@ export interface ProblemEngineMissed {
 export interface ProblemEngineTransition {
   ownSince: number; lastAt: number;
   missed: ProblemEngineMissed[]; missedDropped?: number;
-  days: { day: string; old: number; oldP1: number; new: number; minutes: number }[];
+  days: { day: string; old: number; oldP1: number; new: number; minutes: number; would?: number; wouldP1?: number }[];
   clusters?: { services: number; extra: number; series: number };
 }
 export interface ProblemEngineReport {
-  live?: { since: number; rows: number; rowFailures: number; waiting: number; dropped: number }; // yalnız kip on
+  live?: { since: number; notifySince?: number; rows: number; rowFailures: number; waiting: number; dropped: number }; // yalnız kip on
   detect?: string; coverage?: ProblemEngineCoverage; transition?: ProblemEngineTransition;
   at: number; mode: string; oldOpen: number; newOpen: number; newAnalysis: number; both: number;
   oldOnly: number; newOnly: number; oldUnmeasured: number; wouldSend: number;

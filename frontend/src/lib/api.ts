@@ -4502,7 +4502,7 @@ export const api = {
   // Problem motoru v2 (docs/anomaly/problem-motoru-v2.md) — admin.
   problemEngine: () => get<ProblemEngineSetting>('/api/admin/problem-engine'),
   problemEngineReport: () => get<ProblemEngineReport | null>('/api/admin/problem-engine/shadow'),
-  // detect verilmezse sunucu kayıtlı değeri korur.
+  // detect ve notify verilmezse sunucu kayıtlı değeri korur; notify kipten inince kapanır.
   saveProblemEngine: (s: ProblemEngineSetting) =>
     request<ProblemEngineSetting>('/api/admin/problem-engine', {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(s),

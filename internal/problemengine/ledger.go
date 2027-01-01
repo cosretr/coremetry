@@ -149,6 +149,20 @@ func (l *ledger) today(now time.Time) *chstore.ProblemEngineDay {
 	return &l.d.Days[len(l.d.Days)-1]
 }
 
+// sent — bu tikte bildirilen ya da bildirim açık olsa bildirilecek Problemler.
+func (l *ledger) sent(prios []string, now time.Time) {
+	if len(prios) == 0 {
+		return
+	}
+	today := l.today(now)
+	for _, p := range prios {
+		today.Would++
+		if p == "P1" {
+			today.WouldP1++
+		}
+	}
+}
+
 // report — rapora giren kopya.
 func (l *ledger) report(multi map[string]int, known bool, c *chstore.ProblemEngineCoverage) *chstore.ProblemEngineTransition {
 	d := l.d

@@ -181,6 +181,23 @@ describe('ProblemEngineTab', () => {
     await vi.waitFor(() => { expect(m.save.mock.calls[1]?.[0]).toEqual({ mode: 'shadow' }); });
   });
 
+  it('bildirim anahtarı: kapalı başlar, sayıyla sorar, onaysız açılmaz', async () => {
+    m.mode.mockResolvedValue({ mode: 'on' });
+    const days = TRANSITION.days.map(d => ({ ...d, would: 4, wouldP1: 1 }));
+    m.report.mockResolvedValue({ ...REPORT, mode: 'on', detect: 'own', transition: { ...TRANSITION, days } });
+    m.save.mockResolvedValue({ mode: 'on', notify: true });
+    m.confirm.mockResolvedValueOnce(false).mockResolvedValue(true);
+    const el = await mount();
+    await vi.waitFor(() => { expect(boxes(el)[3]?.getAttribute('aria-checked')).toBe('false'); });
+    await vi.waitFor(() => { expect(el.textContent).toMatch(/son 2 günde 8 mesaj|8 messages would have been sent in the last 2 days/); });
+    await act(async () => { boxes(el)[3]!.click(); });
+    expect(m.confirm).toHaveBeenCalledTimes(1);
+    expect(m.save).not.toHaveBeenCalled();
+    await act(async () => { boxes(el)[3]!.click(); });
+    await vi.waitFor(() => { expect(m.save.mock.calls[0]?.[0]).toEqual({ mode: 'on', notify: true }); });
+    await vi.waitFor(() => { expect(boxes(el)[3]!.getAttribute('aria-checked')).toBe('true'); });
+  });
+
   it('devredeyken yalnız sorun varsa söylenir', () => {
     const live = { since: 1.79e18, rows: 4, rowFailures: 0, waiting: 0, dropped: 0 };
     expect(liveSentence(live)).toMatch(/^Yeni motor .+ tarihinden beri devrede, 4 açık Problemi var\.$/);

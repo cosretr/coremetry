@@ -109,6 +109,7 @@ type Engine struct {
 	send  SendFunc
 	quiet func(chstore.Problem) bool
 	down  int // geri dönüş temizliğinin kalan tiki (standdown.go)
+	hush  int // bildirimi kapanan motorun düşen açılışları geri verme tiki
 
 	mu   sync.Mutex
 	term *term // liderlik süresince; nil = lider değil ya da kapalı
@@ -165,9 +166,10 @@ type term struct {
 	shadowDetect string
 	lastRead     chstore.ProblemEngineRead
 
-	live      *published      // yalnız `on` kipinde (live.go)
-	liveSince int64           // dizindeki işaret: `on` ne zaman başladı; 0 = dizin gölgenin
-	muted     map[string]bool // bildirimsiz kaynağın (Oracle gölge kipi) açık olayları
+	live   *published      // yalnız `on` kipinde (live.go)
+	mark   liveRow         // dizindeki işaret: `on` ve bildirim ne zaman açıldı
+	dueNow []string        // bu tikte bildirilen ya da bildirilecek olanların önceliği
+	muted  map[string]bool // bildirimsiz kaynağın (Oracle gölge kipi) açık olayları
 }
 
 type send struct {
@@ -274,7 +276,7 @@ func (e *Engine) Tick(ctx context.Context, now time.Time) error {
 	set := chstore.CurrentProblemEngine()
 	if !e.leader.IsLeader() {
 		e.drop()
-		e.down = standDownTicks
+		e.down, e.hush = standDownTicks, standDownTicks
 		return nil
 	}
 	on := set.Mode == chstore.ProblemEngineOn
@@ -282,9 +284,13 @@ func (e *Engine) Tick(ctx context.Context, now time.Time) error {
 		return errors.New("on kipi: Problem yazıcısı bağlı değil")
 	}
 	var down error
-	if on {
+	switch {
+	case set.Notifies():
+		e.down, e.hush = standDownTicks, standDownTicks
+	case on:
 		e.down = standDownTicks
-	} else {
+		down = e.handBack(ctx, now)
+	default:
 		down = e.standDown(ctx, now)
 	}
 	if !set.Runs() {
@@ -316,9 +322,9 @@ func (e *Engine) run(ctx context.Context, set chstore.ProblemEngineSetting, on b
 		}
 	}
 	if !on {
-		t.live, t.liveSince = nil, 0
-	} else if t.live == nil {
-		if err := e.takeOver(ctx, t, in, now); err != nil {
+		t.live, t.mark = nil, liveRow{}
+	} else if t.live == nil || set.Notify != (t.mark.Loud > 0) {
+		if err := e.takeOver(ctx, t, in, set.Notify, now); err != nil {
 			t.failed++ // önceki liderin yazdıkları bilinmeden karar ve bildirim yok
 			return err
 		}
@@ -654,7 +660,7 @@ func (e *Engine) restore(ctx context.Context, t *term, in pc.Batch, rows []chsto
 			log.Printf("[problem-engine] %v; kimlikler yeniden tohumlanıyor", err)
 		}
 		t.index.sum = digest(raw)
-		t.liveSince = decodeLive(raw)
+		t.mark = decodeLive(raw)
 		t.inheritFatal(idx, in.Events)
 	}
 	idx = adoptRows(idx, rows, in.Events)
@@ -702,6 +708,8 @@ func (e *Engine) lastReport(ctx context.Context, t *term, idx []pc.IndexEntry) e
 
 // account — geçiş kararının birikimi; yalnız motor kendisi ölçerken.
 func (t *term) account(in input, cur []*pc.Problem, opened int, now time.Time) {
+	due := t.dueNow
+	t.dueNow = nil
 	if !t.own {
 		t.ledger, t.history = nil, nil // kesintisiz dönem bitti
 		return
@@ -710,6 +718,7 @@ func (t *term) account(in input, cur []*pc.Problem, opened int, now time.Time) {
 		t.ledger, t.history = newLedger(t.history), nil
 	}
 	t.ledger.tick(in.old, in.resolved, covered(t.notifying(cur), in.old, in.resolved), opened, now)
+	t.ledger.sent(due, now)
 }
 
 // notifying — v2'nin bildireceği Problemler. Yalnız kullanıcı kuralından doğan
@@ -798,6 +807,7 @@ func (t *term) sent(p *pc.Problem, now time.Time) {
 	p.Notified = true
 	t.prio[p.ID] = p.Priority
 	t.sends = append(t.sends, send{now.UnixNano(), p.Priority})
+	t.dueNow = append(t.dueNow, p.Priority)
 }
 
 // due — şu an bildirilmesi gereken Problemler: açılış ya da P1'e yükseliş.
@@ -881,6 +891,7 @@ func (t *term) fill(r *chstore.ProblemEngineShadow, in input, suppressed int, no
 	r.Mode = chstore.ProblemEngineShadowMode
 	if t.live != nil {
 		r.Mode, r.Live = chstore.ProblemEngineOn, t.live.report()
+		r.Live.NotifySince = t.mark.Loud
 	}
 	r.Detect, r.Coverage = chstore.ProblemEngineDetectLegacy, nil
 	if t.own {
@@ -946,7 +957,7 @@ func (e *Engine) write(ctx context.Context, t *term, rep chstore.ProblemEngineSh
 
 // writeIndex — kimlik dizini. force: aralık beklenmez (`on` kipinde satırdan önce).
 func (e *Engine) writeIndex(ctx context.Context, t *term, force bool, now time.Time) (dropped int, err error) {
-	raw, dropped, err := encodeLive(t.st.Index(), t.carry, t.liveSince, chstore.ProblemEngineBlobMax)
+	raw, dropped, err := encodeLive(t.st.Index(), t.carry, t.mark, chstore.ProblemEngineBlobMax)
 	if err != nil {
 		return dropped, err
 	}

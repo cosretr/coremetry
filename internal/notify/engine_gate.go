@@ -4,6 +4,8 @@ package notify
 // açılış bildirimi düşer (docs/anomaly/problem-motoru-v2.md §5). Satır yazılmaya
 // devam eder; düşen açılış kaydedilir, motor kapatılınca hâlâ açık ve v2'nin
 // bildirmediği satırlar bir kez bildirilir (problemengine/standdown.go).
+// Motorun bildirim anahtarı kapalıysa tersi olur: eski aileler bugünkü gibi gider,
+// pm: satırları hiçbir kanala gitmez; yerine "gönderilirdi" kaydı düşer.
 // Exception grupları, kullanıcı kuralı, SLO ve öz sağlık bu kapıya takılmaz
 // (chstore.EngineOwnsRule).
 
@@ -47,8 +49,38 @@ func (b *engineBook) forget(key string) {
 	delete(b.seen, key)
 }
 
-// engineGate — false: bildirim v2'nin, bu açılış gitmez.
+// recordEngineWould — bildirimi kapalı motorun göndereceği açılış ya da yükseliş.
+// Gönderim sayılmaz (channel_kind 'policy'); bakım ve susturma düşülmemiştir.
+func (n *Notifier) recordEngineWould(ctx context.Context, p chstore.Problem) {
+	if p.Status != "open" || n.store == nil && n.shadow.sink == nil {
+		return
+	}
+	code := chstore.EngineWouldSend
+	if IsRefire(ctx) {
+		code = chstore.EngineWouldRaise
+	}
+	row := chstore.NotificationLog{ChannelKind: chstore.NotifyShadowChannelKind, ChannelName: "engine", Subject: alertTitle(p),
+		BodyPreview: preview(p.Description, 200), RelatedKind: chstore.NotifyShadowRelatedKind, RelatedID: p.ID, Error: code}
+	put := n.shadow.sink
+	if put == nil {
+		put = n.store.InsertNotificationLog
+	}
+	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := put(wctx, row); err != nil {
+		log.Printf("[notify] Problem motoru: \"gönderilirdi\" kaydı yazılamadı %s: %v", p.ID, err)
+	}
+}
+
+// engineGate — false: bu bildirim gitmez (v2 veriyor ya da v2'nin bildirimi kapalı).
 func (n *Notifier) engineGate(ctx context.Context, p chstore.Problem) bool {
+	if chstore.IsEngineProblem(p.RuleID) {
+		if !chstore.EngineMuted() {
+			return true
+		}
+		n.recordEngineWould(ctx, p)
+		return false
+	}
 	if p.Status != "open" || !chstore.EngineDropsAlert(p.RuleID) {
 		return true
 	}

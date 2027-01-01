@@ -50,6 +50,23 @@ func (e *Engine) standDown(ctx context.Context, now time.Time) error {
 	return failed
 }
 
+// handBack — motor `on`, bildirimi kapalı: bildirim açıkken düşmüş açılışlar eski
+// motora geri verilir. Satırlar ve durum değişmez. e.mu tutulurken çağrılır.
+func (e *Engine) handBack(ctx context.Context, now time.Time) error {
+	if e.pub == nil || e.hush <= 0 {
+		return nil
+	}
+	snap, err := e.r.OpenProblemsSnapshot(ctx)
+	if err != nil {
+		return fmt.Errorf("bildirim devri: açık problemler: %w", err)
+	}
+	left, err := e.resend(ctx, snap, now)
+	if err == nil && left == 0 {
+		e.hush--
+	}
+	return err
+}
+
 // resend — düşen açılışlar. Kayıt gönderimden ÖNCE silinir: silinemeyen
 // gönderilmez, böylece hiçbir açılış iki kez gitmez. left: sonraki tike kalan.
 func (e *Engine) resend(ctx context.Context, snap *chstore.OpenProblems, now time.Time) (left int, err error) {

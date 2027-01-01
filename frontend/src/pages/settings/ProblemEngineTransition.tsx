@@ -37,6 +37,15 @@ export function transitionSentences(t: Transition): string[] {
   return out;
 }
 
+/** Bildirim açık olsaydı kaç mesaj giderdi. */
+export function wouldSentence(t: Transition | undefined, tr: ReturnType<typeof useT>): string {
+  const days = t?.days ?? [];
+  if (days.length === 0) return tr('problemEngine.notify.none');
+  const sum = (k: 'would' | 'wouldP1') => days.reduce((n, d) => n + (d[k] ?? 0), 0);
+  return tr('problemEngine.notify.would').replace('{days}', String(days.length))
+    .replace('{n}', String(sum('would'))).replace('{p1}', String(sum('wouldP1')));
+}
+
 /** Karar şartlarından eksik kalanlar; boşsa hepsi tamam. */
 export function switchBlockers(t: Transition | undefined): string[] {
   if (!t) return ['Yeni motor sorunları henüz kendisi bulmuyor. Kaç gün koştuğu ve hangi P1\'leri kaçırdığı bilinmiyor.'];

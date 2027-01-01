@@ -19858,3 +19858,12 @@ cluster'ında bulunamadı, Collector ise her cluster'a ayrı bir kurulum isterdi
 - **Tek kapalı ClickHouse replikası okumayı durdurmaz:** "tablo hazır değil" ancak cevap veren bir replikada tablo yoksa söylenir.
 - **Pod sayfası dört durumu ayırır:** okuma kurulu değil, şu an okunamıyor (nedeniyle), şu andan beri dinleniyor, olay yok.
 - Token sözleşmesi Thanos token'ıyla aynı; saklı token yalnız girildiği adrese gider. Kurulum: `docs/operator/openshift-api.md`.
+
+## 2027-01-01 — Problem motoru: bildirim ayrı anahtar, kapalı başlar
+
+- **`problem_engine.notify`, varsayılan ve alan yokken kapalı.** Motor `on` iken satır yazar, liste onu gösterir; hiçbir kanala mesaj gitmez ve
+  eski ailelerin bildirimi bugünkü gibi sürer. Neden: `pm:` satırı "Problem" türünde, eski aileler "Anomali" türünde; kipi açmak tek başına
+  mail başlatırdı.
+- **Açınca yığılma yok:** o an açık Problemler bildirilmiş sayılır; yalnız P1'e yükselen ve sonradan açılan gider.
+- **"Gönderilirdi" kaydı** `notification_log`'da (`channel_kind='policy'`, `pm:would_send`); günlük sayısı geçiş raporunda. Şema değişmedi.
+- **Eski `on` kaydına dokunulmaz:** alanı yoksa kapalı okunur, açan yalnız yöneticidir ve denetim kaydına düşer.

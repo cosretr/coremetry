@@ -12,11 +12,11 @@ import { apiErrorText } from '@/lib/api';
 import { useProblemEngine } from '@/lib/queries/problemEngine';
 import type { ProblemEngineCoverage, ProblemEngineOldRow, ProblemEngineReport, ProblemEngineRow } from '@/lib/types';
 import { tsCompact, tsLong } from '@/lib/utils';
-import { ProblemEngineTransition, switchBlockers } from './ProblemEngineTransition';
+import { ProblemEngineTransition, switchBlockers, wouldSentence } from './ProblemEngineTransition';
 
 // Problem motoru v2 — bugünkü alarmlar ile yeni motorun Problemleri yan yana.
-// Gölgede Problemler listesi ve bildirim değişmez; "devreye al" ikisini de yeni
-// motora verir. Motor kendiliğinden geçmez.
+// Gölgede Problemler listesi ve bildirim değişmez; "devreye al" listeyi yeni
+// motora verir, bildirim ayrı anahtardır ve kapalı başlar.
 
 const CONFIDENCE: Record<string, string> = { strong: 'güçlü', weak: 'zayıf', unclear: 'belirsiz' };
 
@@ -150,6 +150,14 @@ export function ProblemEngineTab() {
     })) return;
     save.mutate({ mode: v ? 'on' : 'shadow' });
   };
+  const notify = live && mode.data?.notify === true;
+  const switchNotify = async (v: boolean) => {
+    if (v && !await confirm({
+      title: tr('problemEngine.notify.title'), confirmLabel: tr('problemEngine.notify.confirm'),
+      body: <><p>{wouldSentence(r?.transition, tr)}</p><p>{tr('problemEngine.notify.now')}</p></>,
+    })) return;
+    save.mutate({ mode: 'on', notify: v });
+  };
   const waiting = on ? 'Henüz sonuç yok. İlk karşılaştırma birkaç dakika içinde gelir.' : 'Karşılaştırma kapalı.';
   const partial = !!r && (r.read.mlTruncated || r.read.resolvedTruncated || r.read.topologyTruncated || r.rowsDropped + r.oldRowsDropped > 0);
 
@@ -164,9 +172,13 @@ export function ProblemEngineTab() {
           checked={own} disabled={!on || live || save.isPending}
           onCheckedChange={v => save.mutate({ mode: 'shadow', detect: v ? 'own' : 'legacy' })} />
         <CheckboxField label="Yeni motoru devreye al"
-          hint="Problemleri yeni motor açar ve bildirir. Hatalar sayfası ve hata bildirimleri değişmez."
+          hint="Problemleri yeni motor açar. Hatalar sayfası ve hata bildirimleri değişmez."
           checked={live} disabled={!on || save.isPending}
           onCheckedChange={v => { void switchLive(v); }} />
+        {live && (
+          <CheckboxField label={tr('problemEngine.notify')} hint={tr(notify ? 'problemEngine.notify.on' : 'problemEngine.notify.off')}
+            checked={notify} disabled={save.isPending} onCheckedChange={v => { void switchNotify(v); }} />
+        )}
         <Button className="ml-auto" variant="outline" size="sm" disabled={report.isFetching}
           onClick={() => { void report.refetch(); }}>Yenile</Button>
       </div>
@@ -185,6 +197,7 @@ export function ProblemEngineTab() {
             {partial && ' Veri çok olduğu için bir bölümü eksik.'}
           </div>
           {live && r.live && <div className="mt-1">{liveSentence(r.live)}</div>}
+          {live && !notify && <div className="mt-1">{wouldSentence(r.transition, tr)}</div>}
           {coverage && <div className="mt-1">{coverageSentence(coverage)}</div>}
         </div>
       )}

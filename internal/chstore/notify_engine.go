@@ -15,6 +15,13 @@ import (
 	"strconv"
 )
 
+// Bildirimi kapalı motorun "gönderilirdi" kayıtları — notification_log.error
+// (channel_kind='policy', related_id = Problem kimliği). Gönderim değildir.
+const (
+	EngineWouldSend  = "pm:would_send"
+	EngineWouldRaise = "pm:would_raise" // P1'e yükseliş
+)
+
 const (
 	notifyEnginePrefix  = "nme:"
 	engineDroppedMax    = 5000

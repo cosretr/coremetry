@@ -32,6 +32,10 @@ type ProblemEngineDay struct {
 	OldP1   int    `json:"oldP1"`
 	New     int    `json:"new"`
 	Minutes int    `json:"minutes"` // o gün ölçülen dakika
+	// Would / WouldP1 — motorun o gün bildirdiği ya da bildirim açık olsa
+	// bildireceği Problem; P1'e yükseliş ayrıca sayılır.
+	Would   int `json:"would"`
+	WouldP1 int `json:"wouldP1"`
 }
 
 // ProblemEngineClusters — karar 9'un ölçümü; davranış değişmez.

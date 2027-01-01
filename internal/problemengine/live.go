@@ -45,7 +45,8 @@ type Publisher interface {
 }
 
 // SendFunc — notify.Notifier.SendProblemAlert. refire: zaten bildirilmiş Problem
-// P1'e yükseldi.
+// P1'e yükseldi. Bildirim anahtarı kapalıyken de çağrılır: kanala gitmez, "gönderilirdi"
+// kaydını ve ekran yenilemesini notify yapar (engine_gate.go).
 type SendFunc func(ctx context.Context, p chstore.Problem, refire bool)
 
 // SetPublisher — Start'tan önce, bir kez. quiet: satırı bildirimsiz üreten kaynak
@@ -57,6 +58,7 @@ func (e *Engine) SetPublisher(p Publisher, send SendFunc, quiet func(chstore.Pro
 // published — `on` kipinde bu liderliğin bildiği satırlar.
 type published struct {
 	since     int64
+	loud      int64                      // bildirim ne zaman açıldı; 0 = kapalı
 	rows      map[string]chstore.Problem // açık pm: satırları, son yazılan hâli
 	wrote     map[string]time.Time
 	dismissed map[string]bool   // satırı operatör kapattı: arıza sürse de yeniden açılmaz
@@ -95,15 +97,24 @@ func adoptRows(idx []pc.IndexEntry, rows []chstore.Problem, evs []pc.Event) []pc
 	return idx
 }
 
-// takeOver — `on` kipinin (ya da liderliğin) ilk tiki: yazılmış satırlar ve
-// gerçekten gitmiş bildirimler okunur. Biri bile okunamazsa karar verilmez.
-func (e *Engine) takeOver(ctx context.Context, t *term, in input, now time.Time) error {
-	trusted := t.liveSince > 0 // dizindeki "bildirildi" gerçek bir gönderimdi
-	l := &published{since: t.liveSince, rows: map[string]chstore.Problem{}, wrote: map[string]time.Time{},
-		dismissed: map[string]bool{}, told: map[string]bool{}, notes: map[string]string{}}
-	if !trusted {
-		l.since = now.UnixNano()
+// takeOver — `on` kipinin ya da liderliğin ilk tiki ve bildirim anahtarının her
+// değişimi: yazılmış satırlar ve gerçekten gitmiş bildirimler okunur. Biri bile
+// okunamazsa karar verilmez. Bildirim yeni açıldıysa o an açık Problemler
+// bildirilmiş sayılır: yalnız P1'e yükselişleri ve sonradan açılanlar gider.
+func (e *Engine) takeOver(ctx context.Context, t *term, in input, notify bool, now time.Time) error {
+	mark := t.mark
+	if mark.Since == 0 {
+		mark.Since = now.UnixNano()
 	}
+	unmuted := notify && mark.Loud == 0
+	switch {
+	case unmuted:
+		mark.Loud = now.UnixNano()
+	case !notify:
+		mark.Loud = 0
+	}
+	l := &published{since: mark.Since, loud: mark.Loud, rows: map[string]chstore.Problem{}, wrote: map[string]time.Time{},
+		dismissed: map[string]bool{}, told: map[string]bool{}, notes: map[string]string{}}
 
 	var ids, old []string
 	from := now.UnixNano()
@@ -153,15 +164,15 @@ func (e *Engine) takeOver(ctx context.Context, t *term, in input, now time.Time)
 	}
 	t.prio, t.sends = map[string]string{}, nil
 	for _, p := range t.st.Problems() {
-		if !trusted {
-			p.Notified, p.PreNotified = false, false
+		f, row := facts[p.ID], saved[p.ID]
+		if unmuted { // "gönderilirdi" kaydı gönderim değildir
+			p.Notified, p.PreNotified = f.OK > 0, f.OK == 0 && p.Status == "open"
 		}
 		if p.Status != "open" && p.Status != "analysis" {
 			continue
 		}
-		f, row := facts[p.ID], saved[p.ID]
 		p.Notified = p.Notified || f.OK > 0
-		if p.Notified {
+		if p.Notified || p.PreNotified {
 			t.prio[p.ID] = sentPriority(f, row)
 		}
 		switch {
@@ -188,7 +199,15 @@ func (e *Engine) takeOver(ctx context.Context, t *term, in input, now time.Time)
 		h := append(t.hist[sig], ep)
 		t.hist[sig] = h[max(0, len(h)-maxEpisodes):]
 	}
-	t.live, t.liveSince = l, l.since
+	was := t.mark
+	t.mark = mark
+	if unmuted { // yeni lider de bilsin: yoksa açılışı bir daha "yeni açıldı" sayar
+		if _, err := e.writeIndex(ctx, t, true, now); err != nil {
+			t.mark = was
+			return err
+		}
+	}
+	t.live = l
 	return nil
 }
 
@@ -219,7 +238,7 @@ func (e *Engine) publish(ctx context.Context, t *term, in input, ops []pc.Op, cu
 	pre := coveredBy(cur, in.old)
 	state := t.byID()
 	for id, pid := range pre {
-		if p := state[pid]; l.told[id] && p != nil && p.StartNs <= l.since {
+		if p := state[pid]; l.told[id] && p != nil && p.StartNs <= l.loud {
 			p.PreNotified = true // eski motor bildirmişti; yalnız yükseliş gider
 		}
 	}
@@ -321,8 +340,10 @@ func (e *Engine) publish(ctx context.Context, t *term, in input, ops []pc.Op, cu
 			failed = errors.Join(failed, err)
 		}
 	}
-	if err := e.settleDropped(ctx, t, in, coveredBy(cur, in.old), now); err != nil {
-		failed = errors.Join(failed, err)
+	if l.loud > 0 { // kapalıyken düşen açılışları handBack geri verir
+		if err := e.settleDropped(ctx, t, in, coveredBy(cur, in.old), now); err != nil {
+			failed = errors.Join(failed, err)
+		}
 	}
 	return suppressed, failed
 }
