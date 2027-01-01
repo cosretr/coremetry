@@ -151,9 +151,6 @@ const POD_COLS: ColumnDef<ClusterPodRow>[] = [
   { id: 'limits',    label: 'clustersP.limits', sortValue: r => r.memLimitBytes ?? 0, width: 220, keepWidth: true },
 ];
 const POD_COMPACT = { v: 1 as const, order: POD_COLS.map(c => c.id), hidden: ['cluster', 'cpuPct', 'memPct', 'netIn', 'netOut', 'limits'], sig: 'clusterpods-compact' };
-// Hazır değeri yalnız tek namespace okunurken gelir: hiçbir satırda yokken sütun
-// "hazır değil" gibi okunuyordu. `sig` aynı: sütun gelip gidince kayıtlı genişlikler durur.
-const POD_COMPACT_NO_READY = { ...POD_COMPACT, hidden: [...POD_COMPACT.hidden, 'ready'] };
 
 // nodeColumns.ts başlıkları İngilizce sabit; bu sayfada kimlikle eşlenir.
 const NODE_LABEL: Record<string, string> = {
@@ -669,8 +666,7 @@ export default function ClustersPage() {
   const [podAllCols, setPodAllCols] = useState(false);
   const nodeColumnModel = useMemo(() => ({ value: nodeAllCols ? null : NODE_COMPACT, onChange: () => {} }), [nodeAllCols]);
   const nsColumnModel = useMemo(() => ({ value: nsAllCols ? null : NS_COMPACT, onChange: () => {} }), [nsAllCols]);
-  const podReadyKnown = (!!nsFilter && !isNsPattern(nsFilter)) || rows.some(r => !!r.containers);
-  const podColumnModel = useMemo(() => ({ value: podAllCols ? null : podReadyKnown ? POD_COMPACT : POD_COMPACT_NO_READY, onChange: () => {} }), [podAllCols, podReadyKnown]);
+  const podColumnModel = useMemo(() => ({ value: podAllCols ? null : POD_COMPACT, onChange: () => {} }), [podAllCols]);
 
   const podErr = podQs[0]?.isError ?? false;
   const nodeErr = nodeQs[0]?.isError ?? false;

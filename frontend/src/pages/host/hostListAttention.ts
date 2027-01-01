@@ -79,8 +79,10 @@ export function rowAttention(r: HostListRow, problems: ProblemIndex<HostProblem>
     if (service) notes.push({ cat: 'service', ...service });
   }
 
-  // Kırmızı önce; eşitlikte sustu → kendi sorunu → servis (eklenme sırası).
-  notes.sort((a, b) => Number(b.tone === 'err') - Number(a.tone === 'err'));
+  // Satır kendi uyarısıyla öne geldiyse o uyarı, servisinin probleminden önce yazılır (rank ile aynı sıra).
+  // Sonra kırmızı önce; eşitlikte sustu → kendi sorunu → servis (eklenme sırası).
+  const late = (n: AttNote) => Number(ownWarn && n.cat === 'service');
+  notes.sort((a, b) => late(a) - late(b) || Number(b.tone === 'err') - Number(a.tone === 'err'));
 
   const unchecked: Unchecked[] = [];
   const miss = (key: string) => unchecked.push({ key, text: t(`hosts.miss.${key}`, lang) });

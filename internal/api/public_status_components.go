@@ -122,10 +122,16 @@ func publicProblemReason(p chstore.Problem) string {
 }
 
 // publicDownReason — SAF: düşen denetim. HTTP kodu varsa hedef yanıt vermiştir;
-// sertifika ve sinyal (heartbeat) denetimleri de "yanıt vermiyor" demek değildir.
+// sertifika ve sinyal (heartbeat) denetimleri, hedefe hiç gidemeyen hatalı monitör
+// ayarı da "yanıt vermiyor" demek değildir.
 func publicDownReason(r chstore.MonitorResult) string {
-	if r.HTTPCode != 0 || strings.HasPrefix(r.Message, "certificate ") || strings.HasPrefix(r.Message, "no heartbeat") {
+	if r.HTTPCode != 0 {
 		return "issue"
+	}
+	for _, p := range []string{"certificate ", "no peer certificate", "no heartbeat", "build request: ", "bad target: "} {
+		if strings.HasPrefix(r.Message, p) {
+			return "issue"
+		}
 	}
 	return "down"
 }

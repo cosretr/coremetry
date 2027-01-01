@@ -15,7 +15,7 @@ describe('nodeTiles', () => {
   it('sıra: hazır olmayan / yeni pod almayan, sonra en dolu, ölçümü olmayan sonda', () => {
     const order = orderNodeTiles([
       node('bos'), node('a', { cpuPct: 20, memPct: 71 }), node('b', { cpuPct: 82, memPct: 10 }),
-      node('kapali', { cpuPct: 5, unschedulable: true }), node('dustu', { ready: 'false', cpuPct: 9 }),
+      node('kapali', { cpuPct: 5, unschedulable: true }), node('dustu', { ready: 'false' }),
     ]).map(n => n.node);
     expect(order).toEqual(['dustu', 'kapali', 'b', 'a', 'bos']);
   });

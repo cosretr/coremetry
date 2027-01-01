@@ -5801,7 +5801,7 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
 .cl-heat__name { font-family: var(--font-mono); font-size: var(--fs-xs); min-width: 0; }
 .cl-heat__bars { display: grid; gap: var(--sp-2); }
 .cl-heat__bar { display: flex; align-items: center; gap: var(--sp-3); font-size: var(--fs-2xs); color: var(--text3); }
-.cl-heat__bar > span { width: 26px; }
+.cl-heat__bar > span { flex: 0 0 32px; }
 /* Pod sayısı halkası (PodRing): satır / karo boyu, kök <span>. */
 .cl-podring { position: relative; display: inline-flex; flex-shrink: 0; vertical-align: middle; }
 .cl-podring > svg { transform: rotate(-90deg); }

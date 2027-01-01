@@ -5,9 +5,9 @@ import type { ClusterNodeRow } from '@/lib/types';
 const notReady = (n: ClusterNodeRow): boolean => n.ready === 'false' || n.ready === 'unknown';
 const fullest = (n: ClusterNodeRow): number => Math.max(n.cpuPct ?? -1, n.memPct ?? -1);
 
-/** Hazır olmayan ya da yeni pod almayan node önce, sonra en dolu. */
+/** Önce hazır olmayan, sonra yeni pod almayan (bilerek kapatılmış), sonra en dolu node. */
 export function orderNodeTiles(nodes: readonly ClusterNodeRow[]): ClusterNodeRow[] {
-  const off = (n: ClusterNodeRow) => Number(notReady(n) || !!n.unschedulable);
+  const off = (n: ClusterNodeRow) => (notReady(n) ? 2 : n.unschedulable ? 1 : 0);
   return [...nodes].sort((a, b) => off(b) - off(a) || fullest(b) - fullest(a) || a.node.localeCompare(b.node));
 }
 

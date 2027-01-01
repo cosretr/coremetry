@@ -75,6 +75,7 @@ func TestPublicComponentReasons(t *testing.T) {
 		{"bağlantı hatası", mon, check("down", `Get "http://GIZLI:8080": refused`, 0), "down"},
 		{"HTTP 500 yanıttır", mon, check("down", "GIZLI HTTP 500", 500), "issue"},
 		{"sertifika", mon, check("down", "certificate expires in 3 day(s) GIZLI", 0), "issue"},
+		{"monitör adresi hatalı", mon, check("down", "bad target: GIZLI", 0), "issue"},
 		{"yavaş", mon, check("degraded", "GIZLI", 200), "slowResponse"},
 		{"ölçüm yok", mon, publicReads{}, "noData"},
 	} {

@@ -93,17 +93,11 @@ describe('Clusters › Pods — limit yüzdesi, sıra, Hazır sütunu', () => {
     expect(mem.parentElement!.getAttribute('title')).toContain('94');
   });
 
-  it('Hazır: değer yokken çizilmez; namespace seçilince ve "Tüm kolonlar"da durur', async () => {
+  it('Hazır sütunu hiçbir değer gelmese de durur, nedeni ipucunda', async () => {
     m.pods = [pod('api-1')];
-    let el = await mount('/clusters?cluster=c1&section=pods');
-    expect(heads(el)).not.toContain('Hazır');
-    const all = [...el.querySelectorAll('button')].find(b => b.textContent?.includes('Tüm kolonlar'))!;
-    act(() => all.click());
-    expect(heads(el)).toContain('Hazır');
-    act(() => root!.unmount()); host!.remove();
-    m.pods = [{ ...pod('api-1'), containers: 2, readyContainers: 1 }];
-    el = await mount('/clusters?cluster=c1&section=pods&namespace=shop');
-    expect(heads(el)).toContain('Hazır');
-    expect(el.textContent).toContain('1/2');
+    const el = await mount('/clusters?cluster=c1&section=pods');
+    const i = heads(el).indexOf('Hazır');
+    expect(i).toBeGreaterThan(0);
+    expect(el.querySelectorAll('tbody tr:first-child td')[i].querySelector('[title]')?.textContent).toBe('—');
   });
 });

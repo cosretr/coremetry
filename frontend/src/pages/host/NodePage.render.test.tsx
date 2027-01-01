@@ -104,17 +104,18 @@ describe('node page', () => {
     expect(m.trendArgs.slice(5)).toEqual(['10.0.0.7', 'worker-07']);
   });
 
-  it('the lower tiles say what they count; no traces is one sentence, not zeros', async () => {
+  it('the lower tiles say what they count; no traces is explained above them', async () => {
     let el = await mount();
     expect(el.textContent).toContain('pods sending traces');
     expect(el.textContent).not.toContain('entity_seen_5m');
+    expect(el.textContent).not.toContain('No traces came');
     expect(el.querySelector('[title="entity_seen_5m"]')?.textContent).toContain('in the selected range');
     act(() => root?.unmount()); host?.remove();
     m.svc = { ...SVC, pods: [], services: [], rows: [] };
     m.lat = { entity: ENT.entity.id, cluster: 'kume-a', latency: { entrySpans: 0, errors: 0, p50Ms: 0, p95Ms: 0, p99Ms: 0 } };
     el = await mount();
     expect(el.textContent).toContain('No traces came from the pods on this node in the selected range.');
-    expect(el.textContent).not.toContain('pods sending traces');
+    for (const w of ['pods sending traces', 'entry p99']) expect(el.textContent).toContain(w);
   });
 
   it('top pods: limits, no limit, problem on the service; "checked" is not the dash', async () => {

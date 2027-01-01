@@ -35,6 +35,7 @@ describe('rowAttention', () => {
     ['eşiğin altı', { clusters: [cluster(node('worker-1', { diskUsedPct: 84.9 }))] }, [], undefined, 0],
     ['cordon ve baskı', { clusters: [cluster(node('worker-1', { unschedulable: true, pressure: ['DiskPressure'] }))] }, ['disk baskısı', 'yeni pod almıyor'], 'own', 3],
     ['yalnız cordon: bilerek kapatıldı, öne çıkmaz', { clusters: [cluster(node('worker-1', { unschedulable: true }))] }, ['yeni pod almıyor'], 'own', 1],
+    ['kendi uyarısı servisinin kritik probleminden önce yazılır', { hosts: [host('web-01', { services: ['shop-orders'] })], attention: [{ host: 'web-01', kind: 'windows', items: [{ kind: 'disk_full', name: 'D:', pct: 88 }], diskRead: true }], problems: [problem()] }, ['D: diski %88 dolu', 'açık problem: Hata oranı'], 'own', 3],
     ['veri kesildi', { hosts: [host('linux-03', { up: false, lastSeen: TO - 2520e9 })], kinds: [linux('linux-03')] }, ["42 dk'dır veri gelmiyor"], 'silent', 1],
     ['servisinde problem', { hosts: [host('a', { services: ['shop-orders'] })], kinds: [linux('a')], problems: [problem()] }, ['açık problem: Hata oranı'], 'service', 2],
     ['başka servisin problemi', { hosts: [host('a')], kinds: [linux('a')], problems: [problem()] }, [], undefined, 0],

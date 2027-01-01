@@ -352,7 +352,7 @@ function Body({ data, svc, svcError, at, pageRange, from, to, onZoom, onZoomRese
 
 // Etki + latency KPI şeridi: pod/servis sayısı entity_seen satırlarından,
 // p50/p95/p99 + hata ham spans'ten (/api/entity/latency).
-// node: düzgün ızgara; iki okuma da bitip trace bulunmadıysa sıfırlar yerine tek cümle.
+// node: düzgün ızgara; iki okuma da bitip trace bulunmadıysa karoların üstünde nedenini söyleyen cümle.
 function ImpactStrip({ id, from, to, svc, node = false, svcFailed = false }: { id: string; from: number; to: number; svc?: EntityServicesResponse; node?: boolean; svcFailed?: boolean }) {
   const lang = useLang();
   const latQ = useEntityLatency(id, { from, to });
@@ -364,9 +364,7 @@ function ImpactStrip({ id, from, to, svc, node = false, svcFailed = false }: { i
   const capped = !!svc && (svc.pods.length >= 500 || rows.length >= 2000);
   const lat = latQ.data;
   const msLabel = (v?: number) => (v === undefined || v <= 0 ? '—' : duration(v, lang));
-  if (node && svc && !svcFailed && svc.pods.length === 0 && rows.length === 0 && latQ.isSuccess && !l?.entrySpans) {
-    return <span className="field-hint">{t('entityD.noNodeTraces', lang)}</span>;
-  }
+  const noTraces = !!svc && !svcFailed && svc.pods.length === 0 && rows.length === 0 && latQ.isSuccess && !l?.entrySpans;
   const tiles = (
     <>
       <Stat label={t('entityD.stat.pods', lang)} value={svc ? `${svc.pods.length}${capped ? '+' : ''}` : '—'} sub={capped ? t('entityD.capPods', lang) : undefined} tone={capped ? 'warn' : undefined} />
@@ -381,7 +379,7 @@ function ImpactStrip({ id, from, to, svc, node = false, svcFailed = false }: { i
       <Stat label={tf('entityD.stat.entry', lang, { q: 'p99' })} value={latQ.isError ? t('entityD.err', lang) : msLabel(l?.p99Ms)} sub={l ? `${tf('entityD.entrySpans', lang, { n: count(l.entrySpans, lang) })}${lat?.clamped ? t('entityD.last24', lang) : ''}` : undefined} />
     </>
   );
-  return node ? <StatGrid>{tiles}</StatGrid> : <Row gap={3} wrap>{tiles}</Row>;
+  return node ? <>{noTraces && <span className="field-hint">{t('entityD.noNodeTraces', lang)}</span>}<StatGrid>{tiles}</StatGrid></> : <Row gap={3} wrap>{tiles}</Row>;
 }
 
 function NamespacePanel({ entity, clusterName, from, to, svc }: { entity: EntityRecord; clusterName: string; from: number; to: number; svc?: EntityServicesResponse }) {
