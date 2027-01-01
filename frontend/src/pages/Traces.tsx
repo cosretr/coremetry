@@ -1624,18 +1624,10 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
       <div className="trl-strip trl-strip--lat">
         <div className="trl-lat-head">
           {vizToggle}
-          {/* v0.10.922 (sade palet adım 1) — lejant, LatencyScatter.tsx'in
-              nokta renkleriyle aynı ton (noktalar yarı saydam çizilir): ok
-              nötr (--text3), hata kırmızı. */}
           {viz === 'heatmap' && <HelpTip text={tl('tracesP.heat.full', lang)} />}
           {/* Noktalar yalnız bu sayfanın satırları: kaç trace, hangi aralık. */}
           {viz === 'latency' && pageSpan && <span className="trl-lat-legend">
             {tf('tracesP.legend.page', lang, { n: count(displayRows.length, lang), from: pageSpan[0], to: pageSpan[2] })}
-          </span>}
-          {viz === 'latency' && <span className="trl-lat-legend">
-            <span className="trl-dot" /> {tl('tracesP.legend.ok', lang)}
-            <span className="trl-dot is-err" /> {tl('tracesP.legend.err', lang)}
-            <span className="trl-ml8">{tl('tracesP.legend.hint', lang)}</span>
           </span>}
           <span className="trl-lat-right">
             {vizStats}
@@ -1647,7 +1639,18 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
               range={listRangeNs} onOpenTrace={id => navigate(traceHref(id, { pageRange: range }))} onBrush={applyBrush} />
           </Suspense>
         )}
-        {!stripCollapsed && viz === 'latency' && <LatencyScatter rows={displayRows} onOpen={openTrace} onBrush={applyBrush} onZoomReset={clearBrush} />}
+        {!stripCollapsed && viz === 'latency' && <>
+          <LatencyScatter rows={displayRows} onOpen={openTrace} onBrush={applyBrush} onZoomReset={clearBrush} />
+          {/* Lejant ısı haritasındaki gibi grafiğin altında: başlık tek satır kalır. Renkler
+              LatencyScatter noktalarıyla aynı ton: ok nötr (--text3), hata kırmızı. */}
+          <div className="hm-legend">
+            <span>{tl('tracesP.legend.hint', lang)}</span>
+            <span className="trl-lat-legend">
+              <span className="trl-dot" /> {tl('tracesP.legend.ok', lang)}
+              <span className="trl-dot is-err" /> {tl('tracesP.legend.err', lang)}
+            </span>
+          </div>
+        </>}
       </div>
     );
   })();
