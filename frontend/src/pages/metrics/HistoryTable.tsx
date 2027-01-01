@@ -48,7 +48,7 @@ export function HistoryTable({ onRun, onEdit, onBuilder }: HistoryTableProps) {
         getRowKey={(e, i) => `${e.at}:${i}`}
         sort={{ initial: { id: 'at', dir: 'desc' } }}
         state={q.isLoading ? { kind: 'loading' }
-          : q.isError ? { kind: 'error', onRetry: () => void q.refetch(), message: t('mx.x.historyFail', lang) }
+          : q.isError ? { kind: 'error', onRetry: () => void q.refetch(), error: q.error }
             : { kind: 'empty', message: t('mx.x.historyEmpty', lang) }}
         renderCell={(e, c) => {
           switch (c.id) {

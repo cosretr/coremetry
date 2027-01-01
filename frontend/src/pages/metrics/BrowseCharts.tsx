@@ -18,6 +18,7 @@ import { LazyMount } from '@/components/LazyMount';
 import { Pager } from '@/components/Pager';
 import { ServicePicker } from '@/components/ServicePicker';
 import { Empty, Spinner } from '@/components/Spinner';
+import { QueryError } from '@/components/QueryError';
 import { api } from '@/lib/api';
 import { seriesColor } from '@/lib/chartFmt';
 import { t, tf, useLang } from '@/lib/i18n';
@@ -95,10 +96,7 @@ export function BrowseCharts({ from, to, cluster, seriesOf }: BrowseChartsProps)
       </div>
 
       {list.isError ? (
-        <Empty compact icon={null} title={t('mxBrowse.error', lang)}
-          action={<Button type="button" variant="outline" size="sm" onClick={() => void list.refetch()}>{t('mxTile.retry', lang)}</Button>}>
-          {parseRunError(list.error).message}
-        </Empty>
+        <QueryError error={list.error} onRetry={() => void list.refetch()} />
       ) : d && d.metrics.length === 0 ? (
         <Empty compact icon={null} title={t(filtered ? 'mxBrowse.noMatch' : 'mxBrowse.none', lang)}>
           {t(filtered ? 'mxBrowse.noMatchHint' : 'mxBrowse.noneHint', lang)}

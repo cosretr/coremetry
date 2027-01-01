@@ -66,7 +66,7 @@ export function QueryError({ title, message, error, noRange, onRetry, children }
 export function QueryErrorInline({ text, onRetry }: { text?: string; onRetry?: () => void }) {
   useLang(); // uiT kanca değil: dil değişince yeniden çiz
   return (
-    <div style={{ color: 'var(--warn)', fontSize: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
+    <div style={{ color: 'var(--warn)', fontSize: 12, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
       <span>⚠ {text ?? uiT('ui.m.queryFailedThisIsAnError')}</span>
       {onRetry && <Button variant="ghost" size="sm" onClick={onRetry}>{uiT('ui.m.retry')}</Button>}
     </div>

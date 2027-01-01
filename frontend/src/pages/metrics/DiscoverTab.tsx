@@ -239,7 +239,7 @@ export function DiscoverTab({ from, to, cluster, caps, canEdit }: DiscoverTabPro
               <DataTable<MetricsTSDBEntry> storageKey="metrics-discover-values" columns={valueCols} rows={values} ariaLabel={tf('mx.x.valuesOfLabel', lang, { l: p.label })}
                 getRowKey={r => r.name}
                 sort={{ initial: { id: 'value', dir: 'desc' } }}
-                state={focus.isLoading ? { kind: 'loading' } : focus.isError ? { kind: 'error', onRetry: () => void focus.refetch(), message: t('mx.x.valuesUnreadShort', lang) } : { kind: 'empty', message: t('mx.x.noValue', lang) }}
+                state={focus.isLoading ? { kind: 'loading' } : focus.isError ? { kind: 'error', onRetry: () => void focus.refetch(), error: focus.error } : { kind: 'empty', message: t('mx.x.noValue', lang) }}
                 renderCell={(r, c) => {
                   switch (c.id) {
                     case 'name': return <span className="font-mono" title={r.name}>{r.name}</span>;
@@ -261,7 +261,7 @@ export function DiscoverTab({ from, to, cluster, caps, canEdit }: DiscoverTabPro
                   <DataTable<MetricsTopQuery> storageKey="metrics-discover-topq" columns={topqCols} rows={tq} ariaLabel={t('mx.x.topq', lang)}
                     getRowKey={(r, i) => `${i}:${r.query}`}
                     sort={{ initial: { id: 'avg', dir: 'desc' } }}
-                    state={topq.isLoading ? { kind: 'loading' } : topq.isError ? { kind: 'error', onRetry: () => void topq.refetch(), message: t('mx.x.unreadShort', lang) } : { kind: 'empty', message: t('mx.x.noRecord', lang) }}
+                    state={topq.isLoading ? { kind: 'loading' } : topq.isError ? { kind: 'error', onRetry: () => void topq.refetch(), error: topq.error } : { kind: 'empty', message: t('mx.x.noRecord', lang) }}
                     renderCell={(r, c) => {
                       switch (c.id) {
                         case 'query': return <span className="font-mono" title={r.query}>{r.query}</span>;

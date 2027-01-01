@@ -2299,10 +2299,12 @@ tbody td.dt-state, [data-density] tbody td.dt-state {
   max-width: none; white-space: normal; overflow: visible;
   text-align: center; color: var(--text3);
 }
+/* Tablo telefonda ekrandan genişse cümle kesilmez: görünen alana sığar, yana kaydırınca yerinde durur. */
 /* Metin + "Filtreleri temizle" ya da QueryErrorInline ortada; hata
    bileşeninin kendi flex kutusu burada içeriği kadar daralır ve ortalanır
    (iç yapısına dokunmadan). */
-.dt-state-body { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--sp-2); }
+.dt-state-body { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--sp-2); position: sticky; left: 0; max-width: calc(100vw - 72px); }
+.dt-state-body > div { justify-content: center; }
 /* Yükleniyor: dolgu yok — iskelet çizgileri hücreyi kenardan kenara doldurur,
    her çizgi TAM bir satır (`--row-h`; `.vt-scroll` onu rahat değere sabitler).
    Çizgi ayracı gerçek satırınkiyle aynı token (--divider, v0.10.928 Y2). */
