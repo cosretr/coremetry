@@ -194,7 +194,7 @@ func convertSpan(sp *tracepb.Span, svcName, hostName, deployEnv, scopeName strin
 			httpRoute = templater.NormalizePathTemplate(p)
 		}
 	}
-	httpStatus := uint16(attrIntFirst(sp.Attributes, spanAttrAliases["http_status"]...))
+	httpStatus := httpStatusCode(attrIntFirst(sp.Attributes, spanAttrAliases["http_status"]...))
 	rpcSystem := attrStr(sp.Attributes, "rpc.system", "")
 	rpcMethod := attrStr(sp.Attributes, "rpc.method", "")
 	peerService := attrStr(sp.Attributes, "peer.service", "")

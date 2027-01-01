@@ -17,6 +17,7 @@
 // Range is the SINGLE-source-of-truth via useUrlRange; timeRangeToNs(range)
 // only ever runs inside a useMemo([range]) (the v0.5.184 trap).
 
+import { dslService } from '@/lib/entrySpans';
 import { useReturnSnapshot } from '@/lib/returnMemory';
 import { ErrRate } from '@/components/coremetry/ErrRate';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, Suspense, Fragment, lazy } from 'react';
@@ -854,7 +855,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
       search: effectiveTraceSearch(filter),
       filters: chartFilters.length ? JSON.stringify(chartFilters) : undefined,
       filterGroup: grouped ? (advGroupParam || undefined) : undefined, // v0.10.655
-      dsl: filter.service ? `service.name = "${filter.service.replace(/"/g, '\\"')}"` : undefined,
+      dsl: filter.service ? dslService(filter.service) : undefined,
     };
     let cancelled = false;
     const ctl = new AbortController();

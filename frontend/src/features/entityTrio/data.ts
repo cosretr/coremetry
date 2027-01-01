@@ -14,7 +14,7 @@ import { useHttpPromql, useRedFamily, sectionEnvScope, useRouteExclusions } from
 import { httpEnvScopeReady } from '@/lib/httpEnvScopeNote';
 import { pickFamilySection, metricRedFamilyParam, type RedFamilyView } from '@/lib/redFamily';
 import { redHasServiceSeries } from '@/lib/metricRedSeries';
-import { entryLatencyDSL, envDSL } from '@/lib/entrySpans';
+import { dslQuote, entryLatencyDSL, envDSL } from '@/lib/entrySpans';
 import { settledSlots } from '@/lib/sparkline';
 import { bucketsToSeries } from '@/pages/endpoints/series';
 import { dbTrendBridgeBuckets } from '@/pages/databases/trendGrid';
@@ -375,7 +375,7 @@ export function podSeenRed(d: PodSeenResp | undefined, pending: boolean, error: 
  */
 /** SAF — pod span yedeğinin DSL'i: servisin giriş span'leri + pod (Traces sekmesiyle aynı k8s.pod.name) + ortam. */
 export function podSpanDSL(service: string, pod: string, env: string): string {
-  return `${entryLatencyDSL(service)} AND k8s.pod.name = "${pod.replace(/"/g, '\\"')}"${envDSL(env)}`;
+  return `${entryLatencyDSL(service)} AND k8s.pod.name = ${dslQuote(pod)}${envDSL(env)}`;
 }
 
 export function podSelCandidates(pod: string): PodSelCandidate[] {

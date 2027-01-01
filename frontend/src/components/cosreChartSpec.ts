@@ -76,7 +76,7 @@ const AGG_UNIT: Record<CosreChartSpec['agg'], string> = {
 
 /** dslQuote — DSL string literali için kaçış. */
 function dslQuote(v: string): string {
-  return v.replace(/"/g, '\\"');
+  return v.replace(/[\\"]/g, '\\$&');
 }
 
 /**

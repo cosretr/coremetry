@@ -24,13 +24,13 @@ const (
 )
 
 // setOIDCLogoutHint — callback'te oturum çereziyle aynı ömürde.
-func (s *Server) setOIDCLogoutHint(w http.ResponseWriter, rawIDToken string, exp time.Time) {
+func (s *Server) setOIDCLogoutHint(w http.ResponseWriter, r *http.Request, rawIDToken string, exp time.Time) {
 	if rawIDToken == "" || len(rawIDToken) > oidcIDTokenCookieMax {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name: oidcIDTokenCookie, Value: rawIDToken, Path: oidcIDTokenPath,
-		HttpOnly: true, SameSite: http.SameSiteLaxMode, Expires: exp,
+		Secure: auth.RequestIsHTTPS(r), HttpOnly: true, SameSite: http.SameSiteLaxMode, Expires: exp,
 		MaxAge: int(time.Until(exp).Seconds()),
 	})
 }

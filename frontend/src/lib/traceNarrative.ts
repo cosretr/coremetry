@@ -66,10 +66,10 @@ export function matchTraceLabel(line: string): TraceNarrativeLabel | null {
 }
 
 const WAIT_LINE = /^\s*[*_#>\s]*dış bağımlılık bekleme:/i;
-const KARAR_RE = /(^|\n)[ \t]*(?:[*_#>-]+[ \t]*)*karar[ \t]*(?:\*\*|__)?[ \t]*:[ \t]*(?:\*\*|__)?/i;
-const CODE_RE = /(^|\n)[ \t]*(?:[*_#>-]+[ \t]*)*kod[ \t]+bulgusu[ \t]*(?:\*\*|__)?[ \t]*:[ \t]*(?:\*\*|__)?/i;
-const FIX_RE = new RegExp(String.raw`(^|\n)[ \t]*(?:[*_#>-]+[ \t]*)*${FIX_HEAD}[ \t]*(?:\*\*|__)?[ \t]*:[ \t]*(?:\*\*|__)?`, 'i');
-const NEXT_RE =/(^|\n)[ \t]*(?:[*_#>-]+[ \t]*)*(?:önerilen[ \t]+)?sonraki[ \t]+adım[ \t]*(?:\*\*|__)?[ \t]*:[ \t]*(?:\*\*|__)?/i;
+const KARAR_RE = /(^|\n)[*_#> \t-]*karar[ \t]*(?:\*\*|__)?[ \t]*:[ \t]*(?:\*\*|__)?/i;
+const CODE_RE = /(^|\n)[*_#> \t-]*kod[ \t]+bulgusu[ \t]*(?:\*\*|__)?[ \t]*:[ \t]*(?:\*\*|__)?/i;
+const FIX_RE = new RegExp(String.raw`(^|\n)[*_#> \t-]*${FIX_HEAD}[ \t]*(?:\*\*|__)?[ \t]*:[ \t]*(?:\*\*|__)?`, 'i');
+const NEXT_RE =/(^|\n)[*_#> \t-]*(?:önerilen[ \t]+)?sonraki[ \t]+adım[ \t]*(?:\*\*|__)?[ \t]*:[ \t]*(?:\*\*|__)?/i;
 
 const flat = (s: string) => s.split('\n').map(plain).filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
 

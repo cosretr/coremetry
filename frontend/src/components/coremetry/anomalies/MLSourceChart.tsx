@@ -22,7 +22,7 @@ import { serviceHref } from '@/lib/serviceHref';
 import { operationTracesHref, tracesPivotHref } from '@/lib/pivotHref';
 import { fmtClock } from '@/lib/utils';
 import { t as tl, tf, useLang, useT, type Lang } from '@/lib/i18n'; // v0.10.2291 — kaynak / işaret / bağlantı metni arayüz dilinde
-import { entryLatencyDSL } from '@/lib/entrySpans';
+import { dslService, entryLatencyDSL } from '@/lib/entrySpans';
 import { metricRedSeries, metricRedUnit } from '@/components/cosreChartSpec';
 import { kafkaPanelLink } from '@/lib/kafkaMetrics'; // v0.10.2489 — lag grafiği Metrics açılışı
 import { useMetricsExpand } from '@/components/chart/useMetricsExpand'; // v0.10.2489 — grafiğe tık → Metrics
@@ -182,7 +182,7 @@ function TracesStrip({ panel, win, marks, fallback }: {
     api.spanMetricBatch({
       from: win.fromNs, to: win.toNs, step: 60,
       filters: JSON.stringify(filters),
-      dsl: `service.name = "${panel.service.replace(/"/g, '\\"')}"`,
+      dsl: dslService(panel.service),
       aggs: [
         { name: 'count', agg: 'count' },
         { name: 'errors', agg: 'errors' },

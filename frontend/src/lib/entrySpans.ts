@@ -31,9 +31,12 @@ export const ENTRY_SPAN_KINDS = ['server', 'consumer'] as const;
 /** DSL fragment (the parser supports `AND` + `IN [a, b]`, not `OR`). */
 export const ENTRY_SPAN_DSL = `kind in [${ENTRY_SPAN_KINDS.join(', ')}]`;
 
-/** Escape a service name for embedding in a double-quoted DSL literal. */
+/** SAF: DSL'in çift tırnaklı değeri. Ters bölü de kaçırılır: sondaki `\\` tırnağı açık
+ *  bırakıp kalan süzgeçleri yutardı, çift ters bölü teke inerdi. */
+export const dslQuote = (v: string): string => `"${v.replace(/[\\"]/g, '\\$&')}"`;
+
 export function dslService(service: string): string {
-  return `service.name = "${service.replace(/"/g, '\\"')}"`;
+  return `service.name = ${dslQuote(service)}`;
 }
 
 /**
@@ -57,11 +60,11 @@ export function entryLatencyDSL(service: string): string {
  * tiles, charts and heatmap narrow together (no ikili-hâl).
  */
 export function envDSL(env: string): string {
-  return env ? ` AND deployment.environment = "${env.replace(/"/g, '\\"')}"` : '';
+  return env ? ` AND deployment.environment = ${dslQuote(env)}` : '';
 }
 
 /** v0.10.2721 — envDSL'in cluster eşi (heatmapFilters ile aynı anahtar); boşsa ''.
  *  Ters bölü de kaçırılır: sondaki `\\` tırnağı açık bırakıp kalan süzgeçleri yutardı. */
 export function clusterDSL(cluster: string): string {
-  return cluster ? ` AND k8s.cluster.name = "${cluster.replace(/[\\"]/g, '\\$&')}"` : '';
+  return cluster ? ` AND k8s.cluster.name = ${dslQuote(cluster)}` : '';
 }

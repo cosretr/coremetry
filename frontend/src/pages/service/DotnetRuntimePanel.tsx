@@ -22,6 +22,7 @@
 // (/runtime-signals runtimeAlerts; yoksa varsayılan).
 import { useMemo } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
+import { dslService } from '@/lib/entrySpans';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { panelMaxDataPoints } from '@/lib/chartStep';
@@ -251,7 +252,7 @@ export default function DotnetRuntimePanel({ service, from, to, onZoom, onZoomRe
     queryKey: ['svc-runtime-latency', service, from, to],
     queryFn: () => api.spanMetricBatch({
       from, to, maxDataPoints: panelMaxDataPoints(1),
-      dsl: `service.name = "${service.replace(/"/g, '\\"')}"`,
+      dsl: dslService(service),
       aggs: [{ name: 'p99', agg: 'p99', field: 'duration_ms' }],
     }),
     enabled: !!service && wantLatency,

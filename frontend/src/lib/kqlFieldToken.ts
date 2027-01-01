@@ -204,7 +204,7 @@ export function detectFieldValueToken(text: string, cursor: number): FieldValueT
 export function quoteKqlValue(v: string): string {
   if (!v) return '""';
   if (/[\s+\-=&|!(){}[\]^"~*?:\\/]/.test(v)) {
-    return `"${v.replace(/"/g, '\\"')}"`;
+    return `"${v.replace(/[\\"]/g, '\\$&')}"`;
   }
   return v;
 }

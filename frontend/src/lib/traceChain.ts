@@ -29,7 +29,7 @@ export interface TraceChain {
 }
 
 const WAIT_LINE = /^\s*[*_#>\s]*dış bağımlılık bekleme:/i;
-const HEAD = String.raw`(?:^|\n)[ \t]*(?:[*_#>-]+[ \t]*)*`;
+const HEAD = String.raw`(?:^|\n)[*_#> \t-]*`;
 const TAIL = String.raw`[ \t]*(?:\*\*|__)?[ \t]*:[ \t]*(?:\*\*|__)?`;
 const SECTIONS: { key: 'karar' | 'logs' | 'refs' | 'code' | 'fix' | 'next'; re: RegExp }[] = [
   { key: 'karar', re: new RegExp(`${HEAD}karar${TAIL}`, 'i') },

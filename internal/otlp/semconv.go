@@ -84,3 +84,12 @@ func attrIntFirst(attrs []*commonpb.KeyValue, keys ...string) int64 {
 	}
 	return 0
 }
+
+// httpStatusCode — 1..999 dışı değer "durum yok" (0) olur: uint16'ya çıplak çevirmek
+// -1'i 65535 yapıp 5xx sayardı. Ham attribute olduğu gibi saklanır.
+func httpStatusCode(v int64) uint16 {
+	if v < 1 || v > 999 {
+		return 0
+	}
+	return uint16(v)
+}

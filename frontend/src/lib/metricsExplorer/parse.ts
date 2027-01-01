@@ -34,7 +34,7 @@ class P {
 
 function unquote(s: string): string {
   if (s.startsWith('`')) return s.slice(1, -1);
-  try { return JSON.parse(s.startsWith("'") ? `"${s.slice(1, -1).replace(/"/g, '\\"')}"` : s) as string; } catch { return s.slice(1, -1); }
+  try { return JSON.parse(s.startsWith("'") ? `"${s.slice(1, -1).replace(/\\.|"/g, m => (m === "\\'" ? "'" : m === '"' ? '\\"' : m))}"` : s) as string; } catch { return s.slice(1, -1); }
 }
 
 function labelList(p: P): string[] {

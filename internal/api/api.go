@@ -4090,6 +4090,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		Name:     auth.CookieName,
 		Value:    tok,
 		Path:     "/",
+		Secure:   auth.RequestIsHTTPS(r),
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 		Expires:  exp,
@@ -4179,7 +4180,13 @@ func (s *Server) serveUserPhoto(w http.ResponseWriter, r *http.Request, userID s
 		http.Error(w, "no photo", http.StatusNotFound)
 		return
 	}
-	w.Header().Set("Content-Type", http.DetectContentType(u.Photo))
+	ct := photoContentType(u.Photo)
+	if ct == "" {
+		http.Error(w, "no photo", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "private, max-age=3600")
 	_, _ = w.Write(u.Photo)
 }
@@ -4593,12 +4600,13 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		Name:     auth.CookieName,
 		Value:    tok,
 		Path:     "/",
+		Secure:   auth.RequestIsHTTPS(r),
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 		Expires:  exp,
 		MaxAge:   int(s.auth.TTL().Seconds()),
 	})
-	s.setOIDCLogoutHint(w, claims.RawIDToken, exp)           // v0.10.1192 — IdP çıkışı (auth_logout.go)
+	s.setOIDCLogoutHint(w, r, claims.RawIDToken, exp)        // v0.10.1192 — IdP çıkışı (auth_logout.go)
 	http.Redirect(w, r, oidcNextTarget(r), http.StatusFound) // v0.10.1123 — süzülmüş ?next= yoksa "/"
 }
 
@@ -5774,7 +5782,7 @@ func severityRank(sev string) int {
 // the page that fast, and the limit is small enough to make
 // brute-force token guessing or signup flooding uneconomical.
 func (s *Server) publicStatusSubscribe(w http.ResponseWriter, r *http.Request) {
-	if !s.allowSubscribeRate(clientIP(r)) {
+	if !subscribeHostRate.allow(remoteHost(r)) || !s.allowSubscribeRate(clientIP(r)) {
 		http.Error(w, "rate limited — try again in a minute", http.StatusTooManyRequests)
 		return
 	}
@@ -5860,33 +5868,6 @@ func (s *Server) allowSubscribeRate(ip string) bool {
 	}
 	s.subRateBy[ip] = now
 	return true
-}
-
-// sendStatusConfirmation composes + dispatches the
-// confirmation email through the operator's configured SMTP.
-// Builds the URL from the request scheme + host so the link
-// always resolves on whatever interface the operator surfaces
-// the status page on.
-func (s *Server) sendStatusConfirmation(r *http.Request, email, token string) error {
-	if s.notify == nil {
-		return fmt.Errorf("notifier not configured")
-	}
-	scheme := "http"
-	if v := r.Header.Get("X-Forwarded-Proto"); v != "" {
-		scheme = v
-	} else if r.TLS != nil {
-		scheme = "https"
-	}
-	host := r.Host
-	if v := r.Header.Get("X-Forwarded-Host"); v != "" {
-		host = v
-	}
-	link := fmt.Sprintf("%s://%s/api/public-status/confirm?token=%s", scheme, host, token)
-	subject := "Confirm your status page subscription"
-	body := "Click the link below to confirm your subscription to status page updates.\n\n" +
-		link + "\n\n" +
-		"If you didn't request this, you can ignore this message — your address won't receive further mail."
-	return s.notify.SendMail(r.Context(), []string{email}, subject, body)
 }
 
 func statusConfirmHTML(heading, body string) string {
@@ -7254,25 +7235,6 @@ func (s *Server) setProblemAssignee(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, map[string]any{"id": id, "assignee": body.Assignee})
-}
-
-// problemLink builds the deep link into the Problems drawer for a problem id,
-// from the request scheme+host (mirrors sendStatusConfirmation's URL logic).
-func (s *Server) problemLink(r *http.Request, id string) string {
-	scheme := "http"
-	if v := r.Header.Get("X-Forwarded-Proto"); v != "" {
-		scheme = v
-	} else if r.TLS != nil {
-		scheme = "https"
-	}
-	host := r.Host
-	if v := r.Header.Get("X-Forwarded-Host"); v != "" {
-		host = v
-	}
-	if host == "" {
-		return ""
-	}
-	return fmt.Sprintf("%s://%s/problems?problem=%s", scheme, host, url.QueryEscape(id))
 }
 
 func (s *Server) acknowledgeProblems(w http.ResponseWriter, r *http.Request) {

@@ -38,12 +38,12 @@ func TestLogoutClearsSessionAndHintCookies(t *testing.T) {
 func TestOIDCLogoutHintSkipsOversizedToken(t *testing.T) {
 	s := &Server{}
 	w := httptest.NewRecorder()
-	s.setOIDCLogoutHint(w, strings.Repeat("a", oidcIDTokenCookieMax+1), timeNowPlusHour())
+	s.setOIDCLogoutHint(w, httptest.NewRequest("GET", "/", nil), strings.Repeat("a", oidcIDTokenCookieMax+1), timeNowPlusHour())
 	if len(w.Header().Values("Set-Cookie")) != 0 {
 		t.Error("tavanı aşan id_token çereze yazılmamalı")
 	}
 	w = httptest.NewRecorder()
-	s.setOIDCLogoutHint(w, "eyJ.a.b", timeNowPlusHour())
+	s.setOIDCLogoutHint(w, httptest.NewRequest("GET", "/", nil), "eyJ.a.b", timeNowPlusHour())
 	if c := w.Header().Get("Set-Cookie"); !strings.Contains(c, "Path="+oidcIDTokenPath) || !strings.Contains(c, "HttpOnly") {
 		t.Errorf("ipucu çerezi yalnız logout yoluna, HttpOnly: %s", c)
 	}

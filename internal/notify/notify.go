@@ -2328,7 +2328,7 @@ func (n *Notifier) ListZoomChannels(
 		}
 		u := fmt.Sprintf("%s/v2/chat/users/me/channels?page_size=%d", base, pageSize)
 		if nextToken != "" {
-			u += "&next_page_token=" + nextToken
+			u += "&next_page_token=" + url.QueryEscape(nextToken)
 		}
 		req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
 		if err != nil {

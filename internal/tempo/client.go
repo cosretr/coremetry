@@ -638,10 +638,9 @@ func parseOTLPTrace(data []byte) ([]chstore.SpanRow, error) {
 				}
 				// http.status_code is conventionally an int but
 				// some libraries emit it as a string attribute;
-				// parse as int when it fits the uint16 range we
-				// reserve in SpanRow.
+				// dışarıda kalan değer "durum yok"tur (otlp httpStatusCode ile aynı aralık).
 				if hsRaw, ok := attrs["http.status_code"]; ok {
-					if v, err := strconv.Atoi(hsRaw); err == nil && v >= 0 && v <= 65535 {
+					if v, err := strconv.Atoi(hsRaw); err == nil && v >= 1 && v <= 999 {
 						row.HTTPStatus = uint16(v)
 					}
 				}

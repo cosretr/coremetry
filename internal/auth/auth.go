@@ -331,7 +331,8 @@ func SkipPath(method, path string) bool {
 	// Public status page — read endpoint + subscriber sign-up are
 	// the customer-facing entry points; the whole point is that
 	// they're reachable without a Coremetry account.
-	if path == "/api/public-status" || path == "/api/public-status/subscribe" {
+	if path == "/api/public-status" || path == "/api/public-status/subscribe" ||
+		path == "/api/public-status/confirm" { // postadaki onay bağlantısı oturumsuz açılır
 		return true
 	}
 	// Anything outside /api/* is the static UI — let the browser fetch it
@@ -408,7 +409,7 @@ func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (*Claims,
 	// missing or invalid. Avoids the lookup cost on every
 	// authenticated request.
 	if claims, ok := s.trustedHeaderClaims(r.Context(), r); ok {
-		s.setSessionCookie(w, claims)
+		s.setSessionCookie(w, r, claims)
 		return claims, ""
 	}
 
@@ -500,11 +501,22 @@ func (s *Service) requestFromTrustedProxy(r *http.Request, cidrs []*net.IPNet) b
 	return false
 }
 
+// RequestIsHTTPS — tarayıcı HTTPS ile mi geldi (TLS burada ya da önündeki ingress'te
+// biter). Oturum çerezlerinin Secure bayrağı bundan gelir: sabit true, düz HTTP
+// kurulumlarda girişi bozardı.
+func RequestIsHTTPS(r *http.Request) bool {
+	if r.TLS != nil {
+		return true
+	}
+	proto, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Proto"), ",")
+	return strings.EqualFold(strings.TrimSpace(proto), "https")
+}
+
 // setSessionCookie mints + writes a JWT cookie for a freshly-
 // authenticated trusted-header user so subsequent requests
 // don't re-do the lookup. Cookie attributes mirror the local
 // login flow.
-func (s *Service) setSessionCookie(w http.ResponseWriter, c *Claims) {
+func (s *Service) setSessionCookie(w http.ResponseWriter, r *http.Request, c *Claims) {
 	tok := jwt.NewWithClaims(jwt.SigningMethodHS256, c)
 	signed, err := tok.SignedString(s.secret)
 	if err != nil {
@@ -514,6 +526,7 @@ func (s *Service) setSessionCookie(w http.ResponseWriter, c *Claims) {
 		Name:     CookieName,
 		Value:    signed,
 		Path:     "/",
+		Secure:   RequestIsHTTPS(r),
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 		Expires:  c.ExpiresAt.Time,
