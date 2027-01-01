@@ -35,7 +35,7 @@ describe('Infra satır davranışı (S0)', () => {
   it('pod satırı: tık genişletir, yalnız ad bağlantısı pod sayfasına gider (v0.10.1210)', () => {
     expect(pods).toContain('const onRow = expandable ? () => setOpenKey(open ? null : r.key)');
     expect(pods).toContain("onClick={e => { if ((e.target as HTMLElement).closest('a')) e.stopPropagation(); }}");
-    expect(pods).toContain('<Link to={podHref(r)} className="row-link">{r.pod}</Link>');
+    expect(pods).toContain('<Link to={podHref(r)} className="row-link"><MiddleEllipsis text={r.pod}');
   });
 });
 
