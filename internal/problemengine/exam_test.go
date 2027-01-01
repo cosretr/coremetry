@@ -205,3 +205,50 @@ func TestExamUnmeasuredClose(t *testing.T) {
 		t.Errorf("%d bildirim: %+v", len(o.sent), o.rows)
 	}
 }
+
+// Ölçüm yolundaki aksaklıklarda ekrandaki sayılar: kayıp dakika yalnız kendi
+// isteklerini eksiltir, geç gelen veri hiçbir şeyi eksiltmez. Sayaç
+// sıfırlanması, pod yeniden başlaması ve çok cluster sorgunun biçimindedir: seri
+// başına increase(), sonra servise göre toplam; sahte VM başka biçimi tanımaz.
+func TestExamNumbers(t *testing.T) {
+	const from, mins = 100, 10
+	base := model(6000, .003, 60, from, from+mins, func(m *vmtest.Minute) { m.Failed = m.Load * .2 })
+	hole := func(at time.Time) vmtest.Minute {
+		m := base(at)
+		m.Absent = int(at.Sub(t0).Minutes()) == from+5
+		return m
+	}
+	for _, c := range []struct {
+		name string
+		at   func(time.Time) vmtest.Minute
+		late int // dakikanın ölçümü bitişinden kaç dakika sonra okunuyor
+	}{{"olağan", base, 0}, {"bir dakika eksik", hole, 0}, {"2 dk geç", base, 2}, {"3 dk geç", base, 3}} {
+		t.Run(c.name, func(t *testing.T) {
+			w := newExam(t, []vmtest.Service{{Name: "kart-prod", Family: "http", At: c.at}}, nil, nil)
+			o := outcome{openedAt: -1}
+			for m := range from + 60 {
+				w.vm.Late(func(end int64) bool { return c.late > 0 && at(m).Unix()-end < int64(c.late)*60 })
+				w.play(t, m, m+1, &o)
+			}
+			if len(o.rows) != 1 || len(o.sent) != 1 || o.rows[0].Status != "resolved" {
+				t.Fatalf("%d satır, %d bildirim: %+v", len(o.rows), len(o.sent), o.rows)
+			}
+			f, _ := chstore.ParseEngineFacts(o.rows[0].Description)
+			total, worst := 0.0, 0.0
+			for m := range mins {
+				if x := c.at(at(from + m)); !x.Absent {
+					total, worst = total+x.Failed, max(worst, x.Failed)
+				}
+			}
+			t.Logf("açılış +%d, başlangıç %+d dk, bitiş %+d dk", o.openedAt-from, int(time.Unix(0, o.rows[0].StartedAt).Sub(at(from)).Minutes()),
+				int(time.Unix(0, f.EndNs).Sub(at(from+mins)).Minutes()))
+			within(t, "toplam başarısız istek", f.FailedTotal, total, .01)
+			within(t, "en kötü dakikada başarısız", f.FailedPeak, worst, .01)
+			within(t, "en yüksek oran (%)", f.Peak, 20, .01)
+			within(t, "normal oran (%)", f.Normal, .3, .1)
+			if o.rows[0].StartedAt != at(from).UnixNano() || f.EndNs != at(from+mins).UnixNano() {
+				t.Errorf("başlangıç ya da bitiş kaydı")
+			}
+		})
+	}
+}

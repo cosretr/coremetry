@@ -93,6 +93,7 @@ export const EN_EAGER: Record<string, string> = {
   'std.m.h.self.channel': 'Coremetry: notification channel not working',
   'std.m.h.self.volume': 'Coremetry: telemetry volume spiked',
   'std.m.h.self.redis': 'Coremetry: Redis memory full, evicting keys',
+  'std.m.h.self.engine': 'Coremetry: Problem engine cannot decide',
   'std.m.h.self.other': 'Coremetry: internal health warning',
   'std.m.h.storm': 'Exception storm — new errors in {cNum} services',
   'std.m.h.storm_one': 'Exception storm — new errors in {cNum} service',
@@ -313,6 +314,7 @@ export const EN_EAGER: Record<string, string> = {
   'std.title.self.ingest': 'Coremetry · ingest stalled', 'std.title.self.spool': 'Coremetry · distributed spool backed up',
   'std.title.self.disk': 'Coremetry · disk will fill', 'std.title.self.channel': 'Coremetry · notification channel dead',
   'std.title.self.redis': 'Coremetry · Redis evicting keys',
+  'std.title.self.engine': 'Coremetry · Problem engine cannot decide',
   // v0.10.2301 (sunucu metinleri S4) — inceleme kaydı anahtarları (Go sre recommend.go /
   // timeline.go / orchestrator.go / narrate.go / readers_*.go). YALNIZ EN; yalnız bu
   // sürümden sonra yazılan kayıtlar taşır (eski kayıt özgün + "TR" işareti).

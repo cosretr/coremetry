@@ -853,6 +853,7 @@ var selfHealthRunbooks = map[string]string{
 	"self-redis-evict":    "/admin/stats", // Redis R6: Redis kartı (Memory / Evicted)
 	// v0.10.2424 — arka plan MATERIALIZE işleri kartı (Admin → ClickHouse).
 	"self-skipidx-materialize": "/system/clickhouse",
+	"self-problem-engine":      "/settings/problem-engine",
 	// v0.9.1294 — hacim sıçramasının müdahale ekranı kardinalite
 	// panelidir: hangi servis/metrik/attr anahtarı yazma yolunu yiyor
 	// sorusunun cevabı orada. DOĞRUDAN rota yazıldı (/system/cardinality);

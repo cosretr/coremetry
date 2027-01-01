@@ -564,7 +564,8 @@ func (s *Store) EnrichProblemsForRead(ctx context.Context, probs []Problem, look
 	if len(probs) == 0 {
 		return probs
 	}
-	probs = EnrichProblemsWithPriority(s.EnrichProblemsWithDeploys(ctx, probs, lookback))
+	probs = s.EnrichProblemsWithDeploys(ctx, probs, lookback)
+	probs = EnrichProblemsWithPriority(probs)
 	for i := range probs { // alan satırı Facts'te; ekrana metin olarak gitmez
 		probs[i].Description = EnginePlainDescription(probs[i])
 	}

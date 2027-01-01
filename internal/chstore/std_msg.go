@@ -104,6 +104,8 @@ func selfHeadlineKey(ruleID string) string {
 		return "h.self.volume"
 	case strings.HasPrefix(ruleID, "self-redis-evict"):
 		return "h.self.redis"
+	case strings.HasPrefix(ruleID, "self-problem-engine"):
+		return "h.self.engine"
 	}
 	return "h.self.other"
 }

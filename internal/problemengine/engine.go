@@ -160,6 +160,10 @@ type term struct {
 	history *chstore.ProblemEngineTransition // önceki raporun dönemi; ledger bundan sürer
 	multi   map[string]int                   // birden çok cluster'da koşan servis → cluster sayısı
 
+	blindSince int64  // hiçbir servis ölçülemiyor; rapordan sürer
+	blindWhy   string // son neden
+	sighted    bool   // bu dönemde en az bir servis ölçüldü
+
 	index  blobGate
 	shadow blobGate
 	// shadowDetect — son yazılan raporun olay kaynağı; değişince rapor beklemez.
@@ -362,6 +366,7 @@ func (e *Engine) run(ctx context.Context, set chstore.ProblemEngineSetting, on b
 	}
 	rep := Compare(in.old, cur, now)
 	t.account(in, cur, t.openedBy(ops, cur), e.det, now)
+	t.look(now)
 	t.fill(&rep, in, suppressed, now)
 	return errors.Join(failed, e.write(ctx, t, rep, now))
 }
@@ -703,6 +708,8 @@ func (e *Engine) lastReport(ctx context.Context, t *term, idx []pc.IndexEntry) e
 		return nil
 	}
 	t.history = rep.Transition
+	t.blindSince, t.blindWhy = rep.BlindSince, rep.BlindWhy
+	t.sighted = rep.BlindSince > 0 || rep.Coverage != nil && rep.Coverage.Measured > 0
 	by := make(map[string]string, len(rep.Rows))
 	for _, x := range rep.Rows {
 		by[x.ID] = x.Title
@@ -904,6 +911,7 @@ func (t *term) fill(r *chstore.ProblemEngineShadow, in input, suppressed int, no
 	if t.own {
 		r.Detect, r.Coverage = chstore.ProblemEngineDetectOwn, t.coverage
 	}
+	r.BlindSince, r.BlindWhy = t.blindSince, t.blindWhy
 	if t.ledger != nil {
 		r.Transition = t.ledger.report(t.multi, t.liveOK, t.coverage)
 	}
@@ -939,6 +947,26 @@ func (t *term) fill(r *chstore.ProblemEngineShadow, in input, suppressed int, no
 		}
 	}
 	slices.Sort(r.Blind)
+}
+
+// look — motor körleşti mi: kendi tespitinde hiçbir servis ölçülemiyor ve bunun
+// nedeni yeni kurulum (hiç servis yok, hata da yok) değil.
+func (t *term) look(now time.Time) {
+	c := t.coverage
+	if !t.own || c == nil || c.Measured > 0 || !t.sighted && c.Services == 0 && len(c.Errors)+len(c.Backoff) == 0 {
+		t.sighted = t.sighted || t.own && c != nil && c.Measured > 0
+		t.blindSince, t.blindWhy = 0, ""
+		return
+	}
+	if t.blindSince == 0 {
+		t.blindSince = now.UnixNano()
+	}
+	switch {
+	case len(c.Errors) > 0:
+		t.blindWhy = c.Errors[0]
+	case t.blindWhy == "": // bekleme sırasında hata yazılmaz, son neden kalır
+		t.blindWhy = "servis ölçümü gelmiyor"
+	}
 }
 
 // write — iki blob; her biri kendi kapısından geçer ve biri yazılamasa da öteki

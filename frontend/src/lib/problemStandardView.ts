@@ -332,7 +332,7 @@ export function detailPrioReasonMsg(reason: string | undefined | null, std: Prob
 // serbest metin → orig.
 const TITLE_KINDS = new Set(['exception_storm', 'exception_shared', 'exception_fatal', 'exception_group.http',
   'anomaly.ext_down', 'anomaly.ext_cap', 'anomaly_cluster.ext', 'svc_slowdown', 'svc_slowdown.collapse', 'host_service']);
-const SELF_TITLE: [string, string][] = [['self-ingest-stall', 'ingest'], ['self-spool-depth', 'spool'], ['self-disk-eta', 'disk'], ['self-channel-broken', 'channel'], ['self-redis-evict', 'redis']];
+const SELF_TITLE: [string, string][] = [['self-ingest-stall', 'ingest'], ['self-spool-depth', 'spool'], ['self-disk-eta', 'disk'], ['self-channel-broken', 'channel'], ['self-redis-evict', 'redis'], ['self-problem-engine', 'engine']];
 
 const ML_RULE_NAMES: Record<string, string> = { 'ML · anomali grubu': 'std.title.ml.group', 'ML · servis anomalisi': 'std.title.ml.svc' };
 // Go evaluator/iis_pool.go: aynı tür, iki sabit ad.

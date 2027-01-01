@@ -1023,6 +1023,8 @@ func selfHeadlineTR(ruleID string) string {
 		return "Redis belleği doldu, anahtar tahliye ediyor"
 	case strings.HasPrefix(ruleID, "self-skipidx-materialize"):
 		return "arka plan indeks materialize işi başarısız"
+	case strings.HasPrefix(ruleID, "self-problem-engine"):
+		return "Problem motoru karar veremiyor"
 	}
 	return "iç sağlık uyarısı"
 }

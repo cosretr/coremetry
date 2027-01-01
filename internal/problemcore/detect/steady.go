@@ -67,7 +67,8 @@ func Since(long []Sample, n int64) []Sample {
 
 // Patient — açık hata olayının temiz sayımı. Dakikada birkaç başarısız istekli
 // arızada 5 sessiz dakika rastlantıdır; sessizlik, arıza sürseydi patience kadar
-// hata görülecek süreyi doldurana dek olay kapanmaz. long olayın başından beridir (Since); slow: olayı Steady açtı.
+// hata görülecek süreyi doldurana dek olay kapanmaz. long olayın başından
+// beridir (Since); slow: olayı Steady açtı.
 func Patient(long []Sample, v Verdict, base, rate float64, slow bool) Verdict {
 	first, last, total := -1, -1, 0.0
 	for i, s := range long {
@@ -81,14 +82,16 @@ func Patient(long []Sample, v Verdict, base, rate float64, slow bool) Verdict {
 	if first < 0 {
 		return v
 	}
-	need := int(math.Ceil(patience * float64(last-first+1) / total))
-	if need <= window {
-		return v
-	}
-	need = min(need, steadyWin)
 	// Kapanış sınırı olağan ile eşiğin ortasıdır; eşiğin hemen altında salınan
 	// arıza kapanıp açılmasın.
 	limit := base + (v.Threshold-base)/2
+	need := int(math.Ceil(patience * float64(last-first+1) / total))
+	// Görülen hatalar olağan düzeydeyse (devralınan, çoktan bitmiş olay) beklenecek
+	// bir arıza yoktur.
+	if c, _, _, _ := sum(long[first : last+1]); need <= window || total < limit*c {
+		return v
+	}
+	need = min(need, steadyWin)
 	n, run, calls, failed := 0, 0, 0.0, 0.0
 	for i := len(long) - 1; i >= 0; i-- {
 		if !long[i].OK { // ölçülmemiş ya da isteksiz dakika ne temiz ne bozuk

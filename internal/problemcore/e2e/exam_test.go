@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -54,6 +55,30 @@ func TestExam(t *testing.T) {
 	if !testing.Short() {
 		for k := range stale {
 			t.Errorf("%s artık geçiyor; bilinenler listesinden çıkarılmalı", k)
+		}
+	}
+}
+
+// Ölçüm 1–3 dakika geç okunabiliyor: ağır arıza yine açılır, açılış ölçüm
+// gecikmesinin eklediğinden fazla kaymaz, Problem sayısı değişmez.
+func TestExamLateData(t *testing.T) {
+	for _, sc := range sim.ExamCatalog() {
+		name := fmt.Sprintf("%d%s", sc.ID, sc.Variant)
+		if sc.Expect.DetectMaxMin != 5 || knownExam[name] != "" || sc.Minutes > 1440 {
+			continue
+		}
+		for late := 1; late <= 3; late++ {
+			r := runLag(sc, sc.OffsetsSec[0], false, late)
+			n := 0
+			for _, p := range r.Problems {
+				if p.OpenNs > 0 && p.Status != "merged" {
+					n++
+				}
+			}
+			t.Logf("%-5s ölçüm %d dk geç: Problem %d, tespit %v", name, late, n, r.Detect)
+			if limit := 5 + 2*(late-1); len(r.Detect) == 0 || worstOf(r.Detect) < 0 || worstOf(r.Detect) > limit || sc.Expect.Problems >= 0 && n != sc.Expect.Problems {
+				t.Errorf("%s, %d dk geç: %d Problem, tespit %v, sınır %d", name, late, n, r.Detect, limit)
+			}
 		}
 	}
 }

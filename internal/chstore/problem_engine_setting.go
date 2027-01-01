@@ -370,6 +370,11 @@ type ProblemEngineShadow struct {
 	// Live — yalnız `on` kipinde: yazılan satırlar ve gönderilenler.
 	Live *ProblemEngineLive `json:"live,omitempty"`
 
+	// BlindSince — motor ne zamandır karar veremiyor (unix ns); 0 = ölçüyor.
+	// BlindWhy nedeni. Öz sağlık kuralı self-problem-engine okur.
+	BlindSince int64  `json:"blindSince,omitempty"`
+	BlindWhy   string `json:"blindWhy,omitempty"`
+
 	OldOpen       int `json:"oldOpen"`
 	NewOpen       int `json:"newOpen"`
 	NewAnalysis   int `json:"newAnalysis"`
