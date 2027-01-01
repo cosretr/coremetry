@@ -5,6 +5,7 @@
 //   gauge (SLI)                                    → HttpGauge
 //   piechart (donut + tablo lejant: değer, %)      → HttpDonut
 // Renkler tema token'larından (globals.css); sabit hex yok.
+import type { XPin } from '@/lib/chart/xRange';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Sparkline } from '@/components/Sparkline';
 import type { Threshold } from '@/lib/chart/thresholdLines';
@@ -44,6 +45,7 @@ export function HttpStat({ label, value, tone, accent = 'var(--info)', spark, ti
     <div title={title} data-tone={tone} style={{
       position: 'relative', overflow: 'hidden', borderRadius: 6, minWidth: 0, minHeight: 104,
       border: '1px solid var(--border)', padding: '8px 10px', background: 'var(--bg1)',
+      paddingBottom: spark && spark.length > 1 ? 36 : 8, // iki satırlık etikette değer çizginin üstüne binmesin
     }}>
       <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text2)', position: 'relative', zIndex: 1 }}>{label}</div>
       <div style={{
@@ -197,7 +199,7 @@ export function NoSeries({ failed }: { failed?: boolean }) {
  * altında tek satır soluk açıklama (field-hint).
  */
 export function HttpChartPanel({
-  title, series, unit, stepSec, loading, failed, syncKey, legendKey, right, note, regions, onZoom, onZoomReset, legendOpen = true, seriesColors, onExpandClick, thresholds,
+  title, series, unit, stepSec, loading, failed, syncKey, xRange, legendKey, right, note, regions, onZoom, onZoomReset, legendOpen = true, seriesColors, onExpandClick, thresholds,
 }: {
   /** v0.10.2512 — yatay çizgiler (Problem detayı: saklı normal değer). */
   thresholds?: Threshold[];
@@ -210,6 +212,8 @@ export function HttpChartPanel({
   /** Sorgu düştü: "veri yok" yerine "okunamadı". */
   failed?: boolean;
   syncKey: string; legendKey: string; right?: ReactNode;
+  /** Sorgu penceresi (unix sn): verilirse bütün paneller aynı x ekseninde çizilir. */
+  xRange?: XPin | null;
   note?: ReactNode;
   regions?: ChartTimeRegion[];
   onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
@@ -225,7 +229,7 @@ export function HttpChartPanel({
     <Card header={<PanelTitle right={right}>{title}</PanelTitle>}>
       {loading ? <Spinner /> : series.length === 0
         ? <NoSeries failed={failed} />
-        : <MultiLineChart series={drawn} unit={unit} height={220} syncKey={syncKey} legendStorageKey={legendKey}
+        : <MultiLineChart series={drawn} unit={unit} height={220} syncKey={syncKey} xRange={xRange} legendStorageKey={legendKey}
             maxSeries={60} legendDefaultOpen={legendOpen} regions={regions} thresholds={thresholds} onZoom={onZoom} onZoomReset={onZoomReset}
             zeroBase={httpPanelZeroBase(unit)} onExpandClick={onExpandClick}
             seriesColors={seriesColors?.size ? seriesColors : httpSeriesColors(series.map(x => x.groupKey[0] ?? ''), cssToken)} />}

@@ -60,6 +60,9 @@ const TOPIC_PICK_LIMIT = 50;
 // bölümler açık; seri lejantları kapalı (v0.10.1547), panel boyu kısa kalır.
 const OPEN_BY_DEFAULT: KafkaSection[] = ['overview', 'health', 'detail', 'more'];
 
+/** Karo sırası: önce bozulanı söyleyen ölçüler. */
+const OVERVIEW_ORDER = ['max_lag', 'producer_errors', 'producer_latency', 'consumer_conns', 'producer_conns', 'active_pods'];
+
 function itemsOf(panels: KafkaPanel[]): HttpPromqlItem[] {
   return panels.flatMap(p => p.queries.map((q, i) => ({ id: `${p.id}#${i}`, expr: q.expr, instant: false })));
 }
@@ -72,6 +75,7 @@ export function ServiceMessagingTab({ service, range, env = '', cluster = '', on
   const win = useMemo(() => timeRangeToNs(range), [range]);
   const windowSec = Math.max(60, Math.round((win.to - win.from) / 1e9));
   const step = stepSeconds(windowSec);
+  const xRange = useMemo(() => ({ from: win.from / 1e9, to: win.to / 1e9 }), [win]);
   const lang = useLang();
   const [f, setF] = useUrlParams(KAFKA_FILTER_SPEC);
   const [open, setOpen] = useState<Set<KafkaSection>>(new Set(OPEN_BY_DEFAULT));
@@ -186,7 +190,7 @@ export function ServiceMessagingTab({ service, range, env = '', cluster = '', on
     return (
       <div key={p.id} title={p.hint}>
         <HttpChartPanel title={p.title} series={series} unit={p.unit} stepSec={step} loading={pending} failed={p.queries.some((_, i) => r.error(`${p.id}#${i}`))}
-          syncKey="svc-kafka" onZoom={onZoom} onZoomReset={onZoomReset} legendKey={`svc-kafka:${p.id}`} legendOpen={false}
+          syncKey="svc-kafka" xRange={xRange} onZoom={onZoom} onZoomReset={onZoomReset} legendKey={`svc-kafka:${p.id}`} legendOpen={false}
           onExpandClick={expand(kafkaPanelLink(p))} />
       </div>
     );
@@ -201,7 +205,7 @@ export function ServiceMessagingTab({ service, range, env = '', cluster = '', on
         tone={tone ?? (v == null ? undefined : 'ok')} spark={sparkValues(data)} />
     );
   };
-  const grid = (min: number) => ({ display: 'grid', gap: 12, gridTemplateColumns: `repeat(auto-fit, minmax(${min}px, 1fr))`, marginBottom: 14 });
+  const grid = (min: string) => ({ display: 'grid', gap: 12, gridTemplateColumns: `repeat(auto-fit, minmax(${min}, 1fr))`, marginBottom: 14 });
 
   return (
     <div>
@@ -232,8 +236,8 @@ export function ServiceMessagingTab({ service, range, env = '', cluster = '', on
               ? <h3 className="svc-kafka-h">{sec.title}</h3>
               : <DisclosureButton anatomy="section" expanded={isOpen} onClick={() => toggle(sec.id)}>{sec.title}</DisclosureButton>}
             {isOpen && (sec.id === 'overview'
-              ? <div style={grid(180)}>{ps.map(p => renderStat(p, res.overview))}</div>
-              : <div style={grid(420)}>{ps.map(p => renderChart(p, res[sec.id]))}</div>)}
+              ? <div style={grid('150px')}>{[...ps].sort((a, b) => OVERVIEW_ORDER.indexOf(a.id) - OVERVIEW_ORDER.indexOf(b.id)).map(p => renderStat(p, res.overview))}</div>
+              : <div style={grid(sec.id === 'health' ? 'min(100%, max(420px, 34%))' : 'min(100%, max(340px, 30%))')}>{ps.map(p => renderChart(p, res[sec.id]))}</div>)}
             {sec.id === 'overview' && topics}
           </section>
         );

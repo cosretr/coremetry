@@ -42,6 +42,7 @@ export function ServiceKafkaTopics({ scope, win, step, fam, spans, spansPending,
   const f = fam.state === 'metric' ? fam.family : undefined;
   const spansMode = fam.state === 'spans';
   const windowSec = Math.max(60, Math.round((win.to - win.from) / 1e9));
+  const xRange = useMemo(() => ({ from: win.from / 1e9, to: win.to / 1e9 }), [win]);
 
   const charts = useMemo(() => (f ? kafkaTopicCharts(f, scope, rateWindow(windowSec)) : []), [f, scope, windowSec]);
   const chartItems = useMemo(() => charts.flatMap(c => c.queries.map((q, i) => ({ id: `${c.id}#${i}`, expr: q.expr, instant: false }))), [charts]);
@@ -50,10 +51,10 @@ export function ServiceKafkaTopics({ scope, win, step, fam, spans, spansPending,
   if (!f && !spansMode) return null;
 
   const topic = scope.topic ?? '';
-  const grid = { display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', marginTop: 12 } as const;
+  const grid = { display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, max(340px, 30%)), 1fr))', marginTop: 12 } as const;
   const panel = (id: string, unit: string, series: SpanMetricSeries[], loading: boolean, stepSec: number, link: MetricsLinkSpec | null, failed = false) => (
     <HttpChartPanel key={id} title={t(`ktop.c.${id}`, lang)} series={series} unit={unit} stepSec={stepSec} loading={loading} failed={failed}
-      syncKey="svc-kafka" onZoom={onZoom} onZoomReset={onZoomReset} legendKey={`svc-kafka-topic:${id}`} legendOpen={false}
+      syncKey="svc-kafka" xRange={xRange} onZoom={onZoom} onZoomReset={onZoomReset} legendKey={`svc-kafka-topic:${id}`} legendOpen={false}
       onExpandClick={expand(link)} />
   );
   const bucket = spans?.bucketSec ?? 300;

@@ -16,10 +16,11 @@
 // ("gRPC" rozeti; sütunlar Service / Method; hata = sunucu-hatası kodları).
 // İkisi de varsa iki BÖLÜM: önce HTTP, altta gRPC — asla toplanmaz; gRPC
 // bölümünün süzgeçleri ?groute/?gmethod. Downstream (http_client_*) yalnız HTTP.
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { Badge, Card, MethodBadge, PanelTitle, SelectField } from '@/components/ui';
 import { SectionHead } from '@/components/coremetry/SectionHead';
+import { TableViewBar } from '@/components/coremetry/TableViewBar';
 import { InfraRoutesToggle } from '@/components/coremetry/InfraRoutesToggle';
 import { useShowInfraRoutes, withInfraExclude } from '@/lib/infraRoutes';
 import { HttpStat, HttpGauge, HttpChartPanel, HttpDonutPanel, NoSeries, HttpEnvScopeBand } from './httpMetricsViz';
@@ -41,6 +42,7 @@ import {
 import type { TimeRange, SpanMetricSeries } from '@/lib/types';
 import { useThemeTick } from '@/lib/useThemeTick';
 import { useMetricsExpand } from '@/components/chart/useMetricsExpand'; // v0.10.2489 — tek açılış deseni
+import { foldHttpRows } from './httpTableFold';
 import { httpPanelLinks } from '@/lib/httpMetricsLinks';
 import { t, tf, useLang, type Lang, uiT } from '@/lib/i18n'; // v0.10.2305 — sekme metinleri arayüz dilinde (TR aynı)
 
@@ -192,6 +194,8 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
   const outRows = useMemo(() => mergeTable({
     dtTotal: data.dtTotal, dtRps: data.dtRps, dtAvg: data.dtAvg, dtP95: data.dtP95, dtP99: data.dtP99, dtErr5: data.dtErr5, dtErr4: data.dtErr4,
   }, ['server_address', 'http_request_method']), [data.dtTotal, data.dtRps, data.dtAvg, data.dtP95, data.dtP99, data.dtErr5, data.dtErr4]);
+  const xRange = useMemo(() => ({ from: win.from / 1e9, to: win.to / 1e9 }), [win]);
+  const [allRows, setAllRows] = useState({ t: false, dt: false }); // "N daha, hepsi normal": oturumluk
   const inDt = useDataTable<Row>({ storageKey: grpc ? 'svc-grpc-methods' : 'svc-http-endpoints', columns: IN_COLS, rows: inRows, initialSort: { id: 'tTotal', dir: 'desc' } });
   const outDt = useDataTable<Row>({ storageKey: 'svc-http-downstream', columns: outCols, rows: outRows, initialSort: { id: 'dtTotal', dir: 'desc' } });
 
@@ -229,7 +233,7 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
       ...relabel(data[id], tpl, scale),
       ...(extra ?? []).flatMap(e => relabel(data[e.id], e.tpl, scale)),
     ];
-    return <HttpChartPanel title={title} series={series} unit={unit} stepSec={step} loading={pending(id)} failed={!!res.error(id)} syncKey="svc-http" onZoom={onZoom} onZoomReset={onZoomReset} legendKey={`svc-http:${family.kind}:${id}`} note={note} onExpandClick={expandOf(id)} />;
+    return <HttpChartPanel title={title} series={series} unit={unit} stepSec={step} loading={pending(id)} failed={!!res.error(id)} syncKey="svc-http" xRange={xRange} onZoom={onZoom} onZoomReset={onZoomReset} legendKey={`svc-http:${family.kind}:${id}`} note={note} onExpandClick={expandOf(id)} />;
   };
   // v0.10.1248 — gradient=true: Grafana bargauge (gradient mod, değer renkli).
   const bars = (title: string, rows: BarRow[], fmt: (v: number) => string, loading?: boolean, gradient = false, failed = false) => {
@@ -255,7 +259,9 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
       </Card>
     );
   };
-  const table = (dt: typeof inDt, prefix: string, keys: string[], loadingId: string) => (
+  const table = (dt: typeof inDt, prefix: 't' | 'dt', keys: string[], loadingId: string) => {
+    const short = foldHttpRows(dt.sortedRows, prefix);
+    return (<>
     <div className="table-wrap">
       <table {...dt.tableProps}>
         <DataTableColgroup dt={dt} />
@@ -263,7 +269,7 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
         <tbody>
           {dt.sortedRows.length === 0
             ? <DataTableState dt={dt} {...(pending(loadingId) ? { kind: 'loading' as const } : res.error(loadingId) ? { kind: 'error' as const, error: res.error(loadingId), onRetry: res.retry } : { kind: 'empty' as const, message: t('hm.noData', lang) })} />
-            : dt.sortedRows.map(r => (
+            : (allRows[prefix] ? dt.sortedRows : short).map(r => (
               <tr key={keys.map(k => r[k]).join('|')}>
                 {/* v0.10.1425 — method hücresi atomdan (renk method'a göre); boş → soluk "—". gRPC: rpc_service düz mono (HTTP fiili değil). */}
                 {keys.map(k => <DataTableCell key={k} dt={dt} col={k} row={r} value={String(r[k] ?? '')}>
@@ -285,7 +291,10 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
         </tbody>
       </table>
     </div>
-  );
+    <TableViewBar foldable={dt.sortedRows.length - short.length} expanded={allRows[prefix]}
+      onExpandedChange={v => setAllRows(p => ({ ...p, [prefix]: v }))} lang={lang} />
+    </>);
+  };
   // v0.10.1258 — onSelect: dilim/lejant tıkı (route pastası route süzgecini uygular).
   const donut = (title: string, rows: BarRow[], id: string, colorOf?: (l: string) => string | undefined, onSelect?: (label: string) => void) => (
     <HttpDonutPanel title={title} rows={rows} loading={pending(id)} failed={!!res.error(id)} fmt={v => compact(v)} colorOf={colorOf} onSelect={onSelect} />
@@ -324,12 +333,15 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
         <HttpGauge label={`SLI: < ${fmtMs(500)}`} ratio={scalarOf(data.sli)} text={pct(scalarOf(data.sli))} tone={sliTone(scalarOf(data.sli)) ?? 'ok'} />
       </div>
 
+      <SectionHead title={T.detail} meta={t('hm.selRange', lang)} />
+      <div style={{ marginBottom: 14 }}>{table(inDt, 't', [FL.method, FL.route], 'tTotal')}</div>
+
       <SectionHead title={t('hm.sec.traffic', lang)} />
       <div style={pairs}>
         {chart(tf('hm.chartBy', lang, { c: t('ep.chart.rate', lang), rt: T.RT }), 'rateByRoute', MR, 'req/s')}
+        {chart(T.cls, 'statusClass', '{{cls}}', 'req/s')}
         {donut(tf('hm.reqDist', lang, { rt: T.RT }), barsOf(data.topRoutes, FL.route, 10, lang), 'topRoutes', undefined,
           r => setRoute(fRoute === r ? '' : r))}
-        {chart(T.cls, 'statusClass', '{{cls}}', 'req/s')}
         {donut(t('hm.statusDist', lang), statusRows, 'statusCodes', statusCodeColor)}
       </div>
 
@@ -346,9 +358,6 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
         {chart(tf('hm.chartBy', lang, { c: T.err4Chart, rt: T.RT }), 'err4ByRoute', SMR, 'req/s')}
       </div>
 
-      <SectionHead title={T.detail} meta={t('hm.selRange', lang)} />
-      <div style={{ marginBottom: 14 }}>{table(inDt, 't', [FL.method, FL.route], 'tTotal')}</div>
-
       {!grpc && (<>
         <SectionHead title={tf('hm.downDeps', lang, { s: service })} />
         <div style={grid(150)}>
@@ -357,16 +366,16 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
           <HttpStat label={uiT('ui.m.downstreamP95')} value={sec(scalarOf(data.dP95))} tone={latencyTone(scalarOf(data.dP95)) ?? 'ok'} spark={sparkValues(data.dP95)} />
           <HttpStat label={t('hm.connErr', lang)} value={num(scalarOf(data.dConnErr))} tone={(scalarOf(data.dConnErr) ?? 0) > 0 ? 'err' : 'ok'} />
         </div>
+        <SectionHead title={t('hm.downSum', lang)} meta={t('hm.selRange', lang)} />
+        <div style={{ marginBottom: 14 }}>{table(outDt, 'dt', ['http_request_method', 'server_address'], 'dtTotal')}</div>
         <div style={grid(420)}>
-          {bars(t('hm.downSvcs', lang), barsOf(data.dBars, 'server_address', 30, lang).map(r => ({ ...r, label: `→ ${r.label}` })), v => `${num(v, 2)} req/s`, pending('dBars'), true, !!res.error('dBars'))}
           {chart(tf('hm.chartBy', lang, { c: t('ep.chart.rate', lang), rt: 'Downstream' }), 'dRateByAddr', '→ {{server_address}}', 'req/s')}
           {chart(tf('hm.chartBy', lang, { c: uiT('ui.m.p95Latency'), rt: 'Downstream' }), 'dP95ByAddr', '→ {{server_address}}', 's')}
-          {chart('Inbound P95 vs Downstream P95', 'p95', `Inbound (${service})`, 's', 1, [{ id: 'dP95ByAddr', tpl: '→ {{server_address}}' }])}
           {chart(tf('hm.chartBy', lang, { c: t('hm.errRate', lang), rt: 'Downstream' }), 'dErrByAddr', '→ {{server_address}}', '%', 100)}
           {chart(t('hm.errTypes', lang), 'dErrTypes', '{{server_address}} · {{error_type}}', 'req/s')}
+          {chart('Inbound P95 vs Downstream P95', 'p95', `Inbound (${service})`, 's', 1, [{ id: 'dP95ByAddr', tpl: '→ {{server_address}}' }])}
+          {bars(t('hm.downSvcs', lang), barsOf(data.dBars, 'server_address', 30, lang).map(r => ({ ...r, label: `→ ${r.label}` })), v => `${num(v, 2)} req/s`, pending('dBars'), true, !!res.error('dBars'))}
         </div>
-        <SectionHead title={t('hm.downSum', lang)} meta={t('hm.selRange', lang)} />
-        {table(outDt, 'dt', ['http_request_method', 'server_address'], 'dtTotal')}
       </>)}
     </div>
   );
