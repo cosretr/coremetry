@@ -250,6 +250,9 @@ func getExceptionSamplesTool(d Deps) mcp.Tool {
 			}
 			out["service"] = g.Service
 			out["ex_type"] = g.Type
+			if ChatReadsOn(ctx) { // sohbet grubun ilk görülmesini sonraki tura taşır
+				out["first_seen_iso"] = time.Unix(0, g.FirstSeen).UTC().Format(time.RFC3339)
+			}
 			out["last_seen_iso"] = time.Unix(0, g.LastSeen).UTC().Format(time.RFC3339)
 			out["occurrences"] = g.Occurrences
 

@@ -830,7 +830,15 @@ func getMessagingHealthTool(d Deps) mcp.Tool {
 				return nil, err
 			}
 			data.Lag = readMessagingHealthLag(ctx, d, data.Rows, from, to) // v0.10.2457
-			return messagingHealthPayload(data, windowS), nil
+			body := messagingHealthPayload(data, windowS)
+			if ChatReadsOn(ctx) {
+				if s, err := readMessagingProblems(ctx, d, data.Rows); err != nil {
+					body["open_problems"] = "okunamadı"
+				} else {
+					body["open_problems"] = s
+				}
+			}
+			return body, nil
 		},
 	}
 }
