@@ -175,7 +175,7 @@ export default function SLOsPage() {
                       ? <span className="badge b-gray" title={serverText(o.status.hint, o.status.hintMsg, lang)}>{t('ui.t.noEvents', lang)}</span>
                       // Durumu okunamayan SLO "ihlal" değildir.
                       // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
-                      : !o.status ? (o.statusFailed ? <span className="badge b-gray">{t('unread.statusFailed', lang)}</span> : '—')
+                      : !o.status ? (o.statusFailed ? <span className="badge b-gray" title={t('unread.statusFailed', lang)}>{t('unread.value', lang)}</span> : '—')
                       : o.status.healthy
                         // v0.10.929 (K5) — sağlıklı SLO nötr; renk yalnız Breached'te.
                         ? <span className="badge b-gray">{uiT('ui.m.healthy')}</span>

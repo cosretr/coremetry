@@ -26,7 +26,7 @@ const m = vi.hoisted(() => {
     addListener: () => {}, removeListener: () => {},
     addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
   })) as unknown as typeof window.matchMedia;
-  return { items: [] as unknown[], fail: false, pending: false };
+  return { items: [] as unknown[], fail: false, pending: false, failed: undefined as string[] | undefined };
 });
 vi.mock('@/lib/api', () => {
   const stub: Record<string, (...a: unknown[]) => Promise<unknown>> = {
@@ -35,7 +35,7 @@ vi.mock('@/lib/api', () => {
       if (m.fail) return Promise.reject(new Error('CH down'));
       return Promise.resolve({
         items: m.items, total: m.items.length, limit: 300, truncated: false,
-        minOccDefault: true, minOcc: 5, hiddenByMinOcc: 4,
+        minOccDefault: true, minOcc: 5, hiddenByMinOcc: 4, failed: m.failed,
       });
     },
     servicesMetadata: async () => ({}),
@@ -100,7 +100,7 @@ const dataRows = (el: HTMLElement) => table(el).querySelectorAll('tbody tr:not([
 const selectAll = (el: HTMLElement) => table(el).querySelector('thead input[type="checkbox"]') as HTMLInputElement;
 
 beforeEach(() => {
-  m.items = []; m.fail = false; m.pending = false;
+  m.items = []; m.fail = false; m.pending = false; m.failed = undefined;
   try { localStorage.clear(); } catch { /* jsdom */ }
 });
 afterEach(() => {
@@ -127,6 +127,21 @@ describe('Inbox kuyruğu — durumlar tablonun içinde (v0.10.967)', () => {
     expect(row?.textContent).toContain('bu bir hata, boş sonuç değil');
     // Taban şeridi okunamayan yanıtı anlatmaz — eskisi gibi yalnız hatasızken.
     expect(el.textContent).not.toContain('Showing');
+  });
+
+  // Anomaliler okunamadıysa boş liste "Açık problem yok" değildir; satır varsa
+  // satırlar kalır. Cümle her iki hâlde bir kez.
+  it('kısmen okunamayan liste: boşken hata satırı, doluyken satırlar + tek uyarı', async () => {
+    m.failed = ['anomalies'];
+    const el = await mount(`/inbox?${ALL_FACETS}`);
+    expect(stateRow(el)?.dataset.dtState).toBe('error');
+    expect(el.textContent).not.toContain('Açık problem yok');
+    expect(el.textContent?.split('Liste eksik olabilir').length).toBe(2);
+    m.items = [item('a')];
+    await act(async () => { await qc.refetchQueries({ queryKey: ['inbox'] }); });
+    await settle();
+    expect(dataRows(el)).toBe(1);
+    expect(el.textContent?.split('Liste eksik olabilir').length).toBe(2);
   });
 
   it('yenileme hatası: bayat satırlar gizlenir, hata satırı görünür', async () => {
