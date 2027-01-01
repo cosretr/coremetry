@@ -295,6 +295,9 @@ type Notifier struct {
 
 	// sreSum — CoSRE Faz C1 araştırma özeti (sre_summary.go).
 	sreSum sreSummary
+
+	// route — yönlendirme okumalarının test kancaları (route_read.go; nil = store).
+	route routeSources
 }
 
 // maintenanceSilenced reports whether any active maintenance
@@ -554,7 +557,7 @@ func (n *Notifier) SendProblemAlert(ctx context.Context, p chstore.Problem) {
 	// fan-out yok (ekip maili, kanallar, çözüm dahil — ack yalnız açık
 	// yeniden-ateşlemeyi keser, çözüm maili yine giderdi). CH hatası =
 	// susturulmamış say: bildirim kaybetmek fazladan bir mailden kötü.
-	if ok, err := n.store.NotificationIgnored(ctx, p.ID); err == nil && ok {
+	if ok, err := n.notificationIgnored(ctx, p); err == nil && ok {
 		log.Printf("[notify] ignored via notification link — skipping fan-out: %s · %s", p.ID, p.RuleName)
 		return
 	}
@@ -589,10 +592,10 @@ func (n *Notifier) SendProblemAlert(ctx context.Context, p chstore.Problem) {
 	ctx = withQuestionLink(ctx, p)
 	// Service catalog row — shared by the team-routing mail below AND
 	// the per-channel match predicates, so it loads before either.
-	var md *chstore.ServiceMetadata
-	if md2, err := n.store.GetServiceMetadata(ctx, p.Service); err == nil {
-		md = md2
-	}
+	// Okunamayan kayıt "satır yok" sayılmaz: kısa aralıkla yeniden denenir,
+	// yine olmazsa bildirim geçmişine "okunamadı" yazılır (route_read.go).
+	rr := newRouteReads(p)
+	md, mdErr := n.readServiceTeams(ctx, rr, p.Service)
 	// v0.10.798 (dış skill denetimi I9a, oncall-irm) — katalogdaki nöbet
 	// bağlantısı bildirime girer; şablonlar Runbook alanıyla aynı yerde
 	// "On-call ↗" basar. Yalnız katalogda varsa; yoksa alan yok.
@@ -616,18 +619,24 @@ func (n *Notifier) SendProblemAlert(ctx context.Context, p chstore.Problem) {
 	// v0.10.782 — exception grubu bildirimleri YALNIZ kanallara: ekip maili
 	// P1 anonsunun (exception_notifier, ≥500 oluşum) işi, iki kez maillenmesin.
 	if p.Status == "open" && !strings.HasPrefix(p.RuleID, chstore.ExceptionGroupRulePrefix) {
-		facts.Team = n.sendTeamMail(ctx, p, n.teamMetadata(ctx, p, md), n.ruleNotifyFor(ctx, p), kind)
+		teamMD, teamErr := n.teamMetadata(ctx, rr, p, md, mdErr)
+		facts.Team = n.sendTeamMail(ctx, rr, p, teamMD, teamErr, n.ruleNotifyFor(ctx, p), kind)
 	}
 	// relKind yukarı taşındı (v0.9.1344): kanal listesi boş çıktığında da
 	// yönlendirme işareti yazılabilmesi için gerekli. Yalnız p.Metric'i
 	// okur, yer değiştirmesi davranışı değiştirmez.
 	relKind := problemRelatedKind(p)
-	channels, err := n.store.EnabledChannelsForSeverity(ctx, p.Severity)
+	channels, err := n.readChannels(ctx, rr, p.Severity)
 	if err != nil {
-		// Kanal listesi OKUNAMADI: yönlendirme kararı verilemez.
-		// Sayaç da işaret de yazılmaz — "kimseye gitmedi" demek, bir CH
-		// hatasını bir eşleşme kusuru gibi göstermek olurdu.
+		// Kanal listesi OKUNAMADI: yönlendirme kararı verilemez. "Kimseye
+		// gitmedi" DENMEZ — geçmişe ayrı bir "okunamadı" satırı iner.
 		log.Printf("[notify] load channels: %v", err)
+		if rr.asBefore {
+			return
+		}
+		rr.note("kanal listesi", err)
+		facts.Unread = rr.notes
+		n.recordRouting(ctx, p, relKind, facts)
 		return
 	}
 	facts.ChannelsOffered = len(channels)
@@ -635,6 +644,7 @@ func (n *Notifier) SendProblemAlert(ctx context.Context, p chstore.Problem) {
 		// Hiç kanal teklif edilmedi. Kusur olup olmadığına decideRouting
 		// karar verir: ekip-yönlendirme de devrede değilse bu yalnızca
 		// "yapılandırılmamış" hâlidir, kusur değil.
+		facts.Unread = rr.notes
 		n.recordRouting(ctx, p, relKind, facts)
 		return
 	}
@@ -643,16 +653,12 @@ func (n *Notifier) SendProblemAlert(ctx context.Context, p chstore.Problem) {
 	// something to match against. The evaluator-fired path
 	// passes us a freshly-constructed Problem with empty
 	// Clusters; one bulk lookup is cheap and shared across the
-	// channel loop. Soft-fail: on CH error we just leave
-	// p.Clusters empty and cluster-scoped channels silently
-	// don't match (same as a problem on a service that
-	// genuinely has no cluster attr).
+	// channel loop. Okuma hatası, cluster'ı gerçekten olmayan
+	// servisle KARIŞTIRILMAZ: clErr döngüde cluster süzgeçli
+	// kanalı "okunamadı" diye işaretler.
+	var clErr error
 	if len(p.Clusters) == 0 {
-		enriched := n.store.EnrichProblemsWithClusters(ctx,
-			[]chstore.Problem{p}, time.Hour)
-		if len(enriched) > 0 {
-			p = enriched[0]
-		}
+		p.Clusters, clErr = n.readClusters(ctx, rr, p.Service, channels)
 	}
 	in := chstore.MatchInput{
 		Service:  p.Service,
@@ -673,6 +679,7 @@ func (n *Notifier) SendProblemAlert(ctx context.Context, p chstore.Problem) {
 	sreAttached := false
 	for _, c := range channels {
 		if !c.MatchRules.MatchesProblem(in) {
+			rr.noteChannel(c, in, mdErr, clErr) // elenme nedeni okunamayan kayıt mı
 			// v0.9.1344 — KUSURUN BİRİNCİ YARISI TAM BURASI. Bu `continue`
 			// sessiz: MatchRules.Services ile daraltılmış bir kanal,
 			// db-konulu bir problemle asla eşleşmez ve bugüne kadar
@@ -732,7 +739,15 @@ func (n *Notifier) SendProblemAlert(ctx context.Context, p chstore.Problem) {
 		}
 	}
 	n.queueInvestigationFollowUp(ctx, p) // CoSRE Faz C1
+	facts.Unread, facts.Undecided = rr.notes, rr.channels
 	n.recordRouting(ctx, p, relKind, facts)
+}
+
+func (n *Notifier) notificationIgnored(ctx context.Context, p chstore.Problem) (bool, error) {
+	if n.route.ignored != nil {
+		return n.route.ignored(ctx, p.ID)
+	}
+	return n.store.NotificationIgnored(ctx, p.ID)
 }
 
 // recordRouting — bir SendProblemAlert turunun yönlendirme sonucunu
@@ -754,6 +769,10 @@ func (n *Notifier) recordRouting(ctx context.Context, p chstore.Problem, relKind
 		reason = routingReason(f)
 	}
 	bumpRouting(v, p.ID, p.Service, reason, time.Now())
+	if len(f.Unread) > 0 { // başka kanallar almış olsa da: eksik kalan yol görünsün
+		n.recordUnread(ctx, p, relKind, f)
+		return
+	}
 	if v != routingUnmatched {
 		return
 	}
@@ -827,12 +846,20 @@ func problemRelatedKind(p chstore.Problem) string {
 // gitmedi"yi ULAŞILAMAZ yapmaz; yalnız GERÇEKTEN bir sahibi olan
 // problemleri o kovadan çıkarır.
 // I/O yarısı: CH'ye YALNIZ saf yarı gerçekten gerekli dediğinde gider.
-func (n *Notifier) teamMetadata(ctx context.Context, p chstore.Problem, md *chstore.ServiceMetadata) *chstore.ServiceMetadata {
+//
+// Hata = ekip kaydı okunamadı (mdErr ya da sahiplik okuması); türetim başarılıysa
+// mdErr önemsizdir (db öznesinin katalog satırı zaten olmaz).
+func (n *Notifier) teamMetadata(ctx context.Context, rr *routeReads, p chstore.Problem, md *chstore.ServiceMetadata, mdErr error) (*chstore.ServiceMetadata, error) {
 	if !needsDerivedTeam(p, md) {
-		return md
+		return md, mdErr
 	}
-	own, ok := n.store.DBOwnerForSubject(ctx, p.Service)
-	return derivedTeamMetadata(md, own, ok)
+	own, ok, err := n.readDBOwner(ctx, rr, p.Service)
+	if ok {
+		mdErr = nil
+	} else if err != nil {
+		mdErr = err
+	}
+	return derivedTeamMetadata(md, own, ok), mdErr
 }
 
 // needsDerivedTeam — SAF: türetime GİRİLMELİ mi.
@@ -981,15 +1008,16 @@ func (n *Notifier) ruleNotifyFor(ctx context.Context, p chstore.Problem) *chstor
 	return r.Notify
 }
 
-func (n *Notifier) sendTeamMail(ctx context.Context, p chstore.Problem, md *chstore.ServiceMetadata, rn *chstore.RuleNotify, kind string) teamMailOutcome {
+// mdErr — ekip kaydı okunamadı: alıcı yoksa sonuç teamMailNoRecipients DEĞİL
+// teamMailUnread. Mail zaten gitmişse ikisi de değil (teamMailAlreadySent).
+func (n *Notifier) sendTeamMail(ctx context.Context, rr *routeReads, p chstore.Problem, md *chstore.ServiceMetadata, mdErr error, rn *chstore.RuleNotify, kind string) teamMailOutcome {
 	p.Description = chstore.MLOpenPeakDescription(p) // 2026-12-19 D5: açık ML hata oranı — tepe + şimdi
-	tc, err := n.store.GetTeamContacts(ctx)
+	tc, err := n.readTeamContacts(ctx, rr)
 	if err != nil {
 		// Ayar okunamadı — vidanın açık mı kapalı mı olduğunu BİLMİYORUZ.
-		// teamMailOff en tutucu cevap: tek başına bir kusur iddiası
-		// üretmez (kanal tarafı eşleştiyse sonuç yine "delivered").
 		log.Printf("[notify] team-routing settings: %v", err)
-		return teamMailOff
+		rr.note("ekip adresleri", err)
+		return teamMailUnread
 	}
 	// v0.10.814 — tür süzgeci alıcı çözümünden ÖNCE: operatör "anomali"yi
 	// kapattıysa bu tür için ekip yönlendirmesi KAPALI sayılır (teamMailOff).
@@ -997,7 +1025,8 @@ func (n *Notifier) sendTeamMail(ctx context.Context, p chstore.Problem, md *chst
 		return teamMailOff
 	}
 	to, reach := teamMailReachRule(tc, md, p.Severity, rn)
-	if len(to) == 0 {
+	unread := mdErr != nil && reach != teamMailOff && ruleNeedsOwner(rn)
+	if len(to) == 0 && !unread {
 		return reach
 	}
 	// ── v0.9.825 (operatör-raporlu): ÇİFT EKİP-MAİLİ ───────────────
@@ -1039,7 +1068,7 @@ func (n *Notifier) sendTeamMail(ctx context.Context, p chstore.Problem, md *chst
 	// problem id; the successful first send gates every retry.
 	// problemRelatedKind keeps the dedup key aligned with what
 	// sendOne records below (watcher problems log kind="watcher").
-	if seen, err := n.store.HasNotification(ctx, problemRelatedKind(p), p.ID, teamRoutingChannelName); err == nil && seen {
+	if n.teamMailSeen(ctx, rr, problemRelatedKind(p), p.ID) {
 		return teamMailAlreadySent
 	}
 	// v0.9.196 rollout-transition (review-fix): watcher problem'lerinin
@@ -1048,8 +1077,14 @@ func (n *Notifier) sendTeamMail(ctx context.Context, p chstore.Problem, md *chst
 	// KOPYA team-mail attırırdı. Eski anahtara da bak; eski kayıtlar
 	// 90g TTL ile aktıkça bu dal doğal ölür.
 	if problemRelatedKind(p) == "watcher" {
-		if seen, err := n.store.HasNotification(ctx, "problem", p.ID, teamRoutingChannelName); err == nil && seen {
+		if n.teamMailSeen(ctx, rr, "problem", p.ID) {
 			return teamMailAlreadySent
+		}
+	}
+	if unread {
+		rr.note("servisin ekip kaydı", mdErr)
+		if len(to) == 0 {
+			return teamMailUnread
 		}
 	}
 	cfg, err := json.Marshal(EmailChannelConfig{Recipients: to})

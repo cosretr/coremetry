@@ -75,6 +75,7 @@ func (e *Evaluator) evaluateFatalExceptions(ctx context.Context, snap *chstore.O
 	found, err := e.store.FindFatalExceptions(ctx, fatalExcLookback)
 	if err != nil {
 		log.Printf("[evaluator] ölümcül exception okunamadı: %v", err)
+		e.markUnreadRule(fatalExcRuleID, chstore.HoldUnread)
 		return
 	}
 	now := time.Now()

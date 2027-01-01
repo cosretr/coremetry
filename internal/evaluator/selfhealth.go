@@ -216,7 +216,7 @@ func diskCarryOver(p *chstore.Problem) selfProblem {
 		severity:    p.Severity,
 		value:       p.Value,
 		threshold:   p.Threshold,
-		description: p.Description,
+		description: chstore.StripProblemHold(p.Description),
 	}
 }
 
@@ -264,6 +264,9 @@ type selfProblem struct {
 // kaybı olurdu.
 func (e *Evaluator) evaluateSelfHealth(ctx context.Context, snap *chstore.OpenProblems) {
 	if snap == nil {
+		for id := range selfHealthRules {
+			e.markUnreadRule(id, chstore.HoldUnread)
+		}
 		return
 	}
 	cfg := e.store.GetSelfHealth(ctx)
@@ -311,6 +314,11 @@ func (e *Evaluator) evaluateSelfHealth(ctx context.Context, snap *chstore.OpenPr
 	// svc_volume_spike satırları tazelenmeyince MLEventOpen'ın 4 × pencere
 	// kuralıyla "Bitti" olur; iki yazıcı aynı anda yaşamaz.
 
+	for id := range selfHealthRules {
+		if !covered[id] {
+			e.markUnreadRule(id, chstore.HoldUnread)
+		}
+	}
 	e.reconcileSelfHealth(ctx, snap, want, covered)
 }
 

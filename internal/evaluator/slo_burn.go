@@ -34,6 +34,8 @@ const sloBurnDisabledReason = "slo burn problems disabled"
 // escalationExempt ile aynı önek (tip sistemi kural id önekidir).
 func isSLOBurnRule(ruleID string) bool { return strings.HasPrefix(ruleID, "slo:") }
 
+func sloBurnRuleID(sloID, severity string) string { return "slo:" + sloID + ":" + severity }
+
 // escalationExempt — bu kurallar YAŞLANMAYLA ŞİDDET KAZANMAZ (v0.10.800,
 // dış skill denetimi S1): SLO burn-rate problemlerinin şiddeti politikadan
 // gelir (chstore.BurnPolicies); yavaş burn saatlerce açık kalır ve merdiven
@@ -82,6 +84,7 @@ func (e *Evaluator) evaluateSLOsWith(ctx context.Context, st sloBurnStore, enabl
 	slos, err := st.ListSLOs(ctx)
 	if err != nil {
 		log.Printf("[evaluator/slo] list: %v", err)
+		e.markUnreadPrefix("slo:")
 		return
 	}
 	for _, slo := range slos {
@@ -135,11 +138,13 @@ func (e *Evaluator) evaluateSLOBurn(ctx context.Context, st sloBurnStore, slo ch
 	fastRate, fastTotal, err := st.ComputeSLOBurnRate(ctx, slo, pol.FastWindow)
 	if err != nil {
 		log.Printf("[evaluator/slo] %s fast burn: %v", slo.ID, err)
+		e.markUnreadRule(sloBurnRuleID(slo.ID, pol.Severity), chstore.HoldUnread)
 		return
 	}
 	slowRate, slowTotal, err := st.ComputeSLOBurnRate(ctx, slo, pol.SlowWindow)
 	if err != nil {
 		log.Printf("[evaluator/slo] %s slow burn: %v", slo.ID, err)
+		e.markUnreadRule(sloBurnRuleID(slo.ID, pol.Severity), chstore.HoldUnread)
 		return
 	}
 
@@ -151,7 +156,7 @@ func (e *Evaluator) evaluateSLOBurn(ctx context.Context, st sloBurnStore, slo ch
 	hasTraffic := fastTotal >= minSpans && slowTotal >= minSpans
 	breached := hasTraffic && fastRate >= pol.FastRate && slowRate >= pol.SlowRate
 
-	ruleID := fmt.Sprintf("slo:%s:%s", slo.ID, pol.Severity)
+	ruleID := sloBurnRuleID(slo.ID, pol.Severity)
 	// v0.10.156 — snapshot (v0.10.1081: enjekte edilen store'dan).
 	var open *chstore.Problem
 	if snap, err := st.OpenProblemsSnapshot(ctx); err == nil {
@@ -194,6 +199,7 @@ func (e *Evaluator) evaluateSLOBurn(ctx context.Context, st sloBurnStore, slo ch
 
 	case breached && hasOpen:
 		open.Value = fastRate
+		open.Description = chstore.StripProblemHold(open.Description)
 		// v0.10.800 — şiddet POLİTİKADAN (escalationExempt ile ikinci kelepçe):
 		// daha önce yaş merdiveninin critical'a çektiği warning satırları bir
 		// sonraki tikte bandına döner.

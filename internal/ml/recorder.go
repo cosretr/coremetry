@@ -12,6 +12,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/cache"
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/logstore"
+	"github.com/cilcenk/coremetry/internal/vmetrics"
 )
 
 // lockKey — kendi anahtarı: sre pod'u lider yarışlarına girmez (v0.10.1282),
@@ -78,6 +79,7 @@ func (d Deps) observeDropped(n int) { d.meter.observeDropped(n) }
 // timeout'u; aynı süreçteki LLM drain'i ya da evaluator ile paylaşılan
 // hiçbir şey yok.
 type Recorder struct {
+	cov       tickCoverage // bu tikin okuma durumu (unread_hold.go)
 	store     *chstore.Store
 	logs      logstore.Store
 	vm        anomaly.REDVM
@@ -160,6 +162,7 @@ func (r *Recorder) Start(ctx context.Context) {
 }
 
 func (r *Recorder) run(ctx context.Context) {
+	ctx = vmetrics.WithStrictPartial(ctx) // kısmi VM cevabı = okunamadı; seri yazılmaz, koşu kapanmaz
 	r.leader.Start(ctx)
 	setMeta(r.placement, false, false, false)
 	time.Sleep(15 * time.Second) // boot sırasında CH/ES hazır olsun
@@ -291,7 +294,8 @@ func (r *Recorder) tick(ctx context.Context, cfg chstore.MLConfig, early bool) {
 		}
 		// v0.10.2359: aile bu tik veri değerlendirebildi mi (no_data.go).
 		judged := deps.meter.judgedSeries()
-		cov.fam[det.Name()] = famCoverage{blind: familyBlind(derr, deps.meter.wasSkipped(), r.countsSeries[det.Name()], judged)}
+		cov.fam[det.Name()] = famCoverage{blind: familyBlind(derr, deps.meter.wasSkipped(), r.countsSeries[det.Name()], judged),
+			unread: derr != nil || deps.meter.wasSkipped()}
 		if judged > 0 {
 			r.countsSeries[det.Name()] = true
 		}
@@ -452,6 +456,7 @@ func (r *Recorder) tick(ctx context.Context, cfg chstore.MLConfig, early bool) {
 			}
 			return groupProblemDescription(g, func(e chstore.MLEvent) string { return ExplainSummary(SummaryInput(e, cfg, start, loc)) })
 		}
+		r.cov = cov
 		lc, lerr := r.liveGroupProblems(tctx, groups, kept, svcDec, r.leaderTicks > episodeCloseMisses && !pubWarming, desc, start)
 		live = lc
 		if lerr != nil {

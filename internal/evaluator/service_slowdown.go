@@ -408,6 +408,30 @@ type svcSlowActions struct {
 	Open    []chstore.Problem // + incident + bildirim
 }
 
+// settleHold — SAF: okunamayan kovada açık satırlar notla bekler, süresi dolan
+// gerekçesiyle kapanır (unread.go); okunan kovada not düşer. Üyelik (sanal satır)
+// sahibinin satırında yaşar, notu olmaz.
+func (a *svcSlowActions) settleHold(unread bool, isMember func(chstore.Problem) bool, now time.Time) {
+	var keep []chstore.Problem
+	for _, p := range a.Keep {
+		if isMember(p) {
+			keep = append(keep, p)
+			continue
+		}
+		if !unread {
+			p.Description = chstore.StripProblemHold(p.Description)
+			keep = append(keep, p)
+			continue
+		}
+		if q, expired := chstore.StepProblemHold(p, chstore.HoldUnread, time.Time{}, now); expired {
+			a.Resolve = append(a.Resolve, q)
+		} else {
+			keep = append(keep, q)
+		}
+	}
+	a.Keep = keep
+}
+
 // svcSlowMemo — kova başına ölçüm belleği + ardışık temiz kova sayaçları +
 // tavan dışı kalan açılış adayları. Bellekte ve yalnız liderde (db-health
 // emsali): lider değişimi bir sonraki tikte yeni ölçüm yapar, kapanışı en çok
@@ -561,6 +585,7 @@ func (e *Evaluator) evaluateServiceSlowdown(ctx context.Context) {
 	snap, err := e.store.OpenProblemsSnapshot(ctx)
 	if err != nil {
 		log.Printf("[evaluator] svc-slowdown: açık problem anlık görüntüsü alınamadı, tik atlanıyor: %v", err)
+		e.markUnreadPrefix(chstore.RuleSvcSlowdownPrefix)
 		return
 	}
 	now := time.Now()
@@ -597,6 +622,7 @@ func (e *Evaluator) evaluateServiceSlowdown(ctx context.Context) {
 	if err != nil && !errors.Is(err, errSvcSlowGaveUp) {
 		log.Printf("[evaluator] svc-slowdown read: %v — açık problemler tazelendi, karar yok", err)
 	}
+	act.settleHold(err != nil, mem.IsMember, now)
 	e.applySvcSlow(ctx, act, mem)
 }
 

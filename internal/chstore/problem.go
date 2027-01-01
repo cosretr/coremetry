@@ -190,6 +190,8 @@ type Problem struct {
 	// KALIYOR — özne kimliği hiçbir ORDER BY / shard / cache anahtarına
 	// girmediği gibi, doğal anahtarın yerini de almaz (entity-model §7.4).
 	Service string `json:"service"`
+	// UpdatedAt — satırın son yazımı; YALNIZ ListStaleOpenProblems doldurur.
+	UpdatedAt time.Time `json:"-"`
 	// Kind (v0.9.1338) — özne TÜRÜ. Boş = service (bkz.
 	// ProblemSubjectKind). scanProblemRow normalize eder, yani telde
 	// hiçbir zaman boş görünmez.
@@ -699,6 +701,7 @@ func MarkResolved(p *Problem, resolvedAtNs int64) {
 	}
 	p.Status = "resolved"
 	p.ResolvedAt = &resolvedAtNs
+	p.Description = StripProblemHold(p.Description) // kapanan satır "ölçüm okunamıyor" demez
 }
 
 // isBelowRule — comparator "değer DÜŞTÜKÇE kötüleşen" aileden mi?
@@ -1626,7 +1629,7 @@ func (s *Store) FindSimilarResolvedProblems(ctx context.Context, service, ruleID
 // row doesn't leak into the sweep.
 func (s *Store) ListStaleOpenProblems(ctx context.Context, staleCutoff time.Time) ([]Problem, error) {
 	rows, err := s.conn.Query(ctx, `
-		SELECT `+s.problemSelectExpr()+`
+		SELECT `+s.problemSelectExpr()+`, updated_at
 		FROM problems FINAL
 		WHERE status IN ('open', 'acknowledged')
 		  AND updated_at < ?
@@ -1640,14 +1643,24 @@ func (s *Store) ListStaleOpenProblems(ctx context.Context, staleCutoff time.Time
 	defer rows.Close()
 	var out []Problem
 	for rows.Next() {
-		p, err := scanProblemRow(rows, s.problemCols())
+		var updatedAt time.Time
+		p, err := scanProblemRow(extraColScanner{rows, &updatedAt}, s.problemCols())
 		if err != nil {
 			return nil, err
 		}
+		p.UpdatedAt = updatedAt
 		out = append(out, p)
 	}
 	return out, rows.Err()
 }
+
+// extraColScanner — scanProblemRow'un kolonlarının ardından gelen tek ek kolon.
+type extraColScanner struct {
+	rows interface{ Scan(...any) error }
+	dst  any
+}
+
+func (x extraColScanner) Scan(dst ...any) error { return x.rows.Scan(append(dst, x.dst)...) }
 
 // FindOpenProblem returns the latest unresolved problem for
 // (rule, service). "Unresolved" covers both `open` (default

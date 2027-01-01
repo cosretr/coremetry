@@ -290,3 +290,22 @@ func TestESFieldMappingProbeFailureIsUnverified(t *testing.T) {
 		t.Fatal("probe=false field_caps çağırmamalı")
 	}
 }
+
+// Kısmi sayım yalnız alarm kuralının ctx'inde hatadır; okunan alt sınır yine döner.
+func TestRawSearchStrictPartial(t *testing.T) {
+	es, st, _ := newStubES(t, ESFieldMap{})
+	st.set(func(s *esStubServer) {
+		s.searchBody = `{"timed_out":true,"_shards":{"total":4,"successful":3,"failed":1},"hits":{"total":{"value":7}}}`
+	})
+	body := json.RawMessage(`{"query":{"match_all":{}}}`)
+	n, err := es.RawSearch(WithStrictPartial(context.Background()), []string{"app-*"}, body, 10)
+	if !errors.Is(err, ErrESPartial) || n != 7 {
+		t.Errorf("alarm: n=%d err=%v", n, err)
+	}
+	if _, _, err := es.RawSearchPayload(WithStrictPartial(context.Background()), []string{"app-*"}, body, 10); !errors.Is(err, ErrESPartial) {
+		t.Errorf("alarm, toplam: %v", err)
+	}
+	if n, err := es.RawSearch(context.Background(), []string{"app-*"}, body, 10); err != nil || n != 7 {
+		t.Errorf("öteki çağıran: n=%d err=%v", n, err)
+	}
+}

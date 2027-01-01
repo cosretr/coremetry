@@ -154,6 +154,7 @@ func (e *Evaluator) evaluateRuntimePods(ctx context.Context) {
 	snap, err := e.store.OpenProblemsSnapshot(ctx)
 	if err != nil {
 		log.Printf("[evaluator] runtime pods: açık problem anlık görüntüsü alınamadı, tik atlanıyor: %v", err)
+		e.markUnreadPrefix("runtime:")
 		return
 	}
 	// v0.9.1213 — GC çiftinin VM DÖNÜŞÜ (gerekçe runtime_vm.go başlığında).
@@ -176,6 +177,8 @@ func (e *Evaluator) evaluateRuntimePods(ctx context.Context) {
 		// tüm açık GC problemlerini yanlışlıkla çözerdi (snapshot-hata
 		// yolunun aynı ilkesi).
 		log.Printf("[evaluator] runtime GC: VM okunamadı, tik atlanıyor: %v", err)
+		e.markUnreadRule("runtime:jvm-gc", chstore.HoldUnread)
+		e.markUnreadRule("runtime:jvm-gc-share", chstore.HoldUnread)
 		return
 	}
 	cfg := e.store.GetRuntimeAlerts(ctx)
@@ -215,7 +218,7 @@ func (e *Evaluator) drainRetiredRuntimeProblems(ctx context.Context, snap *chsto
 		// kendiliğinden düzeldiğini sanardı — oysa kural kaldırıldı,
 		// sinyal iyileşmedi. İkisi farklı şeyler ve karıştırılmaları
 		// gelecekteki bir incelemeyi yanlış yola sokar.
-		resolved.Description = p.Description + " · (" + retiredRuntimeRules[p.RuleID] + ")"
+		resolved.Description += " · (" + retiredRuntimeRules[p.RuleID] + ")"
 		if err := e.store.UpsertProblem(ctx, resolved); err != nil {
 			log.Printf("[evaluator] emekli runtime problemi kapatılamadı %s: %v", p.ID, err)
 			continue

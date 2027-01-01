@@ -93,7 +93,11 @@ type hostDiskStore interface {
 }
 
 func (e *Evaluator) evaluateHostDisks(ctx context.Context, snap *chstore.OpenProblems) {
-	if e.vmetrics == nil || !e.vmetrics.Configured() || snap == nil {
+	if e.vmetrics == nil || !e.vmetrics.Configured() {
+		return
+	}
+	if snap == nil { // açık satırlar okunamadı
+		e.markUnreadRule(chstore.RuleHostDisk, chstore.HoldUnread)
 		return
 	}
 	e.hostDiskTick(ctx, e.store, e.vmetrics.WindowsDisks, snap, time.Now())
@@ -107,6 +111,7 @@ func (e *Evaluator) hostDiskTick(ctx context.Context, st hostDiskStore, read fun
 		}
 	}
 	var opened, refreshed, resolved []chstore.Problem
+	due, unread := false, false
 	if now.Sub(e.hostDiskAt) >= hostDiskEvery {
 		e.hostDiskAt = now
 		disks, err := read(ctx, now)
@@ -119,6 +124,7 @@ func (e *Evaluator) hostDiskTick(ctx context.Context, st hostDiskStore, read fun
 		case err == nil && e.hostDiskEmpty.IsZero():
 			e.hostDiskEmpty = now
 		}
+		due, unread = true, err != nil
 		opened, refreshed, resolved = planHostDisks(disks, open, err == nil, now)
 	}
 	write := func(what string, ps []chstore.Problem, done func()) {
@@ -141,7 +147,15 @@ func (e *Evaluator) hostDiskTick(ctx context.Context, st hostDiskStore, read fun
 	// cevapta yok) olduğu gibi tazelenir.
 	kept := make([]chstore.Problem, 0, len(open))
 	for _, p := range open {
-		kept = append(kept, *p)
+		q := *p
+		if due && !unread {
+			q.Description = chstore.StripProblemHold(q.Description)
+		}
+		kept = append(kept, q)
+	}
+	if unread {
+		e.holdUnread(ctx, st.UpsertProblem, kept, time.Time{}, now)
+		return
 	}
 	write("keep", kept, func() {})
 }

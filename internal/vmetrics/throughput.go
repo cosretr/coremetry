@@ -110,6 +110,9 @@ func (s *Service) runRangeQueryDetailed(ctx context.Context, cfg Settings, q str
 	}
 	recordResult(ctx, ResultRecord{Kind: ResultRange, Query: q, StepSec: step,
 		Total: res.Total, Truncated: res.Truncated, Partial: res.IsPartial}) // v0.10.1835 — HTTP meta zarfı
+	if err := partialErr(ctx, res.IsPartial); err != nil {
+		return QueryDetail{}, err
+	}
 	return QueryDetail{
 		Series:      rangeSeries(res.Series, f, step),
 		Step:        step,

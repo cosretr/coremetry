@@ -37,8 +37,11 @@ func TestWatcherFailurePathsPinned(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := string(b)
-	if n := strings.Count(src, "e.watcherMeasureFailed(ctx, r, err)"); n < 5 {
-		t.Errorf("watcherMeasureFailed call sites = %d, want ≥5 (measure+extract errors across all condition branches)", n)
+	// Okuma hatası bekletilir (3 saat, unread.go); çıkarım hatası bozuk tanımdır.
+	for call, want := range map[string]int{"e.watcherReadFailed(tickCtx, r, now)": 3, "e.watcherMeasureFailed(ctx, r, err)": 2} {
+		if n := strings.Count(src, call); n != want {
+			t.Errorf("%s: %d çağrı, beklenen %d (her koşul dalı)", call, n, want)
+		}
 	}
 	if n := strings.Count(src, "e.watcherMeasureOK(r.ID)"); n < 3 {
 		t.Errorf("watcherMeasureOK call sites = %d, want ≥3 (every successful measure resets the counter)", n)

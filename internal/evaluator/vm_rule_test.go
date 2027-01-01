@@ -494,7 +494,8 @@ func TestVMRuleGoneGroupExpires(t *testing.T) {
 		{"kural verisiz: açık kalır", "", "+" + strings.Repeat("0", 200), -1, false},
 		{"araya giren tam kesinti süreyi baştan başlatır", "", "+" + x(50) + "0" + x(60), -1, false},
 		{"kesintiden sonra 1 saat", "", "+" + x(50) + "0" + x(61), 112, false},
-		{"okunamıyor: açık kalır", "", "+" + x(30) + strings.Repeat("e", 200), -1, true},
+		{"okunamıyor: son ölçümden 3 saat", "", "+" + x(30) + strings.Repeat("e", 200), 210, true},
+		{"okunamıyor: 3 saat dolmadı", "", "+" + x(30) + strings.Repeat("e", 179), -1, true},
 		{"uzun okuma kesintisi süreyi baştan başlatır", "", "+" + x(50) + strings.Repeat("e", 30) + x(60), -1, true},
 		{"tek tiklik zaman aşımı süreyi bozmaz", "", "+" + x(30) + "e" + x(30), 61, true},
 		{"kapat seçiliyse hemen", chstore.VMNoDataResolve, "+x", 1, false},
@@ -528,7 +529,7 @@ func TestVMRuleGoneGroupExpires(t *testing.T) {
 			t.Errorf("%s: kapanış %d, beklenen %d (Problem %d)", c.name, closedAt, c.closedAt, len(b.all))
 		}
 		for _, p := range b.all {
-			want := c.closedAt >= 0 && c.noData != chstore.VMNoDataResolve
+			want := c.closedAt >= 0 && c.noData != chstore.VMNoDataResolve && c.closedAt != 210 // 210: okunamadı gerekçesi
 			if strings.HasSuffix(p.Description, vmRuleGoneSuffix) != want || want && strings.Contains(p.Description, vmRuleNoDataSuffix) {
 				t.Errorf("%s: açıklama %s", c.name, p.Description)
 			}

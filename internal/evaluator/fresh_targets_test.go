@@ -33,11 +33,6 @@ func TestRuleNeedsFreshTargets(t *testing.T) {
 
 func TestFilterFreshTargets(t *testing.T) {
 	targets := []string{"a", "b", "c"}
-	t.Run("nil küme = kapı devre dışı (fail-open)", func(t *testing.T) {
-		if got := filterFreshTargets(targets, nil); len(got) != 3 {
-			t.Errorf("nil fresh ile hedefler kırpıldı: %v", got)
-		}
-	})
 	t.Run("yalnız taze hedefler kalır", func(t *testing.T) {
 		got := filterFreshTargets(targets, map[string]bool{"b": true})
 		if len(got) != 1 || got[0] != "b" {

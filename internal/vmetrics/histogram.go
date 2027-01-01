@@ -105,6 +105,9 @@ func (s *Service) QueryMetricHistogram(ctx context.Context, f chstore.MetricQuer
 	}
 	recordResult(ctx, ResultRecord{Kind: ResultHistogram, Query: q, StepSec: step,
 		Total: res.Total, Truncated: res.Truncated, Partial: res.IsPartial})
+	if err := partialErr(ctx, res.IsPartial); err != nil {
+		return nil, err
+	}
 	return assembleHistogram(res.Series, bucketNameCandidates(f.Name), f.From, f.To, step)
 }
 
@@ -386,6 +389,9 @@ func (s *Service) QueryPromQLRangeUpTo(ctx context.Context, query string, from, 
 	}
 	recordResult(ctx, ResultRecord{Kind: ResultRange, Query: q, StepSec: step,
 		Total: res.Total, Truncated: res.Truncated, Partial: res.IsPartial}) // v0.10.1835
+	if err := partialErr(ctx, res.IsPartial); err != nil {
+		return nil, false, err
+	}
 	out := make([]chstore.SpanMetricSeries, 0, len(res.Series))
 	startSec := float64(from.Unix())
 	for _, sr := range res.Series {
@@ -446,6 +452,9 @@ func (s *Service) QueryPromQLInstantUpTo(ctx context.Context, query string, at t
 	}
 	recordResult(ctx, ResultRecord{Kind: ResultInstant, Query: q,
 		Total: res.Total, Truncated: res.Truncated, Partial: res.IsPartial}) // v0.10.1835
+	if err := partialErr(ctx, res.IsPartial); err != nil {
+		return nil, false, err
+	}
 	out := make([]chstore.SpanMetricSeries, 0, len(res.Series))
 	for _, sr := range res.Series {
 		row := chstore.SpanMetricSeries{GroupKey: labelSetGroupKey(sr.Metric)}

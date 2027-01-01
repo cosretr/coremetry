@@ -29,6 +29,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -395,8 +396,12 @@ func sortedNames(set map[string]bool) []string {
 
 func (e *Evaluator) evaluateIISPools(ctx context.Context, snap *chstore.OpenProblems) {
 	st := chstore.CurrentServerLogs()
-	if snap == nil || !st.Settings.Enabled {
+	if !st.Settings.Enabled {
 		return // açık satır varsa bayat süpürme "kaynak sustu" diye kapatır
+	}
+	if snap == nil { // açık satırlar okunamadı
+		e.markUnreadRule(chstore.RuleIISPool, chstore.HoldUnread)
+		return
 	}
 	now := time.Now()
 	open, blocked := map[string]*chstore.Problem{}, map[string]bool{}
@@ -421,27 +426,24 @@ func (e *Evaluator) evaluateIISPools(ctx context.Context, snap *chstore.OpenProb
 	} else if len(open) == 0 {
 		return
 	}
-	var opened, refreshed, resolved []chstore.Problem
 	if err != nil {
-		// Yarım okumada hiçbir şey açılmaz, kapanmaz; açıklar tazelenir.
+		// Yarım okumada hiçbir şey açılmaz; açıklar en çok 3 saat bekler (unread.go).
 		log.Printf("[evaluator] iis-pool okunamadı: %v", err)
-		for _, p := range open {
-			refreshed = append(refreshed, *p)
-		}
-	} else {
-		v.blocked = blocked
-		var services []string
-		asked := false
-		opened, refreshed, resolved = planIISPools(v, open, func(pool, server string) string {
-			if !asked { // yalnız Problem açılırken
-				asked = true
-				if services, err = e.store.KnownServiceNames(ctx); err != nil {
-					log.Printf("[evaluator] iis-pool servis adları okunamadı: %v", err)
-				}
-			}
-			return iisPoolService(pool, server, services)
-		}, now)
+		e.holdUnread(ctx, e.store.UpsertProblem, problemRows(slices.Collect(maps.Values(open))), time.Time{}, now)
+		return
 	}
+	v.blocked = blocked
+	var services []string
+	asked := false
+	opened, refreshed, resolved := planIISPools(v, open, func(pool, server string) string {
+		if !asked { // yalnız Problem açılırken
+			asked = true
+			if services, err = e.store.KnownServiceNames(ctx); err != nil {
+				log.Printf("[evaluator] iis-pool servis adları okunamadı: %v", err)
+			}
+		}
+		return iisPoolService(pool, server, services)
+	}, now)
 	write := func(what string, ps []chstore.Problem, done func()) {
 		for _, p := range ps {
 			if err := e.store.UpsertProblem(ctx, p); err != nil {

@@ -55,6 +55,7 @@ const (
 type dotnetSigMemo struct {
 	mu   sync.Mutex
 	at   time.Time // son BAŞARILI ölçüm
+	part bool      // o ölçümde bazı metrikler okunamadı: eksik sinyal "geçti" demek değil
 	try  time.Time // son deneme
 	sigs []runtimesig.Signal
 }
@@ -118,8 +119,9 @@ func (e *Evaluator) evaluateRuntimeSignals(ctx context.Context, snap *chstore.Op
 		e.closeDotnetProblems(ctx, snap, openIDs, "VM yapılandırılmamış — .NET runtime kuralı yalnız VM'den okur")
 		return
 	}
-	sigs, ok := e.dotnetSignals(ctx)
+	sigs, partial, ok := e.dotnetSignals(ctx)
 	if !ok {
+		e.markUnreadPrefix(dotnetRulePrefix)
 		return
 	}
 	if mode == chstore.RuntimeSignalsShadow {
@@ -129,6 +131,9 @@ func (e *Evaluator) evaluateRuntimeSignals(ctx context.Context, snap *chstore.Op
 	acts, closeIDs := dotnetPlan(sigs, openIDs, dotnetMaxNewPerTik)
 	for _, a := range acts {
 		s := a.sig
+		if partial && !a.hasOpen && s.Check == runtimesig.CheckGCPressure {
+			continue // pod sayısı okunamadıysa pay pod toplamıdır: eşiği geçmiş görünür
+		}
 		id := dotnetProblemID(s.Check, s.Service)
 		existing := snap.ByID(id)
 		e.reconcileRuntime(ctx, runtimeReconcile{
@@ -141,6 +146,10 @@ func (e *Evaluator) evaluateRuntimeSignals(ctx context.Context, snap *chstore.Op
 	}
 	for _, id := range closeIDs {
 		if p := snap.ByID(id); p != nil {
+			if partial {
+				e.markUnreadPair(p.RuleID, p.Service, false)
+				continue
+			}
 			e.reconcileRuntime(ctx, runtimeReconcile{
 				ruleID: p.RuleID, metric: p.Metric, service: p.Service, pod: p.Pod, problemID: id,
 				open: false, hasOpen: true, existing: p, reason: "sinyal geçti",
@@ -150,7 +159,8 @@ func (e *Evaluator) evaluateRuntimeSignals(ctx context.Context, snap *chstore.Op
 }
 
 // dotnetSignals — memo'lu filo ölçümü. ok=false → bu tik karar yok.
-func (e *Evaluator) dotnetSignals(ctx context.Context) ([]runtimesig.Signal, bool) {
+// partial: ölçümün bir bölümü okunamadı; gelmeyen sinyal kapanış sebebi olmaz.
+func (e *Evaluator) dotnetSignals(ctx context.Context) (sigs []runtimesig.Signal, partial, ok bool) {
 	m := &e.dotnetSig
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -167,6 +177,7 @@ func (e *Evaluator) dotnetSignals(ctx context.Context) ([]runtimesig.Signal, boo
 			cfg := e.store.AnomalySensitivityForDetectors().RuntimeSignals()
 			th := runtimesig.ThresholdsFrom(cfg, e.store.GetRuntimeAlerts(ctx))
 			m.sigs, m.at = runtimesig.Evaluate(pods, now.UnixNano(), th), now
+			m.part = len(notes) > 0
 			if cfg.Mode == chstore.RuntimeSignalsShadow {
 				for _, s := range m.sigs {
 					if s.Actionable() {
@@ -177,9 +188,9 @@ func (e *Evaluator) dotnetSignals(ctx context.Context) ([]runtimesig.Signal, boo
 		}
 	}
 	if m.at.IsZero() || now.Sub(m.at) > dotnetMemoMaxAge {
-		return nil, false
+		return nil, false, false
 	}
-	return m.sigs, true
+	return m.sigs, m.part, true
 }
 
 func (e *Evaluator) closeDotnetProblems(ctx context.Context, snap *chstore.OpenProblems, openIDs map[string]bool, why string) {
@@ -190,7 +201,7 @@ func (e *Evaluator) closeDotnetProblems(ctx context.Context, snap *chstore.OpenP
 		}
 		resolved := *p
 		chstore.MarkResolved(&resolved, time.Now().UnixNano())
-		resolved.Description = p.Description + " · (" + why + ")"
+		resolved.Description += " · (" + why + ")"
 		if err := e.store.UpsertProblem(ctx, resolved); err != nil {
 			log.Printf("[evaluator] runtime .NET kapatılamadı %s: %v", id, err)
 			continue

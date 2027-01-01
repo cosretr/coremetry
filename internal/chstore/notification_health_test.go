@@ -229,6 +229,9 @@ func TestBuildChannelHealthQuery_ExcludesUnmatchedSentinel(t *testing.T) {
 	if !strings.Contains(sql, "channel_kind != ?") {
 		t.Errorf("sentetik işaret elemesi yok:\n%s", sql)
 	}
+	if !strings.Contains(sql, "channel_kind != 'unread'") {
+		t.Errorf("\"okunamadı\" satırı hayalet kanal olarak görünür:\n%s", sql)
+	}
 	found := false
 	for _, a := range args {
 		if s, ok := a.(string); ok && s == NotifyUnmatchedChannelKind {

@@ -169,6 +169,22 @@ func (e *Evaluator) clearBreach(ctx context.Context, key breachKey) {
 	}
 }
 
+// sustainPending — ihlalin for süresi (ForSec) dolmadıysa true: açma, bekle.
+// Açık satır beklemez: onun süresi açılırken dolmuştu. Ölçüm kesilirken damga
+// silinir (taban altı, veri yok) ya da lider değişince kaybolur; satır yeniden
+// bekletilseydi tazelenmez, bayat süpürme kapatır ve aynı ihlal ikinci kez açılırdı.
+func (e *Evaluator) sustainPending(ctx context.Context, key breachKey, breached, hasOpen bool, forSec uint32, now time.Time) bool {
+	if !breached {
+		e.clearBreach(ctx, key)
+		return false
+	}
+	if forSec == 0 {
+		return false
+	}
+	first, existing := e.breachStart(ctx, key, now, forSec)
+	return !hasOpen && (!existing || now.Sub(first) < time.Duration(forSec)*time.Second)
+}
+
 // ── cooldown gate (lastResolved) ─────────────────────────────────────────────
 
 // resolvedAt returns the cooldown gate's last-auto-resolve stamp,

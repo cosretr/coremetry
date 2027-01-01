@@ -82,6 +82,7 @@ func (e *Evaluator) evaluateDBStatementTargetRule(ctx context.Context, r chstore
 	st, err := e.store.StatementWindowStats(ctx, *r.Target, window)
 	if err != nil {
 		log.Printf("[evaluator] target rule %s (%s): %v", r.ID, r.Name, err)
+		e.markUnreadRule(r.ID, chstore.HoldUnread)
 		return
 	}
 	subject, kind := targetSubject(*r.Target, st.Services)
@@ -104,15 +105,6 @@ func (e *Evaluator) evaluateDBStatementTargetRule(ctx context.Context, r chstore
 func (e *Evaluator) settleTargetBreach(ctx context.Context, r chstore.AlertRule, key breachKey, subject, kind string,
 	value float64, breached bool, now time.Time, describe func() string, openSnap *chstore.OpenProblems, tag string) {
 	var err error
-	if breached && r.ForSec > 0 {
-		first, existing := e.breachStart(ctx, key, now, r.ForSec)
-		if !existing || now.Sub(first) < time.Duration(r.ForSec)*time.Second {
-			return
-		}
-	}
-	if !breached {
-		e.clearBreach(ctx, key)
-	}
 	var open *chstore.Problem
 	if openSnap != nil {
 		open = openSnap.ByKey(r.ID, subject)
@@ -124,6 +116,9 @@ func (e *Evaluator) settleTargetBreach(ctx context.Context, r chstore.AlertRule,
 		}
 	}
 	hasOpen := open != nil && open.ID != ""
+	if e.sustainPending(ctx, key, breached, hasOpen, r.ForSec, now) {
+		return
+	}
 	switch {
 	case breached && !hasOpen:
 		if r.CooldownSec > 0 {
@@ -203,6 +198,18 @@ func kafkaTargetValue(series []chstore.SpanMetricSeries) (float64, uint32) {
 	return worst, n
 }
 
+// kafkaDataStopped — SAF: pencere boş ya da en yeni nokta bayat. Akış kesilince
+// pencere bir anda değil kova kova boşalır; seyrek ama süren akış kesilmiş sayılmaz.
+func kafkaDataStopped(series []chstore.SpanMetricSeries, now time.Time, step time.Duration) bool {
+	var newest int64
+	for _, s := range series {
+		for _, p := range s.Points {
+			newest = max(newest, p.Time)
+		}
+	}
+	return now.Sub(time.Unix(0, newest)) > 2*step+time.Minute
+}
+
 func describeKafkaTargetProblem(r chstore.AlertRule, value float64, samples uint32) string {
 	scope, label, unit := "", "Kafka istemci metriği", ""
 	if t := r.Target; t != nil {
@@ -253,16 +260,22 @@ func (e *Evaluator) evaluateKafkaTargetRule(ctx context.Context, r chstore.Alert
 	series, err := e.vmetrics.QueryMetric(ctx, f)
 	if err != nil {
 		log.Printf("[evaluator] kafka_client rule %s (%s): %v", r.ID, r.Name, err)
+		e.markUnreadRule(r.ID, chstore.HoldUnread)
 		return
 	}
 	value, samples := kafkaTargetValue(series)
 	subject, kind := t.Service, chstore.ProblemKindService
 	key := breachKey{RuleID: r.ID, Service: subject}
-	if r.MinSamples > 0 && samples < r.MinSamples {
+	if samples == 0 || samples < r.MinSamples {
 		e.clearBreach(ctx, key)
+		if kafkaDataStopped(series, now, window/time.Duration(f.MaxDataPoints)) {
+			// İstemci ölçüm göndermiyor (süreç ölmüş olabilir): lag'in kapandığı
+			// anlamına gelmez, açık satırı süpürme bekletir (unread.go).
+			e.markUnreadRule(r.ID, chstore.HoldNoData)
+		}
 		return
 	}
-	breached := samples > 0 && compare(value, r.Comparator, r.Threshold)
+	breached := compare(value, r.Comparator, r.Threshold)
 	e.settleTargetBreach(ctx, r, key, subject, kind, value, breached, now,
 		func() string { return describeKafkaTargetProblem(r, value, samples) }, openSnap, "kafka client rule")
 }

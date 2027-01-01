@@ -39,7 +39,7 @@ func TestNotifyReplaySQLBounds(t *testing.T) {
 			t.Errorf("%s: zaman argümanları %v", b.name, b.args[:2])
 		}
 	}
-	if !strings.Contains(sends, "channel_kind NOT IN ('none', 'ignore', 'policy')") {
+	if !strings.Contains(sends, "channel_kind NOT IN ('none', 'unread', 'ignore', 'policy')") {
 		t.Errorf("gönderim sayımı sentetik/gölge satırları dışlamalı:\n%s", sends)
 	}
 	if !strings.Contains(shadow, "channel_kind = 'policy'") {

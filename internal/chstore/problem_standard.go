@@ -557,6 +557,9 @@ func f64(v float64) *float64 { return &v }
 // StandardizeProblem — SAF: Problem → standart. Notify alanı boş kalır
 // (NotifiableAt doldurur).
 func StandardizeProblem(p Problem, f StdFacts) ProblemStandard {
+	// Bekletme notu cümlelere karışmaz; bağlam satırının başında söylenir (liste + detay).
+	holdNote, holdMsg := problemHoldContext(p.Description)
+	p.Description = StripProblemHold(p.Description)
 	k := classifyProblem(p)
 	now := f.now()
 	src, hold := ParseEvidenceSource(p.Description)
@@ -648,6 +651,10 @@ func StandardizeProblem(p Problem, f StdFacts) ProblemStandard {
 		std.NextStep = lagNextStep(p, lag)
 	}
 	std.Context, std.ContextMsgs = stdContext(f, p.EpisodeCount)
+	if holdMsg != nil {
+		std.Context = append([]string{holdNote}, std.Context...)
+		std.ContextMsgs = append([]StdMsg{*holdMsg}, std.ContextMsgs...)
+	}
 	return std
 }
 

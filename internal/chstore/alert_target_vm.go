@@ -211,7 +211,7 @@ func vmRuleGroupText(p Problem) string {
 	if _, ok := ParseVMRuleProblemID(p.ID); !ok {
 		return ""
 	}
-	rest, ok := strings.CutPrefix(p.Description, p.RuleName+" · ")
+	rest, ok := strings.CutPrefix(StripProblemHold(p.Description), p.RuleName+" · ")
 	if !ok {
 		return ""
 	}

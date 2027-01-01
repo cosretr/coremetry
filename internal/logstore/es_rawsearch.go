@@ -311,7 +311,10 @@ func (s *ESStore) watcherIndices(indicesIn []string) []string {
 // silent-zero guards (0-shards, unmapped-timestamp probe), and the
 // response decode — total plus the raw aggregations subtree.
 func (s *ESStore) rawCountSearch(ctx context.Context, indicesIn []string, body json.RawMessage, trackTotalCap int, wantAggs bool) (int64, json.RawMessage, error) {
-	n, aggs, _, err := s.rawCountSearchEnv(ctx, indicesIn, body, trackTotalCap, wantAggs)
+	n, aggs, env, err := s.rawCountSearchEnv(ctx, indicesIn, body, trackTotalCap, wantAggs)
+	if strict, _ := ctx.Value(strictPartialKey{}).(bool); err == nil && strict && env.partial() {
+		err = fmt.Errorf("%w: %s", ErrESPartial, env.describe())
+	}
 	return n, aggs, err
 }
 

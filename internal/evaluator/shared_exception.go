@@ -133,6 +133,7 @@ func (e *Evaluator) evaluateSharedExceptionBursts(ctx context.Context, snap *chs
 	bursts, err := e.store.FindSharedExceptionBursts(ctx, sharedBurstLookback, 0)
 	if err != nil {
 		log.Printf("[evaluator] paylaşılan exception patlaması okunamadı: %v", err)
+		e.markUnreadRule(sharedBurstRuleID, chstore.HoldUnread)
 		return
 	}
 	now := time.Now()

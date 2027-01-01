@@ -62,6 +62,12 @@ const (
 	// ChannelHealth elemesi zaten kind üzerinden yapıldığı için
 	// güvenlidir.
 	NotifyUnmatchedChannelName = "unmatched"
+	// NotifyUnreadChannelKind / Name — kanal listesi, servisin ekip kaydı ya da
+	// cluster'ı OKUNAMADI (ok=0, error = neden). "Kimseye gitmedi" ile aynı kind
+	// kullanılmaz: orada eşleşme yok denir, burada eşleşme bilinmiyor. Kanal
+	// olmadığı için kanal sağlığı ve gönderim sayımları bunu da dışlar.
+	NotifyUnreadChannelKind = "unread"
+	NotifyUnreadChannelName = "okunamadı"
 )
 
 // notifyNotShadowCond — v0.10.1523 (Problem standardı R1): gölge karar
@@ -357,6 +363,7 @@ func buildChannelHealthQuery(since time.Time, limit int) (string, []any) {
 		FROM notification_log
 		WHERE sent_at >= ?
 		  AND channel_kind != ?
+		  AND channel_kind != '` + NotifyUnreadChannelKind + `'
 		  AND ` + notifyNotShadowCond + `
 		ORDER BY sent_at DESC
 		LIMIT ?

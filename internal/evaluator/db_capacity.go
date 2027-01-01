@@ -310,6 +310,7 @@ func (e *Evaluator) evaluateDBCapacity(ctx context.Context) {
 	snap, err := e.store.OpenProblemsSnapshot(ctx)
 	if err != nil {
 		log.Printf("[evaluator] db-capacity: açık problem anlık görüntüsü alınamadı, tik atlanıyor: %v", err)
+		e.markUnreadPrefix(chstore.RuleDBCapacityPrefix)
 		return
 	}
 	for _, c := range capacityChecks {
@@ -319,6 +320,7 @@ func (e *Evaluator) evaluateDBCapacity(ctx context.Context) {
 			present, err := rd.MetricExists(ctx, c.probe)
 			if err != nil {
 				log.Printf("[evaluator] db-capacity probe %s: %v", c.probe, err)
+				e.markUnreadRule(capacityRuleID(c.id), chstore.HoldUnread)
 				continue
 			}
 			if !present {
@@ -328,6 +330,7 @@ func (e *Evaluator) evaluateDBCapacity(ctx context.Context) {
 		samples, err := c.read(ctx, rd)
 		if err != nil {
 			log.Printf("[evaluator] db-capacity read %s: %v", c.id, err)
+			e.markUnreadRule(capacityRuleID(c.id), chstore.HoldUnread)
 			continue
 		}
 		// v0.9.1065 — ETA tahmini: YALNIZ bir örnek %70+'a dayandıysa

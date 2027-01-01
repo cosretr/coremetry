@@ -15,6 +15,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -23,6 +24,7 @@ import (
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/logstore"
 	"github.com/cilcenk/coremetry/internal/watcher"
 )
 
@@ -175,7 +177,8 @@ func (e *Evaluator) evaluateWatcher(ctx context.Context, r chstore.AlertRule) {
 	// Per-evaluation deadline, same shape as evaluateLogQuery (v0.8.3):
 	// bounds a hung ES call — and the keep-alive's problem round-trip —
 	// against the process-lifetime ctx.
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	tickCtx := ctx // okuma süresini doldurursa bekletme yazımı bununla yapılır
+	ctx, cancel := context.WithTimeout(logstore.WithStrictPartial(ctx), 30*time.Second)
 	defer cancel()
 
 	// Pacing (the re-parse wins if the stored JSON and the rule row
@@ -223,16 +226,24 @@ func (e *Evaluator) evaluateWatcher(ctx context.Context, r chstore.AlertRule) {
 		// extra store round-trip only happens while a problem is open.
 		open, err := e.findOpenViaSnapshot(ctx, r.ID, "")
 		hasOpen := err == nil && open != nil && open.ID != ""
-		if watcherTickPlanDue(false, hasOpen) == watcherTickKeepAlive {
-			if err := e.store.UpsertProblem(ctx, *open); err != nil {
-				log.Printf("[evaluator] watcher %s keep-alive: %v", r.ID, err)
+		held := hasOpen && chstore.ProblemHeld(open.Description)
+		if !held || !watcherRetryDue(lastRun, now) {
+			if held {
+				// Son okuma düştü: iki koşu arasında da 3 saatlik süre işler.
+				e.holdUnread(ctx, e.store.UpsertProblem, []chstore.Problem{*open}, time.Time{}, now)
+			} else if watcherTickPlanDue(false, hasOpen) == watcherTickKeepAlive {
+				if err := e.store.UpsertProblem(ctx, *open); err != nil {
+					log.Printf("[evaluator] watcher %s keep-alive: %v", r.ID, err)
+				}
 			}
+			return
 		}
-		return
+		// Bekleyen satır: takvimi beklemeden yeniden okunur.
 	}
 	e.watcherMu.Lock()
 	// Stamped at ATTEMPT, not success — a broken search must not
-	// retry on every 1m tick, it retries on the watch's cadence.
+	// retry on every 1m tick, it retries on the watch's cadence
+	// (or every watcherRetryEvery while an open problem is held).
 	e.watcherLastRun[r.ID] = now
 	e.watcherMu.Unlock()
 
@@ -249,7 +260,7 @@ func (e *Evaluator) evaluateWatcher(ctx context.Context, r chstore.AlertRule) {
 		payload, _, err := e.logs.RawSearchPayload(ctx, indices, body, watcherTotalCap(r.Threshold))
 		if err != nil {
 			log.Printf("[evaluator] watcher measure %s: %v", r.ID, err)
-			e.watcherMeasureFailed(ctx, r, err)
+			e.watcherReadFailed(tickCtx, r, now)
 			return
 		}
 		value, err := extractPayloadValue(payload, spec.Path)
@@ -270,7 +281,7 @@ func (e *Evaluator) evaluateWatcher(ctx context.Context, r chstore.AlertRule) {
 		payload, _, err := e.logs.RawSearchPayload(ctx, indices, body, watcherTotalCap(r.Threshold))
 		if err != nil {
 			log.Printf("[evaluator] watcher measure %s: %v", r.ID, err)
-			e.watcherMeasureFailed(ctx, r, err)
+			e.watcherReadFailed(tickCtx, r, now)
 			return
 		}
 		res, err := extractArrayCompareMax(payload, spec.ArrayPath, spec.ItemPath, r.Comparator, r.Threshold)
@@ -291,9 +302,12 @@ func (e *Evaluator) evaluateWatcher(ctx context.Context, r chstore.AlertRule) {
 		e.settleCountAlert(ctx, r, now, value, "watcher", desc, nil)
 	default:
 		total, err := e.logs.RawSearch(ctx, indices, body, watcherTotalCap(r.Threshold))
+		if errors.Is(err, logstore.ErrESPartial) && lowerBoundVerdict(r.Comparator, compare(float64(total), r.Comparator, r.Threshold)) {
+			err = nil // kısmi sayım alt sınırdır: eşiği zaten aşmış
+		}
 		if err != nil {
 			log.Printf("[evaluator] watcher measure %s: %v", r.ID, err)
-			e.watcherMeasureFailed(ctx, r, err)
+			e.watcherReadFailed(tickCtx, r, now)
 			return
 		}
 		e.watcherMeasureOK(r.ID)
@@ -341,8 +355,8 @@ func watcherSampleBlock(lines []string) string {
 
 // ── Bozuk kaynak kapanışı (v0.9.447, hacim denetimi #4) ─────────────
 //
-// Ölçüm hatası ile "eşik sağlandı, sakin" AYNI şey değil: silinmiş
-// index / ES yetki hatası / bozuk agg yolu her cadence'ta error-return
+// Ölçüm hatası ile "eşik sağlandı, sakin" AYNI şey değil: cevapta
+// bulunmayan agg yolu her cadence'ta error-return
 // üretir, resolve dalı hiç koşmaz, not-due keep-alive'ı da satırı
 // stale sweep'ten korur — problem ölümsüzleşir. N ardışık hatadan
 // sonra açık problem "watch source broken" gerekçesiyle kapanır;
@@ -357,6 +371,27 @@ const watcherFailThreshold = 3
 // watcherSourceBroken — saf karar çekirdeği (tablo-testli).
 func watcherSourceBroken(consecFails int) bool {
 	return consecFails >= watcherFailThreshold
+}
+
+// watcherRetryEvery — okunamadığı için bekleyen açık Problem'in watch'ı, kendi
+// takvimi daha seyrek olsa da bu sıklıkta yeniden okunur: günlük watch tek
+// zaman aşımıyla, kaynak çoktan düzelmişken 3 saat sonra kapanmasın.
+const watcherRetryEvery = 5 * time.Minute
+
+func watcherRetryDue(lastRun, now time.Time) bool {
+	return now.Sub(lastRun) >= watcherRetryEvery-watcherDueTolerance
+}
+
+// watcherReadFailed — kaynak OKUNAMADI (hata, zaman aşımı, yetki, kısmi cevap):
+// açık Problem bekletilir (unread.go). Süre ilk düşen koşudan sayılır: watch
+// kendi takviminde koşar ve son cevabı bir sonraki koşuya dek geçerlidir. Cevabı gelen
+// ama tanımı çözülemeyen watch aşağıdaki "watch source broken" yolundadır.
+func (e *Evaluator) watcherReadFailed(ctx context.Context, r chstore.AlertRule, now time.Time) {
+	open, err := e.findOpenViaSnapshot(ctx, r.ID, "")
+	if err != nil || open == nil || open.ID == "" {
+		return
+	}
+	e.holdUnread(ctx, e.store.UpsertProblem, []chstore.Problem{*open}, time.Time{}, now)
 }
 
 func (e *Evaluator) watcherMeasureFailed(ctx context.Context, r chstore.AlertRule, cause error) {
@@ -578,21 +613,11 @@ func (e *Evaluator) settleCountAlert(ctx context.Context, r chstore.AlertRule, n
 	breached := compare(value, r.Comparator, r.Threshold)
 
 	key := breachKey{RuleID: r.ID, Service: ""}
-	if breached && r.ForSec > 0 {
-		first, existing := e.breachStart(ctx, key, now, r.ForSec)
-		if !existing {
-			return
-		}
-		if now.Sub(first) < time.Duration(r.ForSec)*time.Second {
-			return
-		}
-	}
-	if !breached {
-		e.clearBreach(ctx, key)
-	}
-
 	open, err := e.findOpenViaSnapshot(ctx, r.ID, "")
 	hasOpen := err == nil && open != nil && open.ID != ""
+	if e.sustainPending(ctx, key, breached, hasOpen, r.ForSec, now) {
+		return
+	}
 
 	switch {
 	case breached && !hasOpen:
@@ -638,6 +663,7 @@ func (e *Evaluator) settleCountAlert(ctx context.Context, r chstore.AlertRule, n
 		}
 	case breached && hasOpen:
 		open.Value = value
+		open.Description = chstore.StripProblemHold(open.Description)
 		if err := e.store.UpsertProblem(ctx, *open); err != nil {
 			log.Printf("[evaluator] refresh %s problem: %v", metric, err)
 		}

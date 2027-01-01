@@ -65,6 +65,20 @@ type MetricThanos struct {
 	mu      sync.Mutex
 	daily   map[string]int
 	day     string
+	// miss — son tikte ölçülemeyen "cluster|aile|ifade" (hata, backoff, bütçe).
+	miss map[string]bool
+}
+
+// runBlind — recorder kancası: koşunun cluster'ındaki ifadesi son tikte
+// ölçülemedi mi. Kaldırılan cluster ve kapatılan aile burada yoktur (bugünkü kapanış).
+func (d *MetricThanos) runBlind(ev chstore.MLEvent) bool {
+	fam, id, cluster := splitThanosPart(ev.Code)
+	if cluster == "" {
+		return false
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.miss[cluster+"|"+metricPart(fam, id)]
 }
 
 func NewMetricThanos(q ThanosQuerier, ms *MetricSources) *MetricThanos {
@@ -208,10 +222,21 @@ func (d *MetricThanos) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig
 			plans = append(plans, clusterPlan{c, exprs})
 		}
 	}
+	d.mu.Lock()
+	d.miss = nil
+	d.mu.Unlock()
 	if len(plans) == 0 {
 		return nil, nil
 	}
 	var mu sync.Mutex
+	miss := map[string]bool{}
+	unread := func(c ThanosCluster, pes ...thanosPlanned) {
+		mu.Lock()
+		for _, pe := range pes {
+			miss[c.Name+"|"+metricPart(pe.family, pe.id)] = true
+		}
+		mu.Unlock()
+	}
 	series := map[string]map[int64]float64{}
 	dirOf := map[string]string{}
 	clusterOf := map[string]string{}
@@ -227,18 +252,22 @@ func (d *MetricThanos) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig
 		nsRe := namespaceRegex(c.NamespaceFilter)
 		var unmatched int64
 		failed := ""
-		for _, pe := range run {
+		unread(c, exprs[len(run):]...)
+		for i, pe := range run {
 			key := c.Name + "|" + pe.family
 			if d.backoff.skipping(key, now) {
+				unread(c, pe)
 				continue
 			}
 			rows, err := d.instant(cctx, meter, c, pe.expr, at)
 			if err != nil {
+				unread(c, pe)
 				if heavyVMError(err) {
 					d.backoff.fail(key, err, now)
 				}
 				if cctx.Err() != nil {
 					failed = c.Name
+					unread(c, run[i:]...)
 					break
 				}
 				continue
@@ -278,6 +307,13 @@ func (d *MetricThanos) Tick(ctx context.Context, deps Deps, cfg chstore.MLConfig
 		}
 		meter.add(int64(cut), unmatched, failed)
 	})
+	d.mu.Lock()
+	d.miss = miss
+	d.mu.Unlock()
+	if len(series) == 0 { // yargılanacak seri yok: geçmiş ve taban okunmaz
+		deps.countSeries(0)
+		return nil, nil
+	}
 	return evalMetricSeries(ctx, deps, cfg, last, now, series, dirOf, func(fam string) bool { return d.dayCap(fam, cfg, now) },
 		func(k string) map[string]any {
 			out := map[string]any{"source": "thanos", "cluster": clusterOf[k]}
@@ -384,6 +420,13 @@ func (d *MetricThanos) detect(ctx context.Context, deps Deps, cfg chstore.MLConf
 		next[fam] = pickFamilySource(vmFamilyCheck(ctx, deps, cfg, fam, at), thanosChecks[fam], prev[fam], now)
 	}
 	d.ms.mu.Lock()
+	for fam, checks := range thanosChecks { // okunamayan keşif kaynağı düşürmez: eski varyant sürer
+		for cl, chk := range checks {
+			if vi, ok := d.ms.variant[fam][cl]; ok && !chk.Checked {
+				nextVar[fam][cl] = vi
+			}
+		}
+	}
 	d.ms.src, d.ms.variant, d.ms.lastDetect = next, nextVar, now
 	d.ms.mu.Unlock()
 }

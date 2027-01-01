@@ -49,6 +49,7 @@ func (e *Evaluator) evaluateHTTPRouteTargetRule(ctx context.Context, r chstore.A
 	st, err := e.store.RouteWindowStats(ctx, *t, window)
 	if err != nil {
 		log.Printf("[evaluator] http_route rule %s (%s): %v", r.ID, r.Name, err)
+		e.markUnreadRule(r.ID, chstore.HoldUnread)
 		return
 	}
 	subject, kind := t.Service, chstore.ProblemKindService

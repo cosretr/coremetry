@@ -302,6 +302,12 @@ func (s AlertSource) ShownReason() string {
 	return shownSourceReason(s.Reason)
 }
 
+// ReadFailed — SAF: VM bu kural için seçiliydi ama bu tik okunamadı (hata, kısmi
+// cevap, geri çekilme, bütçe). Ayar / kapsam gerekçeleri okuma hatası değildir.
+func (s AlertSource) ReadFailed() bool {
+	return !s.VM && (s.Reason == alertReasonBudget || strings.HasPrefix(s.Reason, redReasonVMError))
+}
+
 // Label — SAF: kısa rozet ("vm" | "span") — durum sayımı.
 func (s AlertSource) Label() string {
 	if s.VM {

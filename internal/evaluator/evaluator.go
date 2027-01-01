@@ -29,7 +29,9 @@ const lockKey = "coremetry:lock:evaluator"
 
 type Evaluator struct {
 	store *chstore.Store
-	logs  logstore.Store // v0.5.242 — drives the saved-search log alert path
+	// unread — bu tikte okunamayan kural / özneler (unread.go); tik başında yenilenir.
+	unread *unreadSet
+	logs   logstore.Store // v0.5.242 — drives the saved-search log alert path
 	// vmetrics — v0.9.1213: JVM GC alarmlarının VM dönüşü. nil = VM
 	// kurulmamış, GC değerlendirmesi emekli kalır (runtime_vm.go).
 	vmetrics *vmetrics.Service
@@ -259,7 +261,7 @@ func (e *Evaluator) runIfLeader(ctx context.Context) {
 
 	// Tik başına deadline: asılı bir bağımlılık alarm üretimini
 	// süresiz durduramasın (bkz. tickDeadline).
-	tickCtx, cancel := context.WithTimeout(ctx, tickDeadline(e.interval))
+	tickCtx, cancel := context.WithTimeout(vmetrics.WithStrictPartial(ctx), tickDeadline(e.interval))
 	defer cancel()
 
 	started := time.Now()
@@ -282,7 +284,11 @@ func (e *Evaluator) runIfLeader(ctx context.Context) {
 	// (slo_burn_default_off.go); aynı gerekçeyle evaluateAll'dan ÖNCE.
 	e.sloBurnDefaultOffStep(tickCtx)
 
-	rules := e.evaluateAll(tickCtx)
+	rules, tickErr := e.evaluateAll(tickCtx)
+	if tickErr != nil {
+		log.Printf("[evaluator] nothing evaluated this tick: %v", tickErr)
+		e.holdAllStale(tickCtx)
+	}
 
 	hb := Heartbeat{
 		StartedAt:       started.UnixNano(),
@@ -528,12 +534,13 @@ func evaluableRules(rules []chstore.AlertRule) []chstore.AlertRule {
 
 // evaluateAll bir turu koşar ve DEĞERLENDİRİLEN kural sayısını döner
 // (v0.9.550 — kalp atışı için; devre dışı kurallar sayılmaz). Dönüş
-// değeri yalnız gözlemlenebilirlik içindir, akış kararı vermez.
-func (e *Evaluator) evaluateAll(ctx context.Context) int {
+// değeri yalnız gözlemlenebilirlik içindir, akış kararı vermez. Hata: hiçbir
+// şey değerlendirilmedi (kural ya da servis listesi okunamadı).
+func (e *Evaluator) evaluateAll(ctx context.Context) (int, error) {
+	e.unread = newUnreadSet()
 	rules, err := e.store.ListAlertRules(ctx)
 	if err != nil {
-		log.Printf("[evaluator] list rules: %v", err)
-		return 0
+		return 0, fmt.Errorf("list alert rules: %w", err)
 	}
 
 	// Cache the recent service set so wildcard rules know what to
@@ -542,11 +549,10 @@ func (e *Evaluator) evaluateAll(ctx context.Context) int {
 	// isim listesi artık MV'den.
 	serviceNames, err := e.store.ListActiveServiceNames(ctx, 24*time.Hour)
 	if err != nil {
-		log.Printf("[evaluator] services: %v", err)
-		return 0
+		return 0, fmt.Errorf("list active services: %w", err)
 	}
 	// v0.9.449 — request_rate< kuralları için taze hedef kümesi (L4).
-	// Hata = nil = kapı devre dışı (fail-open).
+	// Hata = nil = bu kurallar bu tik değerlendirilmez.
 	var freshSet map[string]bool
 	if freshNames, ferr := e.store.ListActiveServiceNames(ctx, evalFreshWindow); ferr == nil {
 		freshSet = make(map[string]bool, len(freshNames))
@@ -554,7 +560,7 @@ func (e *Evaluator) evaluateAll(ctx context.Context) int {
 			freshSet[n] = true
 		}
 	} else {
-		log.Printf("[evaluator] fresh services (gate disabled this tick): %v", ferr)
+		log.Printf("[evaluator] fresh services (request_rate < rules skipped this tick): %v", ferr)
 	}
 
 	// v0.8.352 (perf P2-A) — batched prefetch: ONE GROUP BY query per
@@ -608,6 +614,12 @@ func (e *Evaluator) evaluateAll(ctx context.Context) int {
 		}
 		targets := ruleEvalTargets(r, serviceNames)
 		if ruleNeedsFreshTargets(r) {
+			if freshSet == nil {
+				// Kimin hâlâ veri gönderdiği okunamadı: çoktan susmuş servis 0
+				// istekle ihlal sayılırdı. Açma yok, açık satır bekler (unread.go).
+				e.markUnreadRule(r.ID, chstore.HoldUnread)
+				continue
+			}
 			targets = filterFreshTargets(targets, freshSet)
 		}
 		for _, svc := range targets {
@@ -739,7 +751,7 @@ func (e *Evaluator) evaluateAll(ctx context.Context) int {
 	// bu tikin bütün açılışlarını görsün.
 	e.mergeServiceTwins(chstore.WithQueryTag(ctx, "worker:evaluator:problem-merge"))
 
-	return evaluated
+	return evaluated, nil
 }
 
 // incidentCascadeDecision decides whether an OPEN incident should auto-resolve
@@ -873,13 +885,8 @@ func ruleNeedsFreshTargets(r chstore.AlertRule) bool {
 	return r.Metric == "request_rate" && (r.Comparator == "<" || r.Comparator == "<=")
 }
 
-// filterFreshTargets — hedef listesini taze kümeye indirger. fresh nil
-// ise (okuma hatası) kapı DEVRE DIŞI: eski davranışa düş (fail-open,
-// kör susturma olmasın).
+// filterFreshTargets — hedef listesini taze kümeye indirger.
 func filterFreshTargets(targets []string, fresh map[string]bool) []string {
-	if fresh == nil {
-		return targets
-	}
 	kept := make([]string, 0, len(targets))
 	for _, t := range targets {
 		if fresh[t] {
@@ -913,6 +920,12 @@ func (e *Evaluator) evaluateOne(ctx context.Context, r chstore.AlertRule, servic
 	// v0.10.1489 — ölçü TEK kaynaktan (VM örneklenmemiş ya da span; değer +
 	// minSamples sayımı birlikte). Kapılar aşağıda kaynaktan bağımsız.
 	m := e.measureRule(ctx, r, service, pre, vt)
+	switch {
+	case m.readFailed:
+		e.markUnreadPair(r.ID, service, false)
+	case m.src.ReadFailed(): // span yedeği ölçtü; VM'de açılan satırı kapatamaz
+		e.markUnreadPair(r.ID, service, true)
+	}
 	if m.belowFloor {
 		// Also clear any stamped breach so a sustain gate
 		// doesn't carry over once the service warms up.
@@ -931,27 +944,13 @@ func (e *Evaluator) evaluateOne(ctx context.Context, r chstore.AlertRule, servic
 	// stamp the first-breach time and only open a problem after
 	// the breach has persisted that long. Clearing the breach
 	// resets the stamp so a re-breach restarts the clock — same
-	// semantics as Prometheus' `for:` directive. Open problems
-	// don't pass through here; the breach has already been
-	// promoted, refresh continues via the existing path.
+	// semantics as Prometheus' `for:` directive. An open problem
+	// does not wait here (sustainPending): the breach has already
+	// been promoted, refresh continues via the existing path.
 	// v0.8.354 — the stamp is Redis-mirrored (stamps.go) so a
 	// leader failover mid-sustain doesn't restart the clock.
 	key := breachKey{RuleID: r.ID, Service: service}
 	now := time.Now()
-	if breached && r.ForSec > 0 {
-		first, existing := e.breachStart(ctx, key, now, r.ForSec)
-		if !existing {
-			return // first sighting — wait for sustain
-		}
-		if now.Sub(first) < time.Duration(r.ForSec)*time.Second {
-			return // still inside the sustain window
-		}
-		// Past the sustain — fall through to open.
-	}
-	if !breached {
-		e.clearBreach(ctx, key)
-	}
-
 	// v0.8.520 — snapshot varsa map lookup; yoksa (snapshot hatası)
 	// eski nokta sorgusu. Anahtar semantiği FindOpenProblem'la birebir
 	// (reduceLatestProblem, chstore tablo-testli).
@@ -963,6 +962,9 @@ func (e *Evaluator) evaluateOne(ctx context.Context, r chstore.AlertRule, servic
 		open, err = e.store.FindOpenProblem(ctx, r.ID, service)
 	}
 	hasOpen := err == nil && open != nil && open.ID != ""
+	if e.sustainPending(ctx, key, breached, hasOpen, r.ForSec, now) {
+		return
+	}
 
 	switch {
 	case breached && !hasOpen:
@@ -1025,9 +1027,14 @@ func (e *Evaluator) evaluateOne(ctx context.Context, r chstore.AlertRule, servic
 	case breached && hasOpen:
 		// Refresh the live value on the existing problem
 		open.Value = value
+		open.Description = chstore.StripProblemHold(open.Description)
 		if err := e.store.UpsertProblem(ctx, *open); err != nil {
 			log.Printf("[evaluator] refresh problem: %v", err)
 		}
+
+	case !breached && hasOpen && blindRecovery(m.src, *open):
+		// Satırı açan kaynak (VM) okunamadı: örneklenmiş span düzelme kanıtı
+		// değildir. Satıra dokunulmaz, süpürme bekletir (unread.go).
 
 	case !breached && hasOpen:
 		// Auto-resolve
@@ -1107,6 +1114,12 @@ func (e *Evaluator) evaluateLogQuery(ctx context.Context, r chstore.AlertRule) {
 	})
 	if err != nil {
 		log.Printf("[evaluator] log_query measure %s: %v", r.ID, err)
+		e.markUnreadRule(r.ID, chstore.HoldUnread)
+		return
+	}
+	if page.Partial && !lowerBoundVerdict(r.Comparator, compare(float64(page.Total), r.Comparator, r.Threshold)) {
+		log.Printf("[evaluator] log_query %s: partial answer (%d shards failed), no verdict this tick", r.ID, page.ShardsFailed)
+		e.markUnreadRule(r.ID, chstore.HoldUnread)
 		return
 	}
 	// Sustained-breach + cooldown + open/refresh/resolve machinery is
@@ -1182,16 +1195,15 @@ func (e *Evaluator) sweepStaleProblems(ctx context.Context) {
 	if len(skipped) > 0 {
 		log.Printf("[evaluator] stale sweep: %d problem(s) skipped (lifecycle belongs to the source poller or the problem engine)", len(skipped))
 	}
-	resolved := 0
+	resolved, held := 0, 0
 	for i := range toClose {
-		p := toClose[i]
-		chstore.MarkResolved(&p, time.Now().UnixNano())
-		// Mark the resolution reason inline so an operator
-		// auditing /problems sees why this row closed without
-		// a corresponding threshold-crossing event.
-		p.Description = appendStaleSuffix(p.Description)
+		p, closed := e.unread.sweepStep(toClose[i], time.Now())
 		if err := e.store.UpsertProblem(ctx, p); err != nil {
-			log.Printf("[evaluator] stale sweep: resolve %s: %v", p.ID, err)
+			log.Printf("[evaluator] stale sweep: write %s: %v", p.ID, err)
+			continue
+		}
+		if !closed {
+			held++
 			continue
 		}
 		// Clear the cooldown stamp so the next time the source
@@ -1200,7 +1212,10 @@ func (e *Evaluator) sweepStaleProblems(ctx context.Context) {
 		// clear stamps only the previous leader held in memory.
 		e.clearResolved(ctx, breachKey{RuleID: p.RuleID, Service: p.Service})
 		resolved++
-		log.Printf("[evaluator] PROBLEM AUTO-RESOLVED (source silent): %s · %s", p.Service, p.Metric)
+		log.Printf("[evaluator] PROBLEM AUTO-RESOLVED: %s · %s · %s", p.Service, p.Metric, p.Description)
+	}
+	if held > 0 {
+		log.Printf("[evaluator] stale sweep: %d problem(s) kept open, their source could not be read", held)
 	}
 	if resolved > 0 {
 		log.Printf("[evaluator] stale sweep: resolved %d problem(s) with silent sources", resolved)
@@ -1315,7 +1330,7 @@ func (e *Evaluator) escalateStaleProblems(ctx context.Context) {
 		// geri gelirdi.
 		// v0.10.2476 — lag günlük desen satırı (P3, ML açar ve tazeler) yaşla
 		// şiddet kazanmaz: yükseltme bildirimi yeniden gönderirdi.
-		if escalationExempt(p.RuleID) || p.Metric == chstore.MLGroupLagPatternMetric || e.vmRuleUnmeasured(p.ID) {
+		if escalationExempt(p.RuleID) || p.Metric == chstore.MLGroupLagPatternMetric || e.unmeasured(p) {
 			continue
 		}
 		openFor := now.Sub(time.Unix(0, p.StartedAt))

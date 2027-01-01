@@ -181,6 +181,7 @@ func planHostServices(v hostServiceView, open map[string]*chstore.Problem, now t
 		p := *cur
 		host, name, _ := chstore.ParseHostServiceID(id)
 		if host != chstore.HostServiceFleet && !kept[chstore.HostServiceProblemID(chstore.HostServiceFleet, name)] && v.verdict(hostServicePair{host, name}) == hostServiceUnknown {
+			p.Description = chstore.StripProblemHold(p.Description)
 			refreshed = append(refreshed, p) // tazelenmezse bayat süpürme kapatırdı
 			continue
 		}
@@ -237,7 +238,11 @@ func (e *Evaluator) readHostServices(ctx context.Context, open map[string]*chsto
 }
 
 func (e *Evaluator) evaluateHostServices(ctx context.Context, snap *chstore.OpenProblems) {
-	if e.vmetrics == nil || !e.vmetrics.Configured() || snap == nil {
+	if e.vmetrics == nil || !e.vmetrics.Configured() {
+		return
+	}
+	if snap == nil { // açık satırlar okunamadı
+		e.markUnreadRule(chstore.RuleHostService, chstore.HoldUnread)
 		return
 	}
 	now := time.Now()
@@ -248,17 +253,13 @@ func (e *Evaluator) evaluateHostServices(ctx context.Context, snap *chstore.Open
 		}
 	}
 	v, err := e.readHostServices(ctx, open, now)
-	var opened, refreshed, resolved []chstore.Problem
 	if err != nil {
-		// Yarım okumada hiçbir şey açılmaz, kapanmaz; açıklar tazelenir ki
-		// bayat süpürme onları "kaynak sustu" diye kapatmasın.
+		// Yarım okumada hiçbir şey açılmaz; açıklar en çok 3 saat bekler (unread.go).
 		log.Printf("[evaluator] host-service okunamadı: %v", err)
-		for _, p := range open {
-			refreshed = append(refreshed, *p)
-		}
-	} else {
-		opened, refreshed, resolved = planHostServices(v, open, now)
+		e.holdUnread(ctx, e.store.UpsertProblem, problemRows(slices.Collect(maps.Values(open))), time.Time{}, now)
+		return
 	}
+	opened, refreshed, resolved := planHostServices(v, open, now)
 	write := func(what string, ps []chstore.Problem, done func()) {
 		for _, p := range ps {
 			if err := e.store.UpsertProblem(ctx, p); err != nil {

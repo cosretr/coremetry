@@ -130,11 +130,13 @@ func (e *Evaluator) evaluateDBSlowStatements(ctx context.Context) {
 	rows, err := e.store.SlowStatementBuckets(ctx, since, cfg.MinExecutions, cfg.ThresholdMs)
 	if err != nil {
 		log.Printf("[evaluator] db-slow-stmt read: %v", err)
+		e.markUnreadRule(dbSlowStmtRuleID, chstore.HoldUnread)
 		return
 	}
 	snap, err := e.store.OpenProblemsSnapshot(ctx)
 	if err != nil {
 		log.Printf("[evaluator] db-slow-stmt: açık problem anlık görüntüsü alınamadı, tik atlanıyor: %v", err)
+		e.markUnreadRule(dbSlowStmtRuleID, chstore.HoldUnread)
 		return
 	}
 	findings := slowStmtDecide(rows, cfg)

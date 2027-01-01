@@ -24,6 +24,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/notify"
 	"github.com/cilcenk/coremetry/internal/selfobs"
+	"github.com/cilcenk/coremetry/internal/vmetrics"
 )
 
 const lockKey = "coremetry:lock:anomaly"
@@ -510,6 +511,7 @@ func (d *Detector) runIfLeader(ctx context.Context) {
 		return
 	}
 	defer selfobs.ObserveJob("anomaly", time.Now(), nil) // v0.10.1422 — worker RED
+	ctx = vmetrics.WithStrictPartial(ctx)                // kısmi VM cevabı karar girdisi değildir
 
 	// v0.10.1746 — Settings anahtarı (varsayılan kapalı).
 	p := planAnomalyTick(d.store.NativeDetectorOn(ctx, chstore.NativeMetricAnomaly))
@@ -547,6 +549,15 @@ func (d *Detector) scan(ctx context.Context) {
 	services, err := d.store.ListActiveServiceNames(ctx, 24*time.Hour)
 	if err != nil {
 		log.Printf("[anomaly] list services: %v", err)
+		own := d.trackedMetricsNow()
+		d.holdUnread(ctx, func(p chstore.Problem) bool { // dış kaynak satırları (anomaly:ext…) bu taramanın değil
+			for _, m := range own {
+				if p.RuleID == "anomaly:"+p.Service+":"+m {
+					return true
+				}
+			}
+			return ownsServiceCluster(p.RuleID)
+		})
 		return
 	}
 	// Read the seasonal-baseline knobs fresh each sweep (same
@@ -621,6 +632,12 @@ func (d *Detector) scan(ctx context.Context) {
 		func(m string) (map[string][]float64, map[string][]float64, error) {
 			return d.fetchAllBuckets(ctx, m, now, sens.DwellBuckets)
 		}, fetchSeasonal)
+	// Toplu okuması düşen metrik: seri yokluğu "kaynak sustu" değildir (unread_hold.go).
+	metricUnread := map[string]bool{}
+	for _, m := range tracked {
+		_, ok := bucketsByMetric[m]
+		metricUnread[m] = !ok
+	}
 	// v0.10.1478 — servis × metrik başına kaynak: VM (örneklenmemiş) varsa
 	// span serisinin YERİNE geçer (dört seri birlikte — red_vm_select.go
 	// sözleşmesi); karar fazı, kapılar, taban mantığı aynen.
@@ -678,6 +695,7 @@ func (d *Detector) scan(ctx context.Context) {
 	}
 	var pending []pendingApply
 	shadowModel, shadowOK := chstore.RuleShadowModel() // v0.10.2441 — sampling rule shadow (mode=shadow only)
+	unreadRules, unreadSvc := map[string]bool{}, map[string]bool{}
 	for _, svc := range services {
 		// v0.10.1046 — batch yüklemi servis başına BİR kez; evaluateAnomaly
 		// yalnız p99_ms açılışında okur (yük altında gecikme artışı açılmaz).
@@ -697,6 +715,12 @@ func (d *Detector) scan(ctx context.Context) {
 			ruleID := "anomaly:" + svc + ":" + m
 			existing := mem.OpenRow(ruleID, svc) // gerçek satır ya da üyelik (sanal satır)
 			hasOpen := existing != nil && existing.ID != ""
+			if seriesUnread(metricUnread[m], redUsed[svc+"|"+m]) {
+				if hasOpen {
+					unreadRules[ruleID], unreadSvc[svc] = true, true
+				}
+				continue
+			}
 			// VM bu servisi biliyor ama bu tik karar veremiyor (vmStrictMetric):
 			// örneklenmiş span'e DÜŞÜLMEZ; açık satır yalnız tazelenir (bayat
 			// süpürme "kaynak sustu" diye kapatmasın).
@@ -728,6 +752,12 @@ func (d *Detector) scan(ctx context.Context) {
 	// da komşuluk okuması düşerse kümeleme SESSİZCE atlanır ve herkes
 	// bireysel açılır — soft-fail, mevcut davranış korunur.
 	openSvc := map[string]bool{}
+	for svc := range unreadSvc {
+		openSvc[svc] = true // ölçülemeyen kaynağın kümesi "düzeldi" diye kapanmaz
+	}
+	d.holdUnread(ctx, func(p chstore.Problem) bool {
+		return unreadRules[p.RuleID] || (unreadSvc[p.Service] && ownsServiceCluster(p.RuleID))
+	})
 	sourceSeverity := map[string]string{}
 	var freshOpens []openCandidate
 	resolving := map[string]bool{}
@@ -912,6 +942,9 @@ func (d *Detector) applyOutcome(ctx context.Context, service, metric string, oc 
 	// v0.9.691 — tik başına TEK snapshot'tan arama (bkz. scan()).
 	open := mem.OpenRow(ruleID, service)
 	hasOpen := open != nil && open.ID != ""
+	if hasOpen { // ölçüldü: bekletme notu düşer
+		open.Description = chstore.StripProblemHold(open.Description)
+	}
 	if oc.Action == "skip" || oc.Action == "none" {
 		// v0.10.889 — HİSTEREZİS BANDINDA TOUCH. "none" = açık problem var, z
 		// resolveZ(1.5) ile openZ(3.5) arasında: karar "sürüyor". Eskiden satıra

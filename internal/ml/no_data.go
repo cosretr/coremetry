@@ -20,13 +20,14 @@ import (
 // ES/CH kesintisi ve saatlik hacim değerlendirmesini rahat örter; rejim
 // bastırması (RegimeHours, 6 sa) ve koşu gc'sinden (24 sa) kısa, böylece
 // izlenemeyen olay bir vardiya boyunca "sürüyor" görünmez.
-const noDataHoldMax = 3 * time.Hour
+const noDataHoldMax = chstore.ProblemHoldMax
 
 // EndReasonNoData — kanıt `endReason` / kayıt EndReason değeri.
 const EndReasonNoData = "no_data"
 
 // famCoverage — bir dedektör ailesinin (Detector.Name) bu tikteki durumu.
-type famCoverage struct{ blind bool }
+// unread: körlüğün nedeni OKUMA hatası (hata / kısmi cevap / backoff), boş kova değil.
+type famCoverage struct{ blind, unread bool }
 
 // tickCoverage — SAF girdi: olay dedektörü → aile, aile → bu tik kör mü.
 // Bilinmeyen aile (hiç olay üretmemiş, kapalı) = bugünkü davranış.
@@ -46,6 +47,36 @@ func (c tickCoverage) noData(detector string) bool {
 		return false
 	}
 	return c.fam[cls].blind
+}
+
+// unread — koşunun bu tik ölçülemeyişi okuma hatası mı.
+func (c tickCoverage) unread(ev chstore.MLEvent, detector string) bool {
+	if cls, ok := c.classOf[detector]; ok && c.fam[cls].unread {
+		return true
+	}
+	return c.runBlind != nil && c.runBlind(ev)
+}
+
+// unreadRecorded — koşusu olmayan (yeniden başlatma) kayıtlı olayın kaynağı bu tik
+// okunamadı mı. Yeni süreç dedektörün ailesini henüz bilmiyorsa aynı sinyalin
+// okunamayan ailesine bakılır.
+func (c tickCoverage) unreadRecorded(ev chstore.MLEvent) bool {
+	if c.unread(ev, ev.Detector) {
+		return true
+	}
+	if _, known := c.classOf[ev.Detector]; known {
+		return false
+	}
+	for name, f := range c.fam {
+		sig := signalOfDetector(nil, name)
+		if sig == "" {
+			sig = chstore.MLSignalLog // new_template
+		}
+		if f.unread && sig == chstore.MLDetectorSignal(ev.Detector) {
+			return true
+		}
+	}
+	return false
 }
 
 // familyBlind — SAF: dedektör çağrısı veri değerlendiremedi mi. err: kaynak

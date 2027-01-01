@@ -64,6 +64,9 @@ const (
 	routingUnconfigured
 	// routingUnmatched — yol(lar) teklif edildi, hiçbiri almadı. KUSUR.
 	routingUnmatched
+	// routingUnread — kimse almadı ama yönlendirme kaydı OKUNAMADI: eşleşme
+	// yok denemez. Sayaç kovası yok; kaydı recordUnread'in geçmiş satırı.
+	routingUnread
 )
 
 func (v routingVerdict) String() string {
@@ -76,6 +79,8 @@ func (v routingVerdict) String() string {
 		return "unconfigured"
 	case routingUnmatched:
 		return "unmatched"
+	case routingUnread:
+		return "unread"
 	}
 	return "unknown"
 }
@@ -87,7 +92,7 @@ type teamMailOutcome int
 
 const (
 	// teamMailOff — ekip-yönlendirme bu problem için hiç devrede değil:
-	// vida kapalı, ciddiyet dışlanmış, ayar okunamadı, ya da problem
+	// vida kapalı, ciddiyet dışlanmış, ya da problem
 	// bir açılış değil (yalnız status=open mail atar).
 	teamMailOff teamMailOutcome = iota
 	// teamMailNoRecipients — vida AÇIK ve bu ciddiyeti alıyor, ama
@@ -101,6 +106,9 @@ const (
 	// teamMailSent — gönderim yapıldı ya da (AI-özet bekleyen dalda)
 	// gönderime devredildi.
 	teamMailSent
+	// teamMailUnread — ekip adresleri ya da servisin ekip kaydı okunamadı:
+	// alıcı olup olmadığı BİLİNMİYOR.
+	teamMailUnread
 )
 
 // unmatchedChannelID — "kimseye gitmedi" işaretinin tekrar-bastırma
@@ -207,6 +215,10 @@ type routingFacts struct {
 	Suppressed int
 	// Team — ekip-yönlendirme maili sonucu.
 	Team teamMailOutcome
+	// Unread — sonucu etkileyen, okunamamış kayıtlar (route_read.go).
+	Unread []unreadRecord
+	// Undecided — bu yüzden eşleşmesi bilinemeyen kanalların adları.
+	Undecided []string
 }
 
 // decideRouting — SAF karar. Sıra ÖNEMLİ ve her dal ayrı test ediliyor.
@@ -222,11 +234,15 @@ func decideRouting(f routingFacts) routingVerdict {
 	if f.Suppressed > 0 || f.Team == teamMailAlreadySent {
 		return routingSuppressed
 	}
-	// 3. Hiçbir yol teklif edilmedi → yapılandırma durumu, kusur değil.
+	// 3. Kayıt okunamadı → eşleşme hakkında hiçbir şey söylenemez.
+	if len(f.Unread) > 0 || f.Team == teamMailUnread {
+		return routingUnread
+	}
+	// 4. Hiçbir yol teklif edilmedi → yapılandırma durumu, kusur değil.
 	if f.ChannelsOffered == 0 && f.Team == teamMailOff {
 		return routingUnconfigured
 	}
-	// 4. Teklif edildi, kimse almadı.
+	// 5. Teklif edildi, kimse almadı.
 	return routingUnmatched
 }
 

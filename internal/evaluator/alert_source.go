@@ -75,6 +75,7 @@ type ruleMeasurement struct {
 	value      float64
 	evaluate   bool // false → bu tik değerlendirme yok (okuma hatası / boş oran)
 	belowFloor bool // minSamples altında → ihlal damgası temizlenir
+	readFailed bool // okuma düştü (boş cevap değil) → açık satır bekletilir (unread.go)
 	src        anomaly.AlertSource
 }
 
@@ -132,7 +133,7 @@ func (e *Evaluator) spanRuleMeasurement(ctx context.Context, r chstore.AlertRule
 			if failed {
 				// Batched count read errored this tick (logged at
 				// prefetch) — skip, same as a per-service error.
-				return ruleMeasurement{}
+				return ruleMeasurement{readFailed: true}
 			}
 			if ok {
 				count = counts[service] // absent = no MV buckets = 0 spans
@@ -146,7 +147,7 @@ func (e *Evaluator) spanRuleMeasurement(ctx context.Context, r chstore.AlertRule
 			count, err = e.measureCount(ctx, service, window)
 			if err != nil {
 				log.Printf("[evaluator] measure-count %s/%s: %v", r.ID, service, err)
-				return ruleMeasurement{}
+				return ruleMeasurement{readFailed: true}
 			}
 		}
 		if count < uint64(r.MinSamples) {
@@ -160,7 +161,7 @@ func (e *Evaluator) spanRuleMeasurement(ctx context.Context, r chstore.AlertRule
 			// Batched read errored this tick (logged at prefetch) —
 			// skip every service on this rule, same blast radius as
 			// the old per-service measure() error.
-			return ruleMeasurement{}
+			return ruleMeasurement{readFailed: true}
 		}
 		if ok {
 			v, present := vals[service]
@@ -177,7 +178,7 @@ func (e *Evaluator) spanRuleMeasurement(ctx context.Context, r chstore.AlertRule
 	value, err := e.measure(ctx, service, r.Metric, window)
 	if err != nil {
 		log.Printf("[evaluator] measure %s/%s: %v", r.ID, service, err)
-		return ruleMeasurement{}
+		return ruleMeasurement{readFailed: true}
 	}
 	return ruleMeasurement{value: value, evaluate: true}
 }

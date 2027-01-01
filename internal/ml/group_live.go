@@ -472,6 +472,21 @@ func (r *Recorder) liveGroupProblems(ctx context.Context, groups []decidedGroup,
 	}
 	failed := map[string]bool{}
 	var firstErr error
+	for _, p := range r.holdUnreadProblems(&plan, merged, r.recordedEvents(ctx), now) {
+		if r.holdResolve(ctx, p, now) { // canlı üyesi var: notuyla açık kalır, son üye bitince kapanır
+			if o := snap.ByID(p.ID); o != nil {
+				plan.Refresh = append(plan.Refresh, *o)
+			}
+			continue
+		}
+		failed[p.ID] = true // kapandı: karara canlı Problem diye işlenmez
+		if err := r.store.UpsertProblem(ctx, p); err != nil {
+			firstErr = firstNonNil(firstErr, err)
+			continue
+		}
+		c.Resolved++
+		log.Printf("[ml] ML PROBLEM RESOLVED (unread for %s) %s · %s", chstore.ProblemHoldMax, p.Service, p.ID)
+	}
 	for _, p := range plan.Refresh {
 		if err := r.store.UpsertProblem(ctx, p); err != nil {
 			failed[p.ID] = true

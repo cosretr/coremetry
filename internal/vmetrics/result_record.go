@@ -75,6 +75,23 @@ func WithResultRecorder(ctx context.Context, r *ResultRecorder) context.Context 
 	return context.WithValue(ctx, resultRecorderKey{}, r)
 }
 
+type strictPartialKey struct{}
+
+// WithStrictPartial — bu ctx ile yapılan her okumada kısmi cevap (VM
+// `isPartial:true`) ErrPartial'dır. Karar veren işçiler içindir (alarm, anomali,
+// ML): eksik seri "düştü" ya da "düzeldi" diye okunmasın. Ekranlar takmaz, kısmi
+// veriyi işaretiyle çizmeye devam eder.
+func WithStrictPartial(ctx context.Context) context.Context {
+	return context.WithValue(ctx, strictPartialKey{}, true)
+}
+
+func partialErr(ctx context.Context, partial bool) error {
+	if strict, _ := ctx.Value(strictPartialKey{}).(bool); strict && partial {
+		return ErrPartial
+	}
+	return nil
+}
+
 func recordResult(ctx context.Context, rec ResultRecord) {
 	r, _ := ctx.Value(resultRecorderKey{}).(*ResultRecorder)
 	if r == nil {

@@ -526,6 +526,7 @@ func (e *Evaluator) evaluateDBHealth(ctx context.Context) {
 	snap, err := e.store.OpenProblemsSnapshot(ctx)
 	if err != nil {
 		log.Printf("[evaluator] db-health: açık problem anlık görüntüsü alınamadı, tik atlanıyor: %v", err)
+		e.markUnreadPrefix(chstore.RuleDBHealthPrefix)
 		return
 	}
 	open := dbHealthOpenRows(snap.All())
@@ -612,6 +613,7 @@ func (e *Evaluator) reconcileDBHealth(ctx context.Context, q chstore.Problem, v 
 		q.Description = dbHealthReason(v.Key, v.Latest, v.Span, cfg)
 		rose = dbHealthSeverityRose(prev, q.Severity)
 	}
+	q.Description = chstore.StripProblemHold(q.Description)
 	// Fire değilse histerezis bandı (ya da ilk temiz okuma): satır tazelenir
 	// (bayat süpürme "kaynak sustu" demesin), ölçü/gerekçe son ihlalde kalır.
 	if err := e.store.UpsertProblem(ctx, q); err != nil {
@@ -624,13 +626,9 @@ func (e *Evaluator) reconcileDBHealth(ctx context.Context, q chstore.Problem, v 
 	}
 }
 
-// keepDBHealth — karar verilemeyen tikte açık satırları olduğu gibi tazeler.
+// keepDBHealth — okunamayan tik: açık satırlar en çok 3 saat notla bekler (unread.go).
 func (e *Evaluator) keepDBHealth(ctx context.Context, open []*chstore.Problem) {
-	for _, p := range open {
-		if err := e.store.UpsertProblem(ctx, *p); err != nil {
-			log.Printf("[evaluator] db-health keep %s: %v", p.ID, err)
-		}
-	}
+	e.holdUnread(ctx, e.store.UpsertProblem, problemRows(open), time.Time{}, time.Now())
 }
 
 // resolveDBHealthDisabled — kural kapalı: açık satırlar "rule disabled"

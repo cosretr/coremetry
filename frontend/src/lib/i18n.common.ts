@@ -225,6 +225,8 @@ export const EN_EAGER: Record<string, string> = {
   'std.m.next.anomaly': 'Open anomaly details',
   'std.m.ctx.deploy': 'recent deploy: {name}', 'std.m.ctx.deployNoVer': 'recent deploy', 'std.m.ctx.holiday': 'calendar: holiday', 'std.m.ctx.halfDay': 'calendar: half day',
   'std.m.ctx.monthEnd': 'calendar: month end', 'std.m.ctx.batch': 'batch service', 'std.m.ctx.episode': 'repeat #{n}',
+  'std.m.ctx.heldUnread': 'measurement cannot be read (last valid measurement {at})', 'std.m.ctx.heldNoData': 'no measurement arriving (last valid measurement {at})',
+  'std.m.ctx.heldUnreadSince': 'measurement cannot be read (since {at})', 'std.m.ctx.heldNoDataSince': 'no measurement arriving (since {at})',
   'std.m.gate.occBelow': 'occurrences below the floor', 'std.m.gate.baseBelow': 'reference traffic below the floor',
   'std.m.gate.callsBelow': 'calls in 5 min below the floor', 'std.m.gate.trafficUnread': 'traffic not read',
   'std.m.gate.dwellPass': 'detector\'s sustain rule', 'std.m.gate.dwellNA': 'single measurement by design',

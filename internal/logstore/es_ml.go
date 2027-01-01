@@ -20,6 +20,15 @@ import (
 // seriye YAZILMAZ, kova eksik veri sayılır (v0.10.1765). Çağıran errors.Is ile tanır.
 var ErrESPartial = errors.New("ES kısmi sonuç")
 
+type strictPartialKey struct{}
+
+// WithStrictPartial — bu ctx ile yapılan RawSearch / RawSearchPayload kısmi
+// cevapta ErrESPartial döner (RawSearch okunan alt sınırı da verir). Alarm kuralı
+// içindir: eksik sayım "düzeldi" diye okunmasın.
+func WithStrictPartial(ctx context.Context) context.Context {
+	return context.WithValue(ctx, strictPartialKey{}, true)
+}
+
 type MLLogAggRequest struct {
 	From, To        time.Time
 	BucketSec       int

@@ -242,6 +242,9 @@ func (e *Evaluator) finishVMRules(ctx context.Context, ch <-chan []vmRuleRead) {
 	snap, err := e.store.OpenProblemsSnapshot(ctx)
 	if err != nil {
 		log.Printf("[evaluator] metric rules: open problems: %v (no change this tick)", err)
+		for _, rd := range reads {
+			e.markUnreadRule(rd.rule.ID, chstore.HoldUnread)
+		}
 		return
 	}
 	sink := e.newVMRuleSink()
@@ -298,6 +301,13 @@ func trimVMRuleHold(desc string) string {
 	return strings.TrimSuffix(strings.TrimSuffix(desc, vmRuleNoDataSuffix), vmRuleClusterSuffix)
 }
 
+// vmRuleUnread — SAF: kuralın verisi OKUNAMADI (süre sınırlı bekletme, unread.go).
+// Tavan, geçersiz tanım ve kapalı VM okuma hatası değildir: satır bugünkü gibi
+// notsuz ve süresiz tutulur.
+func vmRuleUnread(code string) bool {
+	return code == VMRuleTimeout || code == VMRulePartial || code == VMRuleFailed
+}
+
 // settleVMRule — bir kuralın bütün grupları. Açık satır HER durumda yeniden
 // yazılır: tazelenmeyen satırı bayat süpürme (sweepStaleProblems) "kaynak
 // sustu" diye kapatırdı. Kapatılmış ya da silinmiş kural buraya gelmez, onun
@@ -313,11 +323,21 @@ func (e *Evaluator) settleVMRule(ctx context.Context, sink vmRuleSink, rd vmRule
 		return true
 	}
 	if !rd.measured() {
+		var unread []chstore.Problem
 		for _, p := range open {
+			if vmRuleUnread(rd.code) || chstore.ProblemHeld(p.Description) {
+				unread = append(unread, p)
+				continue
+			}
 			write("hold", p)
+			status.Open++
 		}
-		status.Open = len(open)
+		status.Open += e.holdUnread(ctx, sink.upsert, unread, e.vmRuleRuns[r.ID].At, now)
 		return status
+	}
+	for key, p := range open { // ölçüldü: bekletme notu düşer
+		p.Description = chstore.StripProblemHold(p.Description)
+		open[key] = p
 	}
 	measuredFrom := e.vmRuleMeasured(r.ID, now)
 	sig := chstore.VMRuleSignature(*r.Target)

@@ -78,6 +78,7 @@ func (d *Detector) checkExceptionStorm(ctx context.Context) {
 	cands, err := d.store.RecentNewExceptionServices(ctx, time.Now().Add(-window))
 	if err != nil {
 		log.Printf("[exception-storm] okuma düştü (tik atlandı): %v", err)
+		d.holdUnread(ctx, func(p chstore.Problem) bool { return p.RuleID == exceptionStormRuleID })
 		return
 	}
 	// v0.10.156 — snapshot (5 s memo) üzerinden; ayrı FINAL taraması yok.

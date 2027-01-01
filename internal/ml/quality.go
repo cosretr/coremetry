@@ -114,6 +114,7 @@ type runInfo struct {
 	// heldLast son tutulan tik; noData = koşu "veri gelmedi" ile kapandı.
 	heldSince, heldLast time.Time
 	noData              bool
+	unread              bool // son tutma okuma hatasından (unread_hold.go)
 }
 
 // ref — koşunun son canlılık anı: son görülme ya da son veri-yok tutması.
@@ -158,6 +159,7 @@ func (t *tracker) observe(ev chstore.MLEvent, now time.Time, tick time.Duration)
 		t.byEp[r.epID] = ev.ID
 	}
 	r.closedAt, r.heldSince, r.heldLast, r.noData = time.Time{}, time.Time{}, time.Time{}, false
+	r.unread = false
 	r.last, r.misses, r.service, r.detector, r.signal = now, 0, ev.Service, ev.Detector, ev.Signal
 	return r.first, r.epID
 }
@@ -188,8 +190,9 @@ func (t *tracker) closeStale(now time.Time, cov tickCoverage) (closing, held []c
 				r.ev.Evidence = mergeEvidence(r.ev.Evidence, map[string]any{"noDataSince": now.Unix()})
 				held = append(held, r.ev)
 			}
-			r.heldLast = now
+			r.heldLast, r.unread = now, cov.unread(r.ev, r.detector)
 		} else {
+			r.unread = false
 			r.misses++
 		}
 		switch {

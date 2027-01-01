@@ -280,17 +280,25 @@ func (s *Store) DBCallersBySystem(ctx context.Context) (map[string][]DBCaller, e
 // instance BİLEREK kullanılmıyor: yukarıdaki kapsam kararı. Ayrıştırılıyor
 // ki geçersiz bir ID sessizce db_system gibi okunmasın.
 func (s *Store) DBOwnerForSubject(ctx context.Context, subjectID string) (DBOwner, bool) {
+	own, ok, _ := s.DBOwnerForSubjectStrict(ctx, subjectID)
+	return own, ok
+}
+
+// DBOwnerForSubjectStrict — hata koruyan ikiz: okuma arızası (false, err),
+// sahip gerçekten yoksa (false, nil).
+func (s *Store) DBOwnerForSubjectStrict(ctx context.Context, subjectID string) (DBOwner, bool, error) {
 	system, _, ok := ParseDBSubjectID(subjectID)
 	if !ok {
-		return DBOwner{}, false
+		return DBOwner{}, false, nil
 	}
 	callers, err := s.DBCallersBySystem(ctx)
 	if err != nil || len(callers[system]) == 0 {
-		return DBOwner{}, false
+		return DBOwner{}, false, err
 	}
 	mds, err := s.ListServiceMetadata(ctx)
 	if err != nil || len(mds) == 0 {
-		return DBOwner{}, false
+		return DBOwner{}, false, err
 	}
-	return ResolveDBOwner(callers[system], mds)
+	own, ok := ResolveDBOwner(callers[system], mds)
+	return own, ok, nil
 }

@@ -183,7 +183,7 @@ func notifyReplaySendsSQL(from, to time.Time) (string, []any) {
 		       countIf(ok = 1 AND position(subject, '[P3]') > 0) AS p3_n
 		FROM notification_log
 		WHERE sent_at >= toDateTime64(?, 9, 'UTC') AND sent_at < toDateTime64(?, 9, 'UTC')
-		  AND channel_kind NOT IN ('none', 'ignore', 'policy')
+		  AND channel_kind NOT IN ('none', 'unread', 'ignore', 'policy')
 		  AND related_kind IN ('problem', 'exception', 'incident', 'watcher')
 		GROUP BY related_kind, related_id
 		LIMIT ?
