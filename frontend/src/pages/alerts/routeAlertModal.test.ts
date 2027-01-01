@@ -28,10 +28,9 @@ describe('RouteAlertModal', () => {
     expect(isHttpRouteMetric('http_route_p95_ms')).toBe(true);
     expect(isHttpRouteMetric('p95_ms')).toBe(false);
   });
-  it('Alerts: tür etiketi, salt-okunur kapsam, koşul hücresi', () => {
+  it('Alerts: tür etiketi, koşul hücresi', () => {
     const alerts = read('Alerts.tsx');
     expect(alerts).toContain("r.target?.kind === 'http_route' ? 'HTTP ROUTE'");
-    expect(alerts).toContain("draft.target?.kind === 'http_route'");
     expect(alerts).toContain('isRoute ? `${r.target!.service} ${r.target!.route}`');
   });
   it('Endpoints satırı ve detay: yazma rolüne ⚠ + modal', () => {

@@ -68,6 +68,10 @@ func ProblemCategory(p Problem) string {
 		return CategoryError
 	case metric == "error_rate" || metric == "error_count" || metric == "log_query" || metric == "watcher" || metric == "anomaly_ratio" || metric == "anomaly_count":
 		return CategoryError
+	case metric == TraceMetricErrorCount || metric == TraceMetricErrorRate:
+		return CategoryError
+	case metric == TraceMetricP95 || metric == TraceMetricP99:
+		return CategorySlowdown
 	case metric == "http_route_error_rate" || metric == "kafka_producer_error_rate":
 		return CategoryError
 	case strings.HasPrefix(metric, "mq_") && strings.HasSuffix(metric, "_error_rate"):

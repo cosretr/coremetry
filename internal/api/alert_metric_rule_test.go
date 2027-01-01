@@ -18,7 +18,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/vmetrics"
 )
 
-const metricDraft = `{"comparator":">","threshold":10,"windowSec":300,"forSec":60,
+const metricDraft = `{"metric":"vm_metric","comparator":">","threshold":10,"windowSec":300,"forSec":60,
  "target":{"kind":"vm_metric","metricName":"jobs_total","aggregation":"max","groupBy":["service.name"]}}`
 
 func metricRuleServer(t *testing.T, h http.HandlerFunc) *Server {
@@ -33,19 +33,25 @@ func metricRuleServer(t *testing.T, h http.HandlerFunc) *Server {
 	return s
 }
 
-func postMetricPreview(s *Server, body, role string) *httptest.ResponseRecorder {
-	mux := http.NewServeMux()
-	s.registerAlertMetricRuleRoutes(mux)
-	req := httptest.NewRequest("POST", "/api/alert-rules/metric-preview", strings.NewReader(body))
-	req = req.WithContext(auth.ContextWithClaims(req.Context(), &auth.Claims{Email: "a@example.com", Role: role}))
-	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, req)
-	return w
+func postMetricWeek(t *testing.T, s *Server, body, role string) (*httptest.ResponseRecorder, evaluator.RuleWeekPreview) {
+	t.Helper()
+	oldS, oldT := ruleWeekSensitivity, traceRuleStoreOf
+	ruleWeekSensitivity = func(*Server) chstore.AnomalySensitivityConfig { return chstore.AnomalySensitivityConfig{} }
+	traceRuleStoreOf = func(*Server) traceRuleStore { return &fakeTraceRules{} }
+	t.Cleanup(func() { ruleWeekSensitivity, traceRuleStoreOf = oldS, oldT })
+	w := callWeek(s, "POST", "/api/alert-rules/week-preview", body, role)
+	var got evaluator.RuleWeekPreview
+	if w.Code == 200 {
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return w, got
 }
 
-func TestMetricRulePreview(t *testing.T) {
-	var ranges atomic.Int64
-	s := metricRuleServer(t, func(w http.ResponseWriter, r *http.Request) {
+// matrixAt — query_range cevabı; rows aralığın başlangıcına göre kurulur.
+func matrixAt(ranges *atomic.Int64, rows func(start, end int64) []string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
 		_ = r.ParseForm()
 		if !strings.HasSuffix(r.URL.Path, "query_range") {
 			fmt.Fprint(w, `{"status":"success","data":{}}`) // metadata yok
@@ -53,168 +59,73 @@ func TestMetricRulePreview(t *testing.T) {
 		}
 		ranges.Add(1)
 		start, _ := strconv.ParseFloat(r.Form.Get("start"), 64)
+		end, _ := strconv.ParseFloat(r.Form.Get("end"), 64)
+		fmt.Fprintf(w, `{"status":"success","data":{"resultType":"matrix","result":[%s]}}`, strings.Join(rows(int64(start), int64(end)), ","))
+	}
+}
+
+func TestMetricRuleWeek(t *testing.T) {
+	var ranges atomic.Int64
+	s := metricRuleServer(t, matrixAt(&ranges, func(start, _ int64) []string {
 		var vals []string
 		for i, v := range []int{5, 11, 11, 11, 5, 11, 11, 5} { // iki açılış
-			vals = append(vals, fmt.Sprintf(`[%d,"%d"]`, int64(start)+int64(i)*60, v))
+			vals = append(vals, fmt.Sprintf(`[%d,"%d"]`, start+int64(i)*evaluator.RuleSeriesStep, v))
 		}
-		fmt.Fprintf(w, `{"status":"success","data":{"resultType":"matrix","result":[
-			{"metric":{"service_name":"quiet"},"values":[[%d,"1"]]},
-			{"metric":{"service_name":"orders"},"values":[%s]}]}}`, int64(start), strings.Join(vals, ","))
-	})
-	var got metricRulePreviewResponse
+		return []string{fmt.Sprintf(`{"metric":{"service_name":"quiet"},"values":[[%d,"1"]]}`, start),
+			`{"metric":{"service_name":"orders"},"values":[` + strings.Join(vals, ",") + `]}`}
+	}))
+	var got evaluator.RuleWeekPreview
 	for range 2 {
-		w := postMetricPreview(s, metricDraft, auth.RoleEditor)
-		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil {
-			t.Fatalf("%d %s", w.Code, w.Body)
-		}
+		_, got = postMetricWeek(t, s, metricDraft, auth.RoleEditor)
 	}
 	if ranges.Load() != 1 {
 		t.Errorf("aynı taslak önbellekten gelmeli, sorgu=%d", ranges.Load())
 	}
-	if got.Code != evaluator.VMRuleOK || got.Opened != 2 || got.OpenNow != 0 || got.MaxOpen != 1 || len(got.Series) != 2 {
+	if got.Code != evaluator.RuleWeekOK || got.Opened != 2 || got.OpenNow || got.Groups != 2 || !got.Approx || got.Events[0].Name != "orders" || got.Series[0].Name != "orders" {
 		t.Fatalf("%+v", got)
-	}
-	top := got.Series[0]
-	if top.Service != "orders" || top.Opened != 2 || top.Max != 11 || top.Min != 5 || top.Last != 5 || len(top.Points) != 8 || top.Group[0].Key != "service.name" {
-		t.Fatalf("en çok açılan grup önce: %+v", top)
 	}
 	if len(got.Warnings) != 1 || got.Warnings[0] != vmetrics.AlertWarnCounterNeedsRate {
 		t.Errorf("sayaç uyarısı: %v", got.Warnings)
 	}
-	if time.Duration(got.To-got.From) != 24*time.Hour || got.StepSec != 60 {
-		t.Errorf("pencere: %+v", got)
-	}
 }
 
-// Ayarlar'daki cluster eşlemesi önizlemenin kararına ulaşır: kesilen cluster'ın
-// Problem'i açık kalır, eşleme yoksa "site" sıradan etikettir ve 1 saatte kapanır.
-func TestMetricRulePreviewClusterLabel(t *testing.T) {
-	for mapped, open := range map[string]int{"site": 1, "": 0} {
-		s := metricRuleServer(t, func(w http.ResponseWriter, r *http.Request) {
-			_ = r.ParseForm()
-			if !strings.HasSuffix(r.URL.Path, "query_range") {
-				fmt.Fprint(w, `{"status":"success","data":{}}`)
-				return
+func TestMetricRuleWeekAnswers(t *testing.T) {
+	one := func(name string, at int64) string {
+		return fmt.Sprintf(`{"metric":{"service_name":"%s"},"values":[[%d,"1"]]}`, name, at)
+	}
+	// groups: aralıkta n grup, adım başına perStep; 24 saat ve altında n/7.
+	groups := func(n, perStep int) func(start, end int64) []string {
+		return func(start, end int64) []string {
+			m := n
+			if end-start < 7*86400 {
+				m = n / 7
 			}
-			start, _ := strconv.ParseFloat(r.Form.Get("start"), 64)
-			var lost, other []string
-			for i := range 120 {
-				at := int64(start) + int64(i)*60
-				if i < 3 {
-					lost = append(lost, fmt.Sprintf(`[%d,"11"]`, at))
-				}
-				other = append(other, fmt.Sprintf(`[%d,"1"]`, at))
-			}
-			fmt.Fprintf(w, `{"status":"success","data":{"resultType":"matrix","result":[
-				{"metric":{"site":"c1","pod":"a"},"values":[%s]},
-				{"metric":{"site":"c2","pod":"b"},"values":[%s]}]}}`, strings.Join(lost, ","), strings.Join(other, ","))
-		})
-		cfg := s.vmetrics.CurrentSettings()
-		cfg.LabelMap.Cluster = mapped
-		s.vmetrics.Configure(cfg)
-		var got metricRulePreviewResponse
-		w := postMetricPreview(s, strings.Replace(metricDraft, `"service.name"`, `"site","pod"`, 1), auth.RoleEditor)
-		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || got.Opened != 1 || got.OpenNow != open {
-			t.Errorf("eşleme %q: %d, açılan %d, şu an açık %d, beklenen 1 ve %d", mapped, w.Code, got.Opened, got.OpenNow, open)
-		}
-	}
-}
-
-func TestMetricRulePreviewAnswers(t *testing.T) {
-	reply := func(code int, body string) http.HandlerFunc {
-		return func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(code); fmt.Fprint(w, body) }
-	}
-	rows := make([]string, evaluator.VMRuleMaxSeries+1)
-	for i := range rows {
-		rows[i] = fmt.Sprintf(`{"metric":{"service_name":"s%d"},"values":[[60,"1"]]}`, i)
-	}
-	many := `{"status":"success","data":{"resultType":"matrix","result":[` + strings.Join(rows, ",") + `]}}`
-	for _, c := range []struct {
-		name, body, role string
-		h                http.HandlerFunc
-		status           int
-		want             string
-	}{
-		{"tavan bir cevaptır", metricDraft, auth.RoleAdmin, reply(200, many), 200, `"code":"too_many_series","message"`},
-		{"veri yok", metricDraft, auth.RoleAdmin, reply(200, `{"status":"success","data":{"resultType":"matrix","result":[]}}`), 200, `"code":"no_data"`},
-		{"VM hatası", metricDraft, auth.RoleAdmin, reply(500, `x`), 502, "error"},
-		{"VM kurulu değil", metricDraft, auth.RoleAdmin, nil, 200, `"code":"vm_not_configured"`},
-		{"izleyici", metricDraft, auth.RoleViewer, nil, 403, ""},
-		{"bozuk gövde", `{`, auth.RoleAdmin, nil, 400, "invalid JSON"},
-		{"başka hedef", `{"target":{"kind":"http_route"}}`, auth.RoleAdmin, nil, 400, "vm_metric"},
-		{"geçersiz taslak", strings.Replace(metricDraft, `"max"`, `"p99"`, 1), auth.RoleAdmin, nil, 400, "aggregation"},
-	} {
-		w := postMetricPreview(metricRuleServer(t, c.h), c.body, c.role)
-		if w.Code != c.status || !strings.Contains(w.Body.String(), c.want) {
-			t.Errorf("%s: %d %s", c.name, w.Code, w.Body)
-		}
-	}
-}
-
-// Gün içinde yenilenen pod'lar: toplam çok, aynı anda bir → önizleme hesaplanır.
-func TestMetricRulePreviewChurn(t *testing.T) {
-	churn := func(n, perMinute int) http.HandlerFunc {
-		return func(w http.ResponseWriter, r *http.Request) {
-			_ = r.ParseForm()
-			if !strings.HasSuffix(r.URL.Path, "query_range") {
-				fmt.Fprint(w, `{"status":"success","data":{}}`)
-				return
-			}
-			start, _ := strconv.ParseFloat(r.Form.Get("start"), 64)
-			rows := make([]string, n)
+			rows := make([]string, m)
 			for i := range rows {
-				rows[i] = fmt.Sprintf(`{"metric":{"service_name":"p%d"},"values":[[%d,"1"]]}`, i, int64(start)+int64(i/perMinute)*60)
+				rows[i] = one(fmt.Sprintf("p%d", i), start+int64(i/perStep)*evaluator.RuleSeriesStep)
 			}
-			fmt.Fprintf(w, `{"status":"success","data":{"resultType":"matrix","result":[%s]}}`, strings.Join(rows, ","))
+			return rows
 		}
 	}
+	var n atomic.Int64
 	for _, c := range []struct {
-		name         string
-		n, perMinute int
-		want         string
+		name string
+		h    http.HandlerFunc
+		want string
+		days int
 	}{
-		{"gün boyu 80 pod, dakikada 1", 80, 1, evaluator.VMRuleOK},
-		{"aynı anda 51", 80, 51, evaluator.VMRuleTooMany},
-		{"günlük tavan", 201, 1, metricRuleTooManyDay},
+		{"gün boyu yenilenen pod'lar", matrixAt(&n, groups(180, 1)), evaluator.RuleWeekOK, 7},
+		{"aynı anda 51 grup: kural da çalışmaz", matrixAt(&n, groups(180, 51)), evaluator.RuleWeekGroups, 7},
+		{"haftada 700 grup: aralık kısalır", matrixAt(&n, groups(700, 1)), evaluator.RuleWeekOK, 1},
+		{"hep çok grup", matrixAt(&n, func(start, _ int64) []string { return groups(7*300, 1)(start, start) }), evaluator.RuleWeekManyGroups, 0},
+		{"veri yok", matrixAt(&n, func(_, _ int64) []string { return nil }), evaluator.RuleWeekNoData, 7},
+		{"VM hatası", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) }, evaluator.CondRuleUnread, 0},
+		{"VM kurulu değil", nil, "no_source", 0},
 	} {
-		var got metricRulePreviewResponse
-		w := postMetricPreview(metricRuleServer(t, churn(c.n, c.perMinute)), metricDraft, auth.RoleAdmin)
-		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || got.Code != c.want {
-			t.Errorf("%s: %d %s, beklenen %s", c.name, w.Code, got.Code, c.want)
+		w, got := postMetricWeek(t, metricRuleServer(t, c.h), metricDraft, auth.RoleAdmin)
+		if got.Code != c.want || c.days > 0 && time.Duration(got.To-got.From) != time.Duration(c.days)*24*time.Hour {
+			t.Errorf("%s: %d %s, %v, beklenen %s", c.name, w.Code, got.Code, time.Duration(got.To-got.From), c.want)
 		}
-	}
-}
-
-func TestMetricRulePreviewKey(t *testing.T) {
-	var in chstore.AlertRule
-	if err := json.Unmarshal([]byte(metricDraft), &in); err != nil {
-		t.Fatal(err)
-	}
-	to := time.Unix(1_700_000_100, 0)
-	key := func(r chstore.AlertRule) string {
-		return metricRulePreviewKey(metricRuleDraft(r), "http://vm", "", "", to)
-	}
-	base := key(in)
-	named := in
-	named.Name, named.ID, named.Severity = "ad", "x", "critical"
-	if key(named) != base {
-		t.Error("ad ve şiddet sonucu değiştirmez")
-	}
-	for name, mut := range map[string]func(*chstore.AlertRule){
-		"eşik":    func(r *chstore.AlertRule) { r.Threshold = 11 },
-		"for":     func(r *chstore.AlertRule) { r.ForSec = 0 },
-		"bekleme": func(r *chstore.AlertRule) { r.CooldownSec = 60 },
-		"noData":  func(r *chstore.AlertRule) { tg := *r.Target; tg.NoData = "resolve"; r.Target = &tg },
-	} {
-		r := in
-		mut(&r)
-		if key(r) == base {
-			t.Errorf("%s anahtarda yok", name)
-		}
-	}
-	if metricRulePreviewKey(metricRuleDraft(in), "http://vm2", "", "", to) == base || metricRulePreviewKey(metricRuleDraft(in), "http://vm", "app", "", to) == base ||
-		metricRulePreviewKey(metricRuleDraft(in), "http://vm", "", "app", to) == base {
-		t.Error("VM adresi / servis etiketi anahtarda yok")
 	}
 }
 

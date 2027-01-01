@@ -168,6 +168,14 @@ type Evaluator struct {
 	// ihlali ÖLÇÜLEN açık Problem'ler (vm_rule_run.go).
 	vmRuleRuns      map[string]vmRuleRun
 	vmRuleBreaching map[string]bool
+	// trace* — trace aramasına göre kurallar (trace_rule.go): sıranın kaldığı
+	// yer, son durum kodları ve art arda ölçülemeyen tik. Yalnız tik goroutine'i.
+	traceRuleNext  int
+	traceRuleCodes map[string]string
+	traceRuleMiss  map[string]int
+
+	// cond — cond_rule.go: normale göre ve veri kesildi kurallarının belleği.
+	cond condRuleState
 }
 
 type breachKey struct {
@@ -576,6 +584,8 @@ func (e *Evaluator) evaluateAll(ctx context.Context) (int, error) {
 	vtCh := make(chan *anomaly.AlertVMTick, 1)
 	go func(now time.Time) { vtCh <- e.prepareAlertVM(ctx, rules, now) }(time.Now())
 	vmRuleCh := e.startVMRules(ctx, rules, time.Now()) // vm_rule.go; kural yoksa nil
+	traceRuleCh := e.startTraceRules(ctx, rules, time.Now())
+	condRuleCh := e.startCondRules(ctx, rules, time.Now())
 	pre := prefetchMeasures(ctx, e.store, rules, time.Now())
 
 	// v0.8.520 (perf raporu #9) — açık problem seti tick başında TEK
@@ -629,6 +639,8 @@ func (e *Evaluator) evaluateAll(ctx context.Context) (int, error) {
 		}
 	}
 	e.finishVMRules(ctx, vmRuleCh)
+	e.finishTraceRules(ctx, traceRuleCh)
+	e.finishCondRules(ctx, condRuleCh)
 	vt.Publish()
 	if err := e.store.FlushRuleShadow(ctx); err != nil { // v0.10.2441 — no-op unless shadow recorded
 		log.Printf("[evaluator] sampling rule shadow flush: %v", err)
@@ -977,7 +989,7 @@ func (e *Evaluator) evaluateOne(ctx context.Context, r chstore.AlertRule, servic
 		// v0.8.354 — resolvedAt hydrates the Redis mirror on an
 		// in-memory miss so a failover can't punch the cooldown.
 		if r.CooldownSec > 0 {
-			if rt, seen := e.resolvedAt(ctx, key); seen && now.Sub(rt) < time.Duration(r.CooldownSec)*time.Second {
+			if rt, seen := e.resolvedAt(ctx, key); seen && coolingDown(rt, now, r.CooldownSec) {
 				return
 			}
 		}

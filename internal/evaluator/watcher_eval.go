@@ -622,7 +622,7 @@ func (e *Evaluator) settleCountAlert(ctx context.Context, r chstore.AlertRule, n
 	switch {
 	case breached && !hasOpen:
 		if r.CooldownSec > 0 {
-			if rt, seen := e.resolvedAt(ctx, key); seen && now.Sub(rt) < time.Duration(r.CooldownSec)*time.Second {
+			if rt, seen := e.resolvedAt(ctx, key); seen && coolingDown(rt, now, r.CooldownSec) {
 				return
 			}
 		}

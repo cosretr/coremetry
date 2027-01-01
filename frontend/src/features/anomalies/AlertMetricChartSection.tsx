@@ -6,6 +6,8 @@ import type { Problem } from '@/lib/types';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import { ReadFailed } from '@/components/coremetry/problems/ProblemTopCard';
 import { Sect } from './detailSections';
+import { isTraceRuleMetric } from '@/components/coremetry/alerts/traceRule';
+import { TraceRuleTracesLink } from './TraceRuleTracesLink';
 import { useLang, useT } from '@/lib/i18n';
 import {
   alertSeriesText, alertBelowFloorCount, alertChartThresholds, alertMetricUnit, alertSeriesArgs, alertSeriesState, alertSeriesToSpan, alertSeriesXRange,
@@ -77,7 +79,8 @@ export function AlertMetricChartSection({ problem, title: plainTitle, deploy, on
     // alanı yoksa "bilinmiyor" der (sessiz yokluk değil); span'e düşüldüyse
     // gerekçe rozetin yanında.
     <Sect title={title} sub={data ? windowLabel(data.windowSec, lang) : undefined}>
-      {data && (
+      {/* Trace kuralında kaynak yerine kuralın saydığı trace'ler: aynı süzgeç, aynı aralık. */}
+      {isTraceRuleMetric(metric) ? <TraceRuleTracesLink problem={problem} /> : data && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 6 }} data-alert-source>
           {data.source
             ? <AlertSourceBadge source={data.source} />

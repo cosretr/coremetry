@@ -3,9 +3,8 @@ import type { AlertRule } from '@/lib/types';
 import { TR } from '@/lib/i18n.tr';
 import { EN } from '@/lib/i18n.en';
 import {
-  copyRuleDraft, cooldownOptions, defaultAggFor, forOptions, metricRuleDetails, metricRuleIssues, metricRulePreviewBody,
-  metricRuleSentence, metricRuleService, metricRuleStatusText, metricRuleToSave, previewChartSeries, toBuiltInDraft,
-  toMetricRuleDraft, windowOptions,
+  copyRuleDraft, cooldownOptions, defaultAggFor, forOptions, metricRuleIssues,
+  metricRuleSentence, metricRuleService, metricRuleStatusText, toMetricRuleDraft, windowOptions,
 } from './metricRule';
 import { emptyDraft } from '@/pages/alerts/constants';
 
@@ -27,21 +26,6 @@ describe('taslak dönüşümü', () => {
       kind: 'vm_metric', metricName: '', aggregation: 'avg', groupBy: [], noData: 'keep',
       metricFilters: [{ key: 'service.name', op: '=', value: 'checkout' }],
     });
-  });
-  it('geri dönüş hedefi kaldırır', () => {
-    const d = toBuiltInDraft(rule);
-    expect(d.target).toBeUndefined();
-    expect(d).toMatchObject({ metric: 'error_rate', threshold: 5, name: 'Kuyruk' });
-  });
-  it('kayıtlı kural kaydedilirken değişmez', () => expect(metricRuleToSave(rule)).toEqual(rule));
-  it('ad boşsa otomatik, metrik adı kırpılır', () => {
-    const s = metricRuleToSave({ ...rule, name: ' ', threshold: -2, target: { ...rule.target!, metricName: ' queue_depth ' } });
-    expect(s.name).toBe('queue_depth > -2');
-    expect(s.target?.metricName).toBe('queue_depth');
-  });
-  it('önizleme gövdesi ada bağlı değil', () => {
-    expect(metricRulePreviewBody({ ...rule, name: 'x' })).toEqual(metricRulePreviewBody(rule));
-    expect(metricRulePreviewBody(rule)).toMatchObject({ metric: 'vm_metric', threshold: 1500.5, windowSec: 300, target: rule.target });
   });
   it('kopya kimlik taşımaz', () => {
     const c = copyRuleDraft(rule, 'tr');
@@ -79,7 +63,6 @@ describe('metin', () => {
     expect(metricRuleSentence(rule, 'en')).toBe('queue_depth: 5 min average above 1,500.5 · for 5 min · separately per host · env = prod');
     expect(metricRuleSentence({ ...rule, comparator: '<=', forSec: 0, target: { ...rule.target!, aggregation: 'rate', groupBy: [], metricFilters: [] } }, 'en'))
       .toBe('queue_depth: per-second rate (5 min) at or below 1,500.5');
-    expect(metricRuleDetails({ ...rule, target: { ...rule.target!, noData: 'resolve' } }, 'tr')).toContain('veri yoksa kapanır');
   });
   it('durum metni: ok boş, tanınmayan kod genel hata', () => {
     expect(metricRuleStatusText('ok', 'tr')).toBe('');
@@ -92,13 +75,8 @@ describe('metin', () => {
     expect(keys(TR)).toEqual(keys(EN));
     for (const k of keys(TR)) expect(vars(TR[k]), k).toEqual(vars(EN[k]));
   });
-  it('servis hücresi ve grafik dizisi', () => {
+  it('servis hücresi', () => {
     expect(metricRuleService({ target: { kind: 'vm_metric', metricFilters: [{ key: 'service_name', op: '=', value: 'checkout' }] } })).toBe('checkout');
     expect(metricRuleService(rule)).toBe('');
-    const s = { service: '', opened: 1, openNow: false, openSec: 60, min: 1, max: 2, last: 1 };
-    expect(previewChartSeries({
-      code: 'ok', warnings: [], query: '', from: 0, to: 0, stepSec: 60, opened: 1, openNow: 0, maxOpen: 1, seriesLimit: 50, dayLimit: 200,
-      series: [{ ...s, group: [{ key: 'host', value: 'h1' }], points: [[60, 1], [120, 2]] }, { ...s, group: [] }],
-    }, 'queue_depth')).toEqual([{ groupKey: ['h1'], points: [{ time: 60e9, value: 1 }, { time: 120e9, value: 2 }] }]);
   });
 });

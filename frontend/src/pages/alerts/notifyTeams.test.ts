@@ -31,10 +31,8 @@ describe('notifyTeams', () => {
     expect(notifySummary({ teams: ['dev'], mode: 'only' })).toBe('→ dev · yalnız');
     expect(notifyTeamOptions(['ug', 'sy', 'dev'], ['SY'])).toEqual(['ug', 'dev']);
   });
-  it('kaynak pinleri: form alanı Runbook altında, tablo özeti, tip', () => {
+  it('kaynak pinleri: tablo özeti, tip', () => {
     const alerts = readFileSync(resolve(__dirname, '../Alerts.tsx'), 'utf8');
-    expect(alerts).toContain('<NotifyTeamsField value={draft.notify}');
-    expect(alerts.indexOf('Runbook URL (optional)')).toBeLessThan(alerts.indexOf('<NotifyTeamsField'));
     expect(alerts).toContain('notifySummary(r.notify)');
     const types = readFileSync(resolve(__dirname, '../../lib/types.ts'), 'utf8');
     expect(types).toMatch(/export interface RuleNotify \{\s*teams: string\[\];\s*mode\?: 'add' \| 'only';/);

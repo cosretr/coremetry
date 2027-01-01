@@ -7459,7 +7459,7 @@ func (s *Server) listAlertRules(w http.ResponseWriter, r *http.Request) {
 // degrade), o yüzden karar O ANKİ arka uca göre veriliyor; ES'e geçen
 // operatör aynı kuralı sorunsuz kaydeder.
 func (s *Server) rejectDeadLogQuery(w http.ResponseWriter, rule chstore.AlertRule) bool {
-	q := strings.TrimSpace(rule.LogQuery)
+	q := strings.TrimSpace(chstore.MeasuredRule(rule).LogQuery)
 	if q == "" || s.logs == nil {
 		return false
 	}
@@ -7565,7 +7565,7 @@ func (s *Server) updateAlertRule(w http.ResponseWriter, r *http.Request) {
 // acceptRuleTarget — v0.10.331: hedefli kural doğrulaması (400). Saf kural
 // chstore.ValidateRuleTarget; hedefli kuralda Service boş (tüm çağıranlar).
 func (s *Server) acceptRuleTarget(w http.ResponseWriter, rule chstore.AlertRule) bool {
-	if err := chstore.ValidateRuleTarget(rule); err != nil {
+	if err := s.validateRuleTarget(rule); err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return false
 	}

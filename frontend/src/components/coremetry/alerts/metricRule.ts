@@ -1,12 +1,11 @@
 // metricRule — herhangi bir VictoriaMetrics metriğine sabit eşikli kural
 // (target.kind = 'vm_metric'), SAF çekirdek: taslak, doğrulama, okunur cümle.
 // Sunucu sözleşmesi: internal/chstore/alert_target_vm.go. React yok, istek yok.
-import type { AlertRule, MetricInfo, MetricRuleAgg, MetricRulePreview, RuleTarget, SpanMetricSeries } from '@/lib/types';
+import type { AlertRule, MetricInfo, MetricRuleAgg } from '@/lib/types';
 import { kindOf } from '@/lib/metricsExplorer/model';
 import { durationSec } from '@/lib/format/duration';
 import { localize } from '@/lib/format/number';
 import { t, tf, type Lang } from '@/lib/i18n';
-import { emptyDraft } from '@/pages/alerts/constants';
 
 type Draft = Partial<AlertRule>;
 
@@ -22,13 +21,13 @@ const COOLDOWN_OPTIONS = [0, 300, 900, 1800, 3600];
 export const isMetricRule = (r: Pick<Draft, 'target'>): boolean => r.target?.kind === METRIC_RULE;
 
 /** Hazır seçenekler + kuralın kendi (listede olmayan) değeri: eski kayıt değişmez. */
-const withValue = (opts: number[], v: number | undefined): number[] =>
+export const withValue = (opts: number[], v: number | undefined): number[] =>
   v === undefined || opts.includes(v) ? opts : [...opts, v].sort((a, b) => a - b);
 export const windowOptions = (v?: number) => withValue(WINDOW_OPTIONS, v);
 export const forOptions = (v?: number) => withValue(FOR_OPTIONS, v);
 export const cooldownOptions = (v?: number) => withValue(COOLDOWN_OPTIONS, v);
 
-/** "Başka bir metrik" seçildi: ad, şiddet, bildirim ve runbook kalır; ayrıntılar varsayılan. */
+/** Metrik (VictoriaMetrics) seçildi: ad, şiddet, bildirim ve runbook kalır; ayrıntılar varsayılan. */
 export function toMetricRuleDraft(d: Draft): Draft {
   return {
     ...d,
@@ -40,12 +39,6 @@ export function toMetricRuleDraft(d: Draft): Draft {
       metricFilters: d.service ? [{ key: 'service.name', op: '=', value: d.service }] : [],
     },
   };
-}
-
-/** Hazır metriklere dönüş. */
-export function toBuiltInDraft(d: Draft): Draft {
-  const { metric, comparator, threshold, windowSec } = emptyDraft;
-  return { ...d, target: undefined, metric, comparator, threshold, windowSec, forSec: 0, cooldownSec: 0 };
 }
 
 /** Kopya yeni bir kuraldır: kimlik, yerleşiklik ve oluşturma anı taşınmaz. */
@@ -77,25 +70,6 @@ export function metricRuleAutoName(d: Draft): string {
   return name && d.threshold !== undefined ? `${name} ${d.comparator ?? '>'} ${d.threshold}` : '';
 }
 
-/** Kaydedilecek kural: ad boşsa otomatik ad, metrik adı kırpılmış; gerisi olduğu gibi. */
-export function metricRuleToSave(d: Draft): Draft {
-  return {
-    ...d,
-    name: d.name?.trim() ? d.name : metricRuleAutoName(d),
-    target: { ...(d.target as RuleTarget), metricName: d.target?.metricName?.trim() },
-  };
-}
-
-/** Önizleme isteği: yalnız sonucu değiştiren alanlar (ad yazmak sonucu bayatlatmaz). */
-export function metricRulePreviewBody(d: Draft): Draft {
-  return {
-    metric: METRIC_RULE, service: '', minSamples: 0,
-    comparator: d.comparator, threshold: d.threshold,
-    windowSec: d.windowSec, forSec: d.forSec ?? 0, cooldownSec: d.cooldownSec ?? 0,
-    target: metricRuleToSave(d).target,
-  };
-}
-
 /** Listenin servis hücresi: service.name = x süzgeci; yoksa boş. */
 export function metricRuleService(r: Pick<Draft, 'target'>): string {
   return r.target?.metricFilters?.find(f => f.op === '=' && /^service[._]name$/.test(f.key))?.value ?? '';
@@ -123,25 +97,10 @@ export function metricRuleSentence(d: Draft, lang: Lang): string {
   return [`${d.target?.metricName ?? ''}: ${measure(d, lang)} ${cond}`, ...scopeParts(d, lang)].join(' · ');
 }
 
-/** Kapalı "Ayrıntılar" satırının özeti. */
-export function metricRuleDetails(d: Draft, lang: Lang): string {
-  return [
-    measure(d, lang), ...scopeParts(d, lang),
-    d.target?.noData === 'resolve' ? t('alertsP.m.noDataResolvePart', lang) : '',
-  ].filter(Boolean).join(' · ');
-}
-
 const STATUS_CODES = new Set(['no_data', 'too_many_series', 'timeout', 'partial', 'error', 'invalid', 'vm_not_configured', 'rule_limit', 'time_budget']);
 
 /** Değerlendirme durumunun metni; sorun yoksa boş. Tanınmayan kod genel hata sayılır. */
 export function metricRuleStatusText(code: string | undefined, lang: Lang): string {
   if (!code || code === 'ok') return '';
   return t(`alertsP.m.status.${STATUS_CODES.has(code) ? code : 'error'}`, lang);
-}
-
-export function previewChartSeries(p: MetricRulePreview, metricName: string): SpanMetricSeries[] {
-  return p.series.filter(s => (s.points?.length ?? 0) > 1).map(s => ({
-    groupKey: s.group.length ? s.group.map(g => g.value || '—') : [metricName],
-    points: s.points!.map(([sec, value]) => ({ time: sec * 1e9, value })),
-  }));
 }

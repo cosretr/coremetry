@@ -7,6 +7,7 @@ import { Spinner, Empty } from '@/components/Spinner';
 import { HeatmapCellExemplars, type HeatmapCellRef } from '@/components/HeatmapCellExemplars';
 import { SavedViewsBar } from '@/components/SavedViewsBar';
 import { useAuth } from '@/components/AuthProvider';
+import { TraceAlertButton } from '@/components/coremetry/alerts/TraceAlertButton';
 import { LatencyHeatmap } from '@/components/LatencyHeatmap';
 import { BubbleUpPanel } from '@/components/BubbleUpPanel';
 import { ShareButton } from '@/components/ShareButton';
@@ -1192,12 +1193,16 @@ name ~ checkout`}
           {/* TRACE sekmesi: servis · operasyon · süre · durum tek satırda. */}
           {resultMode === 'traces' && mode === 'builder' && (
             <TraceQuery filters={filters} onChange={setFilters} suggestedValues={suggestedValues}
-              end={<Button variant="ghost" size="sm" title={tn('exploreP.dsl.tip')} onClick={() => setMode('advanced')}>{tn('exploreP.trace.asText')}</Button>} />
+              end={<>
+                <Button variant="ghost" size="sm" title={tn('exploreP.dsl.tip')} onClick={() => setMode('advanced')}>{tn('exploreP.trace.asText')}</Button>
+                <TraceAlertButton size="sm" search={{ filters, env, cluster: clusterScope }} />
+              </>} />
           )}
           {resultMode === 'traces' && mode === 'advanced' && (
             <div className="xp-ask">
               <div className="xp-push">{dslBox}</div>
               <Button variant="secondary" size="sm" onClick={() => setMode('builder')}>{tn('exploreP.trace.asFields')}</Button>
+              <TraceAlertButton size="sm" search={{ advanced: dsl, env, cluster: clusterScope }} />
             </div>
           )}
 

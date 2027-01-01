@@ -1,4 +1,3 @@
-import type { MetricUnit } from '@/lib/metricQuery';
 import type { AlertSourceInfo } from '@/lib/types';
 import { currentLang, t, type Lang } from '@/lib/i18n';
 
@@ -6,24 +5,6 @@ import { currentLang, t, type Lang } from '@/lib/i18n';
 // yardımcıları. Kaynak rozeti metni değerlendiricinin kanıt satırıyla aynı
 // anlamı taşır (Problem açıklaması: "kaynak: VictoriaMetrics (örneklenmemiş)"
 // ya da "kaynak: span (örneklenmiş) — VM kullanılmadı: <neden>").
-
-// previewUnit — kural metriğinin grafik birimi (değerlendiricinin birimiyle aynı).
-export function previewUnit(metric: string): MetricUnit {
-  if (metric.endsWith('_ms')) return 'ms';
-  if (metric === 'request_rate') return 'rps';
-  if (metric.endsWith('_rate')) return '%';
-  return 'count';
-}
-
-// wouldFireCount — eşiği aşan nokta sayısı (boşluk sayılmaz).
-export function wouldFireCount(values: (number | null)[], comparator: string, threshold: number): number {
-  return values.filter(v => v != null && (
-    comparator === '>' ? v > threshold
-    : comparator === '<' ? v < threshold
-    : comparator === '>=' ? v >= threshold
-    : comparator === '<=' ? v <= threshold
-    : false)).length;
-}
 
 // alertSourceLabel — rozetin kısa metni.
 export function alertSourceLabel(s: AlertSourceInfo, lang: Lang = currentLang()): string {

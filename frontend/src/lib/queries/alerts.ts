@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import type { AlertRule, AlertRuleSeries, MetricRuleStatuses } from '@/lib/types';
+import type { AlertRule, AlertRuleSeries, ConditionRuleStatuses, MetricRuleStatuses, RuleWeekPreview, TraceRuleStatuses } from '@/lib/types';
 
 const ALERTS_KEY = ['alerts', 'rules'] as const;
 
@@ -54,28 +54,17 @@ export function useAlertRuleSeries(
   });
 }
 
-// useAlertPreviewSeries — v0.10.1489: kural editörünün önizlemesi; sunucu
-// değerlendiricinin kaynağını (VM örneklenmemiş / span) ve taslağın penceresini
-// kullanır, cevap kaynağı söyler. Yoklama YOK (pencere açılışta sabitlenir);
-// servis yoksa sorgu yok (kural servis başına değerlendirilir).
-export function useAlertPreviewSeries(
-  args: { service: string; metric: string; windowSec: number; fromNs: number; toNs: number } | null,
-) {
-  return useQuery<AlertRuleSeries | null>({
-    queryKey: ['alerts', 'preview-series', args?.service ?? '', args?.metric ?? '', args?.windowSec ?? 0,
-      args?.fromNs ?? 0, args?.toNs ?? 0],
-    queryFn: async ({ signal }) => {
-      if (!args) return null;
-      try {
-        return (await api.alertPreviewSeries(args, signal)) ?? null;
-      } catch (err) {
-        if (err instanceof Error && err.message.startsWith('HTTP 404')) return null;
-        throw err;
-      }
-    },
-    enabled: !!args,
-    staleTime: 60_000,
-    placeholderData: undefined,
+// useRuleWeekPreview — formdaki "son 7 günde kaç kez çalardı". Anahtar gövdenin
+// kendisidir (sonucu değiştiren bütün alanlar); `body` null iken istek yok. Yeni
+// gövde eskisinin isteğini iptal eder. Yoklama yok; sunucu 5 dakika önbellekler.
+export function useRuleWeekPreview(body: string | null) {
+  return useQuery<RuleWeekPreview>({
+    queryKey: ['alerts', 'week-preview', body ?? ''],
+    queryFn: ({ signal }) => api.alertRuleWeek(body!, signal),
+    enabled: body !== null,
+    staleTime: 300_000,
+    placeholderData: undefined, // başka bir kuralın sonucu bu kuralın altında görünmez
+    retry: false,
   });
 }
 
@@ -97,6 +86,29 @@ export function useMetricRuleStatus(enabled: boolean) {
   return useQuery<MetricRuleStatuses>({
     queryKey: ['alerts', 'metric-status'],
     queryFn: () => api.alertMetricStatus(),
+    enabled,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+}
+
+// useTraceRuleStatus — trace_query kurallarının son değerlendirme durumu ve
+// örnekleme ağırlığının hazır olup olmadığı. Liste ya da form istemedikçe istek yok.
+export function useTraceRuleStatus(enabled: boolean) {
+  return useQuery<TraceRuleStatuses>({
+    queryKey: ['alerts', 'trace-status'],
+    queryFn: () => api.alertTraceStatus(),
+    enabled,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+}
+
+// useConditionRuleStatus — "normaline göre" ve "veri kesilirse" kurallarının son değerlendirmesi.
+export function useConditionRuleStatus(enabled: boolean) {
+  return useQuery<ConditionRuleStatuses>({
+    queryKey: ['alerts', 'condition-status'],
+    queryFn: () => api.alertConditionStatus(),
     enabled,
     staleTime: 30_000,
     refetchInterval: 60_000,

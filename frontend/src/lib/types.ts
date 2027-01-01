@@ -6640,7 +6640,17 @@ export interface RuleTarget {
   // ölçü spanmetrics_1m, metrik http_route_* ailesi.
   // vm_metric: VictoriaMetrics'teki herhangi bir metrik (metricName …; servis
   // süzgeçle verilir, kuralın service alanı boş).
-  kind: 'db_statement' | 'kafka_client' | 'http_route' | 'vm_metric';
+  // trace_query: trace araması — servisin giriş istekleri (service zorunlu);
+  // ölçü trace_* ailesi (components/coremetry/alerts/traceRule.ts).
+  // condition: sabit sınır dışındaki koşul. Neyin ölçüldüğü `base`te, koşul
+  // `when`de; log sorgusu kuralın değil hedefin alanındadır
+  // (internal/chstore/alert_condition.go).
+  kind: 'db_statement' | 'kafka_client' | 'http_route' | 'vm_metric' | 'trace_query' | 'condition';
+  base?: 'service' | 'log_query' | 'db_statement' | 'kafka_client' | 'http_route' | 'vm_metric' | 'trace_query';
+  when?: 'normal' | 'no_data';
+  /** when = normal: sınır = o saatin normali × factor ("<" ise ÷ factor). */
+  factor?: number;
+  logQuery?: string;
   dbSystem?: string;
   dbName?: string;
   stmtHash?: string;
@@ -6655,42 +6665,56 @@ export interface RuleTarget {
   groupBy?: string[];
   /** Veri gelmeyince açık Problem: 'keep' (boşsa da bu) açık kalır, 'resolve' kapanır. */
   noData?: 'keep' | 'resolve';
+  operation?: string;
+  onlyErrors?: boolean;
+  minDurationMs?: number;
+  env?: string;
+  cluster?: string;
+  traceFilters?: FilterExpr[];
+}
+// POST /api/alert-rules/week-preview — kural son 7 günde kaç kez çalardı.
+export interface RuleWeekEvent { from: number; to: number; open: boolean; peak: number; name?: string } // ns
+export interface RuleWeekSeries { name: string; points: { t: number; v: number | null; limit?: number }[] }
+export interface RuleWeekPreview {
+  code: string; // ok | no_data | learning | needs_service | too_many_series | too_many_groups | unread | no_source | sampling | too_expensive
+  message?: string;
+  /** Gerçekten ölçülen aralık (ns); kaynak 7 günü kaldırmıyorsa kısadır. */
+  from: number;
+  to: number;
+  stepSec: number;
+  /** Adım, kuralın bakma sıklığından kaba. */
+  approx: boolean;
+  source?: string;
+  opened: number;
+  openNow: boolean;
+  /** Kaç an vardı; kaçı ölçüldü, okunamadı, az istekliydi, normali bilinmiyordu, normali alt sınırın altındaydı. */
+  points: number;
+  measured: number;
+  unread: number;
+  few: number;
+  learning: number;
+  quiet: number;
+  groups: number;
+  warnings?: string[]; // counter_needs_rate | rate_on_gauge
+  events: RuleWeekEvent[];
+  series: RuleWeekSeries[];
+}
+// GET /api/alert-rules/condition-status — koşullu kuralların son değerlendirmesi (at 0 = yok).
+export interface ConditionRuleStatus { code: string; message?: string; value?: number; normal?: number; limit?: number; days?: number }
+export interface ConditionRuleStatuses { at: number; rules: Record<string, ConditionRuleStatus> }
+// GET /api/alert-rules/trace-status — son değerlendirmenin durumu (at 0 = yok).
+export interface TraceRuleStatus { code: string; message?: string; value?: number; samples: number }
+export interface TraceRuleStatuses {
+  at: number;
+  rules: Record<string, TraceRuleStatus>;
+  /** Başarılı istekleri de sayan ölçüler bu kurulumda doğru hesaplanabiliyor mu. */
+  weightReady: boolean;
 }
 export type MetricRuleAgg = 'avg' | 'sum' | 'max' | 'min' | 'rate';
 export interface RuleMetricFilter {
   key: string;
   op: '=' | '!=';
   value: string;
-}
-// POST /api/alert-rules/metric-preview — kural son 24 saatte kaç kez açılırdı.
-export interface MetricRulePreviewSeries {
-  group: { key: string; value: string }[];
-  service: string;
-  opened: number;
-  openNow: boolean;
-  openSec: number;
-  min: number;
-  max: number;
-  last: number;
-  /** [unix saniye, değer]; yalnız ilk 5 grupta. */
-  points?: [number, number][];
-}
-export interface MetricRulePreview {
-  code: string; // ok | no_data | too_many_series | too_many_series_day | vm_not_configured
-  message?: string;
-  warnings: string[]; // counter_needs_rate | rate_on_gauge
-  query: string;
-  from: number;
-  to: number;
-  stepSec: number;
-  opened: number;
-  openNow: number;
-  maxOpen: number;
-  /** Aynı anda en çok grup (kuralın tavanı). */
-  seriesLimit: number;
-  /** 24 saatte görülen en çok grup (önizlemenin tavanı). */
-  dayLimit: number;
-  series: MetricRulePreviewSeries[];
 }
 // GET /api/alert-rules/metric-status — son değerlendirmenin durumu (at 0 = yok).
 export interface MetricRuleStatus {

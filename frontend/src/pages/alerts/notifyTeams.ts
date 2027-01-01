@@ -1,5 +1,5 @@
 // notifyTeams.ts — v0.10.519: kural bazında ekip bildirimi, SAF yardımcılar
-// (NotifyTeamsField + kurallar tablosu). Backend NormalizeRuleNotify'ın
+// (RuleRecipients + kurallar tablosu). Backend NormalizeRuleNotify'ın
 // aynası: kırp, boşları at, harfsiz kopyaları düşür, ≤10 ekip.
 import type { RuleNotify } from '@/lib/types';
 import { currentLang, t } from '@/lib/i18n';

@@ -19924,3 +19924,49 @@ Operatör örneği onayladı ("Problemler listesini ve detayını örnekteki gib
 - **Gölgenin Problemleri `problem_engine_history` ayarında durur** (30 gün, 512 KiB). Gölge `problems` tablosuna yazmadığından dosya boş inerdi.
 - **Dışa aktarma ölçüm dakikalarını o an yeniden okur** (en çok ~250 sorgu, 60 sn); sürekli saklamak şema değişikliği isterdi. Dosya
   `cmd/problem-replay` ile gerçek motorda yeniden koşar. Anahtar, parola, belirteç, mail adresi yazılmaz.
+## 2027-01-01 — Trace aramasına göre alarm (`trace_query`)
+
+Operatör: "Trace'e, endpoint'e, VictoriaMetrics'teki bir metriğe göre alarm
+tanımlanabilsin, editor rolündekiler."
+
+- **Ne sayılır:** servise gelen istekler (server / consumer span'i). Operasyon,
+  yalnız hatalı, en az süre, en çok 5 öznitelik süzgeci, ortam, cluster ile
+  daralır. Özel öznitelik isteğin o servisteki bütün span'lerinde aranır
+  (`trace_id GLOBAL IN`); bu anahtarlarda olumsuz işleç reddedilir, çünkü
+  "hiçbir kayıtta yok" ile "bu kayıtta yok" farklı sorulardır.
+- **Örnekleme:** hatalı trace'ler tam tutulur, başarılılar örneklenebilir. Hatalı
+  istek sayısı her zaman doğrudur. İstek sayısı, hata oranı ve p95/p99 yalnız
+  `ingest.sampling` "on" iken `sample_weight` ile hesaplanır; değilse kural
+  kaydedilmez, form nedeni yazar. Sessiz yanlış sayı üretmek yerine ölçü sunulmaz.
+- **Maliyet:** süzgeçsiz kural `spanmetrics_1m`'den, kalanı servis önekli ham
+  `spans`'ten. Tik başına 30 kural, 2 paralel, 20 sn; sorgu başına 10 sn, 100
+  milyon satır, 2 GB, pencere en çok 15 dk; sıra adil döner. Kural yoksa sorgu yok.
+- **Okunamadı ≠ sıfır:** tavan, zaman aşımı ya da hata Problem açmaz ve kapatmaz
+  (`HoldUnread`); eşleşme yoksa sayım 0'dır, oran ve süre ölçülmez.
+- **Eski sürüm podu** bilinmeyen türde sessiz kalır (`alert_target_vm.go` sözleşmesi).
+- **Form:** neye alarm kurulacağı üstte seçilir (Servis, Endpoint, Trace araması,
+  Metrik, SQL). Traces ve Explore'daki "Alarm kur" ekrandaki süzgeci taşır;
+  taşınamayan süzgeç formda yazılır, sessizce düşmez.
+
+## 2027-01-01 — Alarm formu dört soruyla kurulur; normaline göre ve veri kesildi kuralları (`condition`)
+
+Operatör mockup'ı onayladı (`docs/frontend/mockups/alarm-formu.html`). Form dört soru sorar: ne izlensin, ne olursa,
+sınır, kime gitsin; altında kuralın tek cümlesi ve son 7 gün durur. Az kullanılan alanlar kapalı "Diğer ayarlar"dadır.
+
+- **Saklama:** yeni kolon yok. `target.kind='condition'`, ölçülen şey `base`'de, koşul `when` (`normal` / `no_data`),
+  kat `factor`. Eski sürüm bu türü tanımaz: kural susar, sabit sınır sanılmaz; eski formda kaydetmek 400 döner.
+- **Normal = Problem motoru v2'nin tabanı** (§8b): aynı yerel saat, son 7 gün, takvim sınıfı ≥3 günse o günler; gün
+  içi medyan, sonra günler arası medyan, en az 3 gün. Bilinen P1/P2 problem aralıkları ve kuralın kendi çaldığı
+  süreler tabana girmez. 3 gün yoksa kural çalmaz, "normali öğreniliyor" yazar. Yeni ML yazılmadı.
+- **Varsayılanlar:** 3 kat, 5 dakika pencere, 5 dakika sürerse, en az 100 istek; alt sınır hata oranında %2, sürede
+  200 ms, trafik düşüşünde normali en az 0,2 istek/sn. Haftalık yanlış alarm (`rule_defaults_test.go`): %0,5 taban
+  hatalı, dakikada 20 istekli serviste %1 alt sınırla ve beklemeden 187, bu varsayılanlarla 0,5; 20–500 istek/dk ve
+  %0,1–%3 aralığının tamamında haftada en çok 1 (test sınırı).
+- **Veri kesildi:** yalnız okuma başarılı, sonuç boş ve aynı kaynaktan başkalarına veri geliyorsa çalar. Okunamadı,
+  kısmi ya da bütün kaynak sessizse çalmaz; açık Problem tutulur, kuralın durumunda nedeni yazar.
+- **7 günlük önizleme değerlendiricinin kararını yeniden oynatır** (paylaşılan saf çekirdek, ayrı sayaç yok). Okuma
+  MV / VictoriaMetrics; log, süzgeçli trace ve ham ölçülerde en çok 6 saat ve ekranda öyle yazar. Ölçülmeyen ya da
+  okunamayan süre varsa "hiç çalmazdı" denmez. Log önizlemesi yalnız düğmeyle çalışır.
+- **Yapılmadı:** trace araması ve log sorgusunda normaline göre kural (14 günlük geçmiş ham kayıt taraması isterdi).
+- **Öncelik ekranda P2 / P3:** saklanan `severity` değişmedi; critical P2, warning ve info P3 başlar, aşımın büyüklüğü
+  ve açık kalma süresi yükseltir (`computePriority`, `problem_escalation`).

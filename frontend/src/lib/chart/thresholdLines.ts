@@ -24,7 +24,7 @@ export interface Threshold {
 // bandının yönü. "<" / "<=" (ör. request_rate <) kuralında ihlal çizginin
 // ALTI; ">" / ">=" ve tanınmayan her şey 'above' (eski davranış). Alarm
 // problemi grafiği (alertMetricSeries) ve kural editörü önizlemesi
-// (ConditionPreview) aynı kapıdan geçer.
+// (RuleWeekPreview) aynı kapıdan geçer.
 export function comparatorSide(comparator: string | null | undefined): ThresholdSide {
   const c = (comparator ?? '').trim();
   return c === '<' || c === '<=' ? 'below' : 'above';

@@ -57,6 +57,19 @@ type AlertSeriesSpec struct {
 	FrameSec int  // RANGE çerçevesi (sn) — o kovaya kadar geriye bakış
 	RawSpans bool // okuma ham spans'tan mı (pencere tavanı buna göre)
 	MaxSpan  time.Duration
+	rows     int // LIMIT; 0 = alertSeriesMinRows (rowsFor)
+}
+
+// alertSeriesMinRows — satır tavanının tabanı; günlük grafiklerin hepsi sığar.
+const alertSeriesMinRows = 2000
+
+// rowsFor — SAF: okunacak kova sayısı kadar LIMIT (7 günlük kural önizlemesi ve
+// normal okuması 2000 kovayı aşar; kesilen seri sessizce boşluk çizerdi).
+func (sp AlertSeriesSpec) rowsFor(from, to time.Time) AlertSeriesSpec {
+	if sp.StepSec > 0 {
+		sp.rows = int(to.Unix()-from.Unix()+int64(sp.FrameSec))/sp.StepSec + 2
+	}
+	return sp
 }
 
 const (
@@ -194,7 +207,7 @@ func alertMetricSeriesPlan(metric string, raw bool, smSource string) (alertSerie
 	// Hedefli kural metrikleri (DB ifadesi / http_route / Kafka istemcisi)
 	// span yolundan ölçülmez — db_/http_ önekleri TransportFilter'a düşüp
 	// YANLIŞ popülasyonu çizerdi; dizi yok.
-	for _, pre := range []string{"db_stmt_", "http_route_", "kafka_"} {
+	for _, pre := range []string{"db_stmt_", "http_route_", "kafka_", "trace_"} {
 		if strings.HasPrefix(metric, pre) {
 			return alertSeriesPlan{}, fmt.Errorf("alert series: hedefli kural metriği %q", metric)
 		}
@@ -248,6 +261,7 @@ func alertMetricSeriesSQL(p alertSeriesPlan, sp AlertSeriesSpec) string {
 	if p.where != "" {
 		extra = " AND " + p.where
 	}
+	rows := max(sp.rows, alertSeriesMinRows)
 	return fmt.Sprintf(`
 		SELECT b, v FROM (
 			SELECT b, %s AS v FROM (
@@ -256,15 +270,15 @@ func alertMetricSeriesSQL(p alertSeriesPlan, sp AlertSeriesSpec) string {
 				WHERE service_name = ? AND %s >= toDateTime(?) AND %s < toDateTime(?)%s
 				GROUP BY b
 				ORDER BY b WITH FILL FROM toDateTime(?) TO toDateTime(?) STEP %d
-				LIMIT 2000
+				LIMIT %d
 			)
 			WINDOW w AS (ORDER BY toUInt32(b) RANGE BETWEEN %d PRECEDING AND CURRENT ROW)
 		)
 		WHERE b >= toDateTime(?)
 		ORDER BY b
-		LIMIT 2000
+		LIMIT %d
 		SETTINGS max_execution_time = 10`,
-		p.value, p.bucket(sp.StepSec), p.inner, p.from, p.tcol, p.tcol, extra, sp.StepSec, sp.FrameSec)
+		p.value, p.bucket(sp.StepSec), p.inner, p.from, p.tcol, p.tcol, extra, sp.StepSec, rows, sp.FrameSec, rows)
 }
 
 // alertMetricSeriesArgs — SAF; alertMetricSeriesSQL'in bağ sırası. Okuma
@@ -291,6 +305,7 @@ func (s *Store) AlertMetricSeries(ctx context.Context, q AlertMetricSeriesQuery)
 	if err != nil {
 		return nil, err
 	}
+	sp = sp.rowsFor(q.From, q.To)
 	raw := !UseSummaryMV(time.Duration(q.WindowSec) * time.Second)
 	p, err := alertMetricSeriesPlan(q.Metric, raw, s.spanmetricsSourceFor("spanmetrics_1m"))
 	if err != nil {
@@ -329,6 +344,7 @@ func (s *Store) AlertSampleCountSeries(ctx context.Context, q AlertMetricSeriesQ
 	if err != nil {
 		return nil, err
 	}
+	sp = sp.rowsFor(q.From, q.To)
 	p := alertSampleCountPlan(!UseSummaryMV(time.Duration(q.WindowSec) * time.Second))
 	// v0.10.2442 — sampling-weight Phase 2: MV plans via weighSQL, raw "spans"
 	// plans (sub-5m windows) via weighRawSQL.
