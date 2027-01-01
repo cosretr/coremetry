@@ -17,7 +17,7 @@
 import { lazy, Suspense, useMemo } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { useLang, useT } from '@/lib/i18n';
+import { t, useLang, useT } from '@/lib/i18n';
 import { panelMaxDataPoints } from '@/lib/chartStep';
 import { msSyncKey } from '@/lib/chart/syncNamespace';
 import { Spinner } from '@/components/Spinner';
@@ -29,6 +29,8 @@ import { runtimeSourceBadge, runtimeSourceTip } from '@/pages/service/runtimeSou
 // v0.10.2516 — kart listesi, sorgu ve Metrics bağlantısı SAF ortak modülde
 // (Trace › Metrics seçili pod paneli de podRuntimeQuery'yi kullanır).
 import { podRuntimeCards, podRuntimeHead, podRuntimeItems, podRuntimeLink, podRuntimeQuery } from './podRuntimeCards';
+import { QueryErrorInline } from '@/components/QueryError';
+import { unreadParts } from '@/lib/unreadParts';
 
 const CorePanelMultiLazy = lazy(() =>
   import('@/components/chart/corePanelEntry').then(m => ({ default: m.CorePanelMulti })));
@@ -59,6 +61,8 @@ export default function PodRuntimeSection({ service, pod, from, to, range, range
   });
   if (!service) return <div className="pod-cap">{tr('rt.pod.noService')}</div>;
   if (profQ.isPending) return <Spinner />;
+  const unread = unreadParts([[t('svc.unread.runtime', lang), profQ]], lang);
+  if (unread && !profQ.data) return <QueryErrorInline {...unread} />;
   const sigs = (profQ.data?.signals ?? []).filter(s => s.podEntity?.pod === pod);
   return (
     <div className="rt-cards" data-testid="pod-runtime">

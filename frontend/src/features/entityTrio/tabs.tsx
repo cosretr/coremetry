@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
 import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
 import { SearchField } from '@/components/ui';
-import { useLang, type Lang, stateText } from '@/lib/i18n';
+import { t, useLang, type Lang, stateText } from '@/lib/i18n';
 import { Time } from '@/lib/format/TimeLabel';
 import { absTime, clock, tsCompact } from '@/lib/format/time';
 import { count } from '@/lib/format/number';
@@ -99,7 +99,7 @@ export function TracesTab({ nav, scope, from, to, podPage }: { nav: TrioNav; sco
       </div>
       <DataTable<TraceRow> storageKey="trio-traces" columns={cols} rows={rows} getRowKey={r => r.traceId}
         sort={{ initial: { id: 'time', dir: 'desc' } }}
-        state={q.isPending ? { kind: 'loading' } : q.isError ? { kind: 'error', message: String(q.error) }
+        state={q.isPending ? { kind: 'loading' } : q.isError ? { kind: 'error', error: q.error, onRetry: () => { void q.refetch(); } }
           : { kind: 'empty', message: `${s(podPage ? 'tr.emptyPod' : 'tr.empty')} — ${s('tr.emptyBody')}` }}
         // v0.10.2529 (operatör: "trace başında drawer açılmasın, gitsin o trace doğrudan") —
         // satır = gerçek /trace bağlantısı (tablo standardı T7); orta tık / ⌘-tık yeni sekme.
@@ -126,6 +126,7 @@ const LV_SEV: Record<string, number> = { error: 17, warn: 13 };
 
 export function LogsTab({ nav, scope, from, to }: { nav: TrioNav; scope: LogScope; from: number; to: number }) {
   const s = useS();
+  const lang = useLang();
   const { state } = nav;
   const [text, setText] = useState('');
   const [env] = useUrlEnv();
@@ -170,7 +171,9 @@ export function LogsTab({ nav, scope, from, to }: { nav: TrioNav; scope: LogScop
       </div>
       <DataTable<LogRow> storageKey="trio-logs" columns={cols} rows={rows} getRowKey={r => String(r.id)}
         sort={{ initial: { id: 'time', dir: 'desc' } }}
-        state={q.isPending ? { kind: 'loading' } : q.isError ? { kind: 'error', message: String(q.error) }
+        state={q.isPending ? { kind: 'loading' } : q.isError ? { kind: 'error', error: q.error, onRetry: () => { void q.refetch(); } }
+          // Sunucu yavaş log deposunda 200 + boş liste döner: "log yok" değil.
+          : q.data?.degraded ? { kind: 'error', message: t('podpage.logs.degraded', lang), onRetry: () => { void q.refetch(); } }
           : { kind: 'empty', message: scope.podPage ? `${s('lg.emptyPod')} — ${s('lg.emptyPodBody')}` : `${s('lg.empty')} — ${s('lg.emptyBody')}` }}
         openRow={{ isOpen: r => String(r.id) === hl || state.panel === `log:${r.id}`, onActivate: r => nav.go(nav.href({ panel: `log:${r.id}` }), true) }}
         renderCell={(r, c) => {
@@ -223,14 +226,14 @@ export function useAnnotations(services: string[], from: number, to: number) {
     })),
   });
   const items: AnnotationItem[] = qs.flatMap(q => q.data?.items ?? []);
-  return { items, pending: qs.some(q => q.isPending) };
+  return { items, pending: qs.some(q => q.isPending), error: qs.some(q => q.isError), refetch: () => qs.forEach(q => { if (q.isError) void q.refetch(); }) };
 }
 
 // Sunucu başlığı "çözüldü · <kural>" (annotation_routes.go); tür kimliği alert_resolved.
 export const changeTitle = (r: AnnotationItem, lang: Lang): string =>
   lang !== 'tr' && r.kind === 'alert_resolved' ? r.title.replace(/^çözüldü · /, 'resolved · ') : r.title;
 
-export function ChangesTab({ items, pending }: { items: AnnotationItem[]; pending: boolean }) {
+export function ChangesTab({ items, pending, error, refetch }: { items: AnnotationItem[]; pending: boolean; error?: boolean; refetch?: () => void }) {
   const lang = useLang();
   const s = useS();
   const cols: ColumnDef<AnnotationItem>[] = [
@@ -242,7 +245,7 @@ export function ChangesTab({ items, pending }: { items: AnnotationItem[]; pendin
   return (
     <DataTable<AnnotationItem> storageKey="trio-changes" columns={cols} rows={items} getRowKey={(r, i) => `${r.ts}-${i}`}
       sort={{ initial: { id: 'time', dir: 'desc' } }}
-      state={pending ? { kind: 'loading' } : { kind: 'empty', message: `${s('ch.empty')} — ${s('ch.emptyBody')}` }}
+      state={pending ? { kind: 'loading' } : error ? { kind: 'error', onRetry: refetch } : { kind: 'empty', message: `${s('ch.empty')} — ${s('ch.emptyBody')}` }}
       // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
       renderCell={(r, c) => c.id === 'time' ? <Time ns={r.ts} /> : c.id === 'title' ? changeTitle(r, lang) : c.id === 'svc' ? (r.service ?? '—') : r.kind} />
   );

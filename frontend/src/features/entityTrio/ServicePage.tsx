@@ -66,6 +66,7 @@ import { CallerLine, TopIncreaseLine } from './ServiceLines';
 import { msSyncKey } from '@/lib/chart/syncNamespace';
 import { parseCompareParam } from '@/lib/chart/compareParam';
 import { failedBundleSections, failedSections } from './failedSections';
+import { isUnread } from '@/lib/unreadParts';
 
 // "Sunucu" sekmesi: klasik sayfayla aynı gövde, yalnız açılınca iner.
 const ServiceServerTab = lazy(() => import('@/pages/service/ServiceServerTab'));
@@ -147,12 +148,16 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
   const queryClient = useQueryClient();
   // Okunamayan bölümler (v0.10.2721): tek satırda adları; bölüm kendisi de "veri yok" demez.
   const bundleFailed = failedBundleSections(bundle);
-  const failed = failedSections({ problems: problems.error, tiles: unreadTiles, bundle, pods: pods.isError, anomalies: bands.failed });
+  const failed = failedSections({ problems: problems.error, tiles: unreadTiles, bundle, pods: pods.isError, anomalies: bands.failed,
+    changes: ann.error, runtime: isUnread(runtimeQ), servers: srv.failed, owner: isUnread(meta) });
   const retryFailed = () => {
     if (problems.error) problems.refetch();
     if (bundleFailed.length) void bundle.refetch();
     if (pods.isError) void pods.refetch();
     if (bands.failed) void bands.refetch();
+    if (ann.error) ann.refetch();
+    if (srv.failed) void srv.refetch();
+    for (const q of [runtimeQ, meta]) if (isUnread(q)) void q.refetch();
     // Karoların okumaları Overview'da: ekranda olup hata veren metrik okumaları.
     if (unreadTiles.length) void queryClient.refetchQueries({ type: 'active', predicate: q => TILE_READS.has(String(q.queryKey[0])) && (q.state.status === 'error' || q.queryKey[0] === 'service-metric-red') });
   };
@@ -241,7 +246,7 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
               ctx={{
                 hrefOf: r => nav.hopHref('endpoint', r.id), isOpen: r => state.panel === `ep:${r.id}`,
                 onOpen: r => nav.go(nav.href({ panel: `ep:${r.id}` }), true), ariaLabel: s('card.eps'),
-                state: eps.pending ? { kind: 'loading' } : eps.error ? { kind: 'error', message: String(eps.error) } : { kind: 'empty', message: s('e.nodata') },
+                state: eps.pending ? { kind: 'loading' } : eps.error ? { kind: 'error', error: eps.error } : { kind: 'empty', message: s('e.nodata') },
               }} />
           </Card>
           )}
@@ -304,7 +309,7 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
       case 'altyapi': return (
         <>
           <ServiceInfraTab service={service} range={w.range} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />
-          <Card title={s('tab.degisiklik')} count={ann.items.length}><ChangesTab items={ann.items} pending={ann.pending} /></Card>
+          <Card title={s('tab.degisiklik')} count={ann.pending || ann.error ? null : ann.items.length}><ChangesTab {...ann} /></Card>
         </>
       );
       case 'gitops': return <ServiceGitOpsTab service={service} />;
@@ -398,7 +403,7 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
       }}
       // Klasik düzen: "trace yok" notu sekmelerin üstünde, BrushCompare sekme şeridinin altında; çipsizken
       // golden signals, çipliyken prototip RED şeridi Genel sekmesinin başında (TrioFrame).
-      problemStrip={<ServiceAttentionStrip service={service} fallbackProblems={problems.items} sloHref={`${nav.href({ tab: 'problem', panel: '' })}#svc-slos`} />}
+      problemStrip={<ServiceAttentionStrip service={service} fallbackProblems={problems.items} sloHref={`${nav.href({ tab: 'problem', panel: '' })}#svc-slos`} unreadShown={failed.includes('problems')} />}
       aboveTabs={<>
         {failed.length > 0 && (
           <div className="trio-pstrip" role="alert" data-testid="service-failed">
@@ -419,6 +424,7 @@ function Runtime({ service }: { service: string }) {
   const s = useS();
   const q = useQuery({ queryKey: ['trio-runtime', service], queryFn: () => api.serviceRuntime(service), staleTime: 300_000, retry: 1 });
   const r = q.data;
+  if (isUnread(q)) return <Note>{s('fail.body')}</Note>;
   return <Facts items={[
     { k: s('f.lang'), v: r?.language },
     { k: s('f.runtime'), v: [r?.runtimeName, r?.runtimeVersion].filter(Boolean).join(' ') },
@@ -446,7 +452,7 @@ function Relations({ nav, service, windowSec, dir }: { nav: TrioNav; service: st
   return (
     <DataTable<RelRow> storageKey={dir ? `trio-relations-${dir}` : 'trio-relations'} columns={cols} rows={rows} getRowKey={r => `${r.dir}:${r.id}`}
       sort={{ initial: { id: 'req', dir: 'desc' } }}
-      state={q.isPending ? { kind: 'loading' } : q.isError ? { kind: 'error', message: String(q.error) } : { kind: 'empty', message: s('e.nodata') }}
+      state={q.isPending ? { kind: 'loading' } : q.isError ? { kind: 'error', error: q.error, onRetry: () => { void q.refetch(); } } : { kind: 'empty', message: s('e.nodata') }}
       // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
       renderCell={(r, c) => c.id === 'name' ? (r.kind === 'service' ? <Link to={nav.hopHref('service', r.name)} className="trio-el">{r.name}</Link> : <span className="mono">{r.name}</span>)
         : c.id === 'dir' ? s(r.dir === 'in' ? 'rel.in' : 'rel.out') : c.id === 'kind' ? r.kind

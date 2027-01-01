@@ -14,6 +14,8 @@ import { podPercentLines, flatSummary, parseRtView, rtViewParam, type FlatKey, t
 import { RuntimePodChart, type RuntimeExtraLine } from './RuntimePodChart';
 import type { PodSeries } from './runtimePodReduce';
 import { runtimeValue } from './podLines';
+import { QueryErrorInline } from '@/components/QueryError';
+import { unreadParts } from '@/lib/unreadParts';
 
 // RuntimeCharts (v0.9.87, operatör talebi) — Service Overview'da dil
 // ailesine göre JVM / .NET / Go heap+GC runtime grafikleri.
@@ -370,12 +372,16 @@ export function RuntimeCharts({ service, from, to, onZoom, onZoomReset, hideHead
   const titleOf = (c: CardSpec, percent: boolean) => (percent ? t('ui.g.jvmHeapPercentOfThe', lang) : tr(c.titleKey));
   const toggleOpen = (key: FlatKey, open: boolean) =>
     rtViewSearch(params, { ...view, open: open ? [...view.open, key] : view.open.filter(k => k !== key) });
-  if (byCard.length === 0 && !afterHeap && !beforeFlat) return null;
+  const unread = unreadParts([[t('svc.unread.runtime', lang), familyProp === undefined ? runtimeQ : { isError: false }],
+    ...queries.map(q => [tr('rt.unread.charts'), q] as const)], lang);
+  const note = unread && <QueryErrorInline {...unread} />;
+  if (byCard.length === 0 && !afterHeap && !beforeFlat) return note;
   // Aynı anahtarla aynı dizide: kartlar sonradan gelince komşu yeniden kurulmaz.
   const heapNeighbour = <Fragment key="after-heap">{afterHeap}</Fragment>;
 
   return (
     <>
+      {byCard.length === 0 && note}
       {!hideHeader && family && byCard.length > 0 && <div className="rt-head">
         <div className="rt-head__title">
           Runtime — {FAMILY_TITLE[family]}

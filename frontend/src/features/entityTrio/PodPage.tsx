@@ -58,6 +58,8 @@ import { InfraRoutesToggle } from '@/components/coremetry/InfraRoutesToggle';
 import { PodRouteCards } from './PodRouteCards';
 import type { RedRoutes } from './frame';
 import type { ClusterPodRow } from '@/lib/types';
+import { QueryErrorInline } from '@/components/QueryError';
+import { isUnread, unreadParts } from '@/lib/unreadParts';
 
 const PodRuntimeSection = lazy(() => import('@/pages/pod/PodRuntimeSection'));
 // Klasik Pod.tsx POD_URL_SPEC ile aynı codec.
@@ -268,6 +270,13 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
   const netSum = row && (row.netInBps || row.netOutBps)
     ? tf('podpage.net.sum', lang, { in: `${bytesText(row.netInBps ?? 0, lang)}/s`, out: `${bytesText(row.netOutBps ?? 0, lang)}/s` }) : t('podpage.net.sumNone', lang);
 
+  // Bölümünü sessizce gizleyen okumalar tek cümlede.
+  const recordUnread = isUnread(entQ) || (entityOn && isUnread(pathsQ)) || clustersFailed;
+  const eventsUnread = ann.error || seenQ.isError;
+  const unread = unreadParts([[s('fail.record'), entQ], [s('fail.record'), { ...pathsQ, isError: entityOn && pathsQ.isError }],
+    [s('fail.record'), { isError: clustersFailed, refetch: refetchClusters }], [s('fail.owner'), meta],
+    [s('fail.changes'), { isError: ann.error, refetch: ann.refetch }]], lang);
+
   const genel = () => (
     <>
       <Card title={t(story.usage === 'app' ? 'podpage.app.title' : 'podpage.use.title', lang)} right={story.usage === 'app' ? undefined : t('podpage.use.sub', lang)}>
@@ -292,11 +301,14 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
       </Card>
       <Card title={s('card.containers')}>
         {(detail && liveState !== 'gone') || story.containers.length > 0
+          // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
           ? <PodContainersTable ctr={ctrQ.data} pending={!!detail && liveState !== 'gone' && ctrQ.isPending} containerRecs={detail?.containers} error={ctrQ.isError ? ctrQ.error : undefined} usage={story.containers} />
+          // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
+          : recordUnread ? <QueryErrorInline text={s('fail.body')} onRetry={unread?.onRetry} />
           : <VerifyEmpty body={s(entityId ? 'ctr.gone' : 'ctr.noEntity')} />}
       </Card>
       <Card title={s('card.recentEvents')} right={<Link to={nav.href({ tab: 'olay', panel: '' })}>{s('card.allEvents', { n: derivedEvents.length })}</Link>}>
-        <EventsTable rows={derivedEvents.slice(0, 3)} />
+        <EventsTable rows={derivedEvents.slice(0, 3)} failed={eventsUnread} />
       </Card>
       <section className="trio-card">
         <CollapsedSection {...fold('net')} title={t('podpage.net.title', lang)} summary={netSum}>
@@ -351,6 +363,7 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
       {!noSpans && lastSpan > 0 && nowMs - lastSpan > 15 * 60_000 && (
         <div className="trio-banner" role="status"><b>{s('gone.title')}</b>{s('gone.body', { t: absTime(lastSpan * 1e6) })}</div>
       )}
+      {unread && <QueryErrorInline {...unread} />}
       <PodTiles tiles={story.tiles} />
     </>
   );
@@ -377,12 +390,12 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
               ]} />
             </Card>
           </div>
-          <Card title={s('card.siblings')} count={siblings.length}>
+          <Card title={s('card.siblings')} count={podsQs.some(q => q.isPending || q.isError) ? null : siblings.length}>
             <PodTable rows={siblings} storageKey="trio-pod-siblings" nowMs={nowMs}
               ctx={{
                 hrefOf: r => nav.hopHref('pod', r.id), isOpen: r => state.panel === `pod:${r.id}`,
                 onOpen: r => nav.go(nav.href({ panel: `pod:${r.id}` }), true), ariaLabel: s('card.siblings'), range: nav.keep.range,
-                state: podsQs.some(q => q.isPending) ? { kind: 'loading' } : { kind: 'empty', message: s('e.nodata') },
+                state: seenQ.isPending || podsQs.some(q => q.isPending) ? { kind: 'loading' } : seenQ.isError || podsQs.some(q => q.isError) ? { kind: 'error' } : { kind: 'empty', message: s('e.nodata') },
               }} />
           </Card>
           {detail && (
@@ -399,7 +412,7 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
           )}
         </>
       );
-      case 'degisiklik': return <ChangesTab items={ann.items} pending={ann.pending} />;
+      case 'degisiklik': return <ChangesTab {...ann} />;
       case 'olay': return (
         <>
           <Card title={t('podpage.ev.title', lang)}>
@@ -408,7 +421,7 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
               lookupFailed={!evCid && (clustersFailed || (entityOn && pathsQ.isError))}
               onRetryLookup={() => { void (clustersFailed ? refetchClusters() : pathsQ.refetch()); }} />
           </Card>
-          <PodEvents events={derivedEvents} seen={seenQ.data} from={w.from} to={w.to} />
+          <PodEvents events={derivedEvents} seen={seenQ.data} from={w.from} to={w.to} failed={eventsUnread} />
         </>
       );
       default: return null;
@@ -478,28 +491,28 @@ function ServiceEndpoints({ nav, service }: { nav: TrioNav; service: string }) {
         ctx={{
           hrefOf: r => nav.hopHref('endpoint', r.id), isOpen: r => nav.state.panel === `ep:${r.id}`,
           onOpen: r => nav.go(nav.hopHref('endpoint', r.id)), ariaLabel: s('card.eps'),
-          state: eps.pending ? { kind: 'loading' } : { kind: 'empty', message: s('e.nodata') },
+          state: eps.pending ? { kind: 'loading' } : eps.error ? { kind: 'error', error: eps.error } : { kind: 'empty', message: s('e.nodata') },
         }} />
     </>
   );
 }
 
 interface DerivedEvent { ns: number; what: string; detail: string }
-function EventsTable({ rows }: { rows: DerivedEvent[] }) {
+function EventsTable({ rows, failed }: { rows: DerivedEvent[]; failed: boolean }) {
   const s = useS();
   return (
     <table className="dt">
       {/* ≤10 sabit, sıralanmayan satır (tablo standardı: statik tablo gerekçesi) */}
       <thead><tr><th scope="col">{s('col.time')}</th><th scope="col">{s('col.event')}</th><th scope="col">{s('col.detail')}</th></tr></thead>
       <tbody>
-        {rows.length === 0 ? <tr><td colSpan={3} className="trio-faint">{s('e.nodata')}</td></tr>
+        {rows.length === 0 ? <tr><td colSpan={3} className="trio-faint">{s(failed ? 'e.error' : 'e.nodata')}</td></tr>
           : rows.map((e, i) => <tr key={i}><td><Time ns={e.ns} /></td><td>{e.what}</td><td>{e.detail}</td></tr>)}
       </tbody>
     </table>
   );
 }
 
-function PodEvents({ events, seen, from, to }: { events: DerivedEvent[]; seen?: PodSeenResp; from: number; to: number }) {
+function PodEvents({ events, seen, from, to, failed }: { events: DerivedEvent[]; seen?: PodSeenResp; from: number; to: number; failed: boolean }) {
   const s = useS();
   const span = Math.max(1, to - from);
   const x = (ns: number) => Math.max(0, Math.min(100, ((ns - from) / span) * 100));
@@ -517,7 +530,7 @@ function PodEvents({ events, seen, from, to }: { events: DerivedEvent[]; seen?: 
         </div>
       </Card>
       <Card title={s('card.events')} count={events.length} right={<HelpTip text={s('ev.note')} />}>
-        <EventsTable rows={events.slice(0, 10)} />
+        <EventsTable rows={events.slice(0, 10)} failed={failed} />
       </Card>
     </>
   );

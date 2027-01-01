@@ -9,6 +9,7 @@ import type { Service, TimeRange } from '@/lib/types';
 import type { TrioTab } from './model';
 import type { TrioNav } from './nav';
 import { failedBundleSections } from './failedSections';
+import { isUnread } from '@/lib/unreadParts';
 
 /** SAF: adresteki sekme + açılış kararı → çizilen sekme. Sunucusu olmayan serviste `server` Genel'e düşer. */
 export function serverAwareTab(urlTab: TrioTab, hasTabParam: boolean, landing: LandingTab | null, isServer: boolean, pending: boolean): TrioTab {
@@ -55,6 +56,8 @@ export function useServerTab(nav: TrioNav, hasTabParam: boolean, range: TimeRang
   return {
     nav: useMemo(() => withServerTab(nav, tab, landing), [nav, tab, landing]),
     servers: q.data,
+    /** Sunucu listesi okunamadı: sekmenin yokluğu "sunucusu yok" demek değil. */
+    failed: isUnread(q), refetch: q.refetch,
     /** Sekme şeridinde "Sunucu" var mı. */
     show: isServer || tab === 'sunucu',
     /** Sunucu servisi, açılış sekmesi henüz belli değil: Genel'in okumaları boşuna başlamasın. */

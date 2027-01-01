@@ -52,6 +52,8 @@ import { ChangesTab, LogsTab, ProblemsTab, TracesTab, logPanel, rolloutRegions, 
 import { durText, pctText, rateText, PodTable, RedTable } from './tables';
 import { useS } from './i18n';
 import { entityLogsHref } from './headLinks';
+import { QueryErrorInline } from '@/components/QueryError';
+import { unreadParts } from '@/lib/unreadParts';
 
 // Klasik EndpointDetail'in adres parametreleri (yeni görünümde de adreste; paylaşılan bağlantı aynı kapsamı açar).
 const EP_SPEC = urlSpec({
@@ -91,7 +93,8 @@ export default function EndpointPage({ nav }: { nav: TrioNav }) {
   const split = useEndpointSplit({ service, path: key.path, method: scopeMethod }, w);
   const svcPods = useServicePods(service, w);
   const problems = useOpenProblems([service]);
-  const health = problems.pending && !problems.items.length ? healthFromProblems(null, 'endpoint', state.id) : healthFromProblems(problems.items, 'endpoint', state.id);
+  // Okunamayan liste "sağlıklı" sayılmaz.
+  const health = (problems.pending || problems.error) && !problems.items.length ? healthFromProblems(null, 'endpoint', state.id) : healthFromProblems(problems.items, 'endpoint', state.id);
   const meta = useServiceMeta(service);
   const ann = useAnnotations([service], w.from, w.to);
   // Klasik v0.9.1044: operatör olayları (tek /api/events okuması) grafik-içi bölge; rollout işaretleriyle birlikte.
@@ -156,12 +159,14 @@ export default function EndpointPage({ nav }: { nav: TrioNav }) {
   const stack: StackLine[] = [
     { kind: 'node', label: s('stack.node'), value: s('stack.unknown') },
     { kind: 'workload', label: s('stack.workload'), value: s('stack.unknown') },
-    { kind: 'pod', label: s('stack.pod'), value: podKey ? <Link to={nav.hopHref('pod', podScope!)} className="mono">{podKey.pod}</Link> : s('stack.nPods', { n: podRowsAll.length }) },
+    { kind: 'pod', label: s('stack.pod'), value: podKey ? <Link to={nav.hopHref('pod', podScope!)} className="mono">{podKey.pod}</Link> : split.isError && !split.data ? s('stack.unknown') : s('stack.nPods', { n: podRowsAll.length }) },
     { kind: 'service', label: s('stack.service'), value: <Link to={nav.hopHref('service', service)}>{service}</Link> },
     { kind: 'endpoint', label: s('stack.endpoint'), value: <span className="mono">{name}</span>, here: true },
   ];
   // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
-  const detailState = detailQ.isPending ? <Spinner /> : detailQ.isError ? <Note>{s('e.error')}</Note> : null;
+  const detailState = detailQ.isPending ? <Spinner /> : detailQ.isError ? <QueryErrorInline text={s('fail.body')} onRetry={() => { void detailQ.refetch(); }} /> : null;
+  const unread = unreadParts([[s('fail.owner'), meta], [s('fail.problems'), { isError: problems.error, refetch: problems.refetch }],
+    [s('fail.changes'), { isError: ann.error, refetch: ann.refetch }], [s('fail.clusters'), clustersQ], [s('fail.events'), eventsQ]], lang);
 
   const tabBody = (tab: TrioTab) => {
     switch (tab) {
@@ -175,12 +180,12 @@ export default function EndpointPage({ nav }: { nav: TrioNav }) {
                 state: { kind: 'empty', message: s('e.nodata') },
               }} />
           </Card>
-          <Card title={s('card.epPods')} count={podRows.length}>
+          <Card title={s('card.epPods')} count={split.isPending || split.isError ? null : podRows.length}>
             <PodTable rows={podRows} storageKey="trio-pods" nowMs={nowMs}
               ctx={{
                 hrefOf: r => nav.hopHref('pod', r.id), isOpen: r => state.panel === `pod:${r.id}`,
                 onOpen: r => nav.go(nav.href({ panel: `pod:${r.id}` }), true), ariaLabel: s('card.epPods'), range: nav.keep.range,
-                state: split.isPending ? { kind: 'loading' } : split.isError ? { kind: 'error', message: String(split.error) } : { kind: 'empty', message: s('e.nodata') },
+                state: split.isPending ? { kind: 'loading' } : split.isError ? { kind: 'error', error: split.error, onRetry: () => { void split.refetch(); } } : { kind: 'empty', message: s('e.nodata') },
               }} />
           </Card>
           {detailState ?? (detail && (
@@ -203,7 +208,7 @@ export default function EndpointPage({ nav }: { nav: TrioNav }) {
       case 'problem': return (
         <>
           {/* v0.10.2529 — servis sayfasıyla aynı sıra: exception'lar en üstte. */}
-          {detail && <ExceptionsSection detail={detail} />}
+          {detailState ?? (detail && <ExceptionsSection detail={detail} />)}
           <ProblemsTab health={health} kind="endpoint" />
         </>
       );
@@ -211,7 +216,7 @@ export default function EndpointPage({ nav }: { nav: TrioNav }) {
         <>
           <TracesTab nav={nav} podPage={false} from={w.from} to={w.to}
             scope={{ service, route: key.entry ? undefined : key.path, method: scopeMethod, operation: key.entry ? key.path : undefined, pod: podKey?.pod, cluster: podKey?.cluster || scopeCluster || undefined }} />
-          {detail && <FailingTracesSection detail={detail} />}
+          {detailState ?? (detail && <FailingTracesSection detail={detail} />)}
         </>
       );
       case 'log': return <LogsTab nav={nav} from={w.from} to={w.to}
@@ -233,7 +238,7 @@ export default function EndpointPage({ nav }: { nav: TrioNav }) {
           <CallersSection refObj={refObj} from={heavy.from} to={heavy.to} env={w.env} cluster={scopeCluster} method={scopeMethod} />
         </>
       );
-      case 'degisiklik': return <ChangesTab items={ann.items} pending={ann.pending} />;
+      case 'degisiklik': return <ChangesTab {...ann} />;
       default: return null;
     }
   };
@@ -284,6 +289,7 @@ export default function EndpointPage({ nav }: { nav: TrioNav }) {
           ],
         }}
         onZoom={w.handleZoom} onZoomReset={w.handleZoomReset}
+      aboveTabs={unread && <QueryErrorInline {...unread} />}
       tabBody={tabBody} panel={panel} problemCount={health.state === 'open' ? health.problems.length : 0} />
       {alertOpen && <RouteAlertModal open onClose={() => setAlertOpen(false)} env={w.env || undefined} target={{ service, route: key.path }} />}
     </>

@@ -148,7 +148,7 @@ export function DBQueriesPanel({ service, from, to, defaultOpen = false, cluster
   }, [byCluster, clusterList, perCluster]);
   const view: DBRow[] | null | undefined = byCluster
     ? (clustersQ.isPending || perCluster.some(q => q.isPending) ? undefined
-      : perCluster.some(q => q.isError) && merged.length === 0 ? null : merged)
+      : (clustersQ.isError || perCluster.some(q => q.isError)) && merged.length === 0 ? null : merged)
     : data;
   const cols = useMemo(() => {
     const base = dbqCols(lang);

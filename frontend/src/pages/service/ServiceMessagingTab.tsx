@@ -52,6 +52,8 @@ import { kafkaTopicMatch } from '@/lib/kafkaMetrics';
 import { kafkaSpanTopics } from '@/lib/kafkaTopics';
 import { ServiceKafkaTopics } from './ServiceKafkaTopics';
 import { KafkaTopicPicker } from './KafkaTopicPicker';
+import { QueryErrorInline } from '@/components/QueryError';
+import { isUnread, unreadParts } from '@/lib/unreadParts';
 
 const TOPIC_PICK_LIMIT = 50;
 // v0.10.1548 (operatör: "paneller açık olsun ama series kısmı kapalı") — tüm
@@ -103,6 +105,7 @@ export function ServiceMessagingTab({ service, range, env = '', cluster = '', on
   const panels = useMemo(() => kafkaPanels(scope, lang), [scope, lang]);
   const linkCtx = useMemo(() => ({ service, rangeParam, range, src: 'vm' as const }), [service, rangeParam, range]);
   const expand = useMetricsExpand(linkCtx);
+  const unread = unreadParts([[t('ktop.title', lang), sq]], lang);
   const spanTopics = useMemo(() => kafkaSpanTopics(sq.data), [sq.data]);
   // Topic seçicisi: metrik → VM label-values (sunucuda alt-dizge, ≤ 50);
   // span yedeği → sekmenin zaten okuduğu özetin topic'leri.
@@ -141,7 +144,7 @@ export function ServiceMessagingTab({ service, range, env = '', cluster = '', on
   );
   const badgeCell = badge && <div style={{ alignSelf: 'end', paddingBottom: 6 }}>{badge}</div>;
   const topics = fam && (
-    <ServiceKafkaTopics scope={scope} win={win} step={step} fam={fam} spans={sq.data} spansPending={sq.isPending} linkCtx={linkCtx} onZoom={onZoom} onZoomReset={onZoomReset} />
+    unread && isUnread(sq) ? <QueryErrorInline {...unread} /> : <ServiceKafkaTopics scope={scope} win={win} step={step} fam={fam} spans={sq.data} spansPending={sq.isPending} linkCtx={linkCtx} onZoom={onZoom} onZoomReset={onZoomReset} />
   );
 
   // 2026-12-19 (M6) — HTTP sekmesinin bandı: yalnız kapsam uygulanamadı / çözülemedi hâlinde çizilir.

@@ -73,6 +73,8 @@ import { compact, count, decimal, fixed } from '@/lib/format/number';
 import { duration } from '@/lib/format/duration';
 import { percent } from '@/lib/format/percent';
 import { serverText } from '@/lib/serverText';
+import { QueryErrorInline } from '@/components/QueryError';
+import { unreadParts } from '@/lib/unreadParts';
 
 // Service Overview (v0.7.92+) — Dynatrace-style at-a-glance APM view, ported
 // from the design handoff. The new tab on /service?name=<svc> (becomes the
@@ -587,6 +589,8 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   const putVerdict = usePutAnomalyVerdict(); // v0.10.181
   const { user } = useAuth();
   const canEditAnomaly = user?.role === 'admin' || user?.role === 'editor';
+  // Yeni görünümde (goldenOnly) düşen okumaları sayfanın kendi satırı söyler.
+  const bandsUnread = unreadParts([[tl('svc.unread.anoms'), anomaliesQ], [tl('svc.unread.silences'), silencesQ], [tl('svc.unread.deploys'), deploysQ]], lang);
   const windowEvents = useMemo(() => windowAnomalies(anomaliesQ.data?.items, service, from, to), [anomaliesQ.data, service, from, to]);
   const silenced = useMemo(() => silencedSet(silencesQ.data), [silencesQ.data]);
   // v0.10.170 — bantlar varsayılan KAPALI (?bands=1 açar; operatör "2 de olsun");
@@ -1160,6 +1164,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
           zaman ekseni yok) — bantlar grafik içinde kalır (v0.10.170: yalnız
           ?bands=1 iken; varsayılan kapalı), tablo yalnız anomali varken
           çizilir ve çakışan bantları satır satır ayırır. */}
+      {!goldenOnly && bandsUnread && <QueryErrorInline {...bandsUnread} />}
       {windowEvents.length > 0 && !goldenOnly && (
         <div className="anom-win">
           <PanelTitle sub={<>{tf('ov.anom.count', lang, { n: windowEvents.length })}{tl(bandsOn ? 'acd.on' : 'acd.off', lang)} · <LinkButton onClick={toggleBands} aria-pressed={bandsOn} title={tl('ov.anom.tip', lang)} className="bands-toggle">{tl(bandsOn ? 'ov.anom.off' : 'ov.anom.on', lang)}</LinkButton>{tl('ov.anom.row', lang)}</>}>{tl('ov.anom.title', lang)}</PanelTitle>

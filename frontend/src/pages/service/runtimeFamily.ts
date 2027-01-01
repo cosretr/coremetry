@@ -8,6 +8,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { api } from '@/lib/api';
+import { type ReadState, isUnread } from '@/lib/unreadParts';
 
 export type RuntimeFamily = 'jvm' | 'dotnet' | 'go' | 'nodejs' | 'python';
 
@@ -60,7 +61,7 @@ export function runtimeProfileQuery(service: string, scope: { env: string; clust
 }
 
 /** Servisin runtime ailesi. Dil biliniyorsa profil isteği YOK. */
-export function useRuntimeFamily(service: string): { family: RuntimeFamily | null; pending: boolean; language?: string } {
+export function useRuntimeFamily(service: string): { family: RuntimeFamily | null; pending: boolean; language?: string; unread: ReadState | null } {
   const rtQ = useQuery({
     queryKey: ['svc-runtime', service],
     queryFn: () => api.serviceRuntime(service),
@@ -71,5 +72,9 @@ export function useRuntimeFamily(service: string): { family: RuntimeFamily | nul
   const needProfile = !!service && !rtQ.isPending && !fromRes;
   const profQ = useRuntimeProfile(service, needProfile);
   const family = fromRes ?? familyFromProfile(profQ.data?.profile?.runtime);
-  return { family, pending: rtQ.isPending || (needProfile && profQ.isPending), language: rtQ.data?.language };
+  return {
+    family, pending: rtQ.isPending || (needProfile && profQ.isPending), language: rtQ.data?.language,
+    // Dil okunamadıysa "runtime yok" denmez.
+    unread: family ? null : [rtQ, profQ].find(isUnread) ?? null,
+  };
 }

@@ -20,6 +20,7 @@ import { ClusterModeToggle } from '@/components/ClusterModeToggle'; // v0.10.717
 import { topByTimeShare, mergePerCluster, shareBar, parseEndpointsMode, type ClusterEndpointRow } from './detailsEndpoints';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { t, tf, useLang, type Lang, uiT } from '@/lib/i18n';
+import { isUnread } from '@/lib/unreadParts';
 
 // DetailsEndpointsSection — v0.10.715 (servis sekmeleri etüdü dilim 1,
 // mockup 3b03fe22 şerh 4; operatör onayı 2026-09-13). Bugüne dek "Top
@@ -117,7 +118,7 @@ export function DetailsEndpointsSection({ service, range, rangeNs, env }: {
     return topByTimeShare((combinedQ.data?.rows ?? []).map(r => ({ ...r, cluster: scopeCluster })), TOP_N);
   }, [mode, clusters, perCluster, combinedQ.data, scopeCluster]);
   const pending = mode === 'cluster' ? (clustersQ.isPending || perCluster.some(q => q.isPending)) : combinedQ.isPending;
-  const failed = mode === 'cluster' ? perCluster.some(q => q.isError) : combinedQ.isError;
+  const failed = mode === 'cluster' ? isUnread(clustersQ) || perCluster.some(q => q.isError) : combinedQ.isError;
 
   const cols = useMemo(() => {
     const base = colsBase(lang);
@@ -144,7 +145,7 @@ export function DetailsEndpointsSection({ service, range, rangeNs, env }: {
 
   return (
     <>
-      {mode === 'cluster' && <p className="field-hint">{clusters.length} cluster</p>}
+      {mode === 'cluster' && !isUnread(clustersQ) && <p className="field-hint">{clusters.length} cluster</p>}
       <div className="ov-mb">
         <LazyMount minHeight={200}>
           <div className="table-wrap">

@@ -47,7 +47,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ServiceRuntimeBadge } from '@/components/ServiceRuntimeBadge';
 import { keys } from '@/lib/queries/keys';
 import type { Service, Problem, OperationSummary, OperationRoutesFor, SLORow, TimeRange } from '@/lib/types';
-import { QueryError } from '@/components/QueryError';
+import { QueryErrorInline, QueryError } from '@/components/QueryError';
 import { ServiceNoTracesNote } from './service/ServiceNoTracesNote'; // v0.10.2451
 import type { DataTableStateProps } from '@/components/ui/DataTable';
 import { PageShell } from '@/components/coremetry/PageShell';
@@ -63,6 +63,8 @@ import { BrushCompare } from '@/components/coremetry/BrushCompare'; // dalga 3 �
 import { heatmapFilters } from './service/heatmapFilters';
 import { RATE_WINDOW_FLOOR_S } from '@/lib/httpMetrics'; // v0.10.2489 — Overview'la aynı hız penceresi tabanı
 import { serverText } from '@/lib/serverText';
+import { isUnread, unreadParts } from '@/lib/unreadParts';
+import { readErrorMessage } from '@/lib/readError';
 
 // v0.10.2436 — Metrics sekmesinin ilk bölümü (runtime); uPlot / CorePanel
 // zinciri yalnız sekme açılınca yüklenir.
@@ -165,6 +167,8 @@ function ServiceDetailInner() {
   // client-side by service — the list is tens of rows, not worth a
   // dedicated endpoint.
   const [slos, setSlos] = useState<SLORow[]>([]);
+  const [slosFailed, setSlosFailed] = useState(false);
+  const [slosTry, setSlosTry] = useState(0);
   const [loading, setLoading] = useState(true);
   // v0.9.858 (UX denetimi K6) — bundle hatası. Öncesi: catch info'yu null'a
   // çekiyor, null'ın render dalı olmadığı için sayfa SESSİZCE soyuluyordu
@@ -455,11 +459,12 @@ function ServiceDetailInner() {
   useEffect(() => {
     if (!svc) return;
     let cancelled = false;
+    setSlosFailed(false);
     api.listSLOs()
       .then(rows => { if (!cancelled) setSlos((rows ?? []).filter(s => s.service === svc)); })
-      .catch(() => { if (!cancelled) setSlos([]); });
+      .catch(() => { if (!cancelled) { setSlos([]); setSlosFailed(true); } });
     return () => { cancelled = true; };
-  }, [svc]);
+  }, [svc, slosTry]);
 
   // group_id rel C — normalized (op_group) operations are fetched
   // lazily and only when the Raw ⇄ Normalized toggle is ON. The raw
@@ -507,6 +512,8 @@ function ServiceDetailInner() {
   // The table's data source flips with the toggle: bundle ops when raw,
   // the op_group query when normalized. Everything downstream (row
   // renderer, useDataTable sort, sparkline) is unchanged — only `rows`.
+  const unread = unreadParts([[tr('svc.unread.runtime'), runtimeQ], [tr('svc.unread.servers'), serversQ],
+    ['SLO', { isError: slosFailed, refetch: () => setSlosTry(n => n + 1) }]], lang);
   const displayedOps = normalized ? (normOpsQ.data ?? []) : rawOps.rows;
   const opsLoading = normalized && normOpsQ.isLoading;
   // v0.10.973 — tablo standardı T12 (tarif P6): Overview'un Operations
@@ -645,6 +652,7 @@ function ServiceDetailInner() {
             problemleri, SLO kartları, tıklanmaz) kalktı — operatör 2026-09-18. */}
         <ServiceAttentionStrip service={svc} fallbackProblems={problems} />
 
+        {unread && <QueryErrorInline {...unread} />}
         {loading && <Spinner />}
         {!loading && bundleErr && (
           <QueryError message={bundleErr} onRetry={() => setRetryNonce(n => n + 1)}>
@@ -710,7 +718,7 @@ function ServiceDetailInner() {
                 onToggleNormalized={setNormalized}
                 splitVerbs={normalized ? 0 : rawOps.split}
                 onZoom={handleZoom} onZoomReset={handleZoomReset}
-                loading={opsLoading} />
+                loading={opsLoading} error={normalized && isUnread(normOpsQ) ? readErrorMessage(normOpsQ.error, lang) : undefined} />
             )}
             {tab === 'details' && (
               <div>

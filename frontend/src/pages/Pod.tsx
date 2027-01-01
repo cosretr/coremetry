@@ -55,6 +55,8 @@ import { PodLogsSection } from '@/pages/pod/PodLogsSection';
 import { PodContainersTable, PodSiblingsTable, PodLabelsTable, PodLifetimesTable } from '@/pages/pod/PodContextTables';
 import { joinSiblings, traceScopeCtx } from '@/pages/pod/podPage';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { QueryErrorInline } from '@/components/QueryError';
+import { unreadParts } from '@/lib/unreadParts';
 
 // 2026-11-21 — pod runtime bölümü (lazy chunk).
 const PodRuntimeSection = lazy(() => import('@/pages/pod/PodRuntimeSection'));
@@ -238,6 +240,8 @@ function PodDetail() {
     staleTime: 60_000, retry: 1, enabled: jmxOpen && !!cluster && !!namespace && !!deploy,
   });
   const jmxMetrics = useMemo(() => jmxMetricsQ.data?.metrics ?? [], [jmxMetricsQ.data]);
+  const jmxUnread = unreadParts([[t('unread.jmx', lang), scopeQ], [t('unread.jmx', lang), jmxMetricsQ]], lang);
+  const siblingsUnread = unreadParts([[t('unread.siblings', lang), nsPodsQ]], lang);
   const jmxPanelQs = useQueries({
     queries: jmxMetrics.map(m => ({
       queryKey: ['jmx-trend-pod', cluster, namespace, deploy, m, pod, cFrom, cTo],
@@ -374,7 +378,7 @@ function PodDetail() {
         {entityOn && detail && live !== 'gone' && (
           <div className="pod-sec">
             <PanelTitle sub={t('podpage.ksmSub', lang)}>{t('podpage.containers', lang)}</PanelTitle>
-            <PodContainersTable ctr={ctrQ.data} pending={ctrQ.isPending} containerRecs={detail.containers} usage={story.containers} />
+            <PodContainersTable ctr={ctrQ.data} pending={ctrQ.isPending} error={ctrQ.isError ? ctrQ.error : undefined} containerRecs={detail.containers} usage={story.containers} />
           </div>
         )}
         {entityOn && detail && live === 'gone' && (
@@ -414,9 +418,11 @@ function PodDetail() {
               <div className="pod-cap">{t('podpage.net', lang)} {[row.netInBps ? tf('podpage.netIn', lang, { v: fmtBps(row.netInBps) }) : '', row.netOutBps ? tf('podpage.netOut', lang, { v: fmtBps(row.netOutBps) }) : ''].filter(Boolean).join(' · ')}</div>
             ) : null}
             <PodNetworkPanel chart={chart} onZoom={handleZoom} onZoomReset={handleZoomReset} />
-            <h4 className="pod-sub">{jmxMetrics.length === 0 ? t('podpage.jmxNoMetrics', lang) : jmxTitle(jmxMetrics, lang)} <span className="field-hint">{tf('podpage.jmxHint', lang, { d: deploy || '—' })}</span></h4>
+            <h4 className="pod-sub">{jmxUnread ? t('unread.jmx', lang) : jmxMetrics.length === 0 ? t('podpage.jmxNoMetrics', lang) : jmxTitle(jmxMetrics, lang)} <span className="field-hint">{tf('podpage.jmxHint', lang, { d: deploy || '—' })}</span></h4>
             {!cluster || !namespace ? <div className="pod-cap">{t('podpage.jmxNeedNs', lang)}</div>
               : jmxMetricsQ.isPending ? <Spinner />
+              // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
+              : jmxUnread ? <QueryErrorInline {...jmxUnread} />
               : jmxMetrics.length === 0 ? <div className="pod-cap">{t('podpage.jmxNone', lang)}</div>
               : (
                 <div className="grid-2 pod-jmx-grid">
@@ -459,6 +465,7 @@ function PodDetail() {
               <PanelTitle sub={`${siblingLabel} · ${detail.siblings?.length ?? 0}${(detail.siblings?.length ?? 0) >= 50 ? '+' : ''} pod`}>
                 {t('podpage.siblings', lang)}
               </PanelTitle>
+              {siblingsUnread && <QueryErrorInline {...siblingsUnread} />}
               <PodSiblingsTable rows={siblingRows} pageRange={range} at={atParam} clusterName={detail.cluster?.name ?? cluster}
                 truncated={!!nsPodsQ.data?.truncated} />
               <div className="pod-two pod-sec">

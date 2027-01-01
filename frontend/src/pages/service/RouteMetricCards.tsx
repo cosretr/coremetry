@@ -29,6 +29,7 @@ import { MetricPanel } from '@/components/MetricPanel';
 import { topRoutesByArea, metricUnitToGrafana, ROUTE_TOP_N } from './charts/routeSeries';
 import { MetricThroughputNote } from './MetricThroughputNote';
 import type { OverviewMetricGhosts } from './overviewCompareGhost';
+import { isUnread } from '@/lib/unreadParts';
 
 const CorePanelMultiLazy = lazy(() =>
   import('@/components/chart/corePanelEntry').then(m => ({ default: m.CorePanelMulti })));
@@ -220,10 +221,11 @@ export function RouteMetricCards(p: RouteMetricCardsProps) {
               items={rtView.items}
               note={rtNote}
               // Hata ve boşluk AYRI: biri sorgu patladı, öteki bu süzgeçte veri yok.
-              error={rtAvgQ.isError
-                ? (rtAvgQ.error instanceof Error ? rtAvgQ.error.message : tl('ov.metricQueryFail', lang))
+              // Metrik adı üst okumadan gelir: o düştüyse "metrik yok" değil "okunamadı".
+              error={rtAvgQ.isError || isUnread(metricTputQ)
+                ? ((rtAvgQ.error ?? metricTputQ.error) instanceof Error ? (rtAvgQ.error ?? metricTputQ.error)!.message : tl('ov.metricQueryFail', lang))
                 : undefined}
-              emptyReason={!rtAvgQ.isError && !rtAvgQ.isLoading && rtView.items.length === 0
+              emptyReason={!rtAvgQ.isError && !isUnread(metricTputQ) && !rtAvgQ.isLoading && rtView.items.length === 0
                 ? tl(metricName ? 'ov.noData' : 'ov.noSvcMetric', lang)
                 : undefined}
               emptyHint={metricName ? `${metricName} · service.name = ${service}${podPart}` : undefined}
@@ -245,6 +247,7 @@ export function RouteMetricCards(p: RouteMetricCardsProps) {
               storageKey={`ov-throughput-metric-v2${sfx}`}
               loading={metricTputQ.isLoading}
               note={m.scopeNote}
+              error={isUnread(metricTputQ) ? `${tl('ov.tputErr', lang)} ${metricTputQ.error instanceof Error ? metricTputQ.error.message : ''}`.trim() : undefined}
               emptyReason={metricTputQ.data?.scopeEmpty ? tl('ov.noData', lang) : undefined}
               height={RED_CHART_HEIGHT} xRange={p.xRange} onExpandClick={p.onTputExpand}
               ghostItems={p.ghosts?.tput}
@@ -262,8 +265,8 @@ export function RouteMetricCards(p: RouteMetricCardsProps) {
               queryText={`metric=${metricTputQ.data?.metric ?? '?'} · instrument=${metricTputQ.data?.instrument ?? '?'} · ${tl('ov.match', lang)}=${metricTputQ.data?.matchedBy ?? '?'}${podPart} · mdp=${p.redMdp}`}
             />
           </Suspense>
-          {/* v0.9.683 — HATA DURUMU: uç 500 dönünce sebep yazılır. */}
-          {metricTputQ.isError && (
+          {/* v0.9.683 — HATA DURUMU: uç 500 dönünce sebep yazılır; eski seri duruyorsa altında, yoksa grafiğin içinde. */}
+          {metricTputQ.isError && !isUnread(metricTputQ) && (
             <div style={{
               marginTop: 8, padding: '8px 10px', borderRadius: 6,
               background: 'var(--bg2)', border: '1px solid var(--border)',

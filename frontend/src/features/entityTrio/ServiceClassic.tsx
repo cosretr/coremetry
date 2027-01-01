@@ -54,6 +54,7 @@ import type { AnomalyEvent, SLORow, TimeRange } from '@/lib/types';
 import { Card, Note } from './frame';
 import { useS } from './i18n';
 import { failedBundleSections } from './failedSections';
+import { QueryErrorInline } from '@/components/QueryError';
 
 const ServiceRuntimeSection = lazy(() => import('@/pages/service/ServiceRuntimeSection'));
 
@@ -64,7 +65,7 @@ export function ServiceMetricsBody({ service, range, from, to, cluster, onZoom, 
 }) {
   const s = useS();
   const rangeNs = useMemo(() => ({ from, to }), [from, to]);
-  const { panels } = useDetailsMetricPanels(service, true);
+  const { panels, unread } = useDetailsMetricPanels(service, true);
   const sec = useDetailSections(COLLAPSIBLE_SECTIONS);
   return (
     <>
@@ -72,6 +73,7 @@ export function ServiceMetricsBody({ service, range, from, to, cluster, onZoom, 
       <Card title={s('card.runtimeSec')}>
         <Suspense fallback={<Spinner />}><ServiceRuntimeSection service={service} range={range} onZoom={onZoom} onZoomReset={onZoomReset} /></Suspense>
       </Card>
+      {unread && <QueryErrorInline {...unread} />}
       {panels.length > 0 && (
         <div id="dtl-metrics"><Card title={s('card.appMetrics')}>
           <LazyMount minHeight={240}><DetailsMetricsSection service={service} rangeNs={rangeNs} onZoom={onZoom} onZoomReset={onZoomReset} /></LazyMount>
@@ -228,7 +230,7 @@ export function ServiceExceptions({ service, env }: { service: string; env: stri
       right={<Link to={`/problems?service=${encodeURIComponent(service)}`}>{s('card.allExceptions')}</Link>}>
       <DataTable<ExceptionGroup> storageKey="trio-exceptions" columns={cols} rows={rows} getRowKey={g => g.fingerprint}
         sort={{ initial: { id: 'lastSeen', dir: 'desc' } }}
-        state={q.isPending ? { kind: 'loading' } : q.isError ? { kind: 'error', message: String(q.error) } : { kind: 'empty', message: s('exc.empty') }}
+        state={q.isPending ? { kind: 'loading' } : q.isError ? { kind: 'error', error: q.error } : { kind: 'empty', message: s('exc.empty') }}
         // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
         renderCell={(g, c) => c.id === 'priority' ? (g.priority ? <PriorityBadge p={g.priority} /> : '—')
           : c.id === 'state' ? <span className="badge b-gray">{stateText(g.state)}</span>

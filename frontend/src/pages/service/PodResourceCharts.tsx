@@ -4,6 +4,8 @@ import { clampSuffix } from '@/lib/thanosWindow';
 import { api } from '@/lib/api';
 import { MetricArea } from '@/pages/clusters/MetricArea';
 import { t, useLang, uiT } from '@/lib/i18n';
+import { QueryErrorInline } from '@/components/QueryError';
+import { unreadParts } from '@/lib/unreadParts';
 
 // PodResourceCharts — v0.9.546. Pods sekmesinin OTel-runtime YEDEĞİ.
 //
@@ -74,7 +76,9 @@ export function PodResourceCharts({ service, cluster, ns, deploy, cFrom, cTo, cl
     (inQ.data?.series?.length ?? 0) > 0 || (outQ.data?.series?.length ?? 0) > 0;
   // Hiç seri yoksa bölüm hiç çizilmez — boş kart duvarı göstermek,
   // "veri yok" demenin en gürültülü hâli (ServiceInfraTab emsali).
-  if (!any) return null;
+  const unread = unreadParts([['CPU', cpuQ], [t('ui.m.memory', lang), memQ], [t('ui.m.networkInBS', lang), inQ], [t('ui.m.networkOutBS', lang), outQ]], lang);
+  const note = unread && <QueryErrorInline {...unread} />;
+  if (!any) return note;
 
   const suffix = `${cluster}${clampSuffix(clamped)}`;
   return (
@@ -85,6 +89,7 @@ export function PodResourceCharts({ service, cluster, ns, deploy, cFrom, cTo, cl
       <div style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 8 }}>
         {t('ui.t.serviceHasNoOtel', lang)}
       </div>
+      {note}
       <div className="grid-2" style={{ display: 'grid', gap: 14 }}>
         <MetricArea lang={lang} title={uiT('ui.m.cpuCores2', { a: suffix })} labelTrimPrefix={deploy}
           series={cpuQ.data?.series} seriesName="CPU" totalSeries={cpuQ.data?.totalSeries}

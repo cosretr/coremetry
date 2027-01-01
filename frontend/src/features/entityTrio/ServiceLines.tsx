@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { keys } from '@/lib/queries/keys';
-import { useLang } from '@/lib/i18n';
+import { tf, useLang } from '@/lib/i18n';
 import { duration } from '@/lib/format/duration';
 import { percent } from '@/lib/format/percent';
 import { NEIGHBORS_CAP_S } from '@/pages/service/Overview';
@@ -12,6 +12,7 @@ import type { TrioNav } from './nav';
 import { Note } from './frame';
 import { useS } from './i18n';
 import { callerSummary, comparedSeconds, topIncrease } from './lineMath';
+import { isUnread } from '@/lib/unreadParts';
 
 /** "Önceki pencere" kıyası açıkken: toplam süresi en çok artan operasyon. Artış yoksa hiçbir şey.
  *  Operasyon okuması cluster almaz: seçiliyken kapsam yazılır. */
@@ -23,7 +24,9 @@ export function TopIncreaseLine({ nav, service, from, to, env, cluster, nowMs }:
     queryFn: () => api.serviceOperations(service, { from, to }, false, true, env),
     staleTime: 60_000, retry: 1, placeholderData: undefined,
   });
+  const unread = isUnread(q);
   const inc = useMemo(() => topIncrease(q.data ?? [], comparedSeconds(from / 1e9, to / 1e9, nowMs / 1000, env)), [q.data, from, to, nowMs, env]);
+  if (unread) return <div className="ov-mb"><Note>{tf('readErr.parts', lang, { list: s('fail.compare') })}</Note></div>;
   if (!inc) return null;
   // Adreste ?op= kalmış olabilir: eklenmez, değiştirilir (get ilkini okur).
   const [path, qs] = nav.href({ tab: 'operasyon', panel: '' }).split('?');
@@ -45,6 +48,7 @@ export function CallerLine({ nav, service, windowSec, live, env, cluster }: { na
   // İlişkiler sekmesindeki tabloyla aynı anahtar: sekme açılınca ikinci istek yok.
   const q = useQuery({ queryKey: ['trio-neighbors', service, since], queryFn: () => api.serviceNeighbors(service, since),
     enabled: live && windowSec <= NEIGHBORS_CAP_S, staleTime: 60_000, retry: 1, placeholderData: undefined });
+  if (live && isUnread(q)) return <span className="trio-sech__s" data-testid="callers">{tf('readErr.parts', lang, { list: s('fail.callers') })}</span>;
   const c = live ? callerSummary(q.data, service) : null;
   if (!c) return null;
   const scope = [env && s('callers.allEnvs'), cluster && s('callers.allClusters')].filter(Boolean).join(', ');
