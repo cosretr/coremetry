@@ -477,15 +477,26 @@ func (c MLConfig) ConfigHash() string {
 // GetMLConfig — kayıtlı blob ya da varsayılan (CH hatasında varsayılan =
 // kapalı: geçici kesinti ES'e sorgu açmaz).
 func (s *Store) GetMLConfig(ctx context.Context) MLConfig {
+	c, _ := s.ReadMLConfig(ctx)
+	return c
+}
+
+// ReadMLConfig — GetMLConfig'in okuma hatasını SÖYLEYEN hâli. Ayar formu bunu kullanır:
+// okunamayan ayar varsayılan gibi gösterilip kaydedilirse kayıtlının üstüne
+// yazılırdı. Hatada değer yine yumuşak düşüş değeridir.
+func (s *Store) ReadMLConfig(ctx context.Context) (MLConfig, error) {
 	raw, err := s.GetSetting(ctx, mlSettingsKey)
-	if err != nil || len(raw) == 0 {
-		return DefaultMLConfig()
+	if err != nil {
+		return DefaultMLConfig(), err
+	}
+	if len(raw) == 0 {
+		return DefaultMLConfig(), nil
 	}
 	var c MLConfig
 	if err := json.Unmarshal(raw, &c); err != nil {
-		return DefaultMLConfig()
+		return DefaultMLConfig(), nil
 	}
-	return NormalizeMLConfig(c)
+	return NormalizeMLConfig(c), nil
 }
 
 // SaveMLConfig — admin PUT; çağıran audit düşer (eski/yeni).

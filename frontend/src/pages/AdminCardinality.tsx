@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Spinner, Empty } from '@/components/Spinner';
+import { QueryError, QueryErrorInline } from '@/components/QueryError';
 import { useAuth } from '@/components/AuthProvider';
 import { Button, Card, Badge, Stack, Row } from '@/components/ui';
 import { useCardinality, useSystemStats, keys } from '@/lib/queries';
@@ -59,6 +60,8 @@ export default function AdminCardinalityPage() {
       ? null
       : cardinalityQ.data;
 
+  const unread = (section: string) => data?.failed?.includes(section) ?? false;
+
   if (!user) return null;
   if (user.role !== 'admin') {
     return (
@@ -89,9 +92,7 @@ export default function AdminCardinalityPage() {
 
         {data === undefined && <Spinner />}
         {data === null && (
-          <Empty icon="!" title="Failed to load cardinality report">
-            Check that ClickHouse is reachable and that you have admin access.
-          </Empty>
+          <QueryError error={cardinalityQ.error} noRange onRetry={() => { void cardinalityQ.refetch(); }} />
         )}
         {data && (
           <Stack gap={4}>
@@ -108,18 +109,16 @@ export default function AdminCardinalityPage() {
               <Card style={{ flex: '1 1 380px', minWidth: 0 }}
                     header={<>Top services by 24h spans</>}>
                 {/* Defensive `?? []` everywhere — Go marshals
-                    a nil slice as JSON null, so when one of
-                    the four sub-queries silently fails (e.g.
-                    the uniqExact attribute scan times out
-                    on a billion-span tenant), the field on
-                    the response is `null` rather than `[]`,
-                    and `.length` on that crashes the page. */}
-                <TopRowList rows={data.services ?? []} unit="spans" />
+                    a nil slice as JSON null. A sub-query that
+                    failed (e.g. the uniqExact attribute scan
+                    timed out) is named in `data.failed`: that
+                    table says so instead of "no data". */}
+                {unread('services') ? <QueryErrorInline /> : <TopRowList rows={data.services ?? []} unit="spans" />}
               </Card>
 
               <Card style={{ flex: '1 1 380px', minWidth: 0 }}
                     header={<>Top metrics by 24h points</>}>
-                <TopRowList rows={data.metrics ?? []} unit="points" />
+                {unread('metrics') ? <QueryErrorInline /> : <TopRowList rows={data.metrics ?? []} unit="points" />}
               </Card>
             </Row>
 
@@ -129,11 +128,11 @@ export default function AdminCardinalityPage() {
                 — sampled from the last 100k spans of the most recent hour. High counts here = unbounded labels (user IDs, raw URLs, request IDs); the worst storage offenders.
               </span>
             </>}>
-              <AttrKeyTable rows={data.attrKeys ?? []} />
+              {unread('attrKeys') ? <QueryErrorInline /> : <AttrKeyTable rows={data.attrKeys ?? []} />}
             </Card>
 
             <Card header={<>Top columns by compressed bytes</>}>
-              <ColumnTable rows={data.columns ?? []} />
+              {unread('columns') ? <QueryErrorInline /> : <ColumnTable rows={data.columns ?? []} />}
             </Card>
           </Stack>
         )}
@@ -263,9 +262,11 @@ function FinOpsPanel({ services }: {
   if (!stats) {
     return (
       <Card header={<>Cost forecast</>}>
-        <div style={{ fontSize: 12, color: 'var(--text3)' }}>
-          Loading ingest + storage stats…
-        </div>
+        {sysQ.isError ? <QueryErrorInline onRetry={() => { void sysQ.refetch(); }} /> : (
+          <div style={{ fontSize: 12, color: 'var(--text3)' }}>
+            Loading ingest + storage stats…
+          </div>
+        )}
       </Card>
     );
   }

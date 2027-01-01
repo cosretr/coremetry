@@ -11,7 +11,7 @@ import { CheckboxField, Field } from '@/components/coremetry/Field';
 import { ActionRow } from '@/components/coremetry/ActionRow';
 import { api } from '@/lib/api';
 import type { AITurnLimits } from '@/lib/types';
-import { FlashBox, SectionTitle, humanize } from './shared';
+import { FlashBox, SectionTitle, SettingsLoadError, humanize } from './shared';
 
 const CARD = 'mt-[18px] max-w-[640px] rounded-lg border border-(--border) bg-(--bg2) p-4';
 const INTRO = 'mb-2.5 text-[length:var(--fs-sm)] text-(--text2)';
@@ -34,13 +34,12 @@ export function AiTurnLimitsPanel() {
   const [flash, setFlash] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   // Okuma React Query'den (effectFetch ratchet); form sunucu değeriyle bir kez dolar.
   const q = useQuery({ queryKey: ['settings', 'ai-turn-limits'], queryFn: () => api.aiTurnLimits(), retry: false });
-  const loaded = q.isFetched;
+  const loaded = !!q.data; // isFetched okuma düşünce de true: Kaydet boş formu yazardı
 
   const apply = (c: AITurnLimits) => {
     setHour(String(c.perHour)); setDay(String(c.perDay)); setDisabled(!!c.disabled); setExempt(!!c.exemptAdmins);
   };
   useEffect(() => { if (q.data) apply(q.data); }, [q.data]);
-  useEffect(() => { if (q.error) setFlash({ kind: 'err', text: humanize(q.error) }); }, [q.error]);
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -60,6 +59,7 @@ export function AiTurnLimitsPanel() {
   };
 
   const off = !loaded || busy;
+  if (q.isError && !q.data) return <div className={CARD}><SettingsLoadError error={humanize(q.error)} onRetry={() => { void q.refetch(); }} /></div>;
   return (
     <form onSubmit={save} className={CARD}>
       <SectionTitle>CoSRE tur sınırı</SectionTitle>

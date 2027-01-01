@@ -10,6 +10,7 @@ import { useSqlSchema } from '@/lib/queries';
 import type { SQLResult, SchemaTable } from '@/lib/types';
 import { getRaw, setRaw, getItem, setItem, STORAGE_KEYS } from '@/lib/storage';
 import { uiT } from '@/lib/i18n';
+import { QueryErrorInline } from '@/components/QueryError';
 
 // Embedded SQL playground — admin-only ad-hoc CH query interface.
 // Three layers of defence (server allow-list, server readonly=2,
@@ -153,12 +154,11 @@ export default function SQLPlaygroundPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
 
-  // Schema browser — undefined while loading (Spinner), [] on fetch
-  // failure (renders the "no schema" hint), gated on isAdmin like
-  // the old manual fetch.
+  // Schema browser — undefined while loading (Spinner), null on fetch
+  // failure (error + retry, never "no tables"), gated on isAdmin.
   const schemaQ = useSqlSchema(isAdmin);
-  const schema: SchemaTable[] | undefined =
-    !isAdmin || schemaQ.isPending ? undefined : schemaQ.isError ? [] : schemaQ.data;
+  const schema: SchemaTable[] | null | undefined =
+    !isAdmin || schemaQ.isPending ? undefined : schemaQ.isError ? null : schemaQ.data;
   const [openTables, setOpenTables] = useState<Set<string>>(new Set());
 
   const [backend, setBackend] = useState<Backend>(() => {
@@ -302,6 +302,7 @@ export default function SQLPlaygroundPage() {
             Schema
           </div>
           {schema === undefined && <Spinner />}
+          {schema === null && <QueryErrorInline onRetry={() => { void schemaQ.refetch(); }} />}
           {schema && schema.length === 0 && (
             <div style={{ fontSize: 11, color: 'var(--text3)' }}>
               No tables visible to this user.

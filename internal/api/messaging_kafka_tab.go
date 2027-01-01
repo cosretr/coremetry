@@ -538,7 +538,8 @@ func (s *Server) kafkaPageScope(r *http.Request, src metricSource, p messagingCl
 		if err != nil {
 			return nil, err
 		}
-		return resolveKafkaServiceScope(ctx, src, p, callers), nil
+		sc := resolveKafkaServiceScope(ctx, src, p, callers)
+		return sectionsBody(sc, sc.Failed), nil
 	})
 	if err != nil {
 		return kafkaServiceScope{}, err

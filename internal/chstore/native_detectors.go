@@ -76,15 +76,26 @@ func NormalizeNativeDetectors(c NativeDetectorsConfig) NativeDetectorsConfig {
 func (c NativeDetectorsConfig) On(name string) bool { return c.Detectors[name] }
 
 func (s *Store) GetNativeDetectors(ctx context.Context) NativeDetectorsConfig {
+	c, _ := s.ReadNativeDetectors(ctx)
+	return c
+}
+
+// ReadNativeDetectors — GetNativeDetectors'in okuma hatasını SÖYLEYEN hâli. Ayar formu bunu kullanır:
+// okunamayan ayar varsayılan gibi gösterilip kaydedilirse kayıtlının üstüne
+// yazılırdı. Hatada değer yine yumuşak düşüş değeridir.
+func (s *Store) ReadNativeDetectors(ctx context.Context) (NativeDetectorsConfig, error) {
 	raw, err := s.GetSetting(ctx, nativeDetectorsKey)
-	if err != nil || len(raw) == 0 {
-		return DefaultNativeDetectors()
+	if err != nil {
+		return DefaultNativeDetectors(), err
+	}
+	if len(raw) == 0 {
+		return DefaultNativeDetectors(), nil
 	}
 	var c NativeDetectorsConfig
 	if err := json.Unmarshal(raw, &c); err != nil {
-		return DefaultNativeDetectors()
+		return DefaultNativeDetectors(), nil
 	}
-	return NormalizeNativeDetectors(c)
+	return NormalizeNativeDetectors(c), nil
 }
 
 // SaveNativeDetectors — admin PUT; çağıran audit düşer (eski/yeni). Önbelleği düşürür.

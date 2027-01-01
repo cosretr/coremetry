@@ -62,9 +62,10 @@ describe('Settings okuma kapısı (v0.9.938)', () => {
       // Kapı, spinner'ın ÖNÜNDE olmalı: sonrasında olsaydı hata hâlinde
       // sonsuz spinner kazanırdı. İki yazılış var — `loaded` bayraklı
       // sekizli ve LdapTab'in `!cfg` biçimi (v0.9.1043).
+      // 2027-01-01 — üçüncü yazılış: değer state'i (`if (s === undefined)`).
       const spinnerGate = src.includes('if (!loaded)')
         ? src.indexOf('if (!loaded)')
-        : src.indexOf('if (!cfg) return <Spinner');
+        : src.search(/if \((!cfg|\w+ === undefined)\) return <Spinner/);
       expect(spinnerGate, `${f}: spinner kapısı bulunamadı`).toBeGreaterThan(-1);
       expect(src.indexOf('if (loadErr)'),
         `${f}: hata kapısı spinner'dan SONRA — hata hâlinde sonsuz spinner`)

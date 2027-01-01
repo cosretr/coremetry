@@ -2,13 +2,13 @@
 // (saved_views page='ai-chat') saklama süresi; AiBudgetPanel kalıbı: kendi
 // GET/PUT'u, kutu boş = varsayılan 90, 0 = süpürme kapalı. Worker saatte bir
 // süpürür (leader kilidi), silinen sayı sunucu logunda.
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { uiT } from '@/lib/i18n';
 import { Button } from '@/components/shadcn/button';
 import { Field } from '@/components/coremetry/Field';
 import { ActionRow } from '@/components/coremetry/ActionRow';
 import { api } from '@/lib/api';
-import { FlashBox, SectionTitle, humanize } from './shared';
+import { FlashBox, SectionTitle, SettingsLoadError, humanize, useSettingsLoad } from './shared';
 import { retentionSummaryTR, retentionToForm, retentionToWire } from './aiChatRetention';
 
 
@@ -18,17 +18,12 @@ const INTRO = 'mb-2.5 text-[length:var(--fs-sm)] text-(--text2)';
 
 export function AiChatRetentionPanel() {
   const [form, setForm] = useState('');
-  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    api.aiChatRetention()
-      .then(c => { if (!cancelled) { setForm(retentionToForm(c)); setLoaded(true); } })
-      .catch(e => { if (!cancelled) { setFlash({ kind: 'err', text: humanize(e) }); setLoaded(true); } });
-    return () => { cancelled = true; };
-  }, []);
+  // Okunamayan ayar formu AÇMAZ: eskiden hata "yüklendi" sayılıyor, Kaydet boş
+  // değerleri kayıtlı ayarın üstüne yazabiliyordu.
+  const { loaded, error: loadErr, retry } = useSettingsLoad(() => api.aiChatRetention(), c => setForm(retentionToForm(c)));
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -45,6 +40,8 @@ export function AiChatRetentionPanel() {
       setBusy(false);
     }
   };
+
+  if (loadErr) return <div className={CARD}><SettingsLoadError error={loadErr} onRetry={retry} /></div>;
 
   return (
     <form onSubmit={save} className={CARD}>

@@ -42,10 +42,11 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"log"
 	"math"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -185,10 +186,13 @@ type messagingClientsResponse struct {
 	// v0.10.609 — span'de görünmeyip topic etiketli metrikten keşfedilen
 	// servisler (Producers/Consumers bunları da içerir). ScopeTruncated:
 	// birleşim msgScopeServiceCap'e kırpıldı (sorgu uzunluğu).
-	DiscoveredProducers []string                    `json:"discoveredProducers,omitempty"`
-	DiscoveredConsumers []string                    `json:"discoveredConsumers,omitempty"`
-	ScopeTruncated      bool                        `json:"scopeTruncated,omitempty"`
-	Blocks              map[string]kafkaMetricBlock `json:"blocks"`
+	DiscoveredProducers []string `json:"discoveredProducers,omitempty"`
+	DiscoveredConsumers []string `json:"discoveredConsumers,omitempty"`
+	ScopeTruncated      bool     `json:"scopeTruncated,omitempty"`
+	// ScopeFailed — metrikten servis keşfi okunamayan taraf: producers |
+	// consumers (kafkaServiceScope.Failed). Kapsam eksik olabilir.
+	ScopeFailed []string                    `json:"scopeFailed,omitempty"`
+	Blocks      map[string]kafkaMetricBlock `json:"blocks"`
 	// v0.10.1097 — yalnız set=clients (messaging_kafka_tab.go): etiket keşfi,
 	// UYGULANAN süzgeç, görünüm, sorgu adımı, bağlantı paneli.
 	Labels      *kafkaTabLabels   `json:"labels,omitempty"`
@@ -239,24 +243,23 @@ func mergeKafkaScope(span, discovered []string, cap int) (all, added []string, t
 }
 
 // discoverKafkaServices — v0.10.609: topic etiketli metrikten servis keşfi
-// (vmetrics.KafkaDiscoverFilter). Hata = boş küme + log (keşif yardımcıdır,
-// cevabı düşürmez); GroupKey[0] = service.name (GroupBy ile hizalı).
-func discoverKafkaServices(ctx context.Context, src metricSource, side, topic string, from, to time.Time, env string) []string {
+// (vmetrics.KafkaDiscoverFilter). Hata çağırana döner: okunamayan keşif
+// "servisi yok" sayılmaz; GroupKey[0] = service.name (GroupBy ile hizalı).
+func discoverKafkaServices(ctx context.Context, src metricSource, side, topic string, from, to time.Time, env string) ([]string, error) {
 	m, ok := vmetrics.KafkaDiscoveryMetric(side)
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	f, err := vmetrics.KafkaDiscoverFilter(m, topic, from, to)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	if env != "" {
 		f = withEnvFilter(f, env, src)
 	}
 	series, err := src.QueryMetric(ctx, f)
 	if err != nil {
-		log.Printf("[messaging] %s keşfi (%s): %v", side, topic, err)
-		return nil
+		return nil, err
 	}
 	seen := map[string]bool{}
 	out := []string{}
@@ -272,7 +275,7 @@ func discoverKafkaServices(ctx context.Context, src metricSource, side, topic st
 		out = append(out, name)
 	}
 	sort.Strings(out)
-	return out
+	return out, nil
 }
 
 type serviceKafkaClientsResponse struct {
@@ -315,6 +318,22 @@ func kafkaSortedSet(m map[string]bool) []string {
 	return out
 }
 
+func kafkaEmptyScope(side string) string {
+	return "kapsam boş: span tarafında da topic etiketli metrikte de " + side + " servisi yok"
+}
+
+// markUnreadKafkaScope — SAF: keşfi okunamayan tarafta "servisi yok" denmez.
+func markUnreadKafkaScope(blocks map[string]kafkaMetricBlock, sc kafkaServiceScope) {
+	for k, b := range blocks {
+		for _, side := range []string{"producer", "consumer"} {
+			if b.Error == kafkaEmptyScope(side) && sc.failed(side) {
+				b.Error = side + " servisleri okunamadı"
+				blocks[k] = b
+			}
+		}
+	}
+}
+
 // runKafkaQuestions — soruları seam'e sınırlı paralellikle sorar. scope nil
 // dönerse soru atlanır (kapsam boş), blok bunu Error ile söyler.
 func runKafkaQuestions(ctx context.Context, src metricSource, qs []vmetrics.KafkaQuestion, env string,
@@ -338,7 +357,7 @@ func runKafkaQuestions(ctx context.Context, src metricSource, qs []vmetrics.Kafk
 		b.Unit, b.Kind, b.Agg = m.Unit, m.Kind, m.Agg
 		sc := scopeFor(m)
 		if sc == nil {
-			b.Error = "kapsam boş: span tarafında da topic etiketli metrikte de " + m.Side + " servisi yok"
+			b.Error = kafkaEmptyScope(m.Side)
 			blocks[i] = b
 			continue
 		}
@@ -407,7 +426,13 @@ type kafkaServiceScope struct {
 	DiscoveredProducers []string `json:"discoveredProducers"`
 	DiscoveredConsumers []string `json:"discoveredConsumers"`
 	Truncated           bool     `json:"truncated"`
+	// Failed — keşfi okunamayan taraf: producers | consumers. Liste yalnız
+	// span'dan gelir, metrikten bulunacak servisler eksik olabilir.
+	Failed []string `json:"failed,omitempty"`
 }
+
+// failed — bu tarafın keşfi okunamadı mı?
+func (sc kafkaServiceScope) failed(side string) bool { return slices.Contains(sc.Failed, side+"s") }
 
 // resolveKafkaServiceScope — SAF (kaynak arayüz + caller listesi).
 // v0.10.609 — kapsam = span ∪ topic etiketli metrikten keşif (operatör-
@@ -418,10 +443,14 @@ func resolveKafkaServiceScope(ctx context.Context, src metricSource, p messaging
 	spanP, spanC := splitCallerRoles(callers)
 	var sc kafkaServiceScope
 	var truncP, truncC bool
-	sc.Producers, sc.DiscoveredProducers, truncP = mergeKafkaScope(spanP,
-		discoverKafkaServices(ctx, src, "producer", p.Destination, p.From, p.To, p.Env), msgScopeServiceCap)
-	sc.Consumers, sc.DiscoveredConsumers, truncC = mergeKafkaScope(spanC,
-		discoverKafkaServices(ctx, src, "consumer", p.Destination, p.From, p.To, p.Env), msgScopeServiceCap)
+	fails := newReadFailures("messaging")
+	foundP, err := discoverKafkaServices(ctx, src, "producer", p.Destination, p.From, p.To, p.Env)
+	fails.note("producers", err)
+	foundC, err := discoverKafkaServices(ctx, src, "consumer", p.Destination, p.From, p.To, p.Env)
+	fails.note("consumers", err)
+	sc.Producers, sc.DiscoveredProducers, truncP = mergeKafkaScope(spanP, foundP, msgScopeServiceCap)
+	sc.Consumers, sc.DiscoveredConsumers, truncC = mergeKafkaScope(spanC, foundC, msgScopeServiceCap)
+	sc.Failed = fails.list()
 	sc.Truncated = truncP || truncC
 	return sc
 }
@@ -458,6 +487,7 @@ func buildMessagingClients(ctx context.Context, src metricSource, p messagingCli
 	resp.Producers, resp.Consumers = sc.Producers, sc.Consumers
 	resp.DiscoveredProducers, resp.DiscoveredConsumers = sc.DiscoveredProducers, sc.DiscoveredConsumers
 	resp.ScopeTruncated = sc.Truncated
+	resp.ScopeFailed = sc.Failed
 	if len(resp.DiscoveredProducers) > 0 || len(resp.DiscoveredConsumers) > 0 {
 		caveat += fmt.Sprintf(" Kapsama topic etiketli metrikten keşfedilen %d üretici / %d tüketici eklendi (span'de görünmüyorlar).",
 			len(resp.DiscoveredProducers), len(resp.DiscoveredConsumers))
@@ -466,6 +496,9 @@ func buildMessagingClients(ctx context.Context, src metricSource, p messagingCli
 		caveat += fmt.Sprintf(" Kapsam ilk %d servisle sınırlı (sorgu uzunluğu).", msgScopeServiceCap)
 	}
 	if len(resp.Producers) == 0 && len(resp.Consumers) == 0 {
+		if len(sc.Failed) > 0 { // "servis yok" diyemeyiz: keşif okunamadı
+			return resp, errors.New("kafka service discovery could not be read")
+		}
 		resp.Note = kafkaClientsNote(resp.Source, false, false, "span tarafında da topic etiketli metrikte de bu topic için üretici/tüketici görülmedi; metrik sorgusu atılmadı.", caveat)
 		resp.NoteMsg = serverTextMsg(resp.Note)
 		return resp, nil
@@ -503,6 +536,7 @@ func buildMessagingClients(ctx context.Context, src metricSource, p messagingCli
 			From: p.From, To: p.To, MaxDataPoints: p.Mdp}
 	}
 	blocks, available, envAmbiguous := runKafkaQuestions(ctx, src, qs, p.Env, scopeFor)
+	markUnreadKafkaScope(blocks, sc)
 	if tab != nil {
 		// Bağlantı paneli KATLAMADAN önce: pod görünümünde blokların ham pod
 		// serilerini okur ("aktif pod" katlanan pod'ları da saymalı).
@@ -647,7 +681,11 @@ func (s *Server) getMessagingClients(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, err
 		}
-		return buildMessagingClients(ctx, src, p, callers)
+		resp, err := buildMessagingClients(ctx, src, p, callers)
+		if err != nil {
+			return nil, err
+		}
+		return sectionsBody(resp, resp.ScopeFailed), nil
 	})
 }
 

@@ -2,8 +2,8 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"net/url"
 	"sort"
@@ -27,7 +27,7 @@ import (
 // Beş kaynak paralel goroutine'de, her biri BEST-EFFORT (bundle sözleşmesi:
 // tek kaynak hatası şeridi düşürmez, eksik kaynak items'a girmez).
 // Değişiklik kaynakları (deploy + rollout) eksikse yanıt bunu söyler
-// (2026-12-31): changesPending = deploy okuması arka planda sürüyor, birazdan
+// (2026-12-31): changesPending = deploy ya da rollout okuması arka planda sürüyor, birazdan
 // yeniden sorulmalı; changesFailed = biri okunamadı.
 
 // AnnotationItem — şeridin tek olay modeli (beş marker mekanizmasının
@@ -46,6 +46,10 @@ type AnnotationItem struct {
 }
 
 const annotationCap = 500
+
+// changesGrace — deploy / rollout okuması bu kadar beklenir: hazır özetten okunan
+// liste ilk yanıtta gelir, ham taramaya düşen okuma sayfayı tutmaz.
+const changesGrace = 1500 * time.Millisecond
 
 // v0.10.247 — kayıt route_registry.go defteri üzerinden (api.go satırı kaldırıldı).
 func init() {
@@ -67,25 +71,39 @@ func (s *Server) getAnnotations(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// v0.10.984 — rollout kaynağı anahtarda (source=v2: rollout_events satırları).
-	key := fmt.Sprintf("annotations:v2:svc=%s:src=%s:w=%s", service, s.serviceRolloutsSrc(), cacheBucket(from, to))
+	// partial=1: çağıran changesPending görünce yeniden sorar; hazır satırlar
+	// beklemeden döner. Sormayan çağıranlar rollout okumasını sonuna dek bekler.
+	partial := q.Get("partial") == "1"
+	rolloutWait := deployFillBudget
+	if partial {
+		rolloutWait = changesGrace
+	}
+	key := fmt.Sprintf("annotations:v2:svc=%s:src=%s:w=%s:p=%t", service, s.serviceRolloutsSrc(), cacheBucket(from, to), partial)
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
 		type src struct {
 			items           []AnnotationItem
 			pending, failed bool
 		}
+		fails := newReadFailures("annotations")
 		results := make([]src, 4)
 		done := make(chan int, 4)
 
 		// (a) deploys + rollouts — mevcut okumalar.
 		go func() {
-			deps, st := s.serviceDeploysWithState(ctx, service, from, to, q.Get("refresh") == "1")
-			res, err := s.serviceRolloutsFor(ctx, service, from, to)
-			if err != nil {
-				log.Printf("[annotations] rollouts %s: %v", service, err)
-			}
+			retry := q.Get("refresh") == "1"
+			var deps []chstore.Deploy
+			var dst deploysState
+			dep := make(chan struct{})
+			go func() {
+				defer close(dep)
+				deps, dst = s.serviceDeploysWithState(ctx, service, from, to, retry, changesGrace)
+			}()
+			res, rst := s.serviceRolloutsWithState(ctx, service, from, to, retry, rolloutWait)
+			<-dep
 			results[0] = src{
 				items:   changeAnnotations(service, deps, res),
-				pending: st == deploysPending, failed: st == deploysFailed || err != nil,
+				pending: dst == deploysPending || rst == deploysPending,
+				failed:  dst == deploysFailed || rst == deploysFailed,
 			}
 			done <- 0
 		}()
@@ -93,7 +111,7 @@ func (s *Server) getAnnotations(w http.ResponseWriter, r *http.Request) {
 		// (b) alarm tetik/çözülme — yeni pencere okuması (çözülmüşler dahil).
 		go func() {
 			var its []AnnotationItem
-			if probs, err := s.store.ListProblemWindowEvents(ctx, service, from, to); err == nil {
+			if probs, err := s.store.ListProblemWindowEvents(ctx, service, from, to); !fails.note("problems", err) {
 				for _, p := range probs {
 					title := p.RuleName
 					if title == "" {
@@ -131,7 +149,8 @@ func (s *Server) getAnnotations(w http.ResponseWriter, r *http.Request) {
 				f.Services = []string{service}
 			}
 			// v0.10.2081 — ML olayları da (chstore.ListAnomalyFeed).
-			if evs, err := s.store.ListAnomalyFeed(ctx, f); err == nil {
+			evs, err := s.store.ListAnomalyFeedStrict(ctx, f)
+			if !fails.note("anomalies", err) || errors.Is(err, chstore.ErrAnomalyFeedPartial) {
 				for _, e := range evs {
 					its = append(its, anomalyAnnotation(e))
 				}
@@ -146,7 +165,7 @@ func (s *Server) getAnnotations(w http.ResponseWriter, r *http.Request) {
 			var its []AnnotationItem
 			if evs, err := s.store.ListEvents(ctx, chstore.EventFilter{
 				From: from, To: to, Limit: annotationCap,
-			}); err == nil {
+			}); !fails.note("events", err) {
 				for _, e := range evs {
 					if service != "" && e.Service != "" && e.Service != service {
 						continue
@@ -175,17 +194,22 @@ func (s *Server) getAnnotations(w http.ResponseWriter, r *http.Request) {
 			items = items[:annotationCap]
 			truncated = true
 		}
-		return annotationsBody(items, truncated, results[0].pending, results[0].failed), nil
+		return annotationsBody(items, truncated, results[0].pending, results[0].failed, fails.list()), nil
 	})
 }
 
 // annotationsBody — SAF: yanıt gövdesi. Deploy okuması sürerken önbelleğe
 // yazılmaz: yoksa sonraki istek 30 sn boyunca deploysuz yanıtı alırdı. Hatalı
 // yanıt yazılır (ağır rollout sorgusu her istekte yinelenmesin); refresh=1 aşar.
-func annotationsBody(items []AnnotationItem, truncated, pending, failed bool) any {
+//
+// unread — okunamayan öteki kaynaklar: "problems" | "anomalies" | "events".
+func annotationsBody(items []AnnotationItem, truncated, pending, failed bool, unread []string) any {
 	body := map[string]any{"items": items, "truncated": truncated}
 	if failed {
 		body["changesFailed"] = true
+	}
+	if len(unread) > 0 {
+		body["failed"] = unread
 	}
 	if pending {
 		body["changesPending"] = true

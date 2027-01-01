@@ -316,7 +316,7 @@ func TestExplainRegistryChatSharesButtonCache(t *testing.T) {
 			if c.ask.Subject != "" && meta.Subject != c.ask.Subject {
 				t.Fatalf("künye kodeği %q, niyet %q", meta.Subject, c.ask.Subject)
 			}
-			if c.kind == "runbook" && meta.Note != runbookSimilarNote(1) {
+			if c.kind == "runbook" && meta.Note != runbookSimilarNote(1, nil) {
 				t.Fatalf("runbook notu %q", meta.Note)
 			}
 			if _, has := ans["open"]; has {

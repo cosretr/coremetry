@@ -106,7 +106,7 @@ describe('TeamRoutingTab — boş hâl tablonun içinde (P-2)', () => {
     h.contacts.mockRejectedValue(new Error('HTTP 500'));
     const el = await mount();
     expect(routingTable(el)).toBeUndefined();
-    expect(el.textContent).toContain('Failed to load team routing settings');
+    expect(el.textContent).toContain('HTTP 500');
   });
 
   it('katalog yükleniyor (kayıtlı adres yok): tablonun içinde yükleniyor satırı, "Katalogda takım yok" DEĞİL', async () => {

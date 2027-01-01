@@ -16,7 +16,7 @@ import { CheckboxField, Field, SelectField, TextareaField } from '@/components/c
 import { ActionRow } from '@/components/coremetry/ActionRow';
 import { api } from '@/lib/api';
 import type { IngestSampling, IngestSamplingStored } from '@/lib/types';
-import { FlashBox, SectionTitle, humanize } from './shared';
+import { FlashBox, SectionTitle, SettingsLoadError, humanize } from './shared';
 import { SamplingRuleShadowSection } from './SamplingRuleShadowSection';
 import { FALLBACK_RULES, HASH_RULES, POLICY_RULES, impliedFactor, parseSamplingRules, withShares } from './samplingWeight';
 
@@ -68,11 +68,18 @@ export function SamplingWeightPanel() {
     try { setStored(await api.ingestSamplingStored(300)); } catch (err) { setFlash({ kind: 'err', text: humanize(err) }); } finally { setStoredBusy(false); }
   };
 
-  const loaded = q.isFetched;
+  const loaded = !!q.data; // isFetched okuma düşünce de true: Kaydet "off" yazardı
   const off = !loaded || busy;
   const pod = q.data?.pod;
   const tally = withShares(pod?.tally ?? []);
   const storedRows = withShares(stored?.rows ?? []);
+
+  if (q.isError && !q.data) return (
+    <div className="mt-7 border-t border-(--border) pt-5">
+      <SectionTitle lang="en">Upstream sampling weight</SectionTitle>
+      <SettingsLoadError error={humanize(q.error)} onRetry={() => { void q.refetch(); }} />
+    </div>
+  );
 
   return (
     <form onSubmit={save} className="mt-7 border-t border-(--border) pt-5">

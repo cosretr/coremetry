@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -268,7 +269,7 @@ func TestBuildMessagingClients_DiscoversScopeFromTopicMetrics(t *testing.T) {
 		t.Fatalf("keşfedilen kapsamla blok hatasız olmalı: %q", b.Error)
 	}
 
-	// Keşif hatası: kapsam span'da kalır, cevap düşmez, tüketici bloğu dürüst "kapsam boş".
+	// Keşif hatası: kapsam span'da kalır, cevap düşmez, blok "okunamadı" der, boş demez.
 	src2 := &fakeEPSource{name: "vm", queryFn: func(f chstore.MetricQueryFilter) ([]chstore.SpanMetricSeries, error) {
 		if f.Name == "kafka.consumer.records_consumed_rate" || f.Name == "kafka.producer.record_send_rate" {
 			return nil, errors.New("vm down")
@@ -279,8 +280,14 @@ func TestBuildMessagingClients_DiscoversScopeFromTopicMetrics(t *testing.T) {
 	if err != nil || strings.Join(resp2.Producers, ",") != "producer-a" || len(resp2.Consumers) != 0 || len(resp2.DiscoveredProducers) != 0 {
 		t.Fatalf("keşif hatası kapsamı span'da bırakır: %+v %v", resp2, err)
 	}
-	if b := resp2.Blocks["consumer_connection_count"]; !strings.Contains(b.Error, "kapsam boş") || !strings.Contains(b.Error, "metrikte de") {
-		t.Fatalf("tüketici bloğu dürüst kapsam-boş demeli: %q", b.Error)
+	if b := resp2.Blocks["consumer_connection_count"]; !strings.Contains(b.Error, "okunamadı") || strings.Contains(b.Error, "kapsam boş") {
+		t.Fatalf("okunamayan kapsam boş sayılmaz: %q", b.Error)
+	}
+	if !slices.Contains(resp2.ScopeFailed, "consumers") || !slices.Contains(resp2.ScopeFailed, "producers") {
+		t.Fatalf("scopeFailed: %v", resp2.ScopeFailed)
+	}
+	if len(resp.ScopeFailed) != 0 {
+		t.Fatalf("okunan kapsam okunamadı denmez: %v", resp.ScopeFailed)
 	}
 }
 

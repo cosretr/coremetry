@@ -205,6 +205,8 @@ type ServiceTopologyResponse struct {
 	// cache-refresh broadcast). The UI shows a "N broadcast topics collapsed —
 	// show" affordance that flips ?broadcast=show. 0 when none / ?broadcast=show.
 	BroadcastCollapsed int `json:"broadcastCollapsed,omitempty"`
+	// Failed — okunamayan bölümler: "namespaces" | "problems" (sağlık boş kalır).
+	Failed []string `json:"failed,omitempty"`
 }
 
 // ServiceTopologyNode is one node in the service-level graph.
@@ -673,23 +675,11 @@ func (s *Server) getServiceTopology(w http.ResponseWriter, r *http.Request) {
 		// rendered. Soft-fail: a CH error on either lookup
 		// leaves nodes un-enriched but doesn't blank the
 		// diagram.
-		nsMap, _ := s.store.GetServiceNamespaces(ctx, time.Hour)
-		probMap, _ := s.openProblemCountsCached(ctx)
-		for i := range nodesOut {
-			if nodesOut[i].Kind != "service" {
-				continue
-			}
-			if ns, ok := nsMap[nodesOut[i].Name]; ok {
-				nodesOut[i].Namespace = ns
-			}
-			if p, ok := probMap[nodesOut[i].Name]; ok {
-				nodesOut[i].OpenCritical = p.Critical
-				nodesOut[i].OpenWarning = p.Warning
-				nodesOut[i].Health, nodesOut[i].HealthReason = problemHealth(p)
-			} else {
-				nodesOut[i].Health = "green"
-			}
-		}
+		fails := newReadFailures("topology")
+		nsMap, nsErr := s.store.GetServiceNamespaces(ctx, time.Hour)
+		fails.note("namespaces", nsErr)
+		probMap, probErr := s.openProblemCountsCached(ctx)
+		enrichTopologyNodes(nodesOut, nsMap, probMap, !fails.note("problems", probErr))
 		// Empty-window safety: nil edge slice marshals as JSON
 		// `null` which makes the SPA's `data.edges.forEach` crash.
 		// Same shape every call so the frontend can stay defensive-
@@ -697,7 +687,7 @@ func (s *Server) getServiceTopology(w http.ResponseWriter, r *http.Request) {
 		if edges == nil {
 			edges = []chstore.ServiceTopologyEdge{}
 		}
-		return ServiceTopologyResponse{
+		return fails.wrap(ServiceTopologyResponse{
 			Nodes:              nodesOut,
 			Edges:              edges,
 			From:               from.UnixNano(),
@@ -707,8 +697,30 @@ func (s *Server) getServiceTopology(w http.ResponseWriter, r *http.Request) {
 			Scoped:             scoped,
 			ScopeReason:        scopeReason,
 			BroadcastCollapsed: len(bcFanout),
-		}, nil
+			Failed:             fails.list(),
+		}), nil
 	})
+}
+
+// enrichTopologyNodes — SAF: servis düğümlerine namespace ve sağlık. Açık
+// Problem sayıları okunamadıysa (probsRead=false) sağlık BOŞ kalır; eskiden
+// haritadaki her servis yeşil çiziliyordu.
+func enrichTopologyNodes(nodes []ServiceTopologyNode, ns map[string]string, probs map[string]chstore.OpenProblemCounts, probsRead bool) {
+	for i := range nodes {
+		if nodes[i].Kind != "service" {
+			continue
+		}
+		if v, ok := ns[nodes[i].Name]; ok {
+			nodes[i].Namespace = v
+		}
+		if !probsRead {
+			continue
+		}
+		p := probs[nodes[i].Name]
+		nodes[i].OpenCritical = p.Critical
+		nodes[i].OpenWarning = p.Warning
+		nodes[i].Health, nodes[i].HealthReason = problemHealth(p)
+	}
 }
 
 // broadcastFanoutMin is the distinct-consumer count above which a queue topic
@@ -889,6 +901,8 @@ type FlowsResponse struct {
 	// v0.7.39 — total distinct flows in the window (the list is capped at
 	// ?top). >len(Flows) → the UI shows "showing N of M flows — raise top".
 	TotalFlows int `json:"totalFlows,omitempty"`
+	// Failed — okunamayan bölümler: "latency" (p99Ns 0 kalır) | "total".
+	Failed []string `json:"failed,omitempty"`
 }
 
 // getRootFlows surfaces the top business-level entry points by
@@ -916,6 +930,7 @@ func (s *Server) getRootFlows(w http.ResponseWriter, r *http.Request) {
 		// returned, so the cost is bounded by `top` regardless of
 		// span volume. Errors are non-fatal — the flow list is
 		// still useful without latency.
+		fails := newReadFailures("topology-flows")
 		if len(flows) > 0 {
 			sigs := make([]chstore.FlowSig, 0, len(flows))
 			for _, f := range flows {
@@ -924,7 +939,7 @@ func (s *Server) getRootFlows(w http.ResponseWriter, r *http.Request) {
 					RootOp:      f.RootOp,
 				})
 			}
-			if lat, err := s.store.ComputeFlowsLatencyP99(ctx, from, to, sigs); err == nil {
+			if lat, err := s.store.ComputeFlowsLatencyP99(ctx, from, to, sigs); !fails.note("latency", err) {
 				for i := range flows {
 					flows[i].P99Ns = lat[flows[i].RootService+"\x00"+flows[i].RootOp]
 				}
@@ -933,8 +948,9 @@ func (s *Server) getRootFlows(w http.ResponseWriter, r *http.Request) {
 		// v0.7.39 — total distinct flows in the window so the UI can show
 		// "showing N of M flows" and offer to raise ?top. Soft-fail: a count
 		// error just leaves TotalFlows 0 (no banner) rather than 500'ing.
-		total, _ := s.store.CountRootFlows(ctx, from, to)
-		return FlowsResponse{Flows: flows, From: from.UnixNano(), To: to.UnixNano(), TotalFlows: total}, nil
+		total, err := s.store.CountRootFlows(ctx, from, to)
+		fails.note("total", err)
+		return fails.wrap(FlowsResponse{Flows: flows, From: from.UnixNano(), To: to.UnixNano(), TotalFlows: total, Failed: fails.list()}), nil
 	})
 }
 

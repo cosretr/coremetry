@@ -226,6 +226,13 @@ describe('Login — form ve hata paneli', () => {
     expect(h.querySelector('[role="alert"]')?.textContent).toContain('Geçersiz kullanıcı adı veya parola');
   });
 
+  it('kullanıcı kaydı okunamadı → parola yanlış denmez', async () => {
+    m.login = vi.fn(() => Promise.reject(new Error('HTTP 503: account record unreadable, try again')));
+    const h = await mount();
+    await submit(h, 'a', 'b');
+    expect(h.querySelector('[role="alert"]')?.textContent).toBe('Your user record could not be read right now. Please try again shortly.');
+  });
+
   it('başka hata ham mesajla, ipucusuz', async () => {
     m.login = vi.fn(() => Promise.reject(new Error('HTTP 500')));
     const h = await mount();

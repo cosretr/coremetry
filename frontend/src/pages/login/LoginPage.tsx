@@ -104,7 +104,8 @@ export default function LoginPage() {
       const msg = err instanceof Error ? err.message : t('login.failed');
       setError(msg.includes('invalid credentials') || msg.includes('401')
         ? { text: msg, invalid: true }
-        : { text: msg });
+        // Parola doğru olabilir: kayıt okunamadı (ldap_user_row.go userUnreadMsg).
+        : { text: msg.includes('account record unreadable') ? t('login.unread') : msg });
     } finally {
       setBusy(false);
     }

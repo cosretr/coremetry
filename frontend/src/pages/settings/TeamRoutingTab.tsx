@@ -1,6 +1,6 @@
-import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
+import { useId, useMemo, useState, type FormEvent } from 'react';
 import { uiT } from '@/lib/i18n';
-import { Spinner, Empty } from '@/components/Spinner';
+import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/shadcn/table';
@@ -15,7 +15,7 @@ import { teamOptionsCI } from '@/lib/teamOptions';
 import type { TeamContacts } from '@/lib/types';
 import { notifyKindOptionsFor, normalizeKinds, toggleKind } from '@/lib/notifyKinds'; // v0.10.814
 import { useIncidentsEnabled } from '@/components/AuthProvider'; // v0.10.1828
-import { FlashBox, humanize } from './shared';
+import { FlashBox, SettingsLoadError, humanize, useSettingsLoad } from './shared';
 
 // Faz 2 dilim 1 R9 (shadcn): inline stil yok (Tailwind utility); coremetry/
 // Field ailesi, shadcn Button/Input/Table, StatusBadge, ActionRow. Alan
@@ -39,17 +39,13 @@ const BARE_INPUT = 'h-8 bg-field border-(--border-control) text-[length:var(--fs
 
 export function TeamRoutingTab() {
   const incidentsOn = useIncidentsEnabled(); // v0.10.1828
-  const [tc, setTc] = useState<TeamContacts | null | undefined>(undefined);
+  const [tc, setTc] = useState<TeamContacts | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [extraTeam, setExtraTeam] = useState('');
   const kindsLabelId = useId();
 
-  const load = () => {
-    setTc(undefined);
-    api.getTeamContacts().then(setTc).catch(() => setTc(null));
-  };
-  useEffect(load, []);
+  const { error: loadErr, retry } = useSettingsLoad(() => api.getTeamContacts(), setTc);
 
   // Catalog-known team names (owner + SRE, case-insensitive dedup).
   const catalogQ = useServicesMetadata();
@@ -77,8 +73,8 @@ export function TeamRoutingTab() {
     return out.sort((a, b) => a.localeCompare(b));
   }, [tc, catalogTeams]);
 
+  if (loadErr) return <SettingsLoadError error={loadErr} onRetry={retry} />;
   if (tc === undefined) return <Spinner />;
-  if (tc === null) return <Empty icon="⚠" title="Failed to load team routing settings" />;
 
   // v0.10.967 — sekmenin kapısı yalnız KAYITLI adres okumasını (tc) bekler;
   // satırların çoğunu veren katalog okuması (useServicesMetadata) ayrı. Katalog
@@ -268,15 +264,13 @@ export function TeamRoutingTab() {
 // büyük/küçük harf + Türkçe İ/ı duyarsızdır; buradaki yazım yalnız gösterim.
 export function TeamAliasesCard() {
   const confirm = useConfirm();
-  const [ta, setTa] = useState<import('@/lib/types').TeamAliases | null | undefined>(undefined);
+  const [ta, setTa] = useState<import('@/lib/types').TeamAliases | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [newAlias, setNewAlias] = useState('');
   const [newCanon, setNewCanon] = useState('');
 
-  useEffect(() => {
-    api.getTeamAliases().then(setTa).catch(() => setTa(null));
-  }, []);
+  const { error: loadErr, retry } = useSettingsLoad(() => api.getTeamAliases(), setTa);
 
   const save = async (next: Record<string, string>) => {
     setBusy(true); setMsg(null);
@@ -306,8 +300,7 @@ export function TeamAliasesCard() {
         <span className="ov-sub">LDAP adı ↔ telemetri adı — "dijitalsy" → "SY-Dijital Altyapı"</span>
       </div>
       <div className="ov-card-b">
-        {ta === undefined && <Spinner />}
-        {ta === null && <Empty icon="✗" title="Alias tablosu okunamadı" />}
+        {loadErr ? <SettingsLoadError error={loadErr} onRetry={retry} /> : ta === undefined && <Spinner />}
         {ta && (
           <>
             {Object.keys(ta.aliases).length === 0 && (

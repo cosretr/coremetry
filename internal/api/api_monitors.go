@@ -79,16 +79,19 @@ func (s *Server) listMonitors(w http.ResponseWriter, r *http.Request) {
 		log.Printf("[api] monitor stats: %v", err)
 		stats = map[string]chstore.MonitorStats{}
 	}
+	statsFailed := err != nil
 	// Combine definition + last status + 1h/24h rollups in the
 	// response so the list page renders without a per-row roundtrip.
 	type row struct {
 		chstore.Monitor
 		LastResult *chstore.MonitorResult `json:"lastResult,omitempty"`
 		Stats      *chstore.MonitorStats  `json:"stats,omitempty"`
+		// StatsFailed — 1h/24h özeti okunamadı (yanıt düz dizi: işaret satırda).
+		StatsFailed bool `json:"statsFailed,omitempty"`
 	}
 	out := make([]row, 0, len(monitors))
 	for _, m := range monitors {
-		r := row{Monitor: m}
+		r := row{Monitor: m, StatsFailed: statsFailed}
 		if lr, ok := last[m.ID]; ok {
 			r.LastResult = &lr
 		}

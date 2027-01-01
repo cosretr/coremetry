@@ -101,15 +101,26 @@ type traceRootDefBlob struct {
 
 // GetTraceRootDefSetting — KAYITLI tanım (system_settings). Yok/bozuk → strict.
 func (s *Store) GetTraceRootDefSetting(ctx context.Context) TraceRootDef {
+	c, _ := s.ReadTraceRootDefSetting(ctx)
+	return c
+}
+
+// ReadTraceRootDefSetting — GetTraceRootDefSetting'in okuma hatasını SÖYLEYEN hâli. Ayar formu bunu kullanır:
+// okunamayan ayar varsayılan gibi gösterilip kaydedilirse kayıtlının üstüne
+// yazılırdı. Hatada değer yine yumuşak düşüş değeridir.
+func (s *Store) ReadTraceRootDefSetting(ctx context.Context) (TraceRootDef, error) {
 	raw, err := s.GetSetting(ctx, traceRootDefKey)
-	if err != nil || len(raw) == 0 {
-		return TraceRootDefStrict
+	if err != nil {
+		return TraceRootDefStrict, err
+	}
+	if len(raw) == 0 {
+		return TraceRootDefStrict, nil
 	}
 	var b traceRootDefBlob
 	if err := json.Unmarshal(raw, &b); err != nil {
-		return TraceRootDefStrict
+		return TraceRootDefStrict, nil
 	}
-	return ParseTraceRootDef(b.Def)
+	return ParseTraceRootDef(b.Def), nil
 }
 
 // SaveTraceRootDefSetting — system_settings'e yazar. Yeni şema YOK.

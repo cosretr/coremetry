@@ -175,7 +175,14 @@ type endpointDetailPayload struct {
 	// ServiceProblems (EP-11) — the service's open problems; nil when none
 	// or when the counts could not be read.
 	ServiceProblems *endpointServiceProblems `json:"serviceProblems,omitempty"`
+	// Failed — sections whose read failed: histogram | status | exceptions |
+	// failingTraces | exemplars | problems. An empty section that is not
+	// listed here really is empty.
+	Failed []string `json:"failed,omitempty"`
 }
+
+// endpointDetailSections — reads behind getEndpointDetail; all failed → error.
+const endpointDetailSections = 6
 
 // getEndpointDetail serves GET /api/endpoints/detail —
 //
@@ -216,7 +223,8 @@ func (s *Server) getEndpointDetail(w http.ResponseWriter, r *http.Request) {
 		// tolerance — a failed section stays nil, the rest ship. The
 		// ctx guard stops the chain when the client is gone / the
 		// request deadline hit, so five reads can't outlive one budget.
-		if hm, err := s.store.EndpointLatencyHistogram(ctx, eq); err == nil && hm != nil {
+		fails := newReadFailures("endpoint-detail")
+		if hm, err := s.store.EndpointLatencyHistogram(ctx, eq); !fails.note("histogram", err) && hm != nil {
 			bins, counts := chstore.CollapseLatencyHistogram(hm)
 			if len(bins) > 0 {
 				out.Histogram = &endpointHistogram{
@@ -227,36 +235,41 @@ func (s *Server) getEndpointDetail(w http.ResponseWriter, r *http.Request) {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		if st, err := s.store.EndpointStatusBreakdown(ctx, eq); err == nil {
+		if st, err := s.store.EndpointStatusBreakdown(ctx, eq); !fails.note("status", err) {
 			out.StatusBreakdown = st
 		}
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		if ex, err := s.store.EndpointTopExceptions(ctx, eq, 5); err == nil {
+		if ex, err := s.store.EndpointTopExceptions(ctx, eq, 5); !fails.note("exceptions", err) {
 			out.TopExceptions = ex
 		}
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		if ft, err := s.store.EndpointFailingTraces(ctx, eq, 10); err == nil {
+		if ft, err := s.store.EndpointFailingTraces(ctx, eq, 10); !fails.note("failingTraces", err) {
 			out.FailingTraces = ft
 		}
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		if slow, errTid, err := s.store.EndpointExemplars(ctx, eq); err == nil && (slow != "" || errTid != "") {
+		if slow, errTid, err := s.store.EndpointExemplars(ctx, eq); !fails.note("exemplars", err) && (slow != "" || errTid != "") {
 			out.Exemplars = &endpointExemplars{SlowTraceID: slow, ErrorTraceID: errTid}
 			out.ExemplarsAllMethods = method != ""
 		}
 		// EP-11 — the service's open problems (30s shared map, no extra scan
 		// when warm). A failed read leaves the line off; never fails the page.
-		if counts, err := s.openProblemCountsCached(ctx); err == nil {
+		counts, err := s.openProblemCountsCached(ctx)
+		if !fails.note("problems", err) {
 			if sp, ok := serviceProblemsFor([]string{service}, counts)[service]; ok {
 				out.ServiceProblems = &sp
 			}
 		}
-		return out, nil
+		out.Failed = fails.list()
+		if len(out.Failed) == endpointDetailSections {
+			return nil, err
+		}
+		return fails.wrap(out), nil
 	})
 }
 

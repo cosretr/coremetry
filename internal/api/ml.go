@@ -380,7 +380,7 @@ func (s *Server) putMLVerdict(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getMLConfig(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, s.store.GetMLConfig(r.Context()))
+	settingReply(w)(s.store.ReadMLConfig(r.Context()))
 }
 
 func (s *Server) putMLConfig(w http.ResponseWriter, r *http.Request) {

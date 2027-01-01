@@ -103,7 +103,14 @@ type dbStmtDetailPayload struct {
 	Exemplars    *dbStmtExemplars `json:"exemplars"`
 	// v0.10.1960 — son 7 günün aynı saat dilimlerinden normal aralık (5 dk dilim, pencere başına göre).
 	Baseline []chstore.DBStmtBaselinePoint `json:"baseline,omitempty"`
+	// Failed — okunamayan bölümler: summary | trend | baseline | callers |
+	// exemplars | prior. Listede olmayan boş bölüm gerçekten boştur.
+	Failed []string `json:"failed,omitempty"`
 }
+
+// dbStmtDetailSections — önceki dönem dışındaki okuma sayısı; hepsi düşerse uç
+// hata döner.
+const dbStmtDetailSections = 5
 
 // getDBStmtDetail serves GET /api/databases/statements/detail. Window
 // defaults to the last hour (the catalog page's default range).
@@ -139,14 +146,15 @@ func (s *Server) getDBStmtDetail(w http.ResponseWriter, r *http.Request) {
 		// gone / the request deadline hit, so the reads can't outlive
 		// one budget (the endpoints_detail shape).
 		// v0.10.1957 — kısa pencerede sayı/kuantil 1 dk tablodan (trendle aynı seçim, tg).
-		if sum, err := s.store.GetDBStmtSummaryGrain(ctx, dq, tg); err == nil && sum != nil {
+		fails := newReadFailures("dbstmt-detail")
+		if sum, err := s.store.GetDBStmtSummaryGrain(ctx, dq, tg); !fails.note("summary", err) && sum != nil {
 			out.Summary = sum
 			out.Statement = chstore.NormalizeDBStatement(sum.SampleStatement)
 		}
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		if tr, used, err := s.store.GetDBStmtTrend(ctx, dq, tg); err == nil {
+		if tr, used, err := s.store.GetDBStmtTrend(ctx, dq, tg); !fails.note("trend", err) {
 			out.Trend = tr
 			out.TrendBucketSec = used.BucketSec
 			out.TrendGrainSec = used.GrainSec
@@ -157,23 +165,28 @@ func (s *Server) getDBStmtDetail(w http.ResponseWriter, r *http.Request) {
 			return nil, ctx.Err()
 		}
 		// v0.10.1960 — normal aralık (yumuşak; hata → bant yok).
-		if bl, err := s.store.GetDBStmtBaseline(ctx, dq); err == nil {
+		if bl, err := s.store.GetDBStmtBaseline(ctx, dq); !fails.note("baseline", err) {
 			out.Baseline = bl
 		}
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		if cs, err := s.store.GetDBStmtCallers(ctx, dq, 20); err == nil {
+		if cs, err := s.store.GetDBStmtCallers(ctx, dq, 20); !fails.note("callers", err) {
 			out.Callers = cs
 		}
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		if slow, errTid, err := s.store.DBStmtExemplars(ctx, dq); err == nil && (slow != "" || errTid != "") {
+		slow, errTid, err := s.store.DBStmtExemplars(ctx, dq)
+		if !fails.note("exemplars", err) && (slow != "" || errTid != "") {
 			out.Exemplars = &dbStmtExemplars{SlowTraceID: slow, ErrorTraceID: errTid}
 		}
+		out.Failed = fails.list()
+		if len(out.Failed) == dbStmtDetailSections {
+			return nil, err
+		}
 		if !compare || out.Summary == nil {
-			return out, nil
+			return fails.wrap(out), nil
 		}
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -186,7 +199,7 @@ func (s *Server) getDBStmtDetail(w http.ResponseWriter, r *http.Request) {
 		// drawer renders current values without deltas rather than 500'ing.
 		pq := dq
 		pq.From, pq.To = chstore.PriorWindow(from, to)
-		if psum, err := s.store.GetDBStmtSummaryGrain(ctx, pq, s.store.DBStmtTrendGrain(ctx, pq.From, pq.To)); err == nil && psum != nil {
+		if psum, err := s.store.GetDBStmtSummaryGrain(ctx, pq, s.store.DBStmtTrendGrain(ctx, pq.From, pq.To)); !fails.note("prior", err) && psum != nil {
 			out.Summary.PriorCalls = psum.Calls
 			out.Summary.PriorErrors = psum.Errors
 			out.Summary.PriorAvgMs = psum.AvgMs
@@ -194,7 +207,7 @@ func (s *Server) getDBStmtDetail(w http.ResponseWriter, r *http.Request) {
 			out.Summary.PriorP50Ms = psum.P50Ms
 		}
 		if len(out.Callers) > 0 {
-			if pcs, err := s.store.GetDBStmtCallers(ctx, pq, 20); err == nil {
+			if pcs, err := s.store.GetDBStmtCallers(ctx, pq, 20); !fails.note("prior", err) {
 				idx := make(map[string]*chstore.DBStmtCaller, len(pcs))
 				for i := range pcs {
 					idx[pcs[i].Service] = &pcs[i]
@@ -209,6 +222,7 @@ func (s *Server) getDBStmtDetail(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		return out, nil
+		out.Failed = fails.list()
+		return fails.wrap(out), nil
 	})
 }

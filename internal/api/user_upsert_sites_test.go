@@ -20,9 +20,11 @@ import (
 // ve ekleyen kişi aşağıdaki tabloya yolun neden tam satır taşıdığını yazar.
 
 var upsertUserSites = map[string]int{
-	// loginViaLDAP (carryLdapLoginRow), provisionLDAPUser (u = *existing),
+	// loginViaLDAP (carryLdapLoginRow),
 	// OIDC ilk giriş (yeni satır), setUserRole (GetUserByID), createUser (yeni).
-	"api.go": 5,
+	"api.go": 4,
+	// provisionLDAPUser (u = *existing).
+	"ldap_user_row.go": 1,
 	// convertLdapAccountToOIDC: nu := u (tam satır).
 	"auth_oidc_ldap_link.go": 1,
 	// arayüz bildirimi + rol-claim düşürme (nu := u, tam satır).

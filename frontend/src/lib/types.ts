@@ -112,6 +112,8 @@ export interface GraphEdge {
   viaHosts?: string[];
 }
 export interface ServiceGraphResponse {
+  /** Okunamayan bölümler: namespaces | problems. "problems" varken düğümün sağlığı bilinmiyor (yeşil değil). */
+  failed?: string[];
   nodes: GraphNode[];
   edges: GraphEdge[];
   scope: string;       // 'global' | 'neighborhood'
@@ -178,7 +180,8 @@ export interface RetentionSpec {
 // `pod` sayaçları yalnız cevap veren podundur.
 export interface ServerLogsStatus {
   settings: { enabled: boolean; enabledSince?: string; updatedBy?: string; updatedAt?: string };
-  retention: { value: string; isDefault: boolean; defaultDays: number };
+  /** failed: süre okunamadı, `value` kayıtlı değer DEĞİL. */
+  retention: { value: string; isDefault: boolean; defaultDays: number; failed?: boolean };
   /** checked=false: okunamadı, "tablo yok" DEĞİL. */
   table: { ready: boolean; replicas: number; withTable: number; checked: boolean };
   logsBackend: string;
@@ -502,6 +505,8 @@ export interface DBProblemsResponse {
 }
 
 export interface DBDetail {
+  /** Okunamayan bölümler: callers | prior. Boşluğu "yok" demek DEĞİL. */
+  failed?: string[];
   system: string;
   instance: string;
   // v0.9.821 — kimlik üçlü (system, instance, dbName); boş/yok = "bu
@@ -582,6 +587,8 @@ export interface MsgOperationStat {
 }
 
 export interface MessagingDetail {
+  /** Okunamayan bölümler: callers | e2e | operations | topOps. Boşluğu "yok" demek DEĞİL. */
+  failed?: string[];
   system: string;
   cluster: string;
   destination: string;
@@ -952,6 +959,8 @@ export interface KafkaConnections {
   error?: string;
 }
 export interface MessagingClients {
+  /** Servis kapsamı metrikten okunamayan taraf: producers | consumers. */
+  scopeFailed?: string[];
   system: string;
   cluster: string;
   destination: string;
@@ -996,6 +1005,8 @@ export interface ServiceKafkaClients {
 }
 
 export interface MessagingOverview {
+  /** Önceki pencere okunamadı: delta yokluğu "değişmedi" demek değil. */
+  priorFailed?: boolean;
   rows: MessagingInstance[];
   rowsCapped?: boolean;
   rowLimit?: number;
@@ -1019,6 +1030,8 @@ export interface MsgProblemSummary {
 export interface MsgProblemsResponse {
   subjects: Record<string, MsgProblemSummary>;
   truncated: boolean;
+  /** ["lag"]: gecikme Problem'leri okunamadı, rozet yokluğu "sorun yok" değil. */
+  failed?: string[];
 }
 
 // DatabasesOverview — /api/databases zarfı (v0.9.821).
@@ -1028,6 +1041,8 @@ export interface MsgProblemsResponse {
 // keşfi, çağıranlar) ve üçü de tamamen görünmezdi: tavan kadar satır
 // dönen bir sayfa "estate'in tamamı bu" diye okunuyordu.
 export interface DatabasesOverview {
+  /** Önceki pencere okunamadı: delta yokluğu "değişmedi" demek değil. */
+  priorFailed?: boolean;
   rows: DBInstance[];
   /** Satır okuması tavana dayandı — liste EKSİK olabilir. */
   rowsCapped?: boolean;
@@ -1316,6 +1331,8 @@ export interface LogSignature {
 // ShiftSummary — GET /api/shift cevabı (v0.9.1072, Faz 3.2). Üç blok
 // tek okumada; pencere sunucu-rung'lu (8h/12h/24h).
 export interface ShiftSummary {
+  /** Okunamayan bölümler: okunamayan liste adı. Boşluğu "yok" demek DEĞİL. */
+  failed?: string[];
   windowSec: number;
   fromNs: number;
   toNs: number;
@@ -4472,6 +4489,8 @@ export interface MonitorStats {
 // List API rolls the latest result + stats into the row so the list
 // page renders without an extra round-trip per monitor.
 export interface MonitorRow extends Monitor {
+  /** Son sonuç / istatistik okunamadı. */
+  statsFailed?: boolean;
   lastResult?: MonitorResult;
   stats?: MonitorStats;
 }
@@ -5102,6 +5121,8 @@ export interface LogsScopeService {
   openProblems?: number;
 }
 export interface LogsScope {
+  /** Okunamayan bölümler: red | problems. Boşluğu "yok" demek DEĞİL. */
+  failed?: string[];
   available: boolean;
   scoped: boolean;
   reason: string;
@@ -5490,6 +5511,8 @@ export interface ServicesRedMetric {
  * servis (metrik değeriyle), sonra metrik değeri olmayanlar span sırasıyla.
  */
 export interface ServicesMetricRankPage {
+  /** Okunamayan bölümler: problems | prior | seen | namespace | namespaceCounts | servers. Boşluğu "yok" demek DEĞİL. */
+  failed?: string[];
   services: Service[];
   hasMore: boolean;
   offset: number;
@@ -7398,6 +7421,8 @@ export interface SLOStatus {
 }
 export interface SLORow extends SLO {
   status?: SLOStatus | null;
+  /** Durum okunamadı (status yokluğu "olay yok" değil). */
+  statusFailed?: boolean;
 }
 
 // ── Dashboards ───────────────────────────────────────────────────────────────
@@ -7880,6 +7905,8 @@ export interface EndpointRow {
 // UI'ya taşınacak bir yeri yoktu — sayfa onu sabit "~1000" metniyle
 // TAHMİN ediyordu, havuz limit'e göre değiştiği anda da yalan oluyordu.
 export interface EndpointsListResponse {
+  /** Okunamayan bölümler: okunamayan sütun adı. Boşluğu "yok" demek DEĞİL. */
+  failed?: string[];
   rows: EndpointRow[] | null;
   /** Sıralama evreninin boyutu (en çok çağrılan ilk N). Yalnız p99Delta. */
   pool?: number;
@@ -8148,6 +8175,8 @@ export interface EndpointCallersResponse {
 // failed backend section arrives as null and the drawer renders the
 // rest — never gate the whole drawer on one section.
 export interface EndpointDetail {
+  /** Okunamayan bölümler: okunamayan kart adı. Boşluğu "yok" demek DEĞİL. */
+  failed?: string[];
   service: string;
   path: string;
   fromNs: number;
@@ -8474,6 +8503,8 @@ export interface BlastRadiusCaller {
   hasOpenProblem: boolean;
 }
 export interface BlastRadius {
+  /** Çağıranların açık Problem'leri okunamadı: cascadingCallers 0 "yayılmıyor" demek değil. */
+  problemsFailed?: boolean;
   service: string;
   windowSec: number;
   totalCallers: number;
@@ -8944,6 +8975,8 @@ export interface CardinalityColumnRow {
   compressionRatio: number;
 }
 export interface CardinalityReport {
+  /** Okunamayan bölümler: services | metrics | attrKeys | columns. Boşluğu "yok" demek DEĞİL. */
+  failed?: string[];
   services: CardinalityTopRow[];
   metrics:  CardinalityTopRow[];
   attrKeys: CardinalityAttrKeyRow[];
@@ -10176,6 +10209,8 @@ export interface ChatTraceListPayload { query: string; window: { fromNs: number;
 // ProblemInsight — GET /api/problems/{id}/insight (v0.10.562, internal/api/problem_insight.go):
 // deterministik insight şeridi; hücre bilinmiyorsa null (şerit "—" basar).
 export interface ProblemInsight {
+  /** Okunamayan bölümler: hypothesis | anomalies | similar. Boşluğu "yok" demek DEĞİL. */
+  failed?: string[];
   problemId: string;
   service: string;
   kind: string;
@@ -11726,6 +11761,8 @@ export interface DBStmtCaller {
 }
 
 export interface DBStmtDetail {
+  /** Okunamayan bölümler: okunamayan kart adı. Boşluğu "yok" demek DEĞİL. */
+  failed?: string[];
   // The v0.8.375 stmt_hash echoed back as a decimal string.
   stmtHash: string;
   // '?'-normalized display form (re-derived from the bucket sample);
@@ -12444,7 +12481,7 @@ export interface WindowsEvents {
 }
 export interface HostAttentionItem { kind: 'pool_stopped' | 'disk_full' | 'service_failed'; name: string; pct?: number }
 /** diskRead false = disk temiz değil, okunmadı. */
-export interface HostAttention { host: string; kind: 'iis' | 'windows' | ''; items: HostAttentionItem[]; diskRead: boolean }
+export interface HostAttention { host: string; kind: 'iis' | 'windows' | ''; items: HostAttentionItem[]; diskRead: boolean; /** Windows hizmetleri okunamadı. */ servicesUnread?: boolean }
 // GET /api/hosts/kinds (internal/api/host_kinds.go HostKinds) — yalnız
 // bildirilen değer; boş alan = bilinmiyor. pod yalnız tek kesin eşleşmede dolar.
 export interface HostPodRef { clusterId: string; cluster: string; namespace: string; name: string; node?: string }
@@ -12512,6 +12549,8 @@ export interface AnnotationItem {
   version?: string; // v0.10.2721 — deploy / rollout'un getirdiği sürüm (yeniden başlatmada yok)
 }
 export interface AnnotationsResponse {
+  /** Okunamayan bölümler: problems | anomalies | events. Boşluğu "yok" demek DEĞİL. */
+  failed?: string[];
   items: AnnotationItem[] | null;
   truncated: boolean;
   changesPending?: boolean; // deploy okuması sunucuda sürüyor: birazdan yeniden sor
@@ -13423,6 +13462,8 @@ export interface EntityClusterInfo {
   lastRun?: EntitySyncRun;
 }
 export interface EntityClustersResponse {
+  /** ["runs"]: eşleme geçmişi okunamadı, lastRun yokluğu "hiç eşlenmedi" değil. */
+  failed?: string[];
   disabled?: boolean;
   clusters?: EntityClusterInfo[];
   unmapped?: EntitySyncRun;
@@ -13440,6 +13481,8 @@ export interface EntityLogCoverage {
   note?: string;
 }
 export interface EntityDetailResponse {
+  /** ["children"]: alt varlık sayıları okunamadı. */
+  failed?: string[];
   entity: EntityRecord;
   parents: EntityRecord[];
   children: Record<string, number>;
@@ -14045,6 +14088,8 @@ export interface ProblemBreakdownResponse {
 }
 
 export interface ProblemAffectedResponse {
+  /** Okunamayan bölümler: callers | callerProblems | pods. Boşluğu "yok" demek DEĞİL. */
+  failed?: string[];
   problemId: string;
   displayId: string;
   service: string;

@@ -23,6 +23,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -79,7 +80,11 @@ func (s *Server) closedInboxBuild(q closedInboxQuery) func(ctx context.Context) 
 		now := time.Now()
 		items := make([]InboxItem, 0, 64)
 		scanCapped := false
+		fails := newReadFailures("inbox-closed")
 		mdMap, mdErr := s.store.ListServiceMetadata(ctx)
+		if fails.note("teams", mdErr) && (q.ownerTeam != "" || q.sreTeam != "" || q.team != "") {
+			return nil, fmt.Errorf("team filter: %w", mdErr) // inbox.go ile aynı gerekçe
+		}
 		var teamServices []string // nil = takım kısıtı yok
 		if (q.ownerTeam != "" || q.sreTeam != "" || q.team != "") && mdErr == nil {
 			ta := s.teamAliasesCtx(ctx)
@@ -154,13 +159,13 @@ func (s *Server) closedInboxBuild(q closedInboxQuery) func(ctx context.Context) 
 		if q.limit > 0 && len(items) > q.limit {
 			items = items[:q.limit]
 		}
-		return withInboxEngine(withInboxGraphMode(map[string]any{
+		return fails.wrapMap(withInboxEngine(withInboxGraphMode(map[string]any{
 			"items": items, "total": total, "limit": q.limit, "truncated": total > q.limit,
 			"scanCapped": scanCapped, "minOcc": 0, "hiddenByMinOcc": 0,
 			"counts": counts, "oldestFirstSeen": oldest, "subject": q.subject,
 			// Kapanan penceresi (sn) — sayfa "son 24 saatte kapananlar" der.
 			"closedWindowSec": int64(inboxClosedWindow(q.since) / time.Second),
-		}, q.graphMerge), q.engineOn, q.hideOld, -1), nil // kapananlar sayılmaz
+		}, q.graphMerge), q.engineOn, q.hideOld, -1)), nil // kapananlar sayılmaz
 	}
 }
 

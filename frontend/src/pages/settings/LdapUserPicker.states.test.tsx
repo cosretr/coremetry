@@ -16,11 +16,12 @@ import type { LDAPDirectoryUser } from '@/lib/types';
 
 const h = vi.hoisted(() => ({
   search: vi.fn<(q: string, limit: number) => Promise<{ users: unknown[] | null }>>(),
+  provision: vi.fn<() => Promise<unknown>>(() => Promise.resolve({})),
 }));
 vi.mock('@/lib/api', () => ({
   api: {
     searchLDAPUsers: (q: string, limit: number) => h.search(q, limit),
-    provisionLDAPUser: () => Promise.resolve({}),
+    provisionLDAPUser: () => h.provision(),
   },
 }));
 
@@ -124,5 +125,18 @@ describe('LDAPUserPicker — arama durumları tablonun içinde (P-2)', () => {
     await searchFor(el, 'ayse');
     expect(stateRow(el, 'error')).toBeNull();
     expect(dataRows(el)).toHaveLength(1);
+  });
+});
+
+describe('LDAPUserPicker — ekleme hatası', () => {
+  it('kayıt okunamadı: neden pencerenin içinde, pencere açık kalır', async () => {
+    h.search.mockResolvedValue({ users: USERS });
+    h.provision.mockRejectedValueOnce(new Error('HTTP 503: account record unreadable, try again'));
+    const el = mount();
+    await searchFor(el, 'ayse');
+    await act(async () => { dataRows(el)[0].querySelector('button')!.click(); });
+    const btn = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(b => b.textContent === 'Provision')!;
+    await act(async () => { btn.click(); });
+    expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain('nothing was saved');
   });
 });

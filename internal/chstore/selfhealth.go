@@ -116,16 +116,27 @@ func (c SelfHealthConfig) DiskEtaOn() bool {
 // varsayılana düşer: uzun ömürlü evaluator'da geçici bir blip
 // self-health ailesini kapatmamalı (GetRuntimeAlerts ile aynı duruş).
 func (s *Store) GetSelfHealth(ctx context.Context) SelfHealthConfig {
+	c, _ := s.ReadSelfHealth(ctx)
+	return c
+}
+
+// ReadSelfHealth — GetSelfHealth'in okuma hatasını SÖYLEYEN hâli. Ayar formu bunu kullanır:
+// okunamayan ayar varsayılan gibi gösterilip kaydedilirse kayıtlının üstüne
+// yazılırdı. Hatada değer yine yumuşak düşüş değeridir.
+func (s *Store) ReadSelfHealth(ctx context.Context) (SelfHealthConfig, error) {
 	d := DefaultSelfHealth()
 	raw, err := s.GetSetting(ctx, selfHealthKey)
-	if err != nil || len(raw) == 0 {
-		return d
+	if err != nil {
+		return d, err
+	}
+	if len(raw) == 0 {
+		return d, nil
 	}
 	var c SelfHealthConfig
 	if err := json.Unmarshal(raw, &c); err != nil {
-		return d
+		return d, nil
 	}
-	return patchSelfHealth(c, d)
+	return patchSelfHealth(c, d), nil
 }
 
 // patchSelfHealth — saf zero-patch çekirdeği (tablo testli).
@@ -248,3 +259,9 @@ func DiskKey(host, disk string) string {
 // operatöre iki farklı ekranda İKİ FARKLI şekilde yazılmamalı, ve
 // ikinci bir biçimleyici yazmak tam olarak onu üretirdi.
 func HumanBytes(b uint64) string { return humanBytes(b) }
+
+// NormalizeSelfHealth — SAF: GetSelfHealth'in okurken uyguladığı yama; PUT
+// cevabı kaydedileni yeniden okumadan döner (okuma düşerse varsayılan dönerdi).
+func NormalizeSelfHealth(c SelfHealthConfig) SelfHealthConfig {
+	return patchSelfHealth(c, DefaultSelfHealth())
+}

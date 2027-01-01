@@ -11,7 +11,7 @@ import { api } from '@/lib/api';
 import { tsLong } from '@/lib/utils';
 import { cn } from '@/lib/cn';
 import type { WikiConfigView, WikiMode, WikiSyncStatus } from '@/lib/types';
-import { FlashBox } from './shared';
+import { FlashBox, SettingsLoadError, useSettingsLoad } from './shared';
 import {
   contextCharsError, effectiveMode, listText, searchLabel, skippedReasonText, skippedSummary, syncPending,
   WIKI_CONTEXT_MAX, WIKI_CONTEXT_MIN, WIKI_MODES, wikiBody, wikiReadingFields, wikiStatusSummary,
@@ -40,7 +40,7 @@ const ROW = 'flex flex-wrap items-start gap-3';
 const TONE_CLASS = { err: 'text-(--err)', warn: 'text-(--warn)' } as const;
 
 export function WikiKnowledgeSection({ canEdit = true }: { canEdit?: boolean }) {
-  const [view, setView] = useState<WikiConfigView | null | undefined>(undefined);
+  const [view, setView] = useState<WikiConfigView | undefined>(undefined);
   const [enabled, setEnabled] = useState(false);
   const [projects, setProjects] = useState('');
   const [wikis, setWikis] = useState('');
@@ -68,9 +68,7 @@ export function WikiKnowledgeSection({ canEdit = true }: { canEdit?: boolean }) 
     setPageSelect(!c?.disablePageSelect);
   }, []);
 
-  useEffect(() => {
-    api.getWikiConfig().then(apply).catch(() => setView(null));
-  }, [apply]);
+  const { error: loadErr, retry } = useSettingsLoad(() => api.getWikiConfig(), apply);
 
   const status = view?.status;
   const active = !!status && (status.running || syncPending(status));
@@ -85,8 +83,8 @@ export function WikiKnowledgeSection({ canEdit = true }: { canEdit?: boolean }) 
     return () => window.clearInterval(id);
   }, [active]);
 
-  if (view === undefined) return <Spinner />;
-  if (view === null) return <FlashBox kind="err">Wiki ayarları yüklenemedi.</FlashBox>;
+  if (loadErr) return <SettingsLoadError error={loadErr} onRetry={retry} />;
+  if (!view) return <Spinner />;
   if (!view.available) return null;
 
   const ctxMin = view.defaults?.contextCharsMin ?? WIKI_CONTEXT_MIN;

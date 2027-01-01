@@ -55,6 +55,7 @@ export default function AdminCatalogPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
   const [rows, setRows] = useState<Row[] | null | undefined>(undefined);
+  const [readErr, setReadErr] = useState<unknown>(null);
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState<ServiceMetadata | null>(null);
@@ -90,7 +91,8 @@ export default function AdminCatalogPage() {
       }
       out.sort((a, b) => a.service.localeCompare(b.service));
       setRows(out);
-    } catch {
+    } catch (e) {
+      setReadErr(e);
       setRows(null);
     }
   };
@@ -123,7 +125,7 @@ export default function AdminCatalogPage() {
   // katalog da "No services match your filter" diyordu.
   const tableState: Omit<DataTableStateProps<Row>, 'dt'> =
     rows === undefined ? { kind: 'loading', skeletonRows: 12 }
-    : rows === null ? { kind: 'error' }
+    : rows === null ? { kind: 'error', error: readErr, noRange: true, onRetry: () => { void reload(); } }
     : search.trim() ? { kind: 'no-match' }
     : { kind: 'empty', message: 'Katalogda servis yok' };
 

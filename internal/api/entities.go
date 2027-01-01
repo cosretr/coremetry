@@ -97,7 +97,9 @@ func (s *Server) getEntityClusters(w http.ResponseWriter, r *http.Request) {
 		if s.thanos == nil {
 			return map[string]any{"clusters": out}, nil
 		}
-		runs, _ := s.store.EntitySyncRuns(ctx, time.Now().Add(-24*time.Hour), 500)
+		fails := newReadFailures("entities")
+		runs, err := s.store.EntitySyncRuns(ctx, time.Now().Add(-24*time.Hour), 500)
+		fails.note("runs", err) // lastRun yokluğu "hiç eşlenmedi" demek değil
 		last := map[string]entity.Run{}
 		for _, ru := range runs { // DESC sıralı: ilk görülen en yeni
 			if _, ok := last[ru.ClusterID]; !ok {
@@ -116,9 +118,9 @@ func (s *Server) getEntityClusters(w http.ResponseWriter, r *http.Request) {
 			out = append(out, m)
 		}
 		if ru, ok := last[entity.UnmappedClusterID]; ok {
-			return map[string]any{"clusters": out, "unmapped": ru}, nil
+			return fails.wrapMap(map[string]any{"clusters": out, "unmapped": ru}), nil
 		}
-		return map[string]any{"clusters": out}, nil
+		return fails.wrapMap(map[string]any{"clusters": out}), nil
 	})
 }
 
@@ -231,7 +233,9 @@ func (s *Server) getEntity(w http.ResponseWriter, r *http.Request) {
 			eff = cur.LastSeen
 		}
 		parents := s.store.EntityParents(ctx, id, eff)
-		children, _ := s.store.EntityChildrenCounts(ctx, ref.ClusterID, id, eff)
+		fails := newReadFailures("entity")
+		children, childErr := s.store.EntityChildrenCounts(ctx, ref.ClusterID, id, eff)
+		fails.note("children", childErr)
 		if children == nil {
 			children = map[string]int{}
 		}
@@ -249,7 +253,7 @@ func (s *Server) getEntity(w http.ResponseWriter, r *http.Request) {
 		if c, ok := s.thanos.ClusterByID(ref.ClusterID); ok {
 			out["cluster"] = map[string]any{"id": c.EffectiveID(), "name": c.Name}
 		}
-		return out, nil
+		return fails.wrapMap(out), nil
 	})
 }
 

@@ -9,7 +9,8 @@ import { ActionRow } from '@/components/coremetry/ActionRow';
 import { useConfirm } from '@/components/coremetry/Confirm';
 import { cn } from '@/lib/cn';
 import { api } from '@/lib/api';
-import { useSettingsLoad, SettingsLoadError, ConfigStatusBanner } from './shared';
+import { useSettingsLoad, SettingsLoadError, ConfigStatusBanner, humanize } from './shared';
+import { QueryErrorInline } from '@/components/QueryError';
 import { fmtDateTime } from '@/lib/utils';
 import { FunctionCodeShapePanel } from './FunctionCodeShapePanel';
 import { AiKeyField } from './AiKeyField'; // v0.10.2539 — kayıtlı PAT'i göster / kopyala
@@ -100,11 +101,12 @@ export function DevOpsTab() {
   // Kolon içeriği ekrana DÖNMEZ; yalnız sayı/tarih. CSV metin olarak
   // yüklenir (dosya seçici de okuyup metne çevirir).
   const [schema, setSchema] = useState<SchemaCatalogSummary | null>(null);
+  const [schemaErr, setSchemaErr] = useState('');
   const [schemaFlavor, setSchemaFlavor] = useState('db2');
   const [schemaCsv, setSchemaCsv] = useState('');
   const [schemaBusy, setSchemaBusy] = useState(false);
   const [schemaMsg, setSchemaMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
-  const loadSchema = () => api.getSchemaCatalog().then(setSchema).catch(() => setSchema(null));
+  const loadSchema = () => api.getSchemaCatalog().then(v => { setSchema(v); setSchemaErr(''); }).catch(e => setSchemaErr(humanize(e)));
   const importSchema = async (e: FormEvent) => {
     e.preventDefault();
     if (!schemaCsv.trim()) return;
@@ -579,6 +581,8 @@ export function DevOpsTab() {
           <div className="pb-1.5">
             {schema && schema.importedAt > 0 ? (
               <Badge variant="secondary" className="tabular-nums">{schema.tables} tablo · {schema.columns} kolon · {fmtDateTime(new Date(schema.importedAt))}{schema.flavor ? ` · ${schema.flavor}` : ''}</Badge>
+            ) : schemaErr ? (
+              <QueryErrorInline text={uiT('ui.m.couldNotReadCatalogState', { a: schemaErr })} onRetry={() => { void loadSchema(); }} />
             ) : (
               <Badge variant="secondary">katalog yüklü değil</Badge>
             )}

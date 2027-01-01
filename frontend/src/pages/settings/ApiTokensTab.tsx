@@ -77,8 +77,9 @@ export function ApiTokensTab() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
+  const [readErr, setReadErr] = useState<unknown>(null);
   const load = () => {
-    api.listAPITokens().then(r => setTokens(r.tokens ?? [])).catch(() => setTokens(null));
+    api.listAPITokens().then(r => setTokens(r.tokens ?? [])).catch(e => { setReadErr(e); setTokens(null); });
   };
   useEffect(load, []);
 
@@ -86,7 +87,7 @@ export function ApiTokensTab() {
   // İÇİNDE, başlık durur (undefined / null / [] sırası aynı).
   const tableState: DataTableStateInput<APIToken> =
     tokens === undefined ? { kind: 'loading' }
-    : tokens === null ? { kind: 'error' }
+    : tokens === null ? { kind: 'error', error: readErr, noRange: true, onRetry: load }
     : { kind: 'empty', message: uiT('ui.m.noTokensYetNameOneAbove') };
 
   const create = async () => {

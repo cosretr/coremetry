@@ -27,7 +27,10 @@ const runbookLabel = "RUNBOOK"
 
 // runbookSimilarNote — SAF: "N geçmiş çözüm" satırı; CopilotExplain.tsx'in
 // runbook meta metniyle birebir (çekmece ile sohbet aynı cümleyi gösterir).
-func runbookSimilarNote(n int) string {
+func runbookSimilarNote(n int, err error) string {
+	if err != nil {
+		return "Past resolutions could not be read — first-principles only."
+	}
 	if n > 0 {
 		plural := "s"
 		if n == 1 {
@@ -57,7 +60,7 @@ func (s *Server) buildRunbookExplain(ctx context.Context, id string) (explainBui
 	if p == nil {
 		return explainBuilt{}, explainNotFound("problem not found")
 	}
-	similar, _ := st.FindSimilarResolvedProblems(ctx, p.Service, p.RuleID, 8)
+	similar, simErr := st.FindSimilarResolvedProblems(ctx, p.Service, p.RuleID, 8)
 	// Deploy correlation — same enrichment the problem list
 	// shows, threaded into the runbook prompt so the model
 	// can lead with "rollback the recent deploy" when the
@@ -102,6 +105,8 @@ func (s *Server) buildRunbookExplain(ctx context.Context, id string) (explainBui
 				"\nAverage time-to-resolve across past instances: %s\n",
 				avg.Round(time.Minute))
 		}
+	} else if simErr != nil {
+		sb.WriteString("\nPast resolved instances of this rule could NOT be read — do not claim there are none; use first-principles reasoning.\n")
 	} else {
 		sb.WriteString("\nNo past resolved instances of this exact rule on this service — use first-principles reasoning grounded in the metric + service.\n")
 	}
@@ -119,7 +124,7 @@ func (s *Server) buildRunbookExplain(ctx context.Context, id string) (explainBui
 	b := newExplainBuilt(copilot.SystemPromptRunbook(), sb.String())
 	b.Extra = map[string]any{"similarCount": len(similar)}
 	b.Label = runbookLabel
-	b.Note = runbookSimilarNote(len(similar))
+	b.Note = runbookSimilarNote(len(similar), simErr)
 	b.Service = p.Service
 	b.Links = []guidedAnswerLink{{Label: "Problemi aç", Href: "/problems?problem=" + url.QueryEscape(p.ID)}}
 	return b, nil

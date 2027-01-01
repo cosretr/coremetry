@@ -64,15 +64,26 @@ func SetAIChatRetention(c AIChatRetentionConfig) {
 }
 
 func (s *Store) GetAIChatRetention(ctx context.Context) AIChatRetentionConfig {
+	c, _ := s.ReadAIChatRetention(ctx)
+	return c
+}
+
+// ReadAIChatRetention — GetAIChatRetention'in okuma hatasını SÖYLEYEN hâli. Ayar formu bunu kullanır:
+// okunamayan ayar varsayılan gibi gösterilip kaydedilirse kayıtlının üstüne
+// yazılırdı. Hatada değer yine yumuşak düşüş değeridir.
+func (s *Store) ReadAIChatRetention(ctx context.Context) (AIChatRetentionConfig, error) {
 	raw, err := s.GetSetting(ctx, aiChatRetentionKey)
-	if err != nil || len(raw) == 0 {
-		return DefaultAIChatRetention()
+	if err != nil {
+		return DefaultAIChatRetention(), err
+	}
+	if len(raw) == 0 {
+		return DefaultAIChatRetention(), nil
 	}
 	c := DefaultAIChatRetention()
 	if err := json.Unmarshal(raw, &c); err != nil {
-		return DefaultAIChatRetention()
+		return DefaultAIChatRetention(), nil
 	}
-	return NormalizeAIChatRetention(c)
+	return NormalizeAIChatRetention(c), nil
 }
 
 func (s *Store) SaveAIChatRetention(ctx context.Context, c AIChatRetentionConfig) error {

@@ -56,7 +56,11 @@ func (s *Server) LoadMetricExclusions(ctx context.Context) {
 // olabilir (bu pod henüz yenilemedi) ve ayar sayfası KAYDEDİLENİ
 // göstermeli — operatör ne yazdığını görsün, hangi pod'a düştüğünü değil.
 func (s *Server) getMetricExclusions(w http.ResponseWriter, r *http.Request) {
-	cfg := s.store.GetMetricExclusions(r.Context())
+	cfg, err := s.store.ReadMetricExclusions(r.Context())
+	if err != nil {
+		settingUnread(w, err)
+		return
+	}
 	if cfg.Rules == nil {
 		cfg.Rules = []chstore.MetricExclusionRule{}
 	}

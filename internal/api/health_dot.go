@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
@@ -44,5 +45,15 @@ func applyOpenProblemCounts(rows []chstore.ServiceSummary, counts map[string]chs
 		rows[i].OpenProblems = c.Total()
 		rows[i].WorstPriority = c.WorstPriority
 		rows[i].Health, rows[i].HealthReason = problemHealth(c)
+	}
+}
+
+// applyOpenProblems — sayıları okur ve satırlara işler. Okunamazsa Health boş
+// kalır (yeşil değil) ve yanıt "problems" bölümünü okunamadı diye bildirir:
+// satırdaki 0 sayısı o zaman "Problem yok" demek değildir.
+func (s *Server) applyOpenProblems(ctx context.Context, rows []chstore.ServiceSummary, fails *readFailures) {
+	counts, err := s.openProblemCountsCached(ctx)
+	if !fails.note("problems", err) {
+		applyOpenProblemCounts(rows, counts)
 	}
 }
