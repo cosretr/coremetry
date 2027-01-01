@@ -3188,7 +3188,11 @@ func (s *Server) guidedProblemsRead(ctx context.Context, emit func(string, any),
 		renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(asOf), probTotal), nil)
 	nRC := emitGuidedStep(emit, "root_cause_hypotheses", "")
 	probs = s.store.EnrichProblemsWithRootCause(ctx, probs)
-	evidence := renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(asOf), probTotal, s.problemNotes(ctx, probs, evidenceAsOf(asOf)))
+	starts := map[string]string{}
+	if cosreV2Marked(ctx) {
+		starts = problemStartNotesTR(probs, asOf, viewerLocFrom(ctx))
+	}
+	evidence := renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(asOf), probTotal, starts, s.problemNotes(ctx, probs, evidenceAsOf(asOf)))
 	emitGuidedStepResult(emit, nRC, "root_cause_hypotheses", evidence, nil)
 	src := "açık problemler + triage önceliği + kök-neden hipotezleri (canlı)"
 	if env != "" {
@@ -4345,6 +4349,7 @@ type guidedDeployRef struct {
 	Service string
 	Version string
 	TimeNs  int64
+	Clock   string // geçmiş pencerede saat ("01.01 11:07"); boş = "N önce"
 }
 
 // (d) "deploy etkisi/son deploy" → recent rollouts + before/after RED
@@ -4390,7 +4395,8 @@ func (s *Server) guidedDeployBundle(ctx context.Context, emit func(string, any),
 			refs = append(refs, guidedDeployRef{Service: service, Version: d.Version, TimeNs: d.TimeUnixNs})
 		}
 	} else {
-		deps, err := s.store.GetRecentDeploys(ctx, lookback, 10)
+		end := evidenceAsOf(anchorTo)
+		deps, err := s.store.GetDeploysInWindow(ctx, end.Add(-lookback), end, 10) // sürüm pencerede DOĞMUŞ olmalı
 		if err != nil {
 			emitGuidedStepResult(emit, nRecent, "recent_deploys", "", err)
 			return "", "", err
@@ -4403,6 +4409,11 @@ func (s *Server) guidedDeployBundle(ctx context.Context, emit func(string, any),
 	sort.Slice(refs, func(i, j int) bool { return refs[i].TimeNs > refs[j].TimeNs })
 	if len(refs) > 5 {
 		refs = refs[:5]
+	}
+	if !anchorTo.IsZero() && time.Since(anchorTo) > pastWindowSlack && viewerLocFrom(ctx) != nil {
+		for i := range refs { // "53dk önce" pencere sonuna göreydi, şimdiye göre okunuyordu
+			refs[i].Clock = evidenceClockTR(refs[i].TimeNs, viewerLocFrom(ctx))
+		}
 	}
 	// v0.9.1229 — işaretçi okumasının kanıtı: etki HESAPLANMADAN önceki
 	// liste, aynı renderer'la. Her etki adımı kendi satırını ayrıca
@@ -4706,9 +4717,12 @@ func renderProblemsEvidenceTR(probs []chstore.Problem, service, env string, now 
 			name += " [" + p.Metric + "]"
 		}
 		// Denetim 2026-12-19 S1 (B5): ölçek + Türkçe sözcükler guided_problem_line.go.
-		fmt.Fprintf(&b, "- [%s] %s — %s (%s, %s önce): %s",
-			p.Priority, p.Service, name, severityTR(p.Severity),
-			fmtAgoTR(now.UnixNano()/1e9-p.StartedAt/1e9), problemValuePairTR(p))
+		ago := ""
+		if d := now.UnixNano() - p.StartedAt; d >= 0 {
+			ago = ", " + fmtAgoTR(d/1e9) + " önce"
+		}
+		fmt.Fprintf(&b, "- [%s] %s — %s (%s%s): %s",
+			p.Priority, p.Service, name, severityTR(p.Severity), ago, problemValuePairTR(p))
 		if p.Status == "acknowledged" {
 			b.WriteString(" | üstlenildi, sürüyor")
 		}
@@ -4759,8 +4773,11 @@ func renderDeployEvidenceTR(refs []guidedDeployRef, impacts []*chstore.DeployImp
 	var b strings.Builder
 	fmt.Fprintf(&b, "Son deploylar (son %s):\n", fmtAgoTR(int64(lookback.Seconds())))
 	for i, ref := range refs {
-		fmt.Fprintf(&b, "- %s %s (%s önce)", ref.Service, ref.Version,
-			fmtAgoTR(now.UnixNano()/1e9-ref.TimeNs/1e9))
+		at := ref.Clock
+		if at == "" {
+			at = fmtAgoTR(now.UnixNano()/1e9-ref.TimeNs/1e9) + " önce"
+		}
+		fmt.Fprintf(&b, "- %s %s (%s)", ref.Service, ref.Version, at)
 		if i < len(impacts) && impacts[i] != nil {
 			imp := impacts[i]
 			// QA 2026-12-19: bir pencerede trafik yoksa "p99 0ms→1399ms, error

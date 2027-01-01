@@ -225,8 +225,7 @@ func TestRenderPodHealthEvidenceTRHeapUnavailableStaysSilent(t *testing.T) {
 }
 
 func TestRenderShiftProblemsTRByteShape(t *testing.T) {
-	// to = referans an; satırlar "N önce" olarak yazılıyor.
-	to := time.Unix(10_000, 0)
+	// Satırlar saati kendisi yazar ("N önce" geçmiş pencerede yanlış okunuyordu).
 	data := mcptools.ProblemWindowData{
 		Rows: []mcptools.ProblemWindowRow{
 			{Priority: "P1", Severity: "critical", Service: "checkout", RuleName: "error rate",
@@ -237,33 +236,32 @@ func TestRenderShiftProblemsTRByteShape(t *testing.T) {
 		},
 		Total: 2, Opened: 2, Resolved: 1, StillOpen: 1,
 	}
-	want := "\nPROBLEMLER: 2 açıldı, 1 çözüldü, 1 hâlâ açık.\n" +
-		"- [P1/critical] checkout · error rate · open (açılış: 10dk önce)\n" +
-		"- [P2/warning] billing · latency · çözüldü 15dk önce (açılış: 1sa önce)\n"
-	if got := renderShiftProblemsTR(data, to); got != want {
+	want := "\nPROBLEMLER: 2 açıldı, 1 çözüldü; açılanlardan 1 tanesi şu an açık.\n" +
+		"- [P1/critical] checkout · error rate · open (açılış: 01.01 02:36)\n" +
+		"- [P2/warning] billing · latency · çözüldü 01.01 02:31 (açılış: 01.01 01:46)\n"
+	if got := renderShiftProblemsTR(data, time.UTC); got != want {
 		t.Errorf("vardiya problem bloğu değişti:\n--- gelen ---\n%s\n--- beklenen ---\n%s", got, want)
 	}
 	// Sıfır olay: yalnız sayaç satırı (eski davranış — satır bloğu hiç açılmaz).
-	if got := renderShiftProblemsTR(mcptools.ProblemWindowData{}, to); got != "\nPROBLEMLER: 0 açıldı, 0 çözüldü, 0 hâlâ açık.\n" {
+	if got := renderShiftProblemsTR(mcptools.ProblemWindowData{}, time.UTC); got != "\nPROBLEMLER: 0 açıldı, 0 çözüldü; açılanlardan 0 tanesi şu an açık.\n" {
 		t.Errorf("boş blok değişti: %q", got)
 	}
 }
 
 func TestRenderShiftProblemsTRTruncationAndCap(t *testing.T) {
-	to := time.Unix(10_000, 0)
 	rows := make([]mcptools.ProblemWindowRow, 12)
 	for i := range rows {
 		rows[i] = mcptools.ProblemWindowRow{Priority: "P3", Severity: "info", Service: "s", RuleName: "r",
 			Status: "open", StartedAtNs: time.Unix(9_000, 0).UnixNano()}
 	}
-	got := renderShiftProblemsTR(mcptools.ProblemWindowData{Rows: rows, Total: 40, Truncated: true, Opened: 40}, to)
+	got := renderShiftProblemsTR(mcptools.ProblemWindowData{Rows: rows, Total: 40, Truncated: true, Opened: 40}, time.UTC)
 	if !strings.Contains(got, "(en yeni 12 satır gösteriliyor, toplam 40)\n") {
 		t.Errorf("kesme satırı değişti:\n%s", got)
 	}
 	// Kasıtlı EKLEME: 500'lük store tavanında sayaçlar ALT SINIR.
 	capped := renderShiftProblemsTR(mcptools.ProblemWindowData{
 		Rows: rows[:1], Total: 500, StoreCapped: true, StoreRowLimit: 500, Opened: 500,
-	}, to)
+	}, time.UTC)
 	if !strings.Contains(capped, "(okuma 500 satır tavanına dayandı — sayılar ALT SINIR)\n") {
 		t.Errorf("tavan uyarısı yok:\n%s", capped)
 	}

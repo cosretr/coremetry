@@ -299,7 +299,7 @@ func (s *Server) readTeamSummary(ctx context.Context, team string, svcs []string
 		mu.Unlock()
 	})
 	run(func(c context.Context) {
-		deps, err := s.store.GetRecentDeploys(c, teamSumDeployLookbk, teamSumDeployLimit)
+		deps, err := s.store.GetDeploysInWindow(c, time.Now().Add(-teamSumDeployLookbk), time.Now(), teamSumDeployLimit)
 		if err != nil {
 			return
 		}

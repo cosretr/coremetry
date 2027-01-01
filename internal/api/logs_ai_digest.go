@@ -43,6 +43,15 @@ type logDigest struct {
 	New              []patternsCompareRow
 	Rising           []patternsCompareRow
 	Gone             []patternsCompareRow
+	loc              *time.Location // okuyanın dilimi; nil = UTC
+}
+
+// zone — SAF: saatlerin dilimi ve yazılacak adı.
+func (d logDigest) zone() (*time.Location, string) {
+	if d.loc == nil {
+		return time.UTC, "UTC"
+	}
+	return d.loc, d.loc.String()
 }
 
 // logDigestPrevWindow — SAF: [from-(to-from), from]. Boş/ters pencere → sıfır.
@@ -56,7 +65,7 @@ func logDigestPrevWindow(from, to time.Time) (time.Time, time.Time) {
 // buildLogDigest — iki örneklem paralel; önceki pencere okunamazsa fark
 // bölümü "okunamadı" olur, ana özet yine anlatılır.
 func (s *Server) buildLogDigest(ctx context.Context, f logstore.Filter) logDigest {
-	d := logDigest{From: f.From, To: f.To}
+	d := logDigest{From: f.From, To: f.To, loc: viewerLocFrom(ctx)}
 	d.PrevFrom, d.PrevTo = logDigestPrevWindow(f.From, f.To)
 	if s.logs == nil {
 		d.CurErr = errExplainLogsUnconfigured
@@ -107,11 +116,11 @@ func (d logDigest) unavailable() bool { return d.CurErr != nil || d.Cur == nil }
 // digestSlow — okunamama nedeni arka uç yavaşlığı mı (degraded yanıtı).
 func (d logDigest) slow() bool { return errors.Is(d.CurErr, logstore.ErrBackendSlow) }
 
-func digestClock(ns int64) string {
+func digestClock(ns int64, loc *time.Location) string {
 	if ns <= 0 {
 		return "—"
 	}
-	return time.Unix(0, ns).UTC().Format("15:04:05")
+	return time.Unix(0, ns).In(loc).Format("15:04:05")
 }
 
 // renderLogDigestTR — SAF: ortak kanıt bölümü. Okunamayan kaynak itiraf
@@ -119,9 +128,10 @@ func digestClock(ns int64) string {
 // yazılır (v0.10.441 dürüstlük zarfı).
 func renderLogDigestTR(d logDigest) string {
 	var b strings.Builder
+	loc, zone := d.zone()
 	if !d.From.IsZero() && !d.To.IsZero() {
-		fmt.Fprintf(&b, "PENCERE: %s → %s UTC (%s)\n", d.From.UTC().Format("2006-01-02 15:04"),
-			d.To.UTC().Format("15:04"), fmtRangeTR(int64(d.To.Sub(d.From).Seconds())))
+		fmt.Fprintf(&b, "PENCERE: %s → %s %s (%s)\n", d.From.In(loc).Format("2006-01-02 15:04"),
+			d.To.In(loc).Format("15:04"), zone, fmtRangeTR(int64(d.To.Sub(d.From).Seconds())))
 	}
 	switch {
 	case d.unavailable():
@@ -134,15 +144,15 @@ func renderLogDigestTR(d logDigest) string {
 	c := d.Cur
 	fmt.Fprintf(&b, "DESENLER (%d örnek satırdan %d farklı desen, ilk %d):\n", c.Sampled, c.Distinct, min(len(c.Groups), logDigestTop))
 	if c.Truncated && c.CoveredFromNs > 0 {
-		fmt.Fprintf(&b, "(Örnekleme tavanı doldu: sayımlar yalnız %s → %s UTC alt penceresini anlatır; başlangıç daha önce olabilir.)\n",
-			digestClock(c.CoveredFromNs), digestClock(c.CoveredToNs))
+		fmt.Fprintf(&b, "(Örnekleme tavanı doldu: sayımlar yalnız %s → %s %s alt penceresini anlatır; başlangıç daha önce olabilir.)\n",
+			digestClock(c.CoveredFromNs, loc), digestClock(c.CoveredToNs, loc), zone)
 	}
 	for i, g := range c.Groups {
 		if i >= logDigestTop {
 			break
 		}
 		fmt.Fprintf(&b, "%d. %q — %d satır, %s, örnekte ilk %s son %s", i+1, oneLineSample(g.Template, logDigestTplMax),
-			g.Count, sevWord(g.Severity, g.SeverityText), digestClock(g.FirstSeen), digestClock(g.LastSeen))
+			g.Count, sevWord(g.Severity, g.SeverityText), digestClock(g.FirstSeen, loc), digestClock(g.LastSeen, loc))
 		if len(g.Services) > 0 {
 			fmt.Fprintf(&b, "; servisler: %s", strings.Join(g.Services, ", "))
 			if g.ServiceCount > len(g.Services) {
@@ -155,8 +165,8 @@ func renderLogDigestTR(d logDigest) string {
 		b.WriteString("ÖNCEKİ PENCERE: okunamadı — yeni / artan desen bilgisi yok (sıfır DEĞİL).\n")
 		return b.String()
 	}
-	fmt.Fprintf(&b, "ÖNCEKİ PENCEREYLE FARK (%s → %s UTC; örneklem karşılaştırması, kesin sayım değil):\n",
-		d.PrevFrom.UTC().Format("15:04"), d.PrevTo.UTC().Format("15:04"))
+	fmt.Fprintf(&b, "ÖNCEKİ PENCEREYLE FARK (%s → %s %s; örneklem karşılaştırması, kesin sayım değil):\n",
+		d.PrevFrom.In(loc).Format("15:04"), d.PrevTo.In(loc).Format("15:04"), zone)
 	row := func(label string, rows []patternsCompareRow, ratio bool) {
 		if len(rows) == 0 {
 			fmt.Fprintf(&b, "%s: yok\n", label)

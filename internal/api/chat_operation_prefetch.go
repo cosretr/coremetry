@@ -832,6 +832,10 @@ func (s *Server) chatOperationPrefetch(ctx context.Context, emit func(string, an
 		switch {
 		case len(m.Ops) == 0, subjectVetoesFuzzyOp(raw, m): // DB / kuyruk sorusu bulanık eşleşmeye kapılmaz (chat_op_subject_veto.go)
 			return nil, false
+		case m.Kind == "fuzzy" && len(m.Ops) > 1 && depTargetInText(raw, s.depTargetNames(pctx, guidedDBHealth, time.Time{})) != "":
+			// Mesaj katalogdaki bir veritabanını adıyla anıyor ("corebank"); adı
+			// taşıyan operasyonları seçtirmek soruyu saptırır.
+			return nil, false
 		case len(m.Ops) > 1:
 			ops := m.Ops
 			if len(ops) > opChoiceMax {

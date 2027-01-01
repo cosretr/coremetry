@@ -742,6 +742,38 @@ func (s *Server) lfServiceTelemetry(ctx context.Context, service string, from, t
 	return lfTelemetryPresent
 }
 
+// lfTelemetryNoneNoteFor — "hiç span yok"un nedeni: ad katalogda yok mu
+// (yakın adlarla), o saatlerde hiçbir servisten veri yok mu, yoksa yalnız bu
+// servis mi sessiz.
+func (s *Server) lfTelemetryNoneNoteFor(ctx context.Context, service string, from, to time.Time) string {
+	names := s.guidedServiceNames(ctx)
+	known := len(names) == 0 || containsString(names, service)
+	var near []string
+	if !known {
+		near = nearNames(service, names, 3)
+	}
+	fleetEmpty := false
+	if s.store != nil {
+		if has, err := s.store.FleetHasSpans(ctx, from, to); err == nil {
+			fleetEmpty = !has
+		}
+	}
+	return telemetryNoneNoteTR(service, known, near, fleetEmpty)
+}
+
+// telemetryNoneNoteTR — SAF.
+func telemetryNoneNoteTR(service string, known bool, near []string, fleetEmpty bool) string {
+	switch {
+	case fleetEmpty:
+		return "bu saatlerde HİÇBİR servisten veri yok: kayıt o kadar geriye gitmiyor ya da toplama durmuştu. " + service + " için hüküm verme, bunu söyle ve daha yakın bir zaman öner"
+	case !known && len(near) > 0:
+		return service + " adında bir servis yok; yakın adlar: " + strings.Join(near, ", ") + ". Hangisi olduğunu sor, servise 'sessiz' deme"
+	case !known:
+		return service + " adında bir servis yok ve yakın ad da bulunamadı; servise 'sessiz' deme, adı sor"
+	}
+	return lfTelemetryNoneNote
+}
+
 // lfPairKind — çağrılan düğümün türü: guided yönlendiricisiyle aynı ayrım
 // (canlı servis kataloğunda ad varsa servis, yoksa topoloji düğümü).
 func (s *Server) lfPairKind(ctx context.Context, name string) string {
@@ -825,7 +857,7 @@ func (s *Server) lfRun(ctx context.Context, c lfCall) (any, error) {
 	}
 	switch {
 	case res.Telemetry == lfTelemetryNone:
-		res.Note = lfTelemetryNoneNote
+		res.Note = s.lfTelemetryNoneNoteFor(ctx, route.Service, from, to)
 	case res.Evidence == "" && res.Ask == "" && res.Note == "":
 		res.Note = lfEmptyEvidenceNote
 	}
