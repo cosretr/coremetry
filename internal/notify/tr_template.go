@@ -272,9 +272,13 @@ type trField struct{ Label, Value, Href string }
 // trFields — SAF: şablonların ortak alan listesi (sıra = mockup).
 func (n *Notifier) trFields(v *alertView, p chstore.Problem) []trField {
 	s := v.Std
+	dur := trDurationLine(s.Since)
+	if v.Life == LifeUnmeasured {
+		dur = strings.Replace(dur, "bitti", "ölçülemediği için kapandı", 1)
+	}
 	fs := []trField{
 		{Label: "Etki", Value: trImpactLine(s.Impact)},
-		{Label: "Ne zamandan beri", Value: trSinceLine(s.Since.StartedAt, v.Now, tzdefault.Location()) + " · " + trDurationLine(s.Since)},
+		{Label: "Ne zamandan beri", Value: trSinceLine(s.Since.StartedAt, v.Now, tzdefault.Location()) + " · " + dur},
 		{Label: "Güven", Value: trConfidenceLine(s.Confidence)},
 		{Label: "Kaynak", Value: trSourceLine(s.Evidence)},
 		{Label: "Neden", Value: s.Evidence.Sentence},
@@ -375,10 +379,13 @@ func (n *Notifier) buildEmailBodyTRQ(v *alertView, p chstore.Problem, rc *chstor
 	return b.String()
 }
 
-// lifeColor — durum şeridinin rengi: çözülme yeşil, diğerleri ciddiyetin rengi.
+// lifeColor — durum şeridinin rengi: çözülme yeşil, ölçülemeden kapanma gri, diğerleri ciddiyetin rengi.
 func lifeColor(v *alertView, p chstore.Problem) string {
-	if v.Life == LifeResolved {
+	switch v.Life {
+	case LifeResolved:
 		return "#16a34a"
+	case LifeUnmeasured:
+		return "#6b7280"
 	}
 	return severityColor(p.Severity)
 }
@@ -483,7 +490,7 @@ func trThreadHeaders(v *alertView, p chstore.Problem) []string {
 		h = append(h, "In-Reply-To: "+root, "References: "+root)
 	}
 	h = append(h, "Thread-Topic: "+encodeSubject(v.trTopic()))
-	if strings.EqualFold(strings.TrimSpace(p.Priority), "P1") && v.Life != LifeResolved {
+	if strings.EqualFold(strings.TrimSpace(p.Priority), "P1") && v.Life != LifeResolved && v.Life != LifeUnmeasured {
 		h = append(h, "Importance: high", "X-Priority: 1")
 	}
 	return h

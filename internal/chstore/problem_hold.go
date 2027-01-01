@@ -119,12 +119,21 @@ func StepProblemHold(p Problem, reason HoldReason, lastMeasured, now time.Time) 
 	}
 	if now.Sub(h.at) >= ProblemHoldMax {
 		MarkResolved(&p, now.UnixNano())
-		p.Description = rest + " · auto-resolved: " + holdExpiredReason(reason)
+		p.Description = rest + holdExpiredPrefix + holdExpiredReason(reason)
 		return p, true
 	}
 	h.reason, h.at = reason, h.at.In(SeasonalLocation(""))
 	p.Description = h.String() + " · " + rest
 	return p, false
+}
+
+const holdExpiredPrefix = " · auto-resolved: "
+
+// ClosedUnmeasured — SAF: satır düzeldiği için değil, ölçülemediği için mi kapandı.
+// Bildirim böyle kapanışa "ÇÖZÜLDÜ" demez (operatör kararı, 2027-01-01).
+func ClosedUnmeasured(p Problem) bool {
+	return p.Status == "resolved" && (strings.Contains(p.Description, holdExpiredPrefix+holdExpiredReason(HoldUnread)) ||
+		strings.Contains(p.Description, holdExpiredPrefix+holdExpiredReason(HoldNoData)))
 }
 
 // holdExpiredReason — kapanış gerekçesi: düzelme değil.

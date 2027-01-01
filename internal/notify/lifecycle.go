@@ -36,6 +36,8 @@ const (
 	LifeUpdate   = "GÜNCELLEME"
 	LifeReopened = "YENİDEN BAŞLADI"
 	LifeResolved = "ÇÖZÜLDÜ"
+	// LifeUnmeasured — 3 saat ölçülemediği için kapandı; düzeldiği bilinmiyor.
+	LifeUnmeasured = "KAPANDI, ölçülemedi"
 )
 
 // threadReopenWindow — çözülmüş konuya "YENİDEN BAŞLADI" ile dönme penceresi.
@@ -80,6 +82,7 @@ func sevRankTR(s string) int {
 // hâli ve yazılması gerekip gerekmediği.
 //
 //	çözülme                              → ÇÖZÜLDÜ  (konu yoksa da; ilk kez yazılır)
+//	ölçülemeden kapanma                  → KAPANDI, ölçülemedi (konu kaydı çözülmeyle aynı)
 //	açık, konu yok                       → AÇILDI   (yeni konu, topic = manşet)
 //	açık, konu çözülmüş ≤ 24 sa önce     → YENİDEN BAŞLADI (aynı konu)
 //	açık, konu çözülmüş > 24 sa önce     → AÇILDI   (yeni konu)
@@ -90,16 +93,20 @@ func nextLifecycle(prev *chstore.NotifyThread, key, topic string, p chstore.Prob
 	fresh := chstore.NotifyThread{Signature: key, Topic: topic, OpenedAt: nowNs, State: chstore.NotifyThreadOpen,
 		Priority: p.Priority, Severity: p.Severity, UpdatedAt: nowNs}
 	if p.Status == "resolved" {
+		life := LifeResolved
+		if chstore.ClosedUnmeasured(p) {
+			life = LifeUnmeasured
+		}
 		if prev == nil {
 			fresh.State, fresh.ResolvedAt = chstore.NotifyThreadResolved, nowNs
-			return LifeResolved, fresh, true
+			return life, fresh, true
 		}
 		next := *prev
 		if prev.State == chstore.NotifyThreadResolved {
-			return LifeResolved, next, false
+			return life, next, false
 		}
 		next.State, next.ResolvedAt, next.UpdatedAt = chstore.NotifyThreadResolved, nowNs, nowNs
-		return LifeResolved, next, true
+		return life, next, true
 	}
 	if prev == nil {
 		return LifeOpened, fresh, true
