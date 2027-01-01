@@ -557,10 +557,12 @@ func TestBlindScope(t *testing.T) {
 	if st.Evs[evs[1].ID].EndNs == 0 || st.Evs[evs[2].ID].EndNs == 0 {
 		t.Error("başka kapsam da dondu")
 	}
-	for m := 9; m < 400; m += 10 {
+	for m := 9; m < 180; m += 10 {
 		send(m, StOpen, Scope{"thanos", ""})
 	}
-	eq(t, "donan olay süreyle kapandı mı", st.Evs[evs[0].ID].EndNs, 0)
+	eq(t, "donan olay erken kapandı mı", st.Evs[evs[0].ID].EndNs, 0)
+	send(190, StOpen, Scope{"thanos", ""})
+	eq(t, "3 saat donan olay", st.Evs[evs[0].ID].EndReason, ReasonBlind)
 }
 
 func TestConfirm(t *testing.T) {

@@ -21,6 +21,10 @@ const (
 	ringSize   = 12 // LagCut son ölçülmüş dakikayla birlikte 11+ örnek ister
 	closeClean = 5  // ölçülmüş temiz dakika (§2.2)
 
+	blindMax = 180
+
+	earlyShare = .6 // bir dakika paylı okumada gelmiş olan isteklerin payı
+
 	parallelFrom = 2000 // bundan çok seri varsa dakika çekirdeklere bölünür
 )
 
@@ -32,11 +36,20 @@ type episode struct {
 	ended   int64 // önceki bölümün kapanışı
 	chronic bool
 	peak    float64
+	heavy   bool
+	past    bool // ağır dizi açılmadan bitti (detect.Quick)
+}
+
+// flags — hızlı yolun olaya işlenmesi.
+func (ep *episode) flags(e *problemcore.Event, v detect.Verdict) {
+	ep.heavy = ep.heavy || v.Heavy
+	ep.past = ep.past && (v.Past || !v.Fire)
+	e.Heavy, e.Past, e.Sure = ep.heavy, ep.past, v.Sure
 }
 
 func (ep *episode) begin(key string, start int64) {
 	ep.chronic = ep.ended > 0 && start-ep.ended < 1440*minuteNs
-	ep.open, ep.start, ep.peak = true, start, 0
+	ep.open, ep.start, ep.peak, ep.heavy, ep.past = true, start, 0, false, false
 	ep.id = fmt.Sprintf("%s|%d", key, start/minuteNs)
 }
 
@@ -51,6 +64,7 @@ type series struct {
 	ring    []detect.Sample // en eski → en yeni
 	ep      episode
 	cut     episode // yalnız lag: ölçüm kesildi
+	blind   int     // art arda ölçülemeyen dakika
 	spread  float64 // geçmiş oynaklık; −1 = henüz okunmadı
 }
 
@@ -73,7 +87,8 @@ type detector struct {
 	loads   map[string]*series
 	facts   []*factState
 	byFact  map[factKey]*factState
-	hung    detect.Hung // yük düşüşü + çağıranda hata → erişilemez
+	failing map[string]bool // hata olayı açık servisler
+	hung    detect.Hung     // yük düşüşü + çağıranda hata → erişilemez
 }
 
 func newDetector(w *sim.World, denied string) *detector {
@@ -105,7 +120,9 @@ func frozen(blind []problemcore.Scope, source, cluster string) bool {
 }
 
 // tick — [minute, minute+1) dakikası gelince partinin olayları.
-func (d *detector) tick(minute int) []problemcore.Event {
+//
+// early: bir sonraki dakika (eksik de olsa) okunabilir.
+func (d *detector) tick(minute int, early bool) []problemcore.Event {
 	blind := d.w.Blind(minute)
 	workers := 1
 	if len(d.series) >= parallelFrom {
@@ -129,14 +146,31 @@ func (d *detector) tick(minute int) []problemcore.Event {
 		copy(s.ring, s.ring[1:])
 		s.ring[ringSize-1] = d.w.Minute(s.ent.ID, s.key, minute)
 	})
-	each(func(s *series, out *[]problemcore.Event) {
-		if !frozen(blind, s.source, s.ent.Cluster) {
-			d.judge(s, minute, out)
-		}
-	})
+	// Bağımlılık çağıranından sonra: aynı tikte onunla birlikte ateşleyebilir.
 	var evs []problemcore.Event
-	for _, p := range parts {
-		evs = append(evs, p...)
+	d.failing = map[string]bool{}
+	for _, deps := range []bool{false, true} {
+		clear(parts)
+		each(func(s *series, out *[]problemcore.Event) {
+			switch {
+			case (s.target != "") != deps:
+			case !frozen(blind, s.source, s.ent.Cluster):
+				s.blind = 0
+				d.judge(s, minute, early, out)
+			default:
+				if s.blind++; s.blind >= blindMax && s.ep.open {
+					s.ep.finish(d.at(minute + 1))
+				}
+			}
+		})
+		for _, p := range parts {
+			for i := range p {
+				if p[i].Measure == problemcore.MErr && p[i].Kind == "service" && p[i].State == problemcore.StOpen {
+					d.failing[p[i].Entity] = true
+				}
+			}
+			evs = append(evs, p...)
+		}
 	}
 	evs = append(evs, d.factEvents(minute, blind, detect.BrokenOn(evs, d.w.Topology(0), func(id string) string { return d.ents[id].Kind }))...)
 	evs = append(evs, d.hungServices(minute, evs)...)
@@ -163,7 +197,7 @@ func classOf(measure string) (class problemcore.Class, opens bool) {
 }
 
 // judge — serinin bu dakikadaki kararı.
-func (d *detector) judge(s *series, minute int, out *[]problemcore.Event) {
+func (d *detector) judge(s *series, minute int, early bool, out *[]problemcore.Event) {
 	last := s.ring[ringSize-1]
 	base, known := d.w.Baseline(s.ent.ID, s.key, minute)
 	var v detect.Verdict
@@ -193,7 +227,7 @@ func (d *detector) judge(s *series, minute int, out *[]problemcore.Event) {
 			rule = detect.M4xx
 		}
 		v = detect.Decide(rule, s.ring, base, detect.Pool{})
-		if s.ep.open || v.Violations >= 2 { // havuz yalnız sonucu değiştirebilecekken okunur
+		if s.ep.open || detect.NeedPool(s.ring, v) { // havuz yalnız sonucu değiştirebilecekken okunur
 			pool = d.w.Pool(s.ent.ID, s.key, minute)
 			if r, _ := detect.RuleOf(rule); r.Tail {
 				if s.spread < 0 {
@@ -201,7 +235,7 @@ func (d *detector) judge(s *series, minute int, out *[]problemcore.Event) {
 				}
 				pool.Spread = s.spread
 			}
-			v = detect.Decide(rule, s.ring, base, pool)
+			v = d.quick(s, minute, early, detect.Decide(rule, s.ring, base, pool), pool)
 		}
 	}
 	end := d.at(minute + 1)
@@ -214,6 +248,7 @@ func (d *detector) judge(s *series, minute int, out *[]problemcore.Event) {
 			n = 10
 		}
 		s.ep.begin(s.ent.ID+"|"+s.key, detect.RunStart(time.Unix(0, end), n, v.Onset, 0))
+		s.ep.past = v.Past
 	}
 	class, opens := classOf(s.measure)
 	e := s.event(&s.ep, class, opens)
@@ -225,6 +260,7 @@ func (d *detector) judge(s *series, minute int, out *[]problemcore.Event) {
 			e.Affected = pool.Failed
 		}
 	}
+	s.ep.flags(&e, v)
 	s.ep.peak = max(s.ep.peak, v.Peak, e.Observed)
 	e.Peak = s.ep.peak
 	if s.measure == problemcore.MLoad {
@@ -239,6 +275,20 @@ func (d *detector) judge(s *series, minute int, out *[]problemcore.Event) {
 		s.ep.finish(end)
 	}
 	*out = append(*out, e)
+}
+
+// quick — ağır arızanın hızlı yolu; sıra problemdetect.judgeErr ile aynı.
+func (d *detector) quick(s *series, minute int, early bool, v detect.Verdict, pool detect.Pool) detect.Verdict {
+	v = detect.Quick(s.measure, s.ring, detect.Early{}, v, pool, s.ep.open)
+	switch {
+	case s.target != "" && d.failing[s.ent.ID]:
+		return detect.Linked(s.measure, s.ring, v, pool)
+	case early && s.ent.Kind == "service" && s.measure == problemcore.MErr && !(s.ep.open && !s.ep.past) && detect.Suspect(s.measure, s.ring, v, pool):
+		next := d.w.Minute(s.ent.ID, s.key, minute+1)
+		next.Load, next.Failed = next.Load*earlyShare, next.Failed*earlyShare
+		return detect.Quick(s.measure, s.ring, next, v, pool, s.ep.open)
+	}
+	return v
 }
 
 func (d *detector) serviceLoad(service string) float64 {

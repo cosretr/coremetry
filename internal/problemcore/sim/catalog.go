@@ -72,7 +72,7 @@ func builderOf(id int, variant string) func(*bld) {
 	if id == quietFleetID && variant == "" {
 		return func(b *bld) { fleet(b, 1300, 0, false) }
 	}
-	for _, r := range catalogRows() {
+	for _, r := range append(catalogRows(), examRows()...) {
 		if r.ID == id && r.Variant == variant {
 			return r.build
 		}
@@ -362,6 +362,7 @@ func catalogRows() []row {
 	noise(32, "", "120 sn %50 hata, sonra normal", 75, shortFx, func(b *bld) {
 		b.fail(b.svc("profil", 200, .002, 100), t0, 2, .5)
 	})
+	rs[len(rs)-1].Expect.Brief = -1 // tohuma göre P1 ölçüsünün iki yanında: kayıt düşebilir, Problem ve bildirim olamaz
 	noise(33, "", "VM 10 dk veri vermiyor", 90, shortFx, func(b *bld) {
 		vmGap(b, 40)
 		b.svc("profil", 200, .002, 100)

@@ -40,6 +40,12 @@ type Expect struct {
 	Priority       string
 	DetectMaxMin   int
 	CloseMaxMin    int
+
+	// Sınav satırları (catalog_exam.go).
+	Brief     int    // açılmadan biten ağır arızanın geçmiş kaydı; −1 = olabilir de olmayabilir de
+	BriefRoot string // o kayıtların kökü
+	MaxNotify bool   // Notifications üst sınırdır; Problems -1 = sayılmaz
+	ClosedAs  string // kapanış notu; "" = sınanmaz
 }
 
 // Scenario — katalog satırı ya da varyantı.
@@ -64,6 +70,7 @@ type Outcome struct {
 	CloseMin      int
 	Dropped       int
 	StepMax       time.Duration
+	Closings      []string // kapanış notları
 }
 
 // Report — puanlama satırı.

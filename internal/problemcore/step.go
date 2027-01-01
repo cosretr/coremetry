@@ -219,10 +219,10 @@ func (s *stepper) ingest(in Batch) {
 		r := s.st.Evs[id]
 		switch {
 		case r.Syn || r.EndNs != 0 || seen[id]:
-		case blocked[id]:
+		case blocked[id] && s.now-max(r.LastNs, r.BornNs) < int64(s.cfg.BlindMaxMin)*minuteNs:
 			r.SeenNs = s.now
 			r.Gaps++
-		case s.now-r.SeenNs >= int64(s.cfg.BlindMaxMin)*minuteNs:
+		case blocked[id] || s.now-r.SeenNs >= int64(s.cfg.BlindMaxMin)*minuteNs:
 			s.end(r, max(r.LastNs, r.StartNs), ReasonBlind)
 		default:
 			r.Gaps++
@@ -502,12 +502,12 @@ func sharedEvent(x string, open []*Event) Event {
 	}
 	var top *Event
 	req, failed := map[string]float64{}, map[string]float64{}
-	e.CleanRun = math.MaxInt32
+	e.CleanRun, e.Past = math.MaxInt32, true
 	for _, d := range open {
 		if d.Measure == MDepErr {
 			e.Class, e.Measure = ClsError, MDepErr
 		}
-		e.Maint = e.Maint && d.Maint
+		e.Maint, e.Past, e.Heavy = e.Maint && d.Maint, e.Past && d.Past, e.Heavy || d.Heavy
 		e.LastNs = max(e.LastNs, d.LastNs)
 		e.CleanRun = min(e.CleanRun, d.CleanRun)
 		req[d.Entity] = max(req[d.Entity], d.Affected)
@@ -607,8 +607,54 @@ func persists(e *Event) bool { return lastViolation(e)-e.StartNs >= persistNs }
 // kez ateşleyen seri kısa sıçrama değildir.
 func (s *stepper) again(p *probRec) bool {
 	for _, o := range s.st.Probs {
-		if o.Status == "transient" && o != p && o.SeedKey == p.SeedKey && p.CreatedNs-o.DoneNs <= int64(s.cfg.FlapMin)*minuteNs {
+		if (o.Status == "transient" || o.brief()) && o != p && o.SeedKey == p.SeedKey && p.CreatedNs-o.DoneNs <= int64(s.cfg.FlapMin)*minuteNs {
 			return true
+		}
+	}
+	return false
+}
+
+// brief — ağırdı ama açılmadan bitti.
+func (p *probRec) brief() bool { return p.Status == "closed" && p.OpenNs == 0 }
+
+// calleeDue — Problemin bozuk çağrısının hedefi henüz olay vermedi: başka
+// çağıranları ya da kendi ölçümü onu birazdan kök yapabilir. Hızlı açılışta
+// beklenir, yoksa aynı arıza iki kez bildirilirdi. Beklemenin sınırı olağan
+// teyittir.
+func (s *stepper) calleeDue(p *probRec) bool {
+	for _, m := range p.Members {
+		r := s.st.Evs[m]
+		if r == nil || r.EndNs != 0 || !isDep(&r.Event) || r.Target == "" {
+			continue
+		}
+		if n, ok := s.tc.topo.Callers(r.Target); ok && n < 2 && kindOf(r.Target) != "service" {
+			continue
+		}
+		if !slices.ContainsFunc(p.Members, func(id string) bool {
+			o := s.st.Evs[id]
+			return o != nil && o.EndNs == 0 && o.Entity == r.Target && opens(&o.Event) && (o.Syn || !isDep(&o.Event))
+		}) {
+			return true
+		}
+	}
+	return false
+}
+
+// baseDue — aynı anda bozulan iki Problemin kökleri ortak bir node ya da host'un
+// üstünde ve onun olayı henüz yok: hızlı açılış onu da olağan teyit kadar bekler.
+func (s *stepper) baseDue(p *probRec) bool {
+	base := s.tc.ancestors(p.Root.Entity)
+	if len(base) == 0 {
+		return false
+	}
+	for _, q := range s.st.Probs {
+		if q == p || !q.active() || absDiff(p.StartNs, q.StartNs) > linkSlackNs {
+			continue
+		}
+		for _, a := range s.tc.ancestors(q.Root.Entity) {
+			if k := kindOf(a); (k == "node" || k == "host") && slices.Contains(base, a) {
+				return true
+			}
 		}
 	}
 	return false
@@ -616,7 +662,8 @@ func (s *stepper) again(p *probRec) bool {
 
 // confirm — teyit: son 2 ölçülmüş dakika temizse geçici, son dakika ihlalse aç.
 // Yalnız son dakika temizse bir dakika daha beklenir. Olay doğalı 5 dk olmuş ve
-// hâlâ karar yoksa (veri kesildi ya da kararsız) açılır.
+// hâlâ karar yoksa (veri kesildi ya da kararsız) açılır. Ağır ve kesin olay teyit
+// beklemez; açılmadan biten ağır olay geçmişte kayıt olur.
 func (s *stepper) confirm(p *probRec, recs []*evRec) {
 	if len(recs) == 0 {
 		if s.now-p.CreatedNs >= int64(s.cfg.CloseWaitMin)*minuteNs {
@@ -624,12 +671,18 @@ func (s *stepper) confirm(p *probRec, recs []*evRec) {
 		}
 		return
 	}
-	open, clean, again := false, true, s.again(p)
+	open, clean, heavy, again := false, true, false, s.again(p)
+	viol := int64(0)
 	for _, r := range recs {
 		measured, long := r.Meas >= s.cfg.ConfirmMin, again || persists(&r.Event)
+		heavy, viol = heavy || r.Heavy, max(viol, lastViolation(&r.Event))
+		if r.Past { // bitmiş dizi: tek dakikalık yeni ihlal açmaz
+			clean = clean && (r.EndNs != 0 || r.CleanRun >= s.cfg.ConfirmMin || s.now-r.BornNs >= int64(s.cfg.ConfirmMaxMin)*minuteNs)
+			continue
+		}
 		quiet := r.EndNs != 0 || (measured && r.CleanRun >= s.cfg.ConfirmMin && !long)
 		clean = clean && quiet
-		open = open || r.Class == ClsUnavail || (!quiet &&
+		open = open || r.Class == ClsUnavail || r.Sure && !quiet && r.CleanRun == 0 && !s.calleeDue(p) && !s.baseDue(p) || (!quiet &&
 			((measured && (r.CleanRun == 0 || long)) || s.now-r.BornNs >= int64(s.cfg.ConfirmMaxMin)*minuteNs))
 	}
 	switch {
@@ -637,6 +690,10 @@ func (s *stepper) confirm(p *probRec, recs []*evRec) {
 		p.Status = "open"
 		p.OpenNs = s.now
 		s.markRepeat(p)
+	case clean && heavy: // aralıklı arıza tek kayıtta sürsün diye titreme penceresi beklenir
+		if s.now-viol >= int64(s.cfg.FlapMin)*minuteNs {
+			s.finish(p, "closed", ReasonBrief)
+		}
 	case clean:
 		s.finish(p, "transient", "teyitte normale döndü")
 	}
@@ -647,7 +704,7 @@ func (s *stepper) markRepeat(p *probRec) {
 	var prev *probRec
 	for _, id := range sortedKeys(s.st.Probs) {
 		o := s.st.Probs[id]
-		if o.Status != "closed" || (o.SeedKey != p.SeedKey && (o.Root.Entity != p.Root.Entity || o.Class != p.Class)) {
+		if o.Status != "closed" || o.brief() || (o.SeedKey != p.SeedKey && (o.Root.Entity != p.Root.Entity || o.Class != p.Class)) {
 			continue
 		}
 		if prev == nil || o.DoneNs > prev.DoneNs {

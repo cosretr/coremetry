@@ -9,7 +9,7 @@ import (
 )
 
 func pr(root, conf, prio, status string) problemcore.Problem {
-	return problemcore.Problem{Status: status, Priority: prio, Root: problemcore.Root{Entity: root, Confidence: conf}}
+	return problemcore.Problem{OpenNs: 1, Status: status, Priority: prio, Root: problemcore.Root{Entity: root, Confidence: conf}}
 }
 
 func TestScore(t *testing.T) {

@@ -15,6 +15,12 @@ const (
 	p1ServicesReq = 300.0
 )
 
+// SevereErrors — P1 sayılan hata etkisi: çok başarısız istek ya da isteklerin
+// yarısı. Hızlı yol (detect/fast.go) aynı ölçüyü kullanır.
+func SevereErrors(failed, rate float64) bool {
+	return failed >= p1Failed && rate >= p1FailedRate || failed >= p1LowFailed && rate >= p1LowRate
+}
+
 // prioRank — büyük değer daha ağır; bilinmeyen 0.
 func prioRank(p string) int {
 	switch p {
@@ -68,10 +74,11 @@ func basePriority(evs []*Event) (prio, reason string) {
 		}
 		dep := isDep(e)
 		if e.Class == ClsError && !dep && e.Kind != "db" && e.Kind != "ext" {
-			if e.Failed >= p1Failed && e.Observed >= p1FailedRate {
+			switch {
+			case !SevereErrors(e.Failed, e.Observed) && !e.Sure:
+			case e.Failed >= p1Failed:
 				return "P1", fmt.Sprintf("5 dakikada %s istek başarısız oldu", trNum(e.Failed))
-			}
-			if e.Failed >= p1LowFailed && e.Observed >= p1LowRate {
+			default:
 				return "P1", "isteklerin en az yarısı başarısız"
 			}
 		}

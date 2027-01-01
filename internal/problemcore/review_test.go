@@ -179,9 +179,12 @@ func TestRestoreBlindEvents(t *testing.T) {
 	}
 	eq(t, "3 saat ölçülemeyen kapanır", st.Problems()[0].Status, "closed")
 
-	st = next() // bütün kaynak kör: dondurulur
-	for m := 61; m < 400; m++ {
+	st = next() // bütün kaynak kör: aynı 3 saat (operatör kararı, 2027-01-01)
+	for m := 61; m < 260; m++ {
 		Step(st, at(m), Batch{Blind: []Scope{{Source: e.Source}}}, calls(), cfg)
+		if m == 200 {
+			eq(t, "kör kapsamda bekler", st.Problems()[0].Status, "open")
+		}
 	}
-	eq(t, "kör kapsamda bekler", st.Problems()[0].Status, "open")
+	eq(t, "kör kapsam 3 saat sonra", st.Problems()[0].Status, "closed")
 }

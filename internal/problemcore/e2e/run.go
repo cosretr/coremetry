@@ -16,7 +16,7 @@ import (
 const (
 	minuteNs = int64(time.Minute)
 
-	// dataLagMin — veri payı: T anındaki tikte en yeni tam dakika [T−3, T−2).
+	// dataLagMin — olağan veri payı: T anındaki tikte en yeni tam dakika [T−3, T−2).
 	dataLagMin = 2
 
 	// startSlack — olay, 5 dakikalık penceredeki ilk ihlalden başlar: arızadan
@@ -45,6 +45,8 @@ type result struct {
 
 // runner — bir koşunun motor dışındaki durumu.
 type runner struct {
+	lag     int
+	early   bool
 	w       *sim.World
 	st      *problemcore.State
 	cfg     problemcore.Config
@@ -57,17 +59,23 @@ type runner struct {
 }
 
 func run(sc sim.Scenario, offsetSec int, denied bool) result {
+	return runLag(sc, offsetSec, denied, 1)
+}
+
+// runLag — late: dakikanın ölçümü bitişinden kaç dakika sonra okunabiliyor.
+func runLag(sc sim.Scenario, offsetSec int, denied bool, late int) result {
+	lag := max(dataLagMin, late)
 	cfg := problemcore.DefaultConfig()
 	w := sim.Build(sc, offsetSec)
 	needs := ""
 	if denied {
 		needs = sc.Needs
 	}
-	r := &runner{w: w, st: problemcore.NewState(cfg), cfg: cfg, det: newDetector(w, needs),
+	r := &runner{lag: lag, early: late < dataLagMin, w: w, st: problemcore.NewState(cfg), cfg: cfg, det: newDetector(w, needs),
 		done: map[string]problemcore.Problem{}, doneAt: map[string]int64{},
 		hist: map[string][]problemcore.Episode{}, lastPri: map[string]string{}}
 	r.res.Opened = map[int]int{}
-	for t := dataLagMin + 1; t <= sc.Minutes; t++ {
+	for t := lag + 1; t <= sc.Minutes; t++ {
 		r.tick(t)
 	}
 	r.finish(sc)
@@ -75,9 +83,9 @@ func run(sc sim.Scenario, offsetSec int, denied bool) result {
 }
 
 func (r *runner) tick(t int) {
-	minute := t - dataLagMin - 1
+	minute := t - r.lag - 1
 	now := r.w.Start().Add(time.Duration(t) * time.Minute)
-	batch := problemcore.Batch{Events: r.det.tick(minute), Blind: r.w.Blind(minute)}
+	batch := problemcore.Batch{Events: r.det.tick(minute, r.early), Blind: r.w.Blind(minute)}
 	topo := r.w.Topology(minute)
 
 	began := time.Now()
@@ -95,6 +103,9 @@ func (r *runner) tick(t int) {
 		case "open":
 			r.res.Opened[(t-1)/1440]++
 		case "closed", "merged", "transient":
+			if op.Kind == "closed" {
+				r.res.Closings = append(r.res.Closings, op.Note)
+			}
 			r.doneAt[op.ProblemID] = op.AtNs
 		}
 	}
@@ -102,7 +113,7 @@ func (r *runner) tick(t int) {
 		if at, ok := r.doneAt[p.ID]; ok {
 			if _, seen := r.done[p.ID]; !seen {
 				r.done[p.ID] = clone(p)
-				if p.Status == "closed" {
+				if p.Status == "closed" && p.OpenNs > 0 {
 					sig := problemcore.Signature(p)
 					r.hist[sig] = append(r.hist[sig], problemcore.Episode{StartNs: p.StartNs, EndNs: min(p.EndNs, at),
 						Priority: p.Priority, Magnitude: r.magnitude(p, true)})
@@ -200,7 +211,7 @@ func (r *runner) times(in sim.Incident) (detect, closed int) {
 	var own, other []problemcore.Problem
 	for _, p := range r.res.Problems {
 		at := r.minuteOf(p.StartNs)
-		if (p.Status != "open" && p.Status != "closed") || at < math.Floor(in.Start)-startSlack || at >= in.End+1 {
+		if (p.Status != "open" && p.Status != "closed") || p.OpenNs == 0 || at < math.Floor(in.Start)-startSlack || at >= in.End+1 {
 			continue
 		}
 		if p.Root.Entity == in.Root || (in.Root == "" && p.Class == problemcore.ClsMonitor) {

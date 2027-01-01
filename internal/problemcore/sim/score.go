@@ -27,16 +27,34 @@ func Score(sc Scenario, offsetSec int, o Outcome) Report {
 	r := Report{ID: sc.ID, Variant: sc.Variant, Name: sc.Name, OffsetSec: offsetSec}
 	fail := func(format string, a ...any) { r.Fails = append(r.Fails, fmt.Sprintf(format, a...)) }
 
-	var ps []problemcore.Problem
+	var ps, briefs []problemcore.Problem
 	for _, p := range o.Problems {
-		if p.Status == "open" || p.Status == "closed" {
+		switch {
+		case p.Status == "closed" && p.OpenNs == 0: // açılmadan biten ağır arıza
+			briefs = append(briefs, p)
+		case p.Status == "open" || p.Status == "closed":
 			ps = append(ps, p)
 		}
 	}
-	if len(ps) != e.Problems {
+	if e.Brief >= 0 && len(briefs) != e.Brief {
+		fail("kısa kayıt: beklenen %d, bulunan %d", e.Brief, len(briefs))
+	}
+	for _, p := range briefs {
+		if e.Brief > 0 && p.Root.Entity != e.BriefRoot {
+			fail("kısa kaydın kökü: beklenen %s, bulunan %q", e.BriefRoot, p.Root.Entity)
+		}
+	}
+	if e.Problems >= 0 && len(ps) != e.Problems {
 		fail("Problem sayısı: beklenen %d, bulunan %d", e.Problems, len(ps))
 	}
-	if o.Notifications != e.Notifications {
+	if e.ClosedAs != "" && !slices.Contains(o.Closings, e.ClosedAs) {
+		fail("kapanış nedeni: beklenen %q, bulunan %q", e.ClosedAs, o.Closings)
+	}
+	if e.MaxNotify {
+		if o.Notifications > e.Notifications {
+			fail("bildirim: en çok %d, bulunan %d", e.Notifications, o.Notifications)
+		}
+	} else if o.Notifications != e.Notifications {
 		fail("bildirim: beklenen %d, bulunan %d", e.Notifications, o.Notifications)
 	}
 	if o.Dropped > 0 {
@@ -45,7 +63,7 @@ func Score(sc Scenario, offsetSec int, o Outcome) Report {
 	if o.StepMax > stepBudget {
 		fail("adım %s sürdü, bütçe %s", o.StepMax, stepBudget)
 	}
-	if e.Problems > 0 && len(ps) > 0 {
+	if e.Problems != 0 && len(ps) > 0 {
 		scoreRoots(e, ps, fail)
 		if e.Priority != "" {
 			if got := topPriority(ps); got != e.Priority {

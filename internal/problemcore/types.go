@@ -43,6 +43,9 @@ const (
 // ReasonBlind — uzun süre ölçülemediği için kapanan olayın EndReason'ı.
 const ReasonBlind = "ölçülemedi"
 
+// ReasonBrief — açılmadan biten ağır arıza: geçmişte kaydı olur, bildirilmez.
+const ReasonBrief = "açılmadan kendiliğinden bitti"
+
 // ReasonNewNormal — seviyesi 3 gün kararlı kaldığı için kapanan olayın
 // EndReason'ı.
 const ReasonNewNormal = "yeni olağan"
@@ -71,6 +74,9 @@ type Event struct {
 
 	Opens   bool // tek başına Problem açar
 	Maint   bool // bakım penceresinde
+	Sure    bool // ağır ve kesin: teyit beklemeden açılır
+	Heavy   bool // ağır dizi görüldü: açılmadan biterse geçmişe yazılır
+	Past    bool // dizi açılmadan bitti; yeni ihlal dizisi ateşleyene dek Problem açmaz
 	Chronic bool // son 24 saatte aynı (varlık, ölçü) olayı vardı ya da 24 saattir açık
 
 	StartNs int64

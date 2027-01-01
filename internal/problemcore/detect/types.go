@@ -49,4 +49,8 @@ type Verdict struct {
 	Observed   float64
 	Peak       float64
 	PValue     float64
+
+	Heavy bool // ihlal dizisi ağır (fast.go)
+	Sure  bool // teyit beklemeden açılır
+	Past  bool // ağır dizi açılmadan bitti: yalnız geçmiş kaydı
 }
