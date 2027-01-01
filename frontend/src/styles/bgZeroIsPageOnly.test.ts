@@ -35,6 +35,7 @@ function stripComments(src: string): string {
 // Seçici → gerekçe. Bir muafiyet, gerekçesi ortadan kalktığında
 // ÇIKARILMALI.
 const ALLOW: Record<string, string> = {
+  '.login-sky.is-day': 'sayfa zemininin KENDİSİ: giriş ekranının gündüz gökyüzü (operatör 2027-01-01: mavi zemin istemiyor)',
   // body ve #app zemini --frame (kabuk çerçevesi = --bg0, globals.css "Kabuk rolleri").
   // v0.9.1078 — `.controls.is-sticky` ve `.pager.is-sticky-bottom`
   // muafiyetleri kaldırıldı: yüzen şeritler operatör kararıyla söküldü,

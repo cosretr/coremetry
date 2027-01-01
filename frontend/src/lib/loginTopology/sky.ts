@@ -2,7 +2,8 @@
 // uzay olabilir"; mockup docs/frontend/mockups/login-uzay.html, seçilen A: Takımyıldızlar, koyu gökyüzü).
 // SAF çekirdek: DOM / canvas yok. Çizim pages/login/TopologyBackdrop.tsx'te.
 //
-//   - Her TAKIMYILDIZ bir gateway ve ona GERÇEKTEN bağlı servisler, veritabanları, Kafka konuları; çizgiler gerçek bağlardır.
+//   - Her TAKIMYILDIZ bir servis (önce gateway) ve ona DOĞRUDAN bağlı olanlar: servis, veritabanı, Kafka konusu. Tek adım
+//     (operatör 2027-01-01: "normal 1 hoplu topolojileri gözüksün"); çizgiler gerçek bağlardır.
 //   - Kalan her düğüm ve servis arka plandaki gökyüzünde küçük bir yıldızdır: çoğu sönük, azı parlak
 //     (parlaklık = trafik SIRASI; ağırlık dağılımı nasıl olursa olsun gökyüzü aynı dengede kalır).
 //   - Takımyıldızlar kartın ÇEVRESİNDEKİ yuvalara oturur; yuvası kartla çakışan kaydırılır ya da çizilmez.
@@ -14,11 +15,10 @@ const TAU = Math.PI * 2;
 
 export const MIN_HUBS = 6;
 export const MAX_HUBS = 9;
-/** Bir takımyıldızdaki en çok yıldız (gateway dahil) ve ağacın sınırları. */
+/** Bir takımyıldızdaki en çok yıldız (merkez dahil). */
 export const MAX_MEMBERS = 9;
-const MAX_DEPTH = 3;
-const HUB_KIDS = 4;
-const NODE_KIDS = 2;
+/** Bu kadar doğrudan bağı olan merkez önce seçilir: tek çizgilik takımyıldız bir şey anlatmaz. */
+const HUB_MIN_LINKS = 3;
 /** Takımyıldızın yarı eni / boyu (css px, ölçek 1). */
 export const CON_W = 150;
 export const CON_H = 88;
@@ -41,7 +41,7 @@ export interface SNode extends Spot {
 export interface SEdge { a: number; b: number; w: number }
 export interface Constellation {
   hub: number; members: number[];
-  /** Çizilen bağlar (`edges` dizini): gateway'den dışa doğru; a → b yönü `from`/`to`. */
+  /** Çizilen bağlar (`edges` dizini): hepsi merkezden çıkar (`from` = `hub`). */
   lines: { edge: number; from: number; to: number; ph: number }[];
   /** Salınım evresi. */
   ph: number;
@@ -72,75 +72,60 @@ export function buildSky(
     es.push({ a, b, w });
   }
 
-  // Merkezler: bağı olan gateway'ler (ağırlığa göre); yetmezse bağı olan en ağır diğer düğümler.
-  const heavy = nodes.map((_, i) => i).filter(i => adj[i].length > 0 && !isBackendTier(nodes[i].tier))
-    .sort((a, b) => Number(nodes[b].tier === 'gw') - Number(nodes[a].tier === 'gw') || clamp01(nodes[b].weight) - clamp01(nodes[a].weight) || a - b);
-  const hubs = heavy.filter((i, k) => k < MAX_HUBS && (nodes[i].tier === 'gw' || k < MIN_HUBS));
+  // Merkezler: yeterli bağı olanlar önce, aralarında gateway'ler, sonra ağırlık.
+  const isGw = (i: number) => nodes[i].tier === 'gw';
+  const rich = (i: number) => new Set(adj[i].map(x => x.to)).size >= HUB_MIN_LINKS;
+  const ranked = nodes.map((_, i) => i).filter(i => adj[i].length > 0 && !isBackendTier(nodes[i].tier))
+    .sort((a, b) => Number(rich(b)) - Number(rich(a)) || Number(isGw(b)) - Number(isGw(a)) || clamp01(nodes[b].weight) - clamp01(nodes[a].weight) || a - b);
+  const hubs: number[] = [];
+  for (const i of ranked) {
+    if (hubs.length >= MAX_HUBS || (!isGw(i) && hubs.length >= MIN_HUBS)) continue;
+    // Az bağlı servis, seçilmiş bir merkezin komşusuysa onun yıldızı olarak kalır.
+    if (rich(i) || !adj[i].some(x => hubs.includes(x.to))) hubs.push(i);
+  }
 
-  // Ağaçlar sırayla birer yıldız büyür: yoğun bir gateway ortak servislerin hepsini kapmaz.
+  // Takımyıldızlar sırayla birer yıldız büyür: yoğun bir gateway ortak servislerin hepsini kapmaz.
   const con = new Array<number>(n).fill(-1);
-  const depth = new Array<number>(n).fill(0);
-  const kids: number[][] = nodes.map(() => []);
-  const cons: Constellation[] = hubs.map((h, k) => { con[h] = k; return { hub: h, members: [h], lines: [], ph: rand() }; });
-  /** `k`. takımyıldıza en güçlü uygun komşuyu ekler; `from` = eklenebilecek dallar, `fits` = aranan tür. Eklenen düğüm ya da -1. */
-  const attach = (k: number, from: readonly number[], fits: (i: number) => boolean, maxDepth: number, extra: number): number => {
-    const c = cons[k];
-    if (c.members.length >= MAX_MEMBERS) return -1;
-    let best: { from: number; to: number; e: number; s: number } | null = null;
-    for (const u of from) {
-      if (depth[u] >= maxDepth || kids[u].length >= (u === c.hub ? HUB_KIDS : NODE_KIDS) + extra) continue;
-      for (const x of adj[u]) {
-        if (con[x.to] >= 0 || !fits(x.to)) continue;
-        const s = x.w - 0.2 * depth[u];
-        if (!best || s > best.s || (s === best.s && x.to < best.to)) best = { from: u, to: x.to, e: x.e, s };
-      }
+  const grown: Constellation[] = hubs.map((h, k) => { con[h] = k; return { hub: h, members: [h], lines: [], ph: rand() }; });
+  /** `k`. takımyıldızın merkezine en güçlü uygun doğrudan komşuyu ekler. */
+  const attach = (k: number, fits: (i: number) => boolean): boolean => {
+    const c = grown[k];
+    if (c.members.length >= MAX_MEMBERS) return false;
+    let best: { to: number; w: number; e: number } | null = null;
+    for (const x of adj[c.hub]) {
+      if (con[x.to] < 0 && fits(x.to) && (!best || x.w > best.w || (x.w === best.w && x.to < best.to))) best = x;
     }
-    if (!best) return -1;
-    con[best.to] = k; depth[best.to] = depth[best.from] + 1; kids[best.from].push(best.to);
-    c.members.push(best.to); c.lines.push({ edge: best.e, from: best.from, to: best.to, ph: rand() });
-    return best.to;
+    if (!best) return false;
+    con[best.to] = k;
+    c.members.push(best.to); c.lines.push({ edge: best.e, from: c.hub, to: best.to, ph: rand() });
+    return true;
   };
   const grow = (limit: number) => {
     for (let grew = true; grew;) {
       grew = false;
-      cons.forEach((c, k) => { if (c.members.length < limit && attach(k, c.members, () => true, MAX_DEPTH, 0) >= 0) grew = true; });
+      grown.forEach((c, k) => { if (c.members.length < limit && attach(k, () => true)) grew = true; });
     }
   };
-  // Son üç yer ayrılır: bağı olan her takımyıldızda bir Kafka konusu ve onu okuyan / yazan başka bir servis, bir de
-  // veritabanı görünsün (operatör 2026-12-31). Bağı olmayanın yeri yine en güçlü komşuyla dolar.
-  grow(MAX_MEMBERS - 3);
-  cons.forEach((c, k) => {
-    const has = (tier: string) => c.members.filter(i => nodes[i].tier === tier);
-    const service = (i: number) => !isBackendTier(nodes[i].tier);
-    const topics = has('queue');
-    if (!topics.some(i => kids[i].length) && attach(k, topics, service, MAX_DEPTH, 0) < 0) {
-      // Zinciri tamamlanabilecek konu önce: ucu boş kalan konu, yalnız başkası yoksa.
-      const t = attach(k, c.members, i => nodes[i].tier === 'queue' && adj[i].some(x => con[x.to] < 0 && service(x.to)), MAX_DEPTH - 1, 1);
-      if (t >= 0) attach(k, [t], service, MAX_DEPTH, 0);
-      else if (!topics.length) attach(k, c.members, i => nodes[i].tier === 'queue', MAX_DEPTH, 1);
-    }
-    if (!has('db').length) attach(k, c.members, i => nodes[i].tier === 'db', MAX_DEPTH, 2);
+  // Son iki yer ayrılır: doğrudan bağlı bir veritabanı ve bir Kafka konusu varsa görünsün (operatör 2026-12-31).
+  // Bağı olmayanın yeri yine en güçlü komşuyla dolar.
+  grow(MAX_MEMBERS - 2);
+  grown.forEach((c, k) => {
+    for (const tier of ['db', 'queue']) if (!c.members.some(i => nodes[i].tier === tier)) attach(k, i => nodes[i].tier === tier);
   });
   grow(MAX_MEMBERS);
+  // Komşusu kalmayan merkez gökyüzüne döner: çizgisiz takımyıldız olmaz.
+  con.fill(-1);
+  const cons = grown.filter(c => c.lines.length > 0);
+  cons.forEach((c, k) => { for (const i of c.members) con[i] = k; });
 
-  // Dışa açılan ağaç: her dala yaprak sayısı kadar açı düşer, çizgiler birbirini kesmez.
+  // Merkezden açılan dallar: eşit açı payı, farklı uzunluk (tekerlek değil takımyıldız görünsün).
   const px = new Array<number>(n).fill(0), py = new Array<number>(n).fill(0);
-  const leaves = (i: number): number => (kids[i].length ? kids[i].reduce((s, k) => s + leaves(k), 0) : 1);
-  const spread = (i: number, a0: number, a1: number) => {
-    const total = leaves(i);
-    let a = a0;
-    for (const k of kids[i]) {
-      const w = ((a1 - a0) * leaves(k)) / total, mid = a + w / 2 + (rand() - 0.5) * w * 0.35;
-      const r = 0.34 * depth[k] + 0.12 + (rand() - 0.5) * 0.16;
-      px[k] = Math.cos(mid) * r; py[k] = Math.sin(mid) * r;
-      const half = Math.min(w / 2, 0.8);
-      spread(k, mid - half, mid + half);
-      a += w;
-    }
-  };
   for (const c of cons) {
-    const a0 = rand() * TAU;
-    spread(c.hub, a0, a0 + TAU);
+    const a0 = rand() * TAU, step = TAU / c.lines.length;
+    c.lines.forEach((l, i) => {
+      const a = a0 + (i + (rand() - 0.5) * 0.35) * step, r = 0.6 + 0.4 * rand();
+      px[l.to] = Math.cos(a) * r; py[l.to] = Math.sin(a) * r;
+    });
     // Kutuya ortala ve yay: az üyeli takımyıldız da okunur boyda, hiçbiri kutusundan taşmaz.
     const xs = c.members.map(i => px[i]), ys = c.members.map(i => py[i]);
     const fit = (v: number[]) => { const lo = Math.min(...v), hi = Math.max(...v), half = (hi - lo) / 2; return { mid: (lo + hi) / 2, k: half > 0 ? Math.min(1.7, 1 / half) : 1 }; };

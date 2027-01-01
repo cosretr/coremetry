@@ -102,14 +102,19 @@ func backendName(id string) (name string, queue, ok bool) {
 // showTopic — SAF. Konu giriş ekranında görünebilir mi: güvenli kalıpta, sistem
 // adı değil ve adında "log" geçmiyor (operatör 2026-12-31: "Kafka operasyon
 // mesajı gözüksün ama log geçiyorsa olmasın"). notLogRe sözcükleri log sayılmaz.
+// Kafka altyapısının kendi konuları (yan yana "kafka" ve "core" sözcükleri; ör.
+// acme.kafka.core.cache.invalidate) da çıkmaz (operatör 2027-01-01).
 func showTopic(name string) bool {
 	if !topicRe.MatchString(name) || queueSysRe.MatchString(name) {
 		return false
 	}
+	prev := ""
 	for _, w := range topicWordRe.FindAllString(name, -1) {
-		if w = strings.ToLower(w); strings.Contains(w, "log") && !notLogRe.MatchString(w) {
+		w = strings.ToLower(w)
+		if strings.Contains(w, "log") && !notLogRe.MatchString(w) || prev == "kafka" && w == "core" {
 			return false
 		}
+		prev = w
 	}
 	return true
 }

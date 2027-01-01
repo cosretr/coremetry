@@ -224,6 +224,7 @@ func TestShowTopic(t *testing.T) {
 		"log.service": false, "app-logs": false, "AuditLog": false, "servicelog": false, "login-logs": false, "catalog.log": false,
 		"AuditLogOutbox": false, "AuditLogInfo": false, "LogOffsets": false, "app.logindex": false, "app-logoutput": false, "AUDITLOG": false,
 		"AUDIT_LOG_IN": false, "ProductCatalogUpdated": true, "ORDER_CATALOG": true, "kafka": false, "queue": false,
+		"acme.kafka.core.cache.invalidate.prod": false, "AcmeKafkaCore": false, "kafka.orders": true, "core.orders.events": true,
 		"": false, "host:9092": false, "a b": false,
 	} {
 		if got := showTopic(name); got != want {

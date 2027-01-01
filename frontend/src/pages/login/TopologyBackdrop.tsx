@@ -2,7 +2,7 @@
 // uzay olabilir"; seçilen örnek A: Takımyıldızlar). Yerleşim ve adlar SAF çekirdekte
 // (lib/loginTopology/sky); burada yalnız canvas çizimi, hareket ve fare.
 //
-// Her takımyıldız bir gateway ve ona gerçekten bağlı servisler; kalan bütün servisler gökyüzündeki yıldızlar
+// Her takımyıldız bir servis (önce gateway) ve ona doğrudan bağlı olanlar; kalan bütün servisler gökyüzündeki yıldızlar
 // (parlaklık = trafik). Kayma ve akan ışığın hızı = toplam throughput (`pace`). Durum/uyarı rengi YOK.
 // Sürükleme bütün gökyüzünü birlikte kaydırır, bırakınca yavaşça durur, boş yere çift tık başa alır.
 // Gökyüzü zemini CSS'te (`.login-sky`); renkler tema token'larından: açık temada gündüz, koyuda gece (lib/useLoginSky).
@@ -10,7 +10,7 @@
 // Korunan operatör kararları:
 //  - üzerine gelince YALNIZ ad (kart ve tür satırı yok; v0.10.1949); bağlıların adı da yazılır (v0.10.2508)
 //  - açılış hareketi yok (v0.10.1938); adlar kartın altına girmez (v0.10.1943)
-//  - akan ışık Traces süre çizgisinin rengi, --orange (v0.10.1932); veritabanı mor, Kafka konusu turkuaz (v0.10.1931); adında log geçen konu sunucudan hiç gelmez (2026-12-31)
+//  - akan ışık Traces süre çizgisinin rengi, --orange (v0.10.1932); veritabanı mor, Kafka konusu turkuaz (v0.10.1931); log ve Kafka çekirdek konuları sunucudan hiç gelmez (2026-12-31, 2027-01-01)
 //  - tık bağlılara yıldız gönderir (v0.10.1973), 10 tık yörünge + yağmur, yıldız patlar (v0.10.1978 / 1989)
 //  - S R E kara delik + big bang (v0.10.1977); hepsi `prefers-reduced-motion`da da çalışır, çünkü uzak masaüstü
 //    animasyonu kapalı bildirir (v0.10.2150 / 2508). O kipte kendiliğinden hareket yok.

@@ -106,7 +106,7 @@ const (
 	TierService = "svc"
 	TierDB      = "db"
 	// TierQueue — v0.10.1931: Kafka konusu, veritabanından ayrı renk. Adında
-	// "log" geçen konu hiç çıkmaz (showTopic, operatör 2026-12-31).
+	// "log" ya da "kafka core" geçen konu hiç çıkmaz (showTopic, operatör kararı).
 	TierQueue = "queue"
 
 	StateOK       = "ok"
