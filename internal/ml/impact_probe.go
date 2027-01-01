@@ -171,7 +171,7 @@ func (r *Recorder) admit(cfg chstore.MLConfig, leader, ready bool, err error, ea
 		return false
 	}
 	if !leader {
-		r.leaderTicks = 0
+		r.leaderTicks, r.coverLoaded = 0, false
 		global.skipped.Add(1)
 		return false
 	}

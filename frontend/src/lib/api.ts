@@ -2034,6 +2034,7 @@ export const api = {
     get<import('./types').UnifiedAnomaliesPage>(`/api/anomalies/unified?event=${encodeURIComponent(eventId)}`, signal),
   mlScorecard: () => get<import('./types').MLScorecard>(`/api/ml/scorecard`),
   // v0.10.2089 — servis düzeyi gölge ↔ eski Problem karşılaştırması (salt-okunur, 60 sn önbellek).
+  mlMeasureGaps: () => get<{ gaps: import('./types').MLMeasureGap[] }>('/api/ml/measure-gaps'),
   mlSvcShadowCompare: (days = 14) => get<import('./types').MLSvcShadowCompare>(`/api/ml/svc-shadow-compare?days=${days}`),
   /** v0.10.2310 — Davis özneleri ↔ ML gölge karşılaştırması (api/anomaly_engine_compare.go). */
   /** v0.10.2392 — etki kuralı geri oynatma (api/ml_impact_replay.go; yalnız admin, 10 dk önbellek). */

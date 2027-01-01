@@ -516,20 +516,19 @@ func endpointsSparkGrid(windowSec, fromAgeSec int64) (sourceMV string, bucketSec
 // endpointsDetailGrid — SAF: /endpoint detayının ızgarası (operatör,
 // 2026-12-27: "hep 1 dakikalık kovalardan"; 3 saatte dilim 2 dakikaydı).
 //
-//	pencere ≤ 3 sa VE başı son 24 sa içinde → spanmetrics_10s, 10 sn
-//	aynı pencere, sparse                    → tablo ızgarası, 60 sn'den kaba
+//	pencere ≤ 1 sa VE başı son 24 sa içinde → spanmetrics_10s, 10 sn
+//	≤ 3 sa, ya da sparse                    → tablo ızgarası, 60 sn'den kaba
 //	                                          kalıyorsa spanmetrics_1m, 60 sn
 //	aksi hâlde                              → tablo ızgarası (endpointsSparkGrid)
 //
-// windowSec dakikaya inmiş başlangıçtan ölçülür, 3 sa'lik pencerede 1 dk'ya
+// windowSec dakikaya inmiş başlangıçtan ölçülür, tam saatlik pencerede 1 dk'ya
 // kadar taşabilir. fine: 10 sn kovası mı seçildi.
 func endpointsDetailGrid(windowSec, fromAgeSec int64, sparse bool) (sourceMV string, bucketSec int64, n int, fine bool) {
-	maxSec := int64(trend10sMaxWindow/time.Second) + 60
-	if windowSec > maxSec || fromAgeSec > spanmetrics10sSafeAgeSec {
+	if windowSec > 3*3600+60 || fromAgeSec > spanmetrics10sSafeAgeSec {
 		sourceMV, bucketSec, n = endpointsSparkGrid(windowSec, fromAgeSec)
 		return sourceMV, bucketSec, n, false
 	}
-	if !sparse {
+	if !sparse && windowSec <= int64(trend10sMaxWindow/time.Second)+60 {
 		return "spanmetrics_10s", 10, int((windowSec + 9) / 10), true
 	}
 	if sourceMV, bucketSec, n = endpointsSparkGrid(windowSec, fromAgeSec); bucketSec <= 60 {

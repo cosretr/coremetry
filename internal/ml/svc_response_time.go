@@ -669,6 +669,10 @@ func (d *TraceRED) rtTick(ctx context.Context, deps Deps, fams []impFam, base ma
 		}
 	}
 	d.setRTState(rtNoteOf(w, fams, err, baseErr), w.blindFrom)
+	if err == nil && w.blindFrom < 0 { // ölçülemeyen süre varsa şimdi yargılanır (impact_gap.go)
+		d.markJudged(detSvcResponseTime, end.Unix())
+		evs = d.rtReplay(ctx, deps, fams, famOf, evs, cfg, class, now)
+	}
 	if err != nil {
 		log.Printf("[ml] svc_response_time 1 dk sorgusu düştü (ölçülemeyen ailelerde dedektör bu tik sessiz): %v", err)
 	}
@@ -705,6 +709,7 @@ func (d *TraceRED) setRTState(note string, blindFrom int) {
 func (d *TraceRED) clearRT() {
 	d.mu.Lock()
 	d.rtMin, d.rtBase, d.rtNote, d.rtBlindFrom, d.rtRan = nil, nil, "", -1, false
+	delete(d.cover, detSvcResponseTime)
 	d.mu.Unlock()
 }
 
@@ -777,6 +782,9 @@ func (p svcRTProbe) probeImpact(ctx context.Context, deps Deps, cfg chstore.MLCo
 		if rtDecide(samples, rtPoolOf(w, svc), bases[svc], cfg.MinBaselineSamples, false).Fire {
 			out = append(out, impactCandidate{BaseID: chstore.MLEventID(detSvcResponseTime, svc, ""), Service: svc})
 		}
+	}
+	if len(out) == 0 && w.blindFrom < 0 { // ateşleyen varsa yargıyı olayı yazan tik verir
+		d.markJudged(detSvcResponseTime, end.Unix())
 	}
 	return out, nil
 }

@@ -9,7 +9,7 @@ export { useLoginSummary } from './loginSummary'; // v0.10.1907 — kimliksiz Lo
 export { useProblems, useProblemByID, useProblemSourceEvent, useProblemLogTemplates, useProblemInvestigation, useSREStatus, useOpenProblemCount, useOpenCriticalCount, useEvaluatorHealth } from './problems';
 export {
   useLogPatternAnomalies, useMetricAnomalies,
-  useAnomalyEvents, useAnomalySilences, useAnomalyEventByID, useLogPatternSeries,
+  useAnomalyEvents, useMeasureGaps, useAnomalySilences, useAnomalyEventByID, useLogPatternSeries,
   useUnifiedAnomalies, useUnifiedAnomalyRow,
   useCreateAnomalySilence, usePutAnomalyVerdict, useDeleteAnomalySilence,
   useBulkDeleteAnomalySilences,

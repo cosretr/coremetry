@@ -33,6 +33,7 @@ const (
 	armAny   = "n"   // kube-state-metrics verisi var
 	armDep   = "dep" // hazır pod'u olmayan Deployment
 	armSts   = "sts"
+	armWas   = "was"  // hazır pod'u olmayan ama son bir günde hazır görülmüş iş yükü
 	armOOM   = "oom"  // yeni bellek ölümü
 	armCrash = "cr"   // yeni çökme
 	armCr15  = "cr15" // 15 dakikadaki çökme
@@ -57,6 +58,7 @@ type workloadState struct {
 	id, cluster, service string
 	total                int            // canlı pod
 	down                 map[int64]bool // hazır pod'u olmayan dakikalar
+	was                  int64          // önceden hazırken durduğu son dakika; 0 = bilinmiyor
 	oom, crash           kills
 	seen                 int64
 }
@@ -101,10 +103,21 @@ func workloadExpr(nsm string) string {
 		by := "max by (namespace, " + name + ") ("
 		return "(" + by + ml.KubeSel(want, nsm) + ") > 0 and on (namespace, " + name + ") (" + by + ml.KubeSel(ready, nsm) + ") == 0))"
 	}
+	// Hiç hazır görülmemiş iş yükü yeni bir arıza değildir: motor ilk baktığında
+	// zaten duran her şeyi P1 açıyordu (operatör, 2027-01-01).
+	was := func(want, ready, name string) string {
+		var past []string
+		for _, ago := range []string{"1h", "6h", "1d"} {
+			past = append(past, "max by (namespace, "+name+") ("+ml.KubeSel(ready, nsm)+" offset "+ago+") > 0")
+		}
+		return "(" + down(want, ready, name) + " and on (namespace, " + name + ") (" + strings.Join(past, " or ") + "))"
+	}
 	return strings.Join([]string{
 		arm("(count("+ml.KubeSel("kube_deployment_spec_replicas", nsm)+") or count("+ml.KubeSel("kube_statefulset_replicas", nsm)+"))", armAny),
 		arm(down("kube_deployment_spec_replicas", "kube_deployment_status_replicas_ready", "deployment"), armDep),
 		arm(down("kube_statefulset_replicas", "kube_statefulset_status_replicas_ready", "statefulset"), armSts),
+		arm(was("kube_deployment_spec_replicas", "kube_deployment_status_replicas_ready", "deployment"), armWas),
+		arm(was("kube_statefulset_replicas", "kube_statefulset_status_replicas_ready", "statefulset"), armWas),
 		arm(ml.OOMKillsExpr(freshSec, nsm), armOOM),
 		arm(ml.PodRestartsExpr(fmt.Sprintf("%ds", freshSec), nsm), armCrash),
 		arm(ml.PodRestartsExpr(fmt.Sprintf("%dm", detect.CrashRule.Window), nsm), armCr15),
@@ -228,15 +241,23 @@ func (r *run) applyCluster(id string, x *clusterRead, pods []entity.LivePod) {
 		}
 	}
 	for _, s := range x.rows {
-		kind, name := "", ""
-		switch s.Labels["w"] {
-		case armDep:
-			kind, name = "Deployment", s.Labels["deployment"]
-		case armSts:
+		arm := s.Labels["w"]
+		// Platform bileşenleri (depolama, pipeline, izleme) uygulama arızası değildir.
+		if arm != armDep && arm != armSts && arm != armWas || entity.IsSystemNamespace(s.Labels["namespace"]) {
+			continue
+		}
+		kind, name := "Deployment", s.Labels["deployment"]
+		if name == "" {
 			kind, name = "StatefulSet", s.Labels["statefulset"]
 		}
-		if name != "" {
-			d.workload(entity.CanonicalID(entity.WorkloadID(id, s.Labels["namespace"], kind, name)), r.end).down[r.end] = true
+		if name == "" {
+			continue
+		}
+		w := d.workload(entity.CanonicalID(entity.WorkloadID(id, s.Labels["namespace"], kind, name)), r.end)
+		if arm == armWas {
+			w.was = r.end
+		} else {
+			w.down[r.end] = true
 		}
 	}
 
@@ -339,7 +360,9 @@ func (d *Detector) judgeWorkloads(r *run, res *Result) {
 func (d *Detector) judgeDown(r *run, w *workloadState, st *clusterState, ok bool, res *Result) {
 	maps.DeleteFunc(w.down, func(m int64, _ bool) bool { return m < r.end-workloadKeep })
 	key := epKey{measure: pc.MWorkloadDown, ent: w.id}
-	if !ok || len(w.down) == 0 && !d.isOpen(key) {
+	// Açık olay sürer: uzun arızada bir gün öncesi de hazır değildir.
+	fresh := w.was > 0 && w.was >= r.end-workloadKeep
+	if !ok || !d.isOpen(key) && (len(w.down) == 0 || !fresh) {
 		d.track(key, nil, r, &res.Events)
 		return
 	}

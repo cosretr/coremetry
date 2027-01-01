@@ -87,7 +87,7 @@ type DBTrendGrain struct {
 
 // dbTrendGrainFor — SAF seçici (tablo testi db_detail_trend_test.go).
 //
-//	pencere ≤ 3 sa VE pencere başı son 24 sa içinde VE 10s tablo
+//	pencere ≤ 1 sa VE pencere başı son 24 sa içinde VE 10s tablo
 //	pencere başını kapsıyor                     → db_summary_10s, 10 sn
 //	pencere ≤ 3 sa VE 1m tablo kapsıyor          → db_summary_1m, 60 sn
 //	aksi hâlde                                  → db_summary_5m, 300 sn
@@ -190,32 +190,15 @@ type DBDetailTrend struct {
 
 // GetDBDetailTrend — g'nin tablosundan (system, instance, dbName) kimliğinin
 // kova serisi. instance "" → 'unknown' (GetDatabaseDetail ile aynı eşleme).
-// 10 sn kovaya seyrek kalan veritabanı 1 dk tablodan ikinci kez okunur
-// (trend_density.go); yanıtın BucketSec / Source'u çizilen seriyi söyler.
+// Yanıtın BucketSec / Source'u çizilen seriyi söyler.
 func (s *Store) GetDBDetailTrend(
 	ctx context.Context, g DBTrendGrain, system, instance, dbName string, from, to time.Time,
 ) (*DBDetailTrend, error) {
-	out, calls, err := s.readDBDetailTrend(ctx, g, system, instance, dbName, from, to)
-	if err != nil || out.Source != dbTrendTable10s || !trend10sTooSparse(calls, from, to) ||
-		!s.sourceCovers(ctx, priorSrcDBSummary1m, from.Truncate(time.Minute)) {
-		return out, err
-	}
-	if fine, _, ferr := s.readDBDetailTrend(ctx, dbTrendGrainOf(dbTrendTableFine), system, instance, dbName, from, to); ferr == nil {
-		return fine, nil
-	}
-	return out, nil // 1 dk okunamadı: eldeki 10 sn seri doğru, yalnız gürültülü
-}
-
-// readDBDetailTrend — tek kademenin okuması; calls = penceredeki çağrı.
-func (s *Store) readDBDetailTrend(
-	ctx context.Context, g DBTrendGrain, system, instance, dbName string, from, to time.Time,
-) (*DBDetailTrend, uint64, error) {
-	var calls uint64
 	g = dbTrendGrainOf(g.Table) // tablo beyaz listede, BucketSec tablodan (tek kaynak)
 	out := &DBDetailTrend{BucketSec: g.BucketSec, Source: g.Table, Points: []DBDetailTrendPoint{},
 		SettledToSec: ChartSettledSec(from, to, time.Now())}
 	if system == "" {
-		return out, 0, nil
+		return out, nil
 	}
 	mvInstance := instance
 	if mvInstance == "" {
@@ -227,7 +210,7 @@ func (s *Store) readDBDetailTrend(
 	args = append(args, bucketStart, to)
 	rows, err := s.telemetryReadConn().Query(ctx, s.weighSQL(dbDetailTrendSQL(g.Table, nameSQL), bucketStart, g.Table), args...) // v0.10.2452
 	if err != nil {
-		return nil, 0, fmt.Errorf("db detay trendi (%s): %w", g.Table, err)
+		return nil, fmt.Errorf("db detay trendi (%s): %w", g.Table, err)
 	}
 	defer rows.Close()
 	for rows.Next() {
@@ -237,16 +220,15 @@ func (s *Store) readDBDetailTrend(
 			p99Ms, avgMs, p50Ms   *float64
 		)
 		if err := rows.Scan(&bucketNs, &spanCount, &errorCount, &p99Ms, &avgMs, &p50Ms); err != nil {
-			return nil, 0, err
+			return nil, err
 		}
-		calls += spanCount
 		out.Points = append(out.Points, DBDetailTrendPoint{
 			DBTrendPoint: dbTrendPointOf(bucketNs, spanCount, errorCount, p99Ms, g.BucketSec),
 			AvgMs:        safeF(avgMs),
 			P50Ms:        safeF(p50Ms),
 		})
 	}
-	return out, calls, rows.Err()
+	return out, rows.Err()
 }
 
 // dbTrendPointOf — SAF: bir kovanın noktası. Hız kovanın KENDİ genişliğine

@@ -15023,6 +15023,8 @@ export interface MLSvcCompareRow {
 }
 /** v0.10.2089 — GET /api/ml/svc-shadow-compare (api/ml_svc_shadow.go svcShadowCompareResponse). */
 export interface MLSvcShadowCompare { days: number; rows: MLSvcCompareRow[]; counts: Record<string, number>; truncated: boolean }
+/** GET /api/ml/measure-gaps (chstore.MLMeasureGap): servis alarmının ölçülemediği süre, unix sn; open = sürüyor. */
+export interface MLMeasureGap { detector: string; from: number; to: number; open?: boolean }
 /** v0.10.2310 — ml.EngineSubjectStats aynası (Davis özne kolu). */
 export interface EngineCompareSubjectStats {
   series: number; episodes: number; episodesExact: boolean; matched: number; only: number; noCounterpart: number;

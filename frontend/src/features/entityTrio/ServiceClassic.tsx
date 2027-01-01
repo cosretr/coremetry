@@ -38,7 +38,8 @@ import { ServiceClusterBreakdown } from '@/pages/service/ServiceClusterBreakdown
 import { COLLAPSIBLE_SECTIONS } from '@/pages/service/detailsSummaries';
 import { ClosedDetailSections, DbStatements, useDetailSections } from './MetricsSections';
 import { AnomalyWindowTable } from '@/features/anomalies/AnomalyWindowTable';
-import { useAnomalyEvents, useAnomalySilences, useCreateAnomalySilence, usePutAnomalyVerdict } from '@/lib/queries';
+import { useMeasureGaps, useAnomalyEvents, useAnomalySilences, useCreateAnomalySilence, usePutAnomalyVerdict } from '@/lib/queries';
+import { gapsInWindow } from '@/lib/measureGaps';
 import { anomalyRegions, silencedSet, windowAnomalies } from '@/lib/anomalyRegions';
 import { readBandsParam, writeBandsParam } from '@/lib/bandsParam';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
@@ -50,7 +51,7 @@ import { toast } from '@/lib/toast';
 import { percent } from '@/lib/format/percent';
 import { count, decimal } from '@/lib/format/number';
 import type { AnomalyEvent, SLORow, TimeRange } from '@/lib/types';
-import { Card } from './frame';
+import { Card, Note } from './frame';
 import { useS } from './i18n';
 import { failedBundleSections } from './failedSections';
 
@@ -92,6 +93,8 @@ export function ServiceAnomalies({ service, from, to }: { service: string; from:
   const tl = useT();
   const navigate = useNavigate();
   const anomaliesQ = useAnomalyEvents(true, { service, fromNs: from });
+  const gapsQ = useMeasureGaps();
+  const gaps = useMemo(() => gapsInWindow(gapsQ.data, from, to), [gapsQ.data, from, to]);
   const silencesQ = useAnomalySilences();
   const createSilence = useCreateAnomalySilence();
   const putVerdict = usePutAnomalyVerdict();
@@ -123,8 +126,15 @@ export function ServiceAnomalies({ service, from, to }: { service: string; from:
           {s('an.bands')}: {tl(bandsOn ? 'acd.on' : 'acd.off')}
         </Button>
       )}>
+      {gapsQ.isError && <Note>{s('an.gapUnread')}</Note>}
+      {gaps.shown.map(g => (
+        <Note key={`${g.detector}:${g.from}`}>
+          <Time ns={g.from * 1e9} /> – {g.open ? s('an.gapNow') : <Time ns={g.to * 1e9} />}: {s(g.detector === 'svc_response_time' ? 'an.gapSlow' : 'an.gapErr')}
+        </Note>
+      ))}
+      {gaps.more > 0 && <Note>{s('an.gapMore', { n: String(gaps.more) })}</Note>}
       {anomaliesQ.isPending ? <Spinner /> : events.length === 0
-        ? <div className="trio-empty" role="status">{s(anomaliesQ.isError ? 'fail.body' : anomaliesQ.data?.truncated ? 'an.capped' : 'an.none')}</div>
+        ? <div className="trio-empty" role="status">{s(anomaliesQ.isError ? 'fail.body' : anomaliesQ.data?.truncated ? 'an.capped' : gaps.shown.length > 0 ? 'an.noneMeasured' : 'an.none')}</div>
         : <AnomalyWindowTable events={events} silences={silencesQ.data} canEdit={canEdit} onOpen={open} onMute={mute} onVerdict={verdict} truncated={!!anomaliesQ.data?.truncated} />}
     </Card>
   );

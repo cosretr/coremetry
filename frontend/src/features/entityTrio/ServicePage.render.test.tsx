@@ -211,6 +211,18 @@ describe('Okunamayan bölümler (H4, H5)', () => {
     await clickTab(el, 'İlişkiler');
     expect(line(el)).toBeNull();
   });
+  it('ölçülemeyen süre varken düz "anomali yok" demez; pencere dışındaki aralık görünmez', async () => {
+    const at = Math.floor(Date.now() / 1000);
+    m.stub.mlMeasureGaps = () => ({ gaps: [
+      { detector: 'svc_error_rate', from: at - 900, to: at - 300 },
+      { detector: 'svc_response_time', from: at - 40 * 86400, to: at - 39 * 86400 },
+    ] });
+    const el = await mount('/service?name=branch-web&tab=problems');
+    await vi.waitFor(() => expect(el.textContent).toContain('hata oranı ölçülemedi'), { timeout: 15_000 });
+    expect(el.textContent).toContain('Ölçülebilen sürede anomali yok');
+    expect(el.textContent).not.toContain('Bu pencerede anomali yok');
+    expect(el.textContent).not.toContain('yanıt süresi ölçülemedi');
+  });
   it('anomaliler okunamazsa "anomali yok" demez', async () => {
     m.stub.anomalyEvents = boom;
     const el = await mount('/service?name=branch-web&tab=problems');

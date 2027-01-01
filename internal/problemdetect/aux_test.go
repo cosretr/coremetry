@@ -143,6 +143,42 @@ func TestDependencyErrorAndSlowdown(t *testing.T) {
 	}
 }
 
+// Operatör, 2027-01-01: bir HTTP hedefinde 5 dakikalık çağrı patlaması ve %60
+// hata. Çağıranın girişi temiz olsa da hedefin adıyla olay açılır.
+func TestHTTPTargetErrorBurst(t *testing.T) {
+	const from, to = 100, 105
+	burst := func(m *vmtest.Minute) { m.Load, m.Failed, m.Ms = 12_000, 7_200, m.Ms*20 }
+	_, d := auxSetup(t, Options{}, vmtest.Extra{RareErrorType: true, Deps: []vmtest.Dep{
+		{Caller: "orders", Target: "cards.example", Family: "http", At: fault(steady(180, 0, 7), from, to, burst)},
+		{Caller: "orders", Target: "pay.example", Family: "http", At: steady(300, 0, 8)}}},
+		http("orders", steady(600, 0.002, 1)))
+	warmPairs(t, d, from)
+	opened, closed := 0, 0
+	for m := from; m < to+20; m++ {
+		for _, e := range tick(t, d, m).Events {
+			if e.TargetRaw != "cards.example" {
+				t.Fatalf("dk %d: %+v", m, e)
+			}
+			if e.Measure != pc.MDepErr {
+				continue
+			}
+			if e.State == pc.StOpen && opened == 0 {
+				opened = m
+				if !e.Opens || e.Service != "orders" {
+					t.Errorf("%+v", e)
+				}
+			}
+			if e.State == pc.StClean && closed == 0 {
+				closed = m
+			}
+		}
+	}
+	if opened == 0 || opened > to || closed == 0 {
+		t.Errorf("açılış %d, kapanış %d", opened, closed)
+	}
+	t.Logf("hata %d. dakikada başladı, olay %d açıldı, %d kapandı", from, opened, closed)
+}
+
 // Ölçülmüş ve temiz; biri eksikse bilinmiyor.
 func TestMeasuredPairs(t *testing.T) {
 	const end = 100
@@ -360,6 +396,8 @@ type fakeThanos struct {
 	crash func(cluster string, m int) int // o dakikadaki çökme (api-0)
 	fail  func(cluster string, m int) bool
 	empty bool // kube-state-metrics yok
+	never bool // duran iş yükü son bir günde hiç hazır görülmedi
+	ns    string
 
 	calls chan string
 }
@@ -418,7 +456,16 @@ func (f *fakeThanos) Instant(_ context.Context, c, expr string, when time.Time) 
 	}
 	out = append(out, ml.ThanosSample{Value: 9, Labels: map[string]string{"w": armAny}})
 	if f.down != nil && f.down(c, m) {
-		out = append(out, row(armDep, "deployment", "web", 3))
+		rows := []ml.ThanosSample{row(armDep, "deployment", "web", 3)}
+		if !f.never {
+			rows = append(rows, row(armWas, "deployment", "web", 3))
+		}
+		for _, s := range rows {
+			if f.ns != "" {
+				s.Labels["namespace"] = f.ns
+			}
+			out = append(out, s)
+		}
 	}
 	for p, n := range killed(2) {
 		out = append(out, row(armOOM, "pod", p, n))
@@ -480,6 +527,23 @@ func TestWorkloadDown(t *testing.T) {
 	// Tik m, m−3 dakikasını okur (2 dk veri payı).
 	if !in(open, from+10, from+15) || !in(closed, to+10, to+15) {
 		t.Errorf("açılış %d, kapanış %d", open, closed)
+	}
+}
+
+// Motor ilk baktığında zaten duran iş yükü ve platform bileşeni açılmaz.
+func TestWorkloadDownNotOpened(t *testing.T) {
+	down := func(c string, _ int) bool { return c == "c1" }
+	for name, f := range map[string]*fakeThanos{
+		"hiç hazır görülmedi": {down: down, never: true},
+		"platform":            {down: down, ns: "openshift-storage"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			runThanos(t, f, 40, func(m int, r Result) {
+				if len(r.Events) > 0 {
+					t.Fatalf("dk %d: %+v", m, r.Events)
+				}
+			})
+		})
 	}
 }
 
