@@ -4,7 +4,7 @@
 // SONDA), gruplama sırayı değiştirmez, eylem kipi modeli ACTIONS'ı 1:1 taşır,
 // sunucu araması eşikleri (≥2 / ≥3 / trace id hariç) aynı.
 import { describe, it, expect } from 'vitest';
-import { buildPaletteResults, pivotServiceRows, type PaletteResultInput } from './results';
+import { buildPaletteResults, matchesActionName, pivotServiceRows, type PaletteResultInput } from './results';
 import { groupPaletteResults } from './groups';
 import { PAGES, localizePages, type PaletteResult } from './pages';
 import { promptModel } from './prompt';
@@ -63,6 +63,25 @@ describe('buildPaletteResults — sıra paritesi', () => {
     const admin = localizePages(k => k, true, true);
     expect(admin.some(p => p.to?.startsWith('/settings/'))).toBe(true);
     expect(PAGES.some(p => p.to === '/search' && p.navKey === 'nav.search')).toBe(true);
+  });
+});
+
+// Operatör: "pay" yazınca ilk ve seçili satır "bağlantıyı kopyala" oluyordu ('paylaş').
+describe('eylem sırası — adı yazılan üstte, yalnız anahtar kelimesi tutan altta', () => {
+  const copy = { id: 'copy-link' as const, label: 'Copy link to this view', hint: '', keywords: ['paylaş'] };
+  const kinds = (o: Partial<PaletteResultInput>) => buildPaletteResults(base({ localActions: [copy], ...o })).map(r => r.local ?? r.group ?? r.kind);
+  it('"pay": servis ve endpoint önce, kopyala sonra; arama sürerken kopyala yok', () => {
+    const o = { query: 'pay', services: [svc('payment')], endpoints: [ep('POST /pay')] };
+    expect(kinds(o)).toEqual(['service', 'endpoint', 'copy-link', 'search']);
+    expect(kinds({ ...o, services: [], endpoints: [], searching: true })).toEqual(['search']);
+  });
+  it('"link": adı yazılan eylem arama sürerken de en üstte', () => {
+    expect(kinds({ query: 'link', services: [svc('link-service')], searching: true })[0]).toBe('copy-link');
+  });
+  it.each([
+    ['copy', true], ['copy link', true], ['link', true], ['ink', false], ['pay', false], ['', false],
+  ])('ad eşleşmesi %j → %s', (q, want) => {
+    expect(matchesActionName('copy-link', 'Copy link to this view', q)).toBe(want);
   });
 });
 

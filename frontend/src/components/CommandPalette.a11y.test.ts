@@ -18,7 +18,7 @@ describe('CommandPalette a11y (D4 → cmdk)', () => {
   it('cmdk: etiketli kök + etiketli girdi + etiketli liste; süzme kapalı (sunucu sırası)', () => {
     expect(view).toMatch(/<Command shouldFilter=\{false\} loop label=\{CM_STRINGS\.commandPaletteTitle\}/);
     expect(view).toContain('aria-label={query.placeholder ?? CM_STRINGS.search}');
-    expect(view).toContain('<CommandList label={CM_STRINGS.suggestions}');
+    expect(view).toContain('<CommandList ref={list} label={CM_STRINGS.suggestions}');
   });
   it('carries no raw rgb/rgba literals or inline style', () => {
     expect(view).not.toMatch(/rgba?\(/);

@@ -117,6 +117,28 @@ describe('CommandPaletteBody (cmdk)', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('geç gelen servisler: dokunulmamış seçim ilk satırda, okla seçilen satır yerinde kalır', async () => {
+    const selected = () => document.querySelector('[cmdk-item][aria-selected="true"]')?.textContent;
+    let answer: (v: { names: string[] }) => void = () => {};
+    const late = () => apiMock.serviceNames.mockImplementationOnce(() => new Promise(r => { answer = r; }));
+    await mount(<Harness onClose={() => {}} />);
+    late();
+    await type('url');
+    await settle();
+    expect(selected()).toContain('“url”'); // arama sürerken "bağlantıyı kopyala" çizilmez
+    await act(async () => { answer({ names: ['url-api', 'url-worker'] }); });
+    expect(selected()).toBe('url-apiService');
+    late();
+    await type('se');
+    await settle();
+    await key('ArrowDown');
+    const mine = selected();
+    expect(mine).toBeTruthy();
+    await act(async () => { answer({ names: ['search', 'settle'] }); });
+    expect(document.querySelector('[cmdk-item]')!.textContent).toBe('searchService');
+    expect(selected()).toBe(mine);
+  });
+
   it('wave 3 — boş sorguda kayıtlı görünüm; "check" → pod araması (entity); "range" → aralık eylemi URL\'e yazar', async () => {
     const onClose = vi.fn();
     await mount(<Harness onClose={onClose} />);

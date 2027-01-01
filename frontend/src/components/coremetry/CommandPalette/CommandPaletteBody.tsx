@@ -89,7 +89,7 @@ export function CommandPaletteBody({ open, onOpenChange, openSeq, takeBufferedQu
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname, locationSearch, copilot?.enabled, openSeq]);
   const [query, setQuery] = useState('');
-  const services = usePaletteServices(query, open);
+  const { services, searching } = usePaletteServices(query, open);
   const endpoints = usePaletteEndpoints(query, open, locationSearch);
   const oracleOps = usePaletteOracleOps(query, open, locationSearch);
   const extHosts = usePaletteExternalHosts(query, open, locationSearch); // v0.10.2671
@@ -169,7 +169,7 @@ export function CommandPaletteBody({ open, onOpenChange, openSeq, takeBufferedQu
     const base = buildPaletteResults({
       query, pages: localizedPages, services, endpoints, oracleOps: [...oracleOps, ...extHosts], pivotSvcs,
       role: user?.role, seeAllLabel: t('search.seeAll'),
-      localActions: filterLocalActions(localCtx, query),
+      localActions: filterLocalActions(localCtx, query), searching,
     });
     // wave 3 — trace kimliği en üstte kalır; ardından aralık + görünümler, sonra
     // mevcut sonuçlar, pod'lar, kısayollar, en sonda "CoSRE'ye sor".
@@ -184,7 +184,7 @@ export function CommandPaletteBody({ open, onOpenChange, openSeq, takeBufferedQu
       ...shortcutRows(listShortcuts(), query),
       ...askRow(query, localCtx.copilotEnabled, t),
     ];
-  }, [query, services, endpoints, oracleOps, extHosts, pivotSvcs, user?.role, localizedPages, t, localCtx, savedViews, pods, searches]);
+  }, [query, services, searching, endpoints, oracleOps, extHosts, pivotSvcs, user?.role, localizedPages, t, localCtx, savedViews, pods, searches]);
 
   const runLocal = (id: LocalActionId) => {
     // Pencere TIK anında dondurulur; URL o anki adres çubuğu (origin dahil).
@@ -292,12 +292,20 @@ export function CommandPaletteBody({ open, onOpenChange, openSeq, takeBufferedQu
     // Satırsız kip (öneri yok / çalışıyor): başlık kaybolmasın diye boş iletide.
     empty = m.empty ? `${m.heading} · ${m.empty}` : undefined;
   } else {
+    // Satır kimliği konumdan bağımsız: geç gelen sonuç araya girince seçili
+    // satır aynı satır kalır. Aynı hedefin ikinci satırı sıra eki alır.
+    const seen = new Map<string, number>();
+    const rowId = (r: PaletteResult) => {
+      const base = `${r.kind}:${r.to ?? r.action?.id ?? r.local ?? r.rangePreset ?? r.askCosre ?? r.label}`.trim();
+      const n = (seen.get(base) ?? 0) + 1;
+      seen.set(base, n);
+      return n === 1 ? base : `${base}#${n}`;
+    };
     groups = groupPaletteResults(results).map(g => ({
       id: g.id,
       label: t(`palette.group.${g.group}`),
-      items: g.rows.map((r, i) => ({
-        // Benzersiz: aynı hedef iki satırda görünebilir (cmdk değeri = seçim kimliği).
-        id: `${g.id}#${i}:${r.kind}:${r.to ?? r.action?.id ?? r.local ?? r.rangePreset ?? r.askCosre ?? r.label}`,
+      items: g.rows.map(r => ({
+        id: rowId(r),
         label: r.label,
         hint: r.hint,
         icon: GROUP_ICONS[g.group],

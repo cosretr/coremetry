@@ -29,6 +29,18 @@ export interface PaletteResultInput {
   seeAllLabel: string;
   /** v0.10.1665 (P3) — sorguya süzülmüş yerel eylemler (filterLocalActions). */
   localActions?: LocalActionSpec[];
+  /** Sunucu araması sürüyor: yalnız anahtar kelimesi tutan eylemler beklenir. */
+  searching?: boolean;
+}
+
+/**
+ * Yazılan metin eylemin ADINDA (kimlik ya da etiket) bir kelimenin başı mı?
+ * Değilse eylem yalnız anahtar kelimesiyle eşleşmiştir ("pay" → 'paylaş').
+ */
+export function matchesActionName(id: string, label: string, query: string): boolean {
+  const words = (v: string) => ' ' + v.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const q = words(query);
+  return q !== ' ' && (words(id).includes(q) || words(label).includes(q));
 }
 
 /** Durum değiştiren eylemlerin görsel etiketi (P3). */
@@ -53,25 +65,23 @@ export function buildPaletteResults(inp: PaletteResultInput): PaletteResult[] {
       [...endpoints, ...oracleOps],
     );
   }
-  // Action launcher results (v0.5.457). Verb-driven matches like
-  // "ack" → Acknowledge problem float ABOVE navigation results
-  // because the operator's intent when typing a verb is action,
-  // not page nav. filterActions handles role-gating + ranking.
-  // v0.10.1665 (P3) — durum değiştiren altı eylemin ipucuna "changes state"
-  // etiketi (yalnız görsel); yerel eylemler (localActions) onların ardından.
-  const actionMatches = filterActions(inp.role, q).map<PaletteResult>(a => ({
-    kind: 'action',
-    label: a.label,
-    hint: `${a.hint} · ${CHANGES_STATE}`,
-    action: a,
-    score: 800,
-  }));
+  // Eylemler (v0.5.457). Adı yazılan eylem ("ack", "copy link") en üstte:
+  // fiil yazan operatör gezinmek değil yapmak istiyor. Yalnız anahtar kelimesi
+  // tutan eylem servis / endpoint / sayfa satırlarının ALTINDA: "pay" yazınca
+  // ilk satır "bağlantıyı kopyala" oluyordu ('paylaş'). Sunucu araması sürerken
+  // o satırlar hiç çizilmez; yoksa servisler gelene kadar yine ilk satır olurlar.
+  // v0.10.1665 (P3) — durum değiştiren altı eylemin ipucu "changes state" taşır.
+  const named: PaletteResult[] = [];
+  const byKeyword: PaletteResult[] = [];
+  const place = (id: string, label: string, row: PaletteResult) =>
+    (matchesActionName(id, label, q) ? named : byKeyword).push(row);
+  for (const a of filterActions(inp.role, q)) {
+    place(a.id, a.label, { kind: 'action', label: a.label, hint: `${a.hint} · ${CHANGES_STATE}`, action: a, score: 800 });
+  }
   for (const a of inp.localActions ?? []) {
-    actionMatches.push({ kind: 'action', label: a.label, hint: a.hint, local: a.id, score: 790 });
+    place(a.id, a.label, { kind: 'action', label: a.label, hint: a.hint, local: a.id, score: 790 });
   }
-  if (actionMatches.length > 0) {
-    scored = [...actionMatches, ...scored];
-  }
+  scored = [...named, ...scored, ...(inp.searching ? [] : byKeyword)];
   // Trace-id shortcut — looks like 16-32 hex chars → offer a
   // direct jump. Trace IDs are commonly pasted from logs and
   // emails into this kind of search box.

@@ -17,8 +17,10 @@ export function paletteServiceQuery(query: string): string | null {
   return q.length < 2 || TRACE_ID_RE.test(q) ? null : q;
 }
 
-export function usePaletteServices(query: string, open: boolean): PaletteResult[] {
+export function usePaletteServices(query: string, open: boolean): { services: PaletteResult[]; searching: boolean } {
   const [services, setServices] = useState<PaletteResult[]>([]);
+  // Cevabı gelen son sorgu; yazılandan farklıysa arama sürüyor.
+  const [answered, setAnswered] = useState<string | null>(null);
   // v0.8.518 (perf raporu #11) — servis araması SUNUCUDA. Eski eager
   // /api/services fetch'i 200 ile kesiyordu: 1400+ servisli prod'da
   // katalogun çoğu ⌘K'da hiç bulunamıyordu (fiilen ölü) ve her ilk
@@ -39,9 +41,11 @@ export function usePaletteServices(query: string, open: boolean): PaletteResult[
             to: serviceHref(name),
           })));
         })
-        .catch(() => { if (!cancelled) setServices([]); });
+        .catch(() => { if (!cancelled) setServices([]); })
+        .finally(() => { if (!cancelled) setAnswered(q); });
     }, PALETTE_DEBOUNCE_MS);
     return () => { cancelled = true; clearTimeout(t); };
   }, [query, open]);
-  return services;
+  const want = open ? paletteServiceQuery(query) : null;
+  return { services, searching: want !== null && want !== answered };
 }
