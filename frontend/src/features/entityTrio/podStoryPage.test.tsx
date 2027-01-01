@@ -47,6 +47,7 @@ vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18
 vi.mock('@/pages/pod/PodRuntimeSection', () => ({ default: () => <div data-testid="rt" /> }));
 
 import EntityTrio from './index';
+import { TR } from '@/lib/i18n.tr';
 
 const podRec = (type: string, name: string, labels?: Record<string, string>) => ({
   type, clusterId: 'c-1', id: `${type}:c-1/shop/${name}`, namespace: 'shop', name, source: 'thanos', labels,
@@ -219,5 +220,37 @@ describe('pod sayfası — küme metriği yok', () => {
     expect(text('pod-lead')).toContain('küme metrikleri okunamadı.');
     expect(text('pod-lead')).not.toContain('bulunamadı');
     expect(el.querySelector('[data-testid="pod-app-usage"]')).toBeTruthy();
+  });
+});
+
+describe('pod sayfası — Kubernetes olayları', () => {
+  const URL = `/pod?cluster=kume-a&namespace=shop&pod=${POD}&range=1h&tab=events`;
+  const ids = () => m.calls.filter(c => c.name === 'podEvents').map(c => c.args[0]);
+  const RETRY = /retry|yeniden|tekrar/i;
+  beforeEach(() => { m.over.podEvents = () => ({ state: 'ok', events: [] }); });
+
+  it('kayıt kimliğiyle sorulur; alttaki kartın notu üstteki tabloyla çelişmez', async () => {
+    const el = await mount(URL);
+    expect(ids()).toEqual([`pod:c-1/shop/${POD}`]);
+    expect(el.textContent).toContain('Bu pod için bu aralıkta olay yok');
+    expect(TR['trio.ev.note']).not.toContain('kaynak yok');
+    expect(TR['podpage.notCollected']).not.toContain('olayları toplanmıyor');
+  });
+
+  it.each(['entityClusters', 'entityPaths'])('%s düşerse span değeri kimlik diye gönderilmez; yeniden deneyince olaylar gelir', async name => {
+    const good = m.over[name];
+    // Kayıt adı eşleşmezse kimlik yol isteğinden gelir.
+    if (name === 'entityPaths') m.over.entityClusters = () => ({ clusters: [] });
+    m.over[name] = () => { throw new Error('HTTP 502: bad gateway'); };
+    const el = await mount(URL);
+    for (let i = 0; i < 90 && !el.textContent?.includes('şu an bakılamadı'); i++) await tick();
+    expect(el.textContent).toContain('şu an bakılamadı');
+    expect(el.textContent).not.toContain('kurulu değil');
+    expect(ids()).toEqual([]);
+    m.over[name] = good;
+    const b = [...el.querySelectorAll('button')].find(x => RETRY.test(x.textContent ?? ''))!;
+    await act(async () => { b.click(); });
+    for (let i = 0; i < 20; i++) await tick();
+    expect(ids()).toEqual([`pod:c-1/shop/${POD}`]);
   });
 });

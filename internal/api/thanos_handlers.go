@@ -930,7 +930,31 @@ func thanosSettingsAuditDetails(snap thanos.Snapshot) string {
 			rollouts = append(rollouts, rolloutFields{Name: c.Name, APIServerURLs: c.APIServerURLs, ArgoSuffix: c.ArgoSuffix, PairGroup: c.PairGroup})
 		}
 	}
+	// Kubernetes API erişimi: yalnız açık/kapalı, kimliğin kaynağı ve TLS
+	// denetimi; token da referansın kendisi de yazılmaz.
+	type kubeAccess struct {
+		Name     string `json:"name"`
+		Enabled  bool   `json:"enabled"`
+		Auth     string `json:"auth"` // stored | reference | none
+		Insecure bool   `json:"insecure,omitempty"`
+	}
+	var kube []kubeAccess
+	for _, c := range snap.Clusters {
+		k := kubeAccess{Name: c.Name, Enabled: c.KubeAPIEnabled, Auth: "none", Insecure: c.KubeAPIInsecure}
+		switch {
+		case c.KubeAPITokenRef != "":
+			k.Auth = "reference"
+		case c.KubeAPIHasToken:
+			k.Auth = "stored"
+		}
+		if k.Enabled || k.Auth != "none" {
+			kube = append(kube, k)
+		}
+	}
 	m := map[string]any{"clusters": names, "count": len(names)}
+	if len(kube) > 0 {
+		m["kubeApi"] = kube
+	}
 	if len(rollouts) > 0 {
 		m["rollouts"] = rollouts
 	}

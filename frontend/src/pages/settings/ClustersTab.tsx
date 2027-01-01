@@ -1,8 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { GitBranch } from 'lucide-react';
 import { fmtDateTime } from '@/lib/utils';
 import { SpanClusterValuesPanel } from './SpanClusterValuesPanel';
+import { K8sEventsCard } from './K8sEventsCard';
 import { Combobox } from '@/components/Combobox';
 import { Spinner } from '@/components/Spinner';
 import { Badge } from '@/components/shadcn/badge';
@@ -19,6 +21,9 @@ import {
   apiUrlsNote, apiUrlsPreviewTitle, FIELD_LABEL, suffixHint,
   argoHubInstances, checkArgoFields, clientCheckSummary, splitUrlList,
 } from './clusterArgoFields';
+import { K8S_EVENTS_KEY } from './k8sEventsText';
+import { KubeApiSection } from './KubeApiSection';
+import { EMPTY_KUBE_API, kubeApiFromSnapshot, kubeApiNeedsHttps, kubeApiToInput, type KubeApiFields } from './kubeApiFields';
 import { uiT } from '@/lib/i18n';
 
 // ClustersTab — remote OpenShift clusters whose Thanos Querier
@@ -44,7 +49,7 @@ import { uiT } from '@/lib/i18n';
 // adres ya da yinelenen ek Kaydet'te PUT gitmeden yakalanır. Sunucunun ilk
 // hatası yedek metin kalır. Mevcut İngilizce etiketler değişmez (§4.9).
 
-interface EditRow {
+interface EditRow extends KubeApiFields {
   id: string;       // server-owned; '' until first save
   name: string;
   url: string;
@@ -110,10 +115,12 @@ function fromSnapshot(c: ThanosClusterSnapshot): EditRow {
     apiServerUrlsKnown: Array.isArray(c.apiServerUrls),
     savedApiServerUrls: (c.apiServerUrls ?? []).join('\n'), // v0.10.974
     savedArgoSuffix: c.argoSuffix || '',
+    ...kubeApiFromSnapshot(c),
   };
 }
 
 const EMPTY_ROW: EditRow = {
+  ...EMPTY_KUBE_API,
   id: '', name: '', url: '', authType: 'bearer', token: '', hasToken: false,
   tokenRef: '', tokenResolved: false, tokenError: '',
   thanosLabelName: '', thanosLabelValue: '', spanClusterValue: '', spanClusterValues: '',
@@ -153,6 +160,7 @@ const CODE = 'mx-1 rounded-sm bg-(--bg0) px-[5px] py-px font-mono text-[length:v
 const HINT = 'text-[length:var(--fs-xs)] leading-snug text-(--text3)';
 
 export function ClustersTab() {
+  const qc = useQueryClient();
   const [rows, setRows] = useState<EditRow[]>([]);
   const [busy, setBusy] = useState(false);
   // v0.10.974 — `items`: istemci denetiminin bağlantılı maddeleri (yalnız err).
@@ -253,7 +261,10 @@ export function ClustersTab() {
     // bozuk/yinelenen adres ya da ek varsa istek GİTMEZ; tüm sorunlar
     // bağlantılı maddelerle listelenir (sunucu yalnız ilkini, alan yolu
     // olmadan döndürür).
-    const items = checks.flatMap((c, i) => c.issues.map(it => ({
+    const items = checks.flatMap((c, i) => [
+      ...c.issues,
+      ...(kubeApiNeedsHttps(rows[i], rows[i].apiServerUrls) ? [{ field: 'api' as const, text: uiT('ui.m.kubeApiHttps') }] : []),
+    ].map(it => ({
       id: fieldId(it.field, i),
       label: `${rows[i].name.trim() || `#${i + 1}`} · ${FIELD_LABEL[it.field]}`,
       text: it.text,
@@ -285,9 +296,11 @@ export function ClustersTab() {
           apiServerUrls: r.apiServerUrlsKnown ? splitUrlList(r.apiServerUrls) : undefined,
           argoSuffix: r.argoSuffix.trim(),
           pairGroup: r.pairGroup.trim(),
+          ...kubeApiToInput(r),
         })),
       });
       setRows((next.clusters ?? []).map(fromSnapshot));
+      void qc.invalidateQueries({ queryKey: K8S_EVENTS_KEY }); // alttaki olay kartı eski durumu söylemesin
       const on = (next.clusters ?? []).filter(c => c.enabled).length;
       setMsg({ kind: 'ok', text: `Saved — ${on} cluster(s) enabled.` });
     } catch (err) {
@@ -331,6 +344,7 @@ export function ClustersTab() {
           const hubCount = r.id ? hubInstances.get(r.id) : undefined;
           const hubNoteId = hubCount !== undefined ? `${baseId}-hub-${i}` : undefined;
           const chk = checks[i];
+          const needsHttps = kubeApiNeedsHttps(r, r.apiServerUrls);
           const apiId = fieldId('api', i);
           const apiDesc = chk.preview.length > 0 ? `${apiId}-n ${apiId}-p` : `${apiId}-n`;
           const ref = r.id || r.name.trim();
@@ -474,7 +488,8 @@ export function ClustersTab() {
                   onChange={e => patch(i, { apiServerUrls: e.target.value, apiServerUrlsKnown: true })}
                   placeholder="https://api.cluster-a.example.invalid:6443"
                   autoComplete="off" spellCheck={false}
-                  aria-invalid={chk.apiInvalid ? 'true' : undefined}
+                  error={needsHttps ? uiT('ui.m.kubeApiHttps') : undefined}
+                  aria-invalid={chk.apiInvalid || needsHttps ? 'true' : undefined}
                   aria-describedby={apiDesc} />
                 <div id={`${apiId}-n`} className={HINT}>{apiUrlsNote()}</div>
                 {chk.preview.length > 0 && (
@@ -499,6 +514,8 @@ export function ClustersTab() {
                   placeholder="e.g. prod-pair-1" autoComplete="off"
                   hint={chk.pairHint} />
               </div>
+              <KubeApiSection clusterId={r.id} apiServerUrls={r.apiServerUrls} value={r}
+                onChange={p => patch(i, p)} />
             </div>
           );
         })}
@@ -527,6 +544,8 @@ export function ClustersTab() {
         onAssigned={(clusterId, values) => setRows(rs => rs.map(r => r.id === clusterId
           ? { ...r, spanClusterValues: values.join(', '), spanClusterValue: values[0] ?? '' }
           : r))} />
+      {/* Sekme yalnız admin'e açık (SETTINGS_NON_ADMIN_SLUGS). */}
+      <K8sEventsCard isAdmin />
     </div>
   );
 }

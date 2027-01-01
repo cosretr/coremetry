@@ -314,6 +314,9 @@ var requestErrorKnown = map[string]string{
 	"log exception groups okunamadı":                                  "nedenle birleşir: err.logExc (TestRequestErrorMsgs)",
 	"ortam / cluster süzgeçli okuma başarısız":                        "nedenle birleşir: err.scopedRead (TestRequestErrorMsgs)",
 	"yeni motor açılamaz: x açık Problem kimlik dizinine sığmıyor":    "yönetici: Problem motoru ayarı",
+	"token ya da token referansı gerekli":                             "yönetici: cluster API denemesi",
+	"token referansı bu API podunda çözülemedi":                       "yönetici: cluster API denemesi",
+	"API sunucusu adresi kayıtlı olandan farklı; kayıtlı token yeni adrese gönderilmez, token'ı yeniden girin": "yönetici: cluster API denemesi",
 }
 
 // requestErrorTR — cümle Türkçe mi (İngilizce hatalar anahtarsız kalır).

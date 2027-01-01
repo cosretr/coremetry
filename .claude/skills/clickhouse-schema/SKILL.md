@@ -21,7 +21,7 @@ Aynı dosyayı üç kez sayıp üç farklı sonuç üretmek bu repoda gerçekle�
 ```
 Ne saklıyorsun?
 ├─ Ham telemetri (span/log/metrik/profil/link/exemplar)? ──► DUR.
-│    13 tablo zaten var (13.'sü `server_logs`: operatör istekli istisna,
+│    14 tablo zaten var (`server_logs`, `k8s_events`: operatör istekli istisna,
 │    emsal DEĞİL). Yeni sinyal = mevcut tabloya KOLON (§3) ya da MV (§2).
 ├─ Kullanıcının kaydettiği görünüm/filtre/seçim? ─────────► DUR.
 │    saved_views(page='<kind>', …). Yeni şema AÇMA (invariant #5).
@@ -78,7 +78,7 @@ Hangi tablo?
 
 | Sınıf | Engine | Adet |
 |---|---|---|
-| Ham telemetri, append-only | `MergeTree` | 13 |
+| Ham telemetri, append-only | `MergeTree` | 14 |
 | State / upsert edilen her şey | `ReplacingMergeTree(version)` | 36 |
 | MV hedefi | `AggregatingMergeTree` | 19 |
 | Korelatör rollup | `ReplacingMergeTree(version)` | 4 |

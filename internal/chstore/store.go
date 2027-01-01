@@ -2650,6 +2650,10 @@ func canonicalTables(sd, ld, md int) []string {
 		// dek boş; saklaması kendi anahtarında (retention.server_logs).
 		serverLogsDDL,
 
+		// Kubernetes olayları (k8s_events.go) — API erişimi açılana dek boş;
+		// saklaması kendi anahtarında (retention.k8s_events).
+		k8sEventsDDL,
+
 		`CREATE TABLE IF NOT EXISTS users (
 			id            String,
 			email         String,
@@ -4591,9 +4595,9 @@ func (s *Store) migrate(ctx context.Context) error {
 
 	tables := canonicalTables(sd, ld, md)
 	// Dış Distributed + cluster_name boş (yalnız ALLOW_UNSET_CLUSTER): CREATE
-	// tek düğümde yerel tablo doğururdu; operatör 0018'i koşar (server_logs.go).
+	// tek düğümde yerel tablo doğururdu; operatör 0018 ve 0019'u koşar (server_logs.go, k8s_events.go).
 	if s.spansIsExternalDistributed(ctx) {
-		tables = withoutServerLogsDDL(tables)
+		tables = withoutOptionalTableDDL(tables)
 	}
 
 	// v0.10.829 — kanonik tablo kataloğu, boot sonrası da erişilebilir.
@@ -4654,10 +4658,10 @@ func (s *Store) migrate(ctx context.Context) error {
 	logDDLPlan("tables", len(tables), skippedObjects, skippedColumns)
 	for _, q := range plan {
 		if err := s.execDDL(ctx, q); err != nil {
-			// İsteğe bağlı tablo boot'u düşürmez: yoksa sunucu logları `logs`'a
-			// yazılmaya devam eder, bir sonraki boot yeniden dener.
-			if q == serverLogsDDL {
-				log.Printf("[chstore] server_logs kurulamadı (sunucu logları logs tablosunda kalır): %v", err)
+			// İsteğe bağlı tablo boot'u düşürmez: yoksa sunucu logları
+			// `logs`'a yazılır, Kubernetes olayları hiç okunmaz; bir sonraki boot yeniden dener.
+			if isOptionalTableDDL(q) {
+				log.Printf("[chstore] isteğe bağlı tablo kurulamadı (sunucu logları logs'ta kalır, Kubernetes olayları okunmaz): %v", err)
 				continue
 			}
 			return fmt.Errorf("create table: %w", err)

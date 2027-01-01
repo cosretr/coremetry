@@ -64,6 +64,7 @@ const REFETCH_FILES = [
   'pages/Now.tsx', // /now — sayfanın konusu "şu an"; aralık seçicisi yok (global saat kapsamaz), 60 sn, gizli sekmede durur
   // v0.10.1996 — pages/Dashboards.tsx çıktı (ingest şeridi kaldırıldı, Faz 3 dilim 3.2).
   'pages/PublicStatus.tsx',
+  'pages/settings/K8sEventsCard.tsx', // Kubernetes olay okuması — ayarın sonucu işçiden ~30 sn'de gelir; Settings'te global saat yok; 10 / 30 sn, gizli sekmede durur
 ].sort();
 
 const SET_INTERVAL_FILES = [

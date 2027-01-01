@@ -1912,6 +1912,11 @@ export const api = {
   putServerLogsSettings: (enabled: boolean) =>
     request<import('./types').ServerLogsStatus>(`/api/settings/server-logs`, { method: 'PUT', body: JSON.stringify({ enabled }) }),
 
+  // Kubernetes olayları tablosu: anahtar + durum (PUT admin + audit settings.k8s_events.update).
+  k8sEventsSettings: () => get<import('./types').K8sEventsStatus>(`/api/settings/k8s-events`),
+  putK8sEventsSettings: (enabled: boolean) =>
+    request<import('./types').K8sEventsStatus>(`/api/settings/k8s-events`, { method: 'PUT', body: JSON.stringify({ enabled }) }),
+
   // Runtime settings: anomaly auto-promotion thresholds.
   // Server-side defaults match the legacy v0.5.59 constants
   // so an install that never PUTs the endpoint keeps the
@@ -2666,6 +2671,11 @@ export const api = {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(s),
     }),
+  /** Kubernetes API erişimini dener; hiçbir şey kaydetmez (admin). */
+  clusterKubeApiTest: (b: import('./types').ClusterKubeApiTestInput) =>
+    request<import('./types').ClusterKubeApiTestResult>(`/api/settings/clusters/kube-api-test`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b),
+    }),
   // v0.10.974 — Argo CD ayarları (admin; argocd_settings_routes.go). PUT boş
   // tokenRef'te kayıtlı referansı korur; kaldırmak istek-yalnız
   // `clearTokenRef: true`. Keşif hub başına tek POST ve sunucu bütçesi 60 sn
@@ -2871,6 +2881,8 @@ export const api = {
   clusterPodNetwork: (cluster: string, namespace: string, pod: string, fromNs: number, toNs: number, signal?: AbortSignal) =>
     get<import('./types').ClusterPodNetwork>(`/api/clusters/pods/network?cluster=${encodeURIComponent(cluster)}` +
       `&namespace=${encodeURIComponent(namespace)}&pod=${encodeURIComponent(pod)}&from=${fromNs}&to=${toNs}`, signal),
+  podEvents: (entity: string, fromNs: number, toNs: number, signal?: AbortSignal) =>
+    get<import('./types').PodEventsResponse>(`/api/clusters/pods/events?entity=${encodeURIComponent(entity)}&from=${fromNs}&to=${toNs}`, signal),
   // UI-managed logstore backend (v0.8.232, admin). Test builds +
   // pings a candidate config WITHOUT touching the live backend —
   // the response carries the real ES error for the operator.

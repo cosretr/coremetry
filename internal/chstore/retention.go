@@ -35,6 +35,8 @@ type RetentionSpec struct {
 	Profiles string `json:"profiles,omitempty"`
 	// ServerLogs — server_logs tablosu (varsayılan 3 gün, logs'tan bağımsız).
 	ServerLogs string `json:"serverLogs,omitempty"`
+	// K8sEvents — k8s_events tablosu (varsayılan 14 gün).
+	K8sEvents string `json:"k8sEvents,omitempty"`
 }
 
 // GetRetention reads the current overrides. Falls back to the
@@ -63,6 +65,8 @@ func (s *Store) GetRetention(ctx context.Context) (RetentionSpec, error) {
 			sp.Profiles = v
 		case ServerLogsRetentionKey:
 			sp.ServerLogs = v
+		case K8sEventsRetentionKey:
+			sp.K8sEvents = v
 		}
 	}
 	return sp, nil
@@ -116,6 +120,7 @@ func (s *Store) setRetention(ctx context.Context, sp RetentionSpec, actor string
 		// EN SONDA ve tablo yoksa (dış Distributed'da 0018 koşulmamış, bir
 		// replika eksik) hata DEĞİL: aşağıda kod 60 loglanır, değer kaydedilir.
 		{ServerLogsRetentionKey, sp.ServerLogs, ServerLogsTable, "time", true},
+		{K8sEventsRetentionKey, sp.K8sEvents, K8sEventsTable, "time", true},
 	}
 	var probe *retentionProbe
 	if skipCurrent {
@@ -176,11 +181,11 @@ func (s *Store) setRetention(ctx context.Context, sp RetentionSpec, actor string
 			if ddlWorkerDown(err) {
 				return fmt.Errorf("apply TTL on %s: %s", p.table, ddlWorkerDownReason(err))
 			}
-			// server_logs isteğe bağlı bir tablo: bir replikada (ya da hiçbirinde)
+			// server_logs ve k8s_events isteğe bağlı tablolar: bir replikada (ya da hiçbirinde)
 			// yoksa öbür sinyaller ve sonraki adımlar durmaz. Tablosu olan
 			// replikalar TTL'i aldı; eksik olan kurulunca yeniden uygulanır
 			// (serverLogsReapplyRetention, anahtar açılışı, pod açılışı).
-			missing := p.table == ServerLogsTable && isServerLogsTableAbsent(err)
+			missing := isOptionalTable(p.table) && isServerLogsTableAbsent(err)
 			if !missing && !isClusterUnsupportedAlter(err) {
 				return fmt.Errorf("apply TTL on %s: %w", p.table, err)
 			}
@@ -193,7 +198,7 @@ func (s *Store) setRetention(ctx context.Context, sp RetentionSpec, actor string
 			// local table. (v0.8.162 — operator-reported: distributed prod
 			// errored "Engine Distributed doesn't support TTL clause" each cycle.)
 			if missing {
-				log.Printf("[chstore] server_logs en az bir replikada yok, TTL orada uygulanmadı; saklama değeri kaydedildi: %v", err)
+				log.Printf("[chstore] %s en az bir replikada yok, TTL orada uygulanmadı; saklama değeri kaydedildi: %v", p.table, err)
 			} else {
 				log.Printf("[chstore] retention TTL on %s not applied: %v — set chstore.cluster_name or apply TTL on the per-shard local table; the override is still recorded", p.table, err)
 			}

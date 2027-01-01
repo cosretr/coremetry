@@ -41,6 +41,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/entity"
 	"github.com/cilcenk/coremetry/internal/evaluator"
 	"github.com/cilcenk/coremetry/internal/jfrconv"
+	"github.com/cilcenk/coremetry/internal/k8sevents"
 	"github.com/cilcenk/coremetry/internal/ldap"
 	"github.com/cilcenk/coremetry/internal/loginsummary"
 	"github.com/cilcenk/coremetry/internal/logstore"
@@ -616,6 +617,12 @@ func main() {
 		log.Printf("[server-logs] load persisted settings: %v", err)
 	}
 	cfgRefresh.Add("server-logs", store.LoadServerLogs)
+	// Kubernetes olayları anahtarı + tablo yoklaması: işçi okumayı, api podları
+	// pod sayfasının cevabını buna göre kurar.
+	if err := store.LoadK8sEvents(ctx); err != nil {
+		log.Printf("[k8s-events] load persisted settings: %v", err)
+	}
+	cfgRefresh.Add("k8s-events", store.LoadK8sEvents)
 	// v0.10.2435 — weighted-MV coverage markers (sampling-weight Phase 2):
 	// readers switch to weighted states only for buckets after them.
 	if err := store.LoadWeightedSince(ctx); err != nil {
@@ -1312,6 +1319,7 @@ func main() {
 		}
 		return false
 	})
+	var k8sEventsDone chan struct{} // Kubernetes olayları okuyucusu durdu (yalnız worker)
 	// v0.10.129 — K8s entity katmanı: backfill blobu her modda, Thanos +
 	// span senkronizasyonu yalnız worker rolünde ve liderde (cache.
 	// LeaderHolder "entity-sync"). v0.10.2214 (S1, K1): bayrak yok, her
@@ -1524,6 +1532,23 @@ func main() {
 			argoLeader.SetOnAcquire(func() { argoMetrics.OnAcquire(); argoMetrics.Tick(ctx) })
 			argoLeader.Start(chstore.WithQueryTag(ctx, "worker:argocd-metrics"))
 			argoMetrics.Run(ctx)
+		}()
+		// 2027-01-01 — Kubernetes olayları: her cluster'ın API sunucusundan LIST +
+		// WATCH, tek lider, kendi kilidi (Redis yoksa koşmaz: fail-closed). Kilit
+		// ilk cluster'da API erişimi açılınca başlar. Kapanışta kuyruk yazılır;
+		// k8sEventsDone store.Close'tan önce beklenir.
+		k8sWatch := k8sevents.New(k8sevents.Deps{Store: store, Registry: thanosSvc,
+			Settings: chstore.CurrentK8sEvents, Cache: cacheImpl})
+		k8sEventsDone = make(chan struct{})
+		go func() {
+			defer close(k8sEventsDone)
+			wctx := chstore.WithQueryTag(ctx, "worker:k8s-events")
+			if !k8sWatch.WaitActive(wctx) {
+				return
+			}
+			k8sLeader := cache.NewLeaderHolder(lockImpl, k8sevents.LockKey, cache.LeaderTTL(30*time.Second))
+			k8sLeader.Start(wctx)
+			k8sWatch.Run(wctx, k8sLeader.IsLeader)
 		}()
 	}
 	// v0.9.1150 — dış VictoriaMetrics OKUMA backend'i (tempo/thanos
@@ -2156,6 +2181,9 @@ func main() {
 		spanLinkConsumer.Stop()
 		vmForward.Stop() // v0.10.293
 		serverLogConsumer.Stop()
+	}
+	if k8sEventsDone != nil {
+		<-k8sEventsDone // son yazım en çok 5 sn (k8sevents)
 	}
 	// Bakım sonrası bildirim: kaydı kapatılmış, gönderilmekte olan mesaj
 	// tamamlansın; gerisinin kaydı durur, yeni lider gönderir.

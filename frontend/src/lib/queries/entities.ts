@@ -32,7 +32,11 @@ export function useEntityClusters(enabled = true) {
 const NONE: EntityClusterInfo[] = [];
 export function useEntityEnabled(enabled = true) {
   const q = useEntityClusters(enabled);
-  return { enabled: enabled && !!q.data && !q.data.disabled, loading: enabled && q.isPending, clusters: q.data?.clusters ?? NONE };
+  return {
+    enabled: enabled && !!q.data && !q.data.disabled, loading: enabled && q.isPending, clusters: q.data?.clusters ?? NONE,
+    // Liste hiç okunamadı: "cluster kaydı yok" DEĞİL.
+    failed: enabled && q.isError && !q.data, refetch: q.refetch,
+  };
 }
 
 export function useEntities(q: { cluster: string; type?: string; namespace?: string; q?: string; at?: number; limit?: number }, enabled = true) {

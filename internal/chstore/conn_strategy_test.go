@@ -150,6 +150,7 @@ func TestTelemetryReadConnCallSurface(t *testing.T) {
 		// v0.9.497 dilim 2 — üçü de SAF telemetri (aşağıdaki testle pinli):
 		"repo.go":                 true, // spans / logs / metric_points / trace_*_5m / topology_edges_5m
 		"server_logs_read.go":     true, // server_logs (sunucu ajanı logları), state yok
+		"k8s_events.go":           true, // k8s_events (Kubernetes olayları), state yok
 		"server_events.go":        true, // server_logs (Windows olayları), state yok
 		"logs_sort.go":            true, // v0.10.1833 — logs (kullanıcı sıralamalı liste), state yok
 		"self_es_series.go":       true, // v0.10.1878 — metric_points (ES istek sayacı serisi), state yok
@@ -483,6 +484,7 @@ func TestTelemetryReadFilesTouchNoStateTables(t *testing.T) {
 		"server_logs.go",
 		"server_logs_read.go",
 		"server_events.go",
+		"k8s_events.go",
 		"self_es_series.go",
 		"self_activity_series.go",
 		"login_summary.go",
@@ -512,6 +514,7 @@ func TestIngestConnCallSurface(t *testing.T) {
 		"exemplar_otlp.go": true, // exemplars
 		"span_links.go":    true, // span_links
 		"server_logs.go":   true, // server_logs
+		"k8s_events.go":    true, // k8s_events
 	}
 	files, err := filepath.Glob("*.go")
 	if err != nil {

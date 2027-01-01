@@ -102,8 +102,11 @@ func parseServerLogs(raw []byte) (ServerLogsSettings, bool) {
 	return c, true
 }
 
-// serverLogsRetention — SAF: "<n>d" | "<n>h" → ufuk; boş/bozuk → varsayılan.
-func serverLogsRetention(v string) time.Duration {
+// serverLogsRetention — SAF: boş/bozuk → tablonun varsayılanı.
+func serverLogsRetention(v string) time.Duration { return parseRetentionOr(v, serverLogsOff.Retention) }
+
+// parseRetentionOr — SAF: "<n>d" | "<n>h" → ufuk; boş/bozuk → def.
+func parseRetentionOr(v string, def time.Duration) time.Duration {
 	if m := retentionRe.FindStringSubmatch(v); m != nil {
 		if d, err := time.ParseDuration(m[1] + "h"); err == nil {
 			if m[2] == "d" {
@@ -114,7 +117,7 @@ func serverLogsRetention(v string) time.Duration {
 			}
 		}
 	}
-	return serverLogsOff.Retention
+	return def
 }
 
 // serverLogsEnabledSince — SAF: açık kaldıkça eski damga, kapalı → açık

@@ -26,5 +26,8 @@ func retentionDetails(sp chstore.RetentionSpec) string {
 	if sp.ServerLogs != "" {
 		parts = append(parts, "serverLogs="+sp.ServerLogs)
 	}
+	if sp.K8sEvents != "" {
+		parts = append(parts, "k8sEvents="+sp.K8sEvents)
+	}
 	return strings.Join(parts, " ")
 }

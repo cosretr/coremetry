@@ -269,6 +269,9 @@ func ReconcileClusterSettings(in, cur Settings) (Settings, error) {
 		if err := normalizeRolloutFields(c); err != nil {
 			return Settings{}, err
 		}
+		if err := reconcileKubeAPI(c, prev); err != nil {
+			return Settings{}, err
+		}
 	}
 	// v0.10.139 — TEKLİK: bir span cluster değeri ve bir (etiket, değer) çifti
 	// aynı anda yalnız BİR kayda. Çakışma reddedilir, bağlı kayıt söylenir.

@@ -50,6 +50,7 @@ import { useOpenProblems } from '@/features/entityTrio/data';
 import { indexProblems, problemsAt } from '@/pages/host/hostAttention';
 import { PodServicesTable } from '@/pages/pod/PodServicesTable';
 import { PodTracesTable } from '@/pages/pod/PodTracesTable';
+import { PodEventsSection } from '@/pages/pod/PodEventsSection';
 import { PodLogsSection } from '@/pages/pod/PodLogsSection';
 import { PodContainersTable, PodSiblingsTable, PodLabelsTable, PodLifetimesTable } from '@/pages/pod/PodContextTables';
 import { joinSiblings, traceScopeCtx } from '@/pages/pod/podPage';
@@ -162,7 +163,7 @@ function PodDetail() {
   ), [clusterParam, searchClusters, podsQs, pod, nsParam]);
   // Remote Cluster kaydı (entity katmanının cluster eşlemesi): span cluster
   // değerleri. v0.10.2195 — pod RED bölümü kalktı (operatör).
-  const { enabled: entityOn, clusters: entityClusters } = useEntityEnabled();
+  const { enabled: entityOn, clusters: entityClusters, loading: entityLoading, failed: entityFailed, refetch: refetchEntity } = useEntityEnabled();
   const clusterRef = cluster || clusterParam;
   const entityCluster = entityClusters.find(c => c.id === clusterRef || c.name === clusterRef);
   // v0.10.139 — bir kayıt birden çok span değeri taşır → DSL `in [..]` listesi
@@ -204,6 +205,13 @@ function PodDetail() {
   const entityId = entityOn && cid && (namespace || nsParam) && pod ? `pod:${cid}/${namespace || nsParam}/${pod}` : '';
   // v0.10.2233 (S3) — log kapsamı entity kimliğiyle (/api/logs?entity=); bayraktan bağımsız.
   const logsEntityId = cid && (namespace || nsParam) && pod ? `pod:${cid}/${namespace || nsParam}/${pod}` : '';
+  // Kimlik bir istek düştüğü için çözülemediyse "kayıt yok" denmez, yeniden denenir.
+  const idLookupFailed = !logsEntityId && !!pod && (entityFailed || ((!clusterRef || !(namespace || nsParam)) && (sourcesQ.isError || podsQs.some(q => q.isError))));
+  const retryIdLookup = () => {
+    if (entityFailed) void refetchEntity();
+    if (sourcesQ.isError) void sourcesQ.refetch();
+    podsQs.forEach(q => { if (q.isError) void q.refetch(); });
+  };
   const entQ = useEntity(entityId, atParam || undefined, entityOn && !!entityId);
   const entRange = useMemo(() => ({ from, to }), [from, to]);
   const svcQ = useEntityServices(entityId, entRange, entityOn && !!entityId);
@@ -391,6 +399,9 @@ function PodDetail() {
         {/* Clusters S10 (plan §0 D8, onaylı Pod mockup'ı) — KAPALI bölümler;
             gövde yalnız açıkken monte edilir, verisi açılınca çekilir. */}
         <div className="pod-sec">
+          {/* Anahtar çözülen kimlik değil adres: yeniden deneme başarılı olunca bölüm kapanmasın. */}
+          <PodEventsSection key={`${clusterParam}/${nsParam}/${pod}`} entityId={logsEntityId} from={from} to={to}
+            resolving={!logsEntityId && (entityLoading || podsPending)} lookupFailed={idLookupFailed} onRetryLookup={retryIdLookup} />
           <CollapsedSection id="pod-traces" title={t('podpage.recentTraces', lang)} summary={traceScope.podExact ? t('podpage.errorsFirst', lang) : tf('podpage.svcWide', lang, { svc: traceScope.service })}
             actions={<Link to={tracesHref} className="sec">{t('podpage.openTraces', lang)}</Link>}
             open={tracesOpen} onOpenChange={setSecOpen('traces')}>

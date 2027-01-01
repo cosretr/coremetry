@@ -57,6 +57,7 @@ func (s *Store) EnforceRetention(ctx context.Context) error {
 		{"span_links", "retention.spans", s.ret.SpansDays},
 		{"span_links_reverse", "retention.spans", s.ret.SpansDays},
 		{ServerLogsTable, ServerLogsRetentionKey, ServerLogsDefaultDays},
+		{K8sEventsTable, K8sEventsRetentionKey, K8sEventsDefaultDays},
 	}
 	overrides, err := s.GetRetention(ctx)
 	if err != nil {
@@ -70,6 +71,7 @@ func (s *Store) EnforceRetention(ctx context.Context) error {
 		"retention.metrics":    overrides.Metrics,
 		"retention.profiles":   overrides.Profiles,
 		ServerLogsRetentionKey: overrides.ServerLogs,
+		K8sEventsRetentionKey:  overrides.K8sEvents,
 	}
 	spansDays := 0
 	for _, t := range tables {

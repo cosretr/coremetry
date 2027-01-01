@@ -170,6 +170,8 @@ export interface RetentionSpec {
   profiles?: string;
   /** Sunucu ajanlarının logları (server_logs tablosu); kayıt yoksa 3 gün. */
   serverLogs?: string;
+  /** Kubernetes olayları (k8s_events tablosu); kayıt yoksa 14 gün. */
+  k8sEvents?: string;
 }
 
 // ServerLogsStatus — /api/settings/server-logs. Go: api.serverLogsSettingsResponse.
@@ -186,6 +188,37 @@ export interface ServerLogsStatus {
     tooOld: number; future: number; fallback: number;
     topHosts: { host: string; records: number }[]; hostOverflow: number;
   };
+}
+
+/** Cluster'ın okuma durumu (Go: k8sevents.State*); '' = bu cluster'dan artık okunmuyor. */
+export type K8sEventsClusterState = 'listening' | 'no_permission' | 'unreachable' | 'api_error' | 'store' | 'waiting' | 'disabled' | '';
+/** Okuma hatasının kodu; metni katalogda (`ui.m.k8sErr.*`). Sunucunun Türkçe cümlesi yalnız yedek. */
+export type KubeErrorCode = 'disabled' | 'off' | 'table' | 'store' | 'waiting' | 'api_error' | 'unreachable' | 'no_permission'
+  | 'token_expired' | 'unknown_ca' | 'redirect' | 'token_ref' | 'no_address'
+  | 'cert_host' | 'cert_expired' | 'not_tls' | 'dns' | 'timeout' | 'refused' | 'bad_token' | 'bad_ca';
+
+// K8sEventsStatus — /api/settings/k8s-events. Go: api.k8sEventsSettingsResponse.
+// `reader` ve cluster durumları lider işçiden gelir; satır sayıları tablodan, son 24 saat.
+export interface K8sEventsStatus {
+  settings: { enabled: boolean; updatedBy?: string; updatedAt?: string };
+  /** checked=false: süre okunamadı, `value` gerçek değer DEĞİL. */
+  retention: { value: string; isDefault: boolean; defaultDays: number; checked?: boolean };
+  /** checked=false: okunamadı, "tablo yok" DEĞİL. */
+  table: { ready: boolean; replicas: number; withTable: number; checked: boolean };
+  /** known=false: okuyan işçiden hiç durum gelmedi; stale: bir süredir gelmiyor. */
+  reader: {
+    known: boolean; stale: boolean; updatedAt?: string; host?: string;
+    queued: number; capacity: number; lost: number; writeFailing: boolean;
+  };
+  clusters: {
+    id: string; name: string; state: K8sEventsClusterState; error?: string; errorCode?: KubeErrorCode; status?: number;
+    lastContact?: string; since?: string;
+    received: number; flooded: number; outOfRange: number;
+    rows: number; warnings: number; lastAt?: string;
+  }[];
+  /** false: son 24 saat okunamadı, "olay yok" DEĞİL. */
+  statsChecked: boolean;
+  perMinute: number;
 }
 
 // RepeatedSpanRow — one row of the "N+1 / fan-out finder" view.
@@ -2575,6 +2608,15 @@ export interface ThanosClusterSnapshot {
   argoSuffix?: string;
   /** v0.10.956 — aktif-aktif çift anahtarı (serbest metin). */
   pairGroup?: string;
+  /** Kubernetes / OpenShift API erişimi (adres: apiServerUrls[0]). Yeni sunucu `kubeApiEnabled`'ı hep basar;
+   *  yokluğu = yanıtı eski pod verdi. Token hiç gelmez, yalnız var/yok. */
+  kubeApiEnabled?: boolean;
+  kubeApiHasToken?: boolean;
+  kubeApiTokenRef?: string;
+  kubeApiTokenResolved?: boolean;
+  kubeApiTokenError?: string;
+  kubeApiCaCert?: string;
+  kubeApiInsecure?: boolean;
 }
 export interface ThanosSnapshot {
   clusters: ThanosClusterSnapshot[];
@@ -2601,6 +2643,27 @@ export interface ThanosClusterInput {
   apiServerUrls?: string[];
   argoSuffix?: string;
   pairGroup?: string;
+  /** ANAHTAR VARSA kubeApi* alanlarında gövde yetkilidir (boş = temizle); yoksa sunucu saklı değerleri korur.
+   *  Boş token her durumda saklıyı korur; silmek `kubeApiClearToken: true`. */
+  kubeApiEnabled?: boolean;
+  kubeApiToken?: string;
+  kubeApiClearToken?: boolean;
+  kubeApiTokenRef?: string;
+  kubeApiCaCert?: string;
+  kubeApiInsecure?: boolean;
+}
+/** POST /api/settings/clusters/kube-api-test (cluster_kubeapi_test_route.go). Boş token = saklı, yalnız url kayıtlıysa. */
+export interface ClusterKubeApiTestInput {
+  id: string;
+  url: string;
+  token: string;
+  tokenRef: string;
+  caCert: string;
+  insecure: boolean;
+}
+export interface ClusterKubeApiTestResult {
+  access: { resource: string; ok: boolean; status?: number; error?: string; errorCode?: KubeErrorCode }[];
+  error?: string; errorCode?: KubeErrorCode; status?: number;
 }
 /** Mirrors api.probeClusterSource (thanos_identity.go, v0.10.128). */
 export interface ThanosClusterProbe {
@@ -11769,6 +11832,30 @@ export interface ESLogstoreInput {
   index?: string;
   indexTemplate?: string;
   fields?: ESLogstoreFieldMap;
+}
+
+/** Bir pod olayı; tekrarlar tek satırda, `count` en yüksek sayı. Zamanlar unix-ns. */
+export interface PodEventRow {
+  first?: number; last: number; type: string; reason: string; message: string;
+  count: number; component?: string;
+}
+/** Yeni olay neden okunamıyor (Go: pod_events.go podEventsReason* + k8sevents durumları). */
+export type PodEventsReason = 'off' | 'disabled' | 'table' | 'store' | 'stale' | 'unknown' | 'write' | 'no_permission' | 'unreachable' | 'tls' | 'api_error' | 'waiting';
+/** GET /api/clusters/pods/events. `events` her durumda tabloda bulunanlardır. */
+export interface PodEventsResponse {
+  /** not_configured: bu cluster'da API okuması kurulu değil; unavailable: kurulu ama şu an okunamıyor. */
+  state: 'ok' | 'not_configured' | 'unavailable';
+  reason?: PodEventsReason;
+  /** Bu andan beri kesintisiz dinleniyor; öncesinde olay eksik olabilir. */
+  since?: number;
+  events: PodEventRow[];
+  truncated?: boolean;
+  /** Okunan aralığın başı; saklama süresiyle kırpılmış olabilir. */
+  from?: number;
+  /** Ayarlı saklama süresi (gün). */
+  retentionDays?: number;
+  /** İstenen aralıkta bu cluster'ın bazı olayları yazılamadı. */
+  dropped?: boolean;
 }
 
 // v0.8.230 — one failed ES query captured by the logstore diagnostics

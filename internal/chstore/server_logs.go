@@ -62,15 +62,15 @@ var serverLogsDDL = fmt.Sprintf(`CREATE TABLE IF NOT EXISTS server_logs (
 		TTL toDate(time) + INTERVAL %d DAY
 		SETTINGS index_granularity = 8192, ttl_only_drop_parts = 1`, ServerLogsDefaultDays)
 
-// withoutServerLogsDDL — SAF: katalogdan server_logs CREATE'ini çıkarır.
+// withoutOptionalTableDDL — SAF: katalogdan server_logs ve k8s_events CREATE'lerini çıkarır.
 // Yalnız dış Distributed + cluster_name boş kipinde kullanılır: orada CREATE
 // olduğu gibi gider, bağlanılan tek düğümde yerel tablo doğar ve RoundRobin
 // yazım öbür düğümlerde hata alır. O kurulumda tabloyu operatör
-// migrations/0018_server_logs.sql ile kurar.
-func withoutServerLogsDDL(tables []string) []string {
+// migrations/0018_server_logs.sql ve 0019_k8s_events.sql ile kurar.
+func withoutOptionalTableDDL(tables []string) []string {
 	out := make([]string, 0, len(tables))
 	for _, q := range tables {
-		if q != serverLogsDDL {
+		if !isOptionalTableDDL(q) {
 			out = append(out, q)
 		}
 	}
@@ -166,12 +166,17 @@ type ServerLogsTableStatus struct {
 	WithTable uint64 `json:"withTable"`
 }
 
-// serverLogsStatusSQL — SAF. skip_unavailable_shards = 0: cevap vermeyen
-// replika "tablo yok" DEĞİL, hatadır (çağıran son bilinen değeri korur).
+// optionalTableStatusSQL — SAF. skip_unavailable_shards = 0: cevap vermeyen
+// replika "tablo yok" DEĞİL, hatadır (çağıran son bilinen değeri korur);
+// reachableOnly (1) yalnız cevap verenleri sayar.
 // Satır sayılır, hostName() DEĞİL: her replika bir ad için en çok bir satır
 // döndürür ve aynı makinede birden çok ClickHouse çalışabilir. Küme adı
 // tırnaklanır, kalıpla süzülmez (tire, nokta, baştaki rakam geçerlidir).
-func serverLogsStatusSQL(cluster string) string {
+func optionalTableStatusSQL(table, cluster string, reachableOnly bool) string {
+	skip := "0"
+	if reachableOnly {
+		skip = "1"
+	}
 	tables, one := "system.tables", "system.one"
 	if cluster != "" {
 		c := quoteCHIdent(cluster)
@@ -180,11 +185,11 @@ func serverLogsStatusSQL(cluster string) string {
 	}
 	return `
 		SELECT (SELECT count() FROM ` + one + `),
-		       countIf(name = 'server_logs'),
-		       countIf(name = 'server_logs_local')
+		       countIf(name = '` + table + `'),
+		       countIf(name = '` + table + `_local')
 		FROM ` + tables + `
-		WHERE database = ? AND name IN ('server_logs', 'server_logs_local')
-		SETTINGS max_execution_time = 5, skip_unavailable_shards = 0`
+		WHERE database = ? AND name IN ('` + table + `', '` + table + `_local')
+		SETTINGS max_execution_time = 5, skip_unavailable_shards = ` + skip
 }
 
 // serverLogsStatusFrom — SAF: ham sayılar → durum. Kümede iki ad da her
@@ -199,20 +204,25 @@ func serverLogsStatusFrom(clustered bool, replicas, bare, local uint64) ServerLo
 
 const serverLogsProbeTimeout = 6 * time.Second
 
-// ServerLogsTableStatus — canlı yoklama. Dış Distributed + cluster_name boş
-// kipinde küme adı `spans` sarmalayıcısından okunur (discoverSpansCluster).
+// ServerLogsTableStatus — server_logs için canlı yoklama.
 func (s *Store) ServerLogsTableStatus(ctx context.Context) (ServerLogsTableStatus, error) {
+	return s.optionalTableStatus(ctx, ServerLogsTable, false)
+}
+
+// optionalTableStatus — canlı yoklama. Dış Distributed + cluster_name boş
+// kipinde küme adı `spans` sarmalayıcısından okunur (discoverSpansCluster).
+func (s *Store) optionalTableStatus(ctx context.Context, table string, reachableOnly bool) (ServerLogsTableStatus, error) {
 	ctx, cancel := context.WithTimeout(ctx, serverLogsProbeTimeout)
 	defer cancel()
 	cluster := strings.TrimSpace(s.cfg.ClusterName)
 	if cluster == "" && s.spansIsExternalDistributed(ctx) {
 		if cluster = s.discoverSpansCluster(ctx); cluster == "" {
-			return ServerLogsTableStatus{}, fmt.Errorf("server_logs: küme adı okunamadı")
+			return ServerLogsTableStatus{}, fmt.Errorf("%s: küme adı okunamadı", table)
 		}
 	}
 	var replicas, bare, local uint64
-	if err := s.conn.QueryRow(ctx, serverLogsStatusSQL(cluster), s.cfg.Database).Scan(&replicas, &bare, &local); err != nil {
-		return ServerLogsTableStatus{}, fmt.Errorf("server_logs yoklaması: %w", err)
+	if err := s.conn.QueryRow(ctx, optionalTableStatusSQL(table, cluster, reachableOnly), s.cfg.Database).Scan(&replicas, &bare, &local); err != nil {
+		return ServerLogsTableStatus{}, fmt.Errorf("%s yoklaması: %w", table, err)
 	}
 	return serverLogsStatusFrom(cluster != "", replicas, bare, local), nil
 }

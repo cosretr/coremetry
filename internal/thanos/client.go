@@ -106,6 +106,16 @@ type ClusterConfig struct {
 	ArgoSuffix string `json:"argoSuffix,omitempty"`
 	// PairGroup — aktif-aktif çiftin ortak anahtarı; serbest metin, paylaşımlı.
 	PairGroup string `json:"pairGroup,omitempty"`
+	// Kubernetes / OpenShift API erişimi (kube_api.go). Adres apiServerUrls'ün
+	// ilk elemanı. KubeAPIEnabled işaretçi: nil = gövde alanları bilmiyor (eski
+	// istemci), saklı değerler korunur. Okurken KubeAPIOn().
+	KubeAPIEnabled  *bool  `json:"kubeApiEnabled,omitempty"`
+	KubeAPIToken    string `json:"kubeApiToken,omitempty"` // secret; Snapshot yalnız KubeAPIHasToken basar
+	KubeAPITokenRef string `json:"kubeApiTokenRef,omitempty"`
+	KubeAPICACert   string `json:"kubeApiCaCert,omitempty"` // PEM, secret değil
+	KubeAPIInsecure bool   `json:"kubeApiInsecure,omitempty"`
+	// KubeAPIClearToken — istek-yalnız: saklı token'ı sil (boş girdi korur).
+	KubeAPIClearToken bool `json:"kubeApiClearToken,omitempty"`
 }
 
 // Settings is the persisted blob: the whole cluster list, written
@@ -145,6 +155,15 @@ type ClusterSnapshot struct {
 	APIServerURLs []string `json:"apiServerUrls"`
 	ArgoSuffix    string   `json:"argoSuffix,omitempty"`
 	PairGroup     string   `json:"pairGroup,omitempty"`
+	// Kubernetes API erişimi. kubeApiEnabled BİLEREK omitempty değil: form
+	// anahtarın varlığından sunucunun alanları bildiğini anlar.
+	KubeAPIEnabled       bool   `json:"kubeApiEnabled"`
+	KubeAPIHasToken      bool   `json:"kubeApiHasToken"`
+	KubeAPITokenRef      string `json:"kubeApiTokenRef,omitempty"`
+	KubeAPITokenResolved bool   `json:"kubeApiTokenResolved"`
+	KubeAPITokenError    string `json:"kubeApiTokenError,omitempty"`
+	KubeAPICACert        string `json:"kubeApiCaCert,omitempty"`
+	KubeAPIInsecure      bool   `json:"kubeApiInsecure,omitempty"`
 }
 
 // Snapshot is what GET /api/settings/thanos returns.
@@ -316,6 +335,8 @@ type Service struct {
 	// testler getenv/readFile enjekte eder (influx/tempo deseni).
 	resolvedTokens map[string]string
 	resolveErrs    map[string]string
+	kubeTokens     map[string]string // kubeApiTokenRef çözümü, aynı kural
+	kubeTokenErrs  map[string]string
 	getenv         func(string) string
 	readFile       func(string) ([]byte, error)
 }
@@ -396,6 +417,7 @@ func (s *Service) SavePersisted(ctx context.Context, store settingsStore, cfg Se
 			return fmt.Errorf("cluster %s: %s", c.Name, secretref.InvalidMessage)
 		}
 	}
+	cfg = withoutRequestFields(cfg)
 	raw, err := json.Marshal(cfg)
 	if err != nil {
 		return err
@@ -416,6 +438,7 @@ func (s *Service) Configure(cfg Settings) {
 	s.cfg = cfg
 	// v0.10.272 — referanslar burada çözülür (boot / PUT / 30 s yenileme).
 	s.resolvedTokens, s.resolveErrs = map[string]string{}, map[string]string{}
+	s.kubeTokens, s.kubeTokenErrs = map[string]string{}, map[string]string{}
 	getenv, readFile := s.getenv, s.readFile
 	if getenv == nil {
 		getenv = os.Getenv
@@ -424,10 +447,17 @@ func (s *Service) Configure(cfg Settings) {
 		readFile = os.ReadFile
 	}
 	for _, c := range cfg.Clusters {
+		id := c.EffectiveID()
+		if c.KubeAPITokenRef != "" {
+			if v, err := resolveKubeTokenRef(c.KubeAPITokenRef, getenv, readFile); err != nil {
+				s.kubeTokenErrs[id] = err.Error()
+			} else {
+				s.kubeTokens[id] = v
+			}
+		}
 		if c.TokenRef == "" {
 			continue
 		}
-		id := c.EffectiveID()
 		if v, err := secretref.ResolveWith(c.TokenRef, getenv, readFile); err != nil {
 			s.resolveErrs[id] = err.Error()
 		} else {
@@ -478,6 +508,10 @@ func (s *Service) Snapshot() Snapshot {
 			// v0.10.956 — kopya (append(nil...) değil: boşken de [] kalsın).
 			APIServerURLs: append(make([]string, 0, len(c.APIServerURLs)), c.APIServerURLs...),
 			ArgoSuffix:    c.ArgoSuffix, PairGroup: c.PairGroup,
+			KubeAPIEnabled: c.KubeAPIOn(), KubeAPIHasToken: c.KubeAPIToken != "",
+			KubeAPITokenRef: c.KubeAPITokenRef, KubeAPITokenResolved: s.kubeTokens[c.EffectiveID()] != "",
+			KubeAPITokenError: s.kubeTokenErrs[c.EffectiveID()],
+			KubeAPICACert:     c.KubeAPICACert, KubeAPIInsecure: c.KubeAPIInsecure,
 		})
 	}
 	return out

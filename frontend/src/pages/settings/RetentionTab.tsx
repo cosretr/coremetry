@@ -10,7 +10,7 @@ import { humanize } from './shared';
 import { uiT } from '@/lib/i18n';
 
 // RetentionTab — per-signal TTL controls. Each signal (spans / logs /
-// metrics / profiles / server logs) takes a number + unit (hours / days). Save calls
+// metrics / profiles / server logs / k8s events) takes a number + unit (hours / days). Save calls
 // PUT /api/settings/retention which runs ALTER TABLE ... MODIFY TTL on
 // the underlying ClickHouse tables. Effect is online — ClickHouse
 // re-evaluates TTL on next merge so deletions catch up within ~10 min.
@@ -31,6 +31,7 @@ export function RetentionTab() {
   const [metrics,  setMetrics]  = useState<Row>(empty);
   const [profiles, setProfiles] = useState<Row>(empty);
   const [serverLogs, setServerLogs] = useState<Row>(empty);
+  const [k8sEvents, setK8sEvents] = useState<Row>(empty);
   const [busy, setBusy] = useState(false);
   const [msg,  setMsg]  = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
@@ -47,6 +48,7 @@ export function RetentionTab() {
       setMetrics(decode(sp.metrics));
       setProfiles(decode(sp.profiles));
       setServerLogs(decode(sp.serverLogs));
+      setK8sEvents(decode(sp.k8sEvents));
     }).catch(() => {});
   }, []);
 
@@ -60,6 +62,7 @@ export function RetentionTab() {
         metrics:  encode(metrics),
         profiles: encode(profiles),
         serverLogs: encode(serverLogs),
+        k8sEvents: encode(k8sEvents),
       });
       setMsg({ kind: 'ok', text: 'Applied — ClickHouse will re-evaluate TTL on next merge (~10 min).' });
     } catch (err) {
@@ -86,6 +89,7 @@ export function RetentionTab() {
       <RetentionRow label="Metrics"  row={metrics}  setRow={setMetrics} />
       <RetentionRow label="Profiles" row={profiles} setRow={setProfiles} />
       <RetentionRow label="Server logs" row={serverLogs} setRow={setServerLogs} />
+      <RetentionRow label="K8s events" row={k8sEvents} setRow={setK8sEvents} />
 
       {msg && (
         <div className={cn('mt-3.5 text-[length:var(--fs-sm)]', msg.kind === 'ok' ? 'text-(--ok)' : 'text-(--err)')}>

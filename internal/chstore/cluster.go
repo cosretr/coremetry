@@ -317,6 +317,7 @@ var tablesWithoutTraceID = map[string]bool{
 	// server_logs trace_id kolonunu TAŞIR ama sunucu olaylarında boştur:
 	// COREMETRY_CH_SHARD_KEY=cityHash64(trace_id) hepsini tek shard'a yığardı.
 	"server_logs": true,
+	"k8s_events":  true, // trace_id kolonu yok
 }
 
 // defaultShardPolicy — v0.5.419. Per-table shard expressions matching
@@ -352,7 +353,10 @@ var defaultShardPolicy = map[string]string{
 	"logs":  "cityHash64(service_name)",
 	// server_logs — ORDER BY host_name ile başlar ve okuma host'a eşitlikle
 	// süzer: bir sunucunun satırları tek shard'da.
-	"server_logs":   "cityHash64(host_name)",
+	"server_logs": "cityHash64(host_name)",
+	// k8s_events — pod / workload okuması kümeye VE namespace'e eşitlikle süzer;
+	// yalnız küme olsaydı az sayıda küme shard'ları dengesiz doldururdu.
+	"k8s_events":    "cityHash64(cluster, namespace)",
 	"metric_points": "cityHash64(service_name)",
 	// v0.8.396 — co-locate catalog rows with their metric_points shard.
 	"metric_catalog": "cityHash64(service_name)",
@@ -934,6 +938,7 @@ var highVolumeTables = map[string]bool{
 	"spans":         true,
 	"logs":          true,
 	"server_logs":   true, // server_logs.go — sunucu ajanı logları (anahtar açıkken yazılır)
+	"k8s_events":    true, // k8s_events.go — Kubernetes olayları
 	"metric_points": true,
 	"profiles":      true,
 	// v0.8.328 — OTLP metric exemplars: written on the ingest path next to

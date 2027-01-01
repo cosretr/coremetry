@@ -34,6 +34,7 @@ import { Card, Facts, Note, StackList, TrioFrame, VerifyEmpty, type PanelView, t
 import { ChangesTab, LogsTab, ProblemsTab, TracesTab, logPanel, rolloutRegions, useAnnotations } from './tabs';
 import { bytesText, durText, PodTable, RedTable, RowLink } from './tables';
 import { useS } from './i18n';
+import { PodEventsTable } from '@/pages/pod/PodEventsSection';
 import { PodPath, PodHeadLine, PodLeadCard, PodLine, PodTiles } from '@/pages/pod/PodHeader';
 import { AppCellText, PodNetworkPanel, PodUsage } from '@/pages/pod/PodUsage';
 import { useNamespacePods, usePodStory, type PodStory } from '@/pages/pod/usePodStory';
@@ -109,13 +110,15 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
 
   // Varlık modeli: span k8s alanları → entity yolu TEK yerden (POST /api/entity/paths, sunucu
   // resolveSpanCluster) → pod:<cid>/<ns>/<pod>. Ad eşlemesi / istemcide cluster eşleştirmesi yok.
-  const { enabled: entityOn } = useEntityEnabled();
+  const { enabled: entityOn, loading: entityLoading, failed: clustersFailed, refetch: refetchClusters } = useEntityEnabled();
   const [pathAt] = useState(() => Date.now());
   const hints = useMemo(() => [{ cluster: key.cluster, namespace: key.namespace, pod: key.pod }], [key.cluster, key.namespace, key.pod]);
   const pathsQ = useEntityPaths(hints, pathAt, true, entityOn);
   const entPath = pathsQ.data?.paths?.[0];
   const cid = cref.id || (entPath?.reason === 'ok' ? entPath.clusterId ?? '' : '');
   const entityId = entityOn && cid && key.namespace ? `pod:${cid}/${key.namespace}/${key.pod}` : '';
+  // Olay okuması yalnız KAYIT kimliğiyle sorulur: span değeri gönderilirse sunucu "kurulu değil" derdi.
+  const evCid = cid || statusRow?.clusterId || '';
   const entQ = useEntity(entityId, atParam || undefined, !!entityId);
   const detail = entQ.data;
   const liveState = detail ? entityLiveness(detail.entity) : null;
@@ -397,7 +400,17 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
         </>
       );
       case 'degisiklik': return <ChangesTab items={ann.items} pending={ann.pending} />;
-      case 'olay': return <PodEvents events={derivedEvents} seen={seenQ.data} from={w.from} to={w.to} />;
+      case 'olay': return (
+        <>
+          <Card title={t('podpage.ev.title', lang)}>
+            <PodEventsTable entityId={key.namespace && evCid ? `pod:${evCid}/${key.namespace}/${key.pod}` : ''} from={w.from} to={w.to}
+              resolving={!evCid && (entityLoading || (entityOn && pathsQ.isPending))}
+              lookupFailed={!evCid && (clustersFailed || (entityOn && pathsQ.isError))}
+              onRetryLookup={() => { void (clustersFailed ? refetchClusters() : pathsQ.refetch()); }} />
+          </Card>
+          <PodEvents events={derivedEvents} seen={seenQ.data} from={w.from} to={w.to} />
+        </>
+      );
       default: return null;
     }
   };

@@ -19838,3 +19838,23 @@ loginde olmasın". Yukarıdaki kaydın "Kuyruk ve Kafka konusu hiç çizilmez" m
   log sayılmaz. Konusu bilinmeyen kuyruk (`queue:kafka@host`) da çizilmez: ilgisiz servisleri birbirine bağlardı.
 - Konular veri katmanının 60 yerinin en çok üçte birini alır.
 - **Her kümede, bağı varsa, en az bir veritabanı ve bir konu → servis zinciri** için yer ayrılır (`sky.ts`).
+
+## 2027-01-01 — Kubernetes olayları doğrudan API sunucusundan okunur
+
+Operatör: cluster'lara salt okunur token ile bağlanılsın. Collector (OTLP) ve Elasticsearch yolları denenmeden bırakıldı: olaylar log
+cluster'ında bulunamadı, Collector ise her cluster'a ayrı bir kurulum isterdi.
+
+- **Tek lider okur** (`internal/k8sevents`): cluster başına LIST + WATCH, `k8s_events` tablosuna yazar, 14 gün saklanır. Redis yoksa
+  koşmaz (fail-closed). Kuyruk dolunca izleme yavaşlar, olay düşürülmez; tek istisna cluster başına dakikada 10.000 olay sınırıdır ve sayılır.
+- **Yeniden başlayınca geçmiş baştan yazılmaz:** tablodaki en yeni kayıttan 5 dakika geriye gidilir. Kalan yinelemeyi okuma `event_uid` ile toplar.
+- **`k8s_events.cluster` kayıttaki değişmez kimliktir**, ad değil; cluster yeniden adlandırılınca eski olaylar kaybolmaz.
+- **Durum her poddan aynı görünür:** lider 10 saniyede bir tek Redis anahtarına yazar (evaluator kalp atışı kalıbı).
+- **"Kesintisiz dinleniyor" sözü bağlantıdan değil olaylardan ölçülür:** son olay, yer imi (BOOKMARK) ya da biten liste. HTTP 200 sayılmaz
+  (ardından 410 gelebilir), ClickHouse'a yazılamamış satırlar da kapsanmış sayılmaz. Bir saatten uzun kopuklukta başlangıç ileri alınır.
+- **Bilinen kayıplar saklanır:** dakikalık sınır ve kopukluk aralıkları (cluster başına en çok 50, fazlası birleşir) durumla birlikte lider
+  değişiminden geçer, pod sayfası seçili aralıkta kayıp varsa söyler.
+- **Token yalnız `events` için list + watch ister.** Başka kaynak okunmaz, "Dene" de yalnız olayları sınar.
+- **Erişim açıkken adres https olmak zorundadır;** her "Dene" audit'e yazılır.
+- **Tek kapalı ClickHouse replikası okumayı durdurmaz:** "tablo hazır değil" ancak cevap veren bir replikada tablo yoksa söylenir.
+- **Pod sayfası dört durumu ayırır:** okuma kurulu değil, şu an okunamıyor (nedeniyle), şu andan beri dinleniyor, olay yok.
+- Token sözleşmesi Thanos token'ıyla aynı; saklı token yalnız girildiği adrese gider. Kurulum: `docs/operator/openshift-api.md`.

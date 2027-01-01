@@ -14,6 +14,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ThanosSettingsInput, ThanosSnapshot } from '@/lib/types';
 
 const { getThanosSettings, putThanosSettings, getArgoCDSettings } = vi.hoisted(() => {
@@ -33,6 +34,7 @@ const { getThanosSettings, putThanosSettings, getArgoCDSettings } = vi.hoisted((
 vi.mock('@/lib/api', () => ({ api: { getThanosSettings, putThanosSettings, getArgoCDSettings } }));
 vi.mock('@/lib/queries', () => ({ useClusters: () => ({ data: ['cluster-a', 'cluster-b'] }) }));
 vi.mock('./SpanClusterValuesPanel', () => ({ SpanClusterValuesPanel: () => null }));
+vi.mock('./K8sEventsCard', () => ({ K8sEventsCard: () => null }));
 
 import { ClustersTab } from './ClustersTab';
 
@@ -41,7 +43,7 @@ vi.mock('@/lib/i18n', async orig => (await import('@/test/trLang')).trLang(await
 let host: HTMLDivElement | null = null; let root: Root | null = null;
 function render(): HTMLElement {
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host);
-  act(() => { root!.render(<MemoryRouter><ClustersTab /></MemoryRouter>); });
+  act(() => { root!.render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><ClustersTab /></QueryClientProvider></MemoryRouter>); });
   return host;
 }
 afterEach(() => {

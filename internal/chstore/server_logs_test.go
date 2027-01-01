@@ -44,9 +44,9 @@ func TestServerLogsRegisteredDayOne(t *testing.T) {
 	if len(single) != 1 || single[0] != serverLogsDDL {
 		t.Error("tek düğümde DDL değişmeden geçmeli")
 	}
-	rest := withoutServerLogsDDL(canonicalTables(30, 30, 7))
-	if len(rest) != len(canonicalTables(30, 30, 7))-1 || tableDDLByName(rest, ServerLogsTable) != "" || tableDDLByName(rest, "logs") == "" {
-		t.Error("withoutServerLogsDDL yalnız server_logs'u çıkarmalı")
+	rest := withoutOptionalTableDDL(canonicalTables(30, 30, 7))
+	if len(rest) != len(canonicalTables(30, 30, 7))-2 || tableDDLByName(rest, K8sEventsTable) != "" || tableDDLByName(rest, ServerLogsTable) != "" || tableDDLByName(rest, "logs") == "" {
+		t.Error("withoutOptionalTableDDL yalnız iki isteğe bağlı tabloyu çıkarmalı")
 	}
 }
 
@@ -147,11 +147,11 @@ func TestServerLogsStatusFrom(t *testing.T) {
 			t.Errorf("%s: %+v", c.name, got)
 		}
 	}
-	if q := serverLogsStatusSQL("c"); strings.Count(q, "clusterAllReplicas('c'") != 2 || !strings.Contains(q, "skip_unavailable_shards = 0") {
+	if q := optionalTableStatusSQL(ServerLogsTable, "c", false); strings.Count(q, "clusterAllReplicas('c'") != 2 || !strings.Contains(q, "skip_unavailable_shards = 0") {
 		t.Errorf("küme yoklaması bütün replikaları sormalı, erişilemeyeni hata saymalı: %s", q)
 	}
 	// Bir makinede birden çok ClickHouse: ayrı makine adı değil, replika satırı sayılır.
-	if q := serverLogsStatusSQL("c"); strings.Contains(q, "hostName()") {
+	if q := optionalTableStatusSQL(ServerLogsTable, "c", false); strings.Contains(q, "hostName()") {
 		t.Errorf("hostName() aynı makinedeki replikaları tek sayar: %s", q)
 	}
 }

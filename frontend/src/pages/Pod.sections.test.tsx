@@ -43,7 +43,7 @@ const rec = (over: Record<string, unknown>) => ({
   ...over,
 });
 
-const m = vi.hoisted(() => ({ calls: [] as { name: string; args: unknown[] }[], entityDisabled: false, app: [] as unknown[], problems: [] as unknown[],
+const m = vi.hoisted(() => ({ calls: [] as { name: string; args: unknown[] }[], entityDisabled: false, entityFails: false, app: [] as unknown[], problems: [] as unknown[],
   trend: [{ bucket: 1, cpuCores: 0.2, memBytes: 1e8 }, { bucket: 61, cpuCores: 0.2, memBytes: 1e8 }] as unknown[],
   scope: { mode: 'pod', clusterValue: 'prod-a', workload: 'wl:c-1/shop/Deployment/cart' } as { mode: string; clusterValue?: string; service?: string; workload?: string } }));
 vi.mock('@/lib/api', async (importOriginal) => {
@@ -70,7 +70,8 @@ vi.mock('@/lib/api', async (importOriginal) => {
     anomalyEvents: async () => ({ items: [], activeTotal: 0, clearedTotal: 0, truncated: false }),
     anomalySilences: async () => [],
     annotations: async () => [],
-    entityClusters: async () => (m.entityDisabled
+    podEvents: async () => ({ state: 'ok', events: [] }),
+    entityClusters: async () => (m.entityFails ? Promise.reject(new Error('HTTP 502: bad gateway')) : m.entityDisabled
       ? { disabled: true }
       : { clusters: [{ id: 'c-1', name: 'prod-a', spanClusterValue: 'prod-a' }] }),
     entity: async () => ({
@@ -154,7 +155,7 @@ function memoryStorage(): Storage {
 }
 beforeEach(() => {
   m.calls.length = 0;
-  m.entityDisabled = false; m.problems = [];
+  m.entityDisabled = false; m.entityFails = false; m.problems = [];
   lang.v = 'tr';
   m.scope = { mode: 'pod', clusterValue: 'prod-a', workload: 'wl:c-1/shop/Deployment/cart' };
   try { localStorage.clear(); } catch { /* jsdom */ }
@@ -292,6 +293,23 @@ describe('Pod S0 — entity katmanı kapalı', () => {
     }
     expect(el.textContent).not.toContain('Taşıdığı servisler');
     expect(el.textContent).not.toContain('Konteynerler');
+  });
+});
+
+describe('Pod — Kubernetes olayları', () => {
+  it('cluster listesi okunamadıysa "kayıt yok" denmez; yeniden deneyince bölüm açık kalır ve olaylar gelir', async () => {
+    m.entityFails = true;
+    const el = await mount(`/pod?cluster=prod-a&namespace=shop&pod=${POD}`, 'clusterPodDetail');
+    await act(async () => { el.querySelector<HTMLButtonElement>('#pod-events button')!.click(); });
+    await until(() => !!el.textContent?.includes('şu an bakılamadı'), 'bakılamadı metni');
+    expect(el.textContent).not.toMatch(/kimliği çözülemedi|kurulu değil/);
+    expect(count('podEvents')).toBe(0);
+    m.entityFails = false;
+    const retry = [...el.querySelectorAll<HTMLButtonElement>('.dt-state-body button')].find(b => /retry|yeniden|tekrar/i.test(b.textContent ?? ''))!;
+    await act(async () => { retry.click(); });
+    await until(() => count('podEvents') > 0, 'podEvents çağrısı');
+    await until(() => !!el.textContent?.includes('Bu pod için bu aralıkta olay yok'), 'olay yok metni');
+    expect(m.calls.find(c => c.name === 'podEvents')!.args[0]).toBe(ENTITY_ID);
   });
 });
 
