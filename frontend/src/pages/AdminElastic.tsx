@@ -13,7 +13,9 @@ import {
 import type { TraceContextServiceCoverage, ESQueryError } from '@/lib/types';
 import { esErrorKey } from './admin/esErrorKey';
 import { EsRequestsPanel } from '@/components/coremetry/admin/EsRequestsPanel';
+import { esInventoryErrorText } from './admin/esInventoryError';
 import { uiT } from '@/lib/i18n';
+import { uiRich } from '@/lib/i18nRich';
 
 // v0.9.876 (tutarlılık denetimi BT14) — genişlikler eski <colgroup>'tan
 // AYNEN alındı; Error kolonu esner (eski `<col />` genişliksizdi).
@@ -172,6 +174,8 @@ const COVERAGE_COLS: ColumnDef<TraceContextServiceCoverage>[] = [
 ];
 
 function covPct(withTrace: number, total: number): string {
+  // 3,3 milyarda 6 bin gibi bir pay "0.0%" görünmesin: sıfır değil.
+  if (withTrace > 0 && withTrace / total < 0.001) return `<${fmtPct(0.1, 1)}`;
   return total > 0 ? fmtPct((withTrace / total) * 100, 1) : '—';
 }
 
@@ -187,6 +191,7 @@ function TraceContextCard() {
     initialSort: { id: 'total', dir: 'desc' },
   });
   if (!tcQ.data || !report) return null; // loading / fetch error — card is best-effort
+  const field = <code>{report.effectiveField}</code>;
   const noLogs = report.total === 0 && !report.reason;
 
   const verdict = report.pivotReady
@@ -221,31 +226,11 @@ function TraceContextCard() {
             <span className={`badge ${verdict.cls}`}>{verdict.text}</span>
           </div>
           <div style={{ fontSize: 12, color: 'var(--text2)', marginTop: 6 }}>
-            {report.pivotReady && (
-              <>Trace→log pivot operable — exact-match lookups on{' '}
-                <code>{report.effectiveField}</code> work.</>
-            )}
-            {!report.pivotReady && report.effectiveType === 'text' && (
-              <span style={{ color: 'var(--err)' }}>
-                Trace→log pivot inoperable: <code>{report.effectiveField}</code> is an analyzed{' '}
-                <code>text</code> field, so the pivot&apos;s exact term lookups match nothing.
-                Fix the ES index template to map it as <code>keyword</code>.
-              </span>
-            )}
-            {!report.pivotReady && report.effectiveType === 'absent' && (
-              <span style={{ color: 'var(--warn)' }}>
-                No trace-id field found in the last-24h mapping
-                (checked {report.fields.map(f => f.name).join(', ') || '—'}).
-                Point Settings → Elasticsearch → Trace ID field at the right field,
-                or fix the shipping pipeline to extract the id.
-              </span>
-            )}
-            {!report.pivotReady && report.effectiveType !== 'text' && report.effectiveType !== 'absent' && (
-              <span style={{ color: 'var(--err)' }}>
-                <code>{report.effectiveField}</code> is mapped <code>{report.effectiveType}</code>{' '}
-                — exact term lookups need a <code>keyword</code> mapping; fix the ES index template.
-              </span>
-            )}
+            {report.pivotReady
+              ? uiRich(report.effectiveType === 'text' ? 'ui.m.traceFieldWorksText' : 'ui.m.traceFieldWorks', { a: field })
+              : report.effectiveType === 'absent'
+                ? uiT('ui.m.traceFieldAbsent', { a: report.fields.map(f => f.name).join(', ') || '—' })
+                : uiRich('ui.m.traceFieldWrongType', { a: field, b: <code>{report.effectiveType}</code> })}
           </div>
           {/* Candidate shapes the probe checked (the traceTermsAny fan-out) */}
           {report.fields.length > 0 && (
@@ -262,8 +247,10 @@ function TraceContextCard() {
           {/* Coverage */}
           {report.total > 0 && (
             <div style={{ fontSize: 12, marginTop: 12 }}>
-              <strong>{covPct(report.withTrace, report.total)}</strong> of logs carry trace context ·{' '}
-              {fmtNum(report.withTrace)} of {fmtNum(report.total)} in the last {report.windowHours || 24}h
+              {uiRich('ui.m.traceFieldCoverage', {
+                p: <strong>{covPct(report.withTrace, report.total)}</strong>, a: field,
+                b: fmtNum(report.withTrace), c: fmtNum(report.total), h: report.windowHours || 24,
+              })}
             </div>
           )}
           {/* v0.10.954 — tablo standardı T12: "log bulunamadı" notu kapsama
@@ -320,7 +307,7 @@ export default function AdminElasticPage() {
   const gated = !err && !!data && data.backend !== 'elasticsearch';
   const showRows = !err && !!data && data.backend === 'elasticsearch' && rows.length > 0;
   const indexState: Omit<DataTableStateProps<Row>, 'dt'> =
-    err ? { kind: 'error', message: uiT('ui.m.couldNotReadTheIndexInventory', { a: err }) }
+    err ? { kind: 'error', message: esInventoryErrorText(err) }
     : data === undefined ? { kind: 'loading', message: uiT('ui.m.readingTheIndexInventoryIlmLifecycle') }
     : { kind: 'empty', message: uiT('ui.m.noIndexMatchesTheConfiguredPattern') };
 

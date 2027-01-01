@@ -17,7 +17,7 @@ package logstore
 // JSON'ına bakar (A). Bu bir GÖRÜNTÜ dolgusu: trace→log pivot'u yine
 // gerçek alan/kolon üzerinden arar — kalıcı çözüm pipeline'da parse
 // (ES ingest pipeline / filelog json_parser); bkz. es_trace_context.go
-// pivotReady teşhisi.
+// teşhisi.
 
 import (
 	"encoding/json"

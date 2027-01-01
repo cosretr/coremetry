@@ -19,8 +19,10 @@ func TestCatIndicesError_PermissionMessage(t *testing.T) {
 			t.Fatalf("status %d must produce an error, not nil (nil → blank panel)", code)
 		}
 		msg := err.Error()
-		if !strings.Contains(msg, "monitor") || !strings.Contains(msg, "privilege") {
-			t.Fatalf("status %d message must name the cluster monitor privilege, got %q", code, msg)
+		// v1.0.49 — yalnız 403 eksik yetkidir; 401'de anahtar reddedilmiştir ve
+		// "log araması etkilenmez" demek yanlış olur.
+		if got := strings.Contains(msg, "`monitor` privilege") && strings.Contains(msg, "unaffected"); got != (code == 403) {
+			t.Fatalf("status %d: monitor-privilege message = %v, got %q", code, got, msg)
 		}
 		if strings.Contains(strings.ToLower(msg), "no indices") {
 			t.Fatalf("status %d must NOT read as an empty cluster, got %q", code, msg)

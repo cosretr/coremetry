@@ -9,8 +9,9 @@ package logstore
 //  1. field_caps over the trace-id candidate shapes (the exact fan-out
 //     traceTermsAny queries: configured field + trace.id / trace_id /
 //     traceId / TraceId) → per-field mapping types + a pivotReady verdict.
-//     A `text` mapping (or absence) is the silent killer: term clauses
-//     match nothing and the trace→log pivot returns empty without error.
+//     A `text` mapping is fine: the id is one hex token, so the term
+//     clause still matches it (v1.0.49). With no field at all only the
+//     message / free-text branches of traceTermsAny can find the id.
 //  2. One size:0 aggregation over the last 24h → overall + top-50
 //     per-service "% of logs with trace context" (exists on the effective
 //     field).
@@ -142,7 +143,9 @@ func traceContextFields(candidates []string, configured string, caps map[string]
 // resolveEffectiveTraceField is the VERDICT rule (pure, table-tested):
 // the effective field is the configured one when present in the mapping
 // (any type), else the first present fan-out shape in traceTermsAny order;
-// pivotReady ⇔ that field is keyword-mapped. Mixed keyword+text across
+// pivotReady ⇔ that field is keyword-mapped, or text-mapped and indexed (an analyzed 32-hex id
+// stays a single token, so term matches; operator-reported v1.0.49: "works"
+// was shown as "inoperable"). Mixed keyword+text across
 // dailies counts as keyword (the term clause matches on the keyword-mapped
 // indices). All-absent → ("<configured>", "absent", false).
 func resolveEffectiveTraceField(fields []TraceContextField) (name, typ string, pivotReady bool) {
@@ -157,7 +160,7 @@ func resolveEffectiveTraceField(fields []TraceContextField) (name, typ string, p
 				break
 			}
 		}
-		return f.Name, typ, typ == "keyword"
+		return f.Name, typ, typ == "keyword" || (typ == "text" && f.Searchable)
 	}
 	if len(fields) > 0 {
 		return fields[0].Name, "absent", false

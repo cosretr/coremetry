@@ -86,7 +86,7 @@ func TestResolveEffectiveTraceField(t *testing.T) {
 		if types == nil {
 			types = []string{}
 		}
-		return TraceContextField{Name: name, Types: types, Configured: configured}
+		return TraceContextField{Name: name, Types: types, Configured: configured, Searchable: true}
 	}
 	cases := []struct {
 		name      string
@@ -98,15 +98,21 @@ func TestResolveEffectiveTraceField(t *testing.T) {
 		{"configured keyword → ready",
 			[]TraceContextField{f("trace.id", true, "keyword"), f("trace_id", false)},
 			"trace.id", "keyword", true},
-		{"configured text → pivot inoperable",
+		{"configured text → ready (v1.0.49: id tek token, term eşleşir)",
 			[]TraceContextField{f("trace.id", true, "text"), f("trace_id", false, "keyword")},
-			"trace.id", "text", false},
+			"trace.id", "text", true},
 		{"configured absent → first present shape wins",
 			[]TraceContextField{f("labels.trace", true), f("trace.id", false), f("trace_id", false, "keyword")},
 			"trace_id", "keyword", true},
-		{"first present shape is text → not ready",
-			[]TraceContextField{f("labels.trace", true), f("trace.id", false, "text")},
+		{"text with index:false → not ready",
+			[]TraceContextField{{Name: "trace.id", Types: []string{"text"}, Configured: true}},
 			"trace.id", "text", false},
+		{"numeric mapping → not ready",
+			[]TraceContextField{f("trace.id", true, "long")},
+			"trace.id", "long", false},
+		{"first present shape is text → ready",
+			[]TraceContextField{f("labels.trace", true), f("trace.id", false, "text")},
+			"trace.id", "text", true},
 		{"mixed keyword+text counts as keyword",
 			[]TraceContextField{f("trace.id", true, "keyword", "text")},
 			"trace.id", "keyword", true},

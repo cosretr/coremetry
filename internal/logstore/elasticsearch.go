@@ -3469,6 +3469,12 @@ func isESPermissionStatus(code int) bool { return code == 401 || code == 403 }
 // pattern", falsely implying an empty cluster). Other statuses fall
 // through to the shared parseESError. (v0.8.166.)
 func catIndicesError(statusCode int, res *esapi.Response, configuredIndex string) error {
+	// 401 = kimlik bilgisi hiç kabul edilmedi: eksik yetki değil, log araması da etkilenir.
+	if statusCode == 401 {
+		return fmt.Errorf(
+			"elasticsearch rejected the credential (status 401) — check the API key or username/password; /logs search needs it too: %w",
+			sourcestate.ErrUnauthorized)
+	}
 	if isESPermissionStatus(statusCode) {
 		return fmt.Errorf(
 			"apikey lacks the cluster `monitor` privilege required for _cat/indices (status %d) — index inventory unavailable; /logs search is unaffected: %w",
