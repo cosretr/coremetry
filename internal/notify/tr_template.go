@@ -28,11 +28,12 @@ import (
 
 // alertView — bir bildirimin Türkçe görünümü.
 type alertView struct {
-	Life   string
-	Thread chstore.NotifyThread
-	Std    chstore.ProblemStandard
-	Now    time.Time
-	Maint  string // bakım yüzünden gecikme cümlesi ("" = gecikmedi; maintenance_notice.go)
+	Life     string
+	Thread   chstore.NotifyThread
+	Std      chstore.ProblemStandard
+	Now      time.Time
+	Maint    string // bakım yüzünden gecikme cümlesi ("" = gecikmedi; maintenance_notice.go)
+	mailMemo        // Problem e-postasının ek okumaları (problem_mail_reads.go)
 }
 
 type alertViewKey struct{}

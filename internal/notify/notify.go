@@ -185,6 +185,7 @@ type EventPublisher interface {
 type Notifier struct {
 	actionSigner ActionSigner // v0.10.749 — "Sustur" bağlantısı imzalayıcısı (ignore_link.go)
 	store        *chstore.Store
+	mailSrc      mailStore // Problem e-postasının okuyucusu; nil = store (test kancası)
 
 	mu       sync.RWMutex
 	smtp     SMTPSettings
@@ -1336,12 +1337,11 @@ func (n *Notifier) sendEmail(ctx context.Context, c chstore.NotificationChannel,
 	// taşır → audit "kim susturdu"), o yüzden imzalayıcı varsa her alıcıya
 	// AYRI mail. İmzalayıcı/public URL yoksa eski tek-mail yolu bayt-bayt.
 	q := questionURLOf(ctx) // v0.10.2540 — soru kanalı linki ("" = gövde bayt bayt eski)
-	bodies := func(ignore string) (string, string) {
-		if view != nil {
-			return n.withSREEmail(ctx, n.buildEmailBodyTRQ(view, p, rc, ignore, q), n.buildEmailHTMLTRQ(view, p, rc, ignore, q))
-		}
-		return n.withSREEmail(ctx, n.buildEmailBodyQ(p, rc, ignore, q), n.buildEmailHTMLQ(p, rc, ignore, q))
+	var ex mailExtras
+	if view != nil && usesProblemMail(p) {
+		ex = n.mailExtrasFor(ctx, view, p)
 	}
+	bodies := func(ignore string) (string, string) { return n.mailBodies(ctx, c.Name, p, rc, ex, ignore, q) }
 	if n.ignoreURL(p, ec.Recipients[0]) == "" {
 		plain, htm := bodies("")
 		msg, err := composeAltEmailH(fromHeader, ec.Recipients, subject, plain, htm, hdrs)
