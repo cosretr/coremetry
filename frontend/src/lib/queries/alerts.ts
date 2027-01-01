@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import type { AlertRule, AlertRuleSeries, MetricRuleStatuses } from '@/lib/types';
+import type { AlertRule, AlertRuleSeries, MetricRuleStatuses, TraceRuleStatuses } from '@/lib/types';
 
 const ALERTS_KEY = ['alerts', 'rules'] as const;
 
@@ -97,6 +97,18 @@ export function useMetricRuleStatus(enabled: boolean) {
   return useQuery<MetricRuleStatuses>({
     queryKey: ['alerts', 'metric-status'],
     queryFn: () => api.alertMetricStatus(),
+    enabled,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+}
+
+// useTraceRuleStatus — trace_query kurallarının son değerlendirme durumu ve
+// örnekleme ağırlığının hazır olup olmadığı. Liste ya da form istemedikçe istek yok.
+export function useTraceRuleStatus(enabled: boolean) {
+  return useQuery<TraceRuleStatuses>({
+    queryKey: ['alerts', 'trace-status'],
+    queryFn: () => api.alertTraceStatus(),
     enabled,
     staleTime: 30_000,
     refetchInterval: 60_000,

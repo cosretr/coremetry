@@ -4295,6 +4295,14 @@ export const api = {
       body: JSON.stringify(rule),
       signal,
     }),
+  alertTracePreview: (rule: Partial<AlertRule>, signal?: AbortSignal) =>
+    request<import('./types').TraceRulePreview>('/api/alert-rules/trace-preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(rule),
+      signal,
+    }),
+  alertTraceStatus: () => get<import('./types').TraceRuleStatuses>('/api/alert-rules/trace-status'),
   alertMetricStatus: () => get<import('./types').MetricRuleStatuses>('/api/alert-rules/metric-status'),
   createAlertRule: (rule: Partial<AlertRule>) =>
     request<AlertRule>('/api/alert-rules', {

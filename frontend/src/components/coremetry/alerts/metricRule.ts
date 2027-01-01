@@ -28,7 +28,7 @@ export const windowOptions = (v?: number) => withValue(WINDOW_OPTIONS, v);
 export const forOptions = (v?: number) => withValue(FOR_OPTIONS, v);
 export const cooldownOptions = (v?: number) => withValue(COOLDOWN_OPTIONS, v);
 
-/** "Başka bir metrik" seçildi: ad, şiddet, bildirim ve runbook kalır; ayrıntılar varsayılan. */
+/** Metrik (VictoriaMetrics) seçildi: ad, şiddet, bildirim ve runbook kalır; ayrıntılar varsayılan. */
 export function toMetricRuleDraft(d: Draft): Draft {
   return {
     ...d,
@@ -42,7 +42,7 @@ export function toMetricRuleDraft(d: Draft): Draft {
   };
 }
 
-/** Hazır metriklere dönüş. */
+/** Servis kuralına dönüş. */
 export function toBuiltInDraft(d: Draft): Draft {
   const { metric, comparator, threshold, windowSec } = emptyDraft;
   return { ...d, target: undefined, metric, comparator, threshold, windowSec, forSec: 0, cooldownSec: 0 };

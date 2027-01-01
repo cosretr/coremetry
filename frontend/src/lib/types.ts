@@ -6638,7 +6638,9 @@ export interface RuleTarget {
   // ölçü spanmetrics_1m, metrik http_route_* ailesi.
   // vm_metric: VictoriaMetrics'teki herhangi bir metrik (metricName …; servis
   // süzgeçle verilir, kuralın service alanı boş).
-  kind: 'db_statement' | 'kafka_client' | 'http_route' | 'vm_metric';
+  // trace_query: trace araması — servisin giriş istekleri (service zorunlu);
+  // ölçü trace_* ailesi (components/coremetry/alerts/traceRule.ts).
+  kind: 'db_statement' | 'kafka_client' | 'http_route' | 'vm_metric' | 'trace_query';
   dbSystem?: string;
   dbName?: string;
   stmtHash?: string;
@@ -6653,6 +6655,33 @@ export interface RuleTarget {
   groupBy?: string[];
   /** Veri gelmeyince açık Problem: 'keep' (boşsa da bu) açık kalır, 'resolve' kapanır. */
   noData?: 'keep' | 'resolve';
+  operation?: string;
+  onlyErrors?: boolean;
+  minDurationMs?: number;
+  env?: string;
+  cluster?: string;
+  traceFilters?: FilterExpr[];
+}
+// POST /api/alert-rules/trace-preview — kural son 1 saatte kaç kez açılırdı.
+export interface TraceRulePreview {
+  code: string; // ok | no_match | too_many | timeout | sampling
+  message?: string;
+  from: number; // ns
+  to: number;
+  opened: number;
+  openNow: boolean;
+  openSec: number;
+  /** Bir pencerede saklanan, eşleşen en çok istek. */
+  matched: number;
+  points: { t: number; v: number | null; n?: number; belowFloor?: boolean }[];
+}
+// GET /api/alert-rules/trace-status — son değerlendirmenin durumu (at 0 = yok).
+export interface TraceRuleStatus { code: string; message?: string; value?: number; samples: number }
+export interface TraceRuleStatuses {
+  at: number;
+  rules: Record<string, TraceRuleStatus>;
+  /** Başarılı istekleri de sayan ölçüler bu kurulumda doğru hesaplanabiliyor mu. */
+  weightReady: boolean;
 }
 export type MetricRuleAgg = 'avg' | 'sum' | 'max' | 'min' | 'rate';
 export interface RuleMetricFilter {

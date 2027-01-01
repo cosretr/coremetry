@@ -19858,3 +19858,27 @@ cluster'ında bulunamadı, Collector ise her cluster'a ayrı bir kurulum isterdi
 - **Tek kapalı ClickHouse replikası okumayı durdurmaz:** "tablo hazır değil" ancak cevap veren bir replikada tablo yoksa söylenir.
 - **Pod sayfası dört durumu ayırır:** okuma kurulu değil, şu an okunamıyor (nedeniyle), şu andan beri dinleniyor, olay yok.
 - Token sözleşmesi Thanos token'ıyla aynı; saklı token yalnız girildiği adrese gider. Kurulum: `docs/operator/openshift-api.md`.
+
+## 2027-01-01 — Trace aramasına göre alarm (`trace_query`)
+
+Operatör: "Trace'e, endpoint'e, VictoriaMetrics'teki bir metriğe göre alarm
+tanımlanabilsin, editor rolündekiler."
+
+- **Ne sayılır:** servise gelen istekler (server / consumer span'i). Operasyon,
+  yalnız hatalı, en az süre, en çok 5 öznitelik süzgeci, ortam, cluster ile
+  daralır. Özel öznitelik isteğin o servisteki bütün span'lerinde aranır
+  (`trace_id GLOBAL IN`); bu anahtarlarda olumsuz işleç reddedilir, çünkü
+  "hiçbir kayıtta yok" ile "bu kayıtta yok" farklı sorulardır.
+- **Örnekleme:** hatalı trace'ler tam tutulur, başarılılar örneklenebilir. Hatalı
+  istek sayısı her zaman doğrudur. İstek sayısı, hata oranı ve p95/p99 yalnız
+  `ingest.sampling` "on" iken `sample_weight` ile hesaplanır; değilse kural
+  kaydedilmez, form nedeni yazar. Sessiz yanlış sayı üretmek yerine ölçü sunulmaz.
+- **Maliyet:** süzgeçsiz kural `spanmetrics_1m`'den, kalanı servis önekli ham
+  `spans`'ten. Tik başına 30 kural, 2 paralel, 20 sn; sorgu başına 10 sn, 100
+  milyon satır, 2 GB, pencere en çok 15 dk; sıra adil döner. Kural yoksa sorgu yok.
+- **Okunamadı ≠ sıfır:** tavan, zaman aşımı ya da hata Problem açmaz ve kapatmaz
+  (`HoldUnread`); eşleşme yoksa sayım 0'dır, oran ve süre ölçülmez.
+- **Eski sürüm podu** bilinmeyen türde sessiz kalır (`alert_target_vm.go` sözleşmesi).
+- **Form:** neye alarm kurulacağı üstte seçilir (Servis, Endpoint, Trace araması,
+  Metrik, SQL). Traces ve Explore'daki "Alarm kur" ekrandaki süzgeci taşır;
+  taşınamayan süzgeç formda yazılır, sessizce düşmez.

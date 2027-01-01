@@ -92,6 +92,7 @@ import { useTablePrefs } from '@/lib/queries/prefs';
 import { parseColsParam } from '@/lib/columnModel';
 import type { ContextDim } from '@/lib/contextParams';
 import { useAuth } from '@/components/AuthProvider';
+import { TraceAlertButton } from '@/components/coremetry/alerts/TraceAlertButton';
 import { tracesExplainUrl } from '@/lib/tracesExplainUrl';
 import type { TracesParams } from '@/lib/api';
 import type { TracesResponse, TraceRow, TimeRange, SortColumn, SortOrder, AggregateRow, FilterExpr, FilterGroup, SpanMetricSeries } from '@/lib/types';
@@ -1479,6 +1480,12 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
   const savedNode = <SavedViewsBar page="traces" variant="compact" size="sm" />;
   const pageActions = (
     <>
+      <TraceAlertButton search={{
+        service: filter.service, services: filter.requireServices, operation: filter.op, search: filter.search,
+        minMs: filter.minMs, maxMs: filter.maxMs, onlyErrors: filter.hasError, rootOnly: filter.rootOnly, env, cluster: clusterScope,
+        // Gruplu süzgeç varken sunucuya düz çipler gitmez.
+        ...(advGroupParam ? { advanced: tl('alertsP.t.orGroup', lang) } : { filters: advFilters }),
+      }} />
       <Button variant="outline" size="xs" onClick={reset}>{tl('tracesP.reset', lang)}</Button>
       <a className="sec trl-csv"
       href={`/api/traces/export.csv?${(() => {

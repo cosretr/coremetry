@@ -26,7 +26,7 @@ describe('DB statement hedefli kural', () => {
     expect(DB_STMT_METRICS[0].v).toBe('db_stmt_p95_ms'); // spec: p95 varsayılan
   });
   it('Alerts formu: seçici, metrik ailesi, düz eşik, koşul hücresi, tür etiketi', () => {
-    expect(alerts).toContain('<StatementPicker value={draft.target}');
+    expect(alerts).toContain('<StatementPicker value={stmtMissing ? undefined : draft.target}');
     expect(alerts).toContain('targetMetrics(draft.target?.kind)'); // v0.10.554 — metrik ailesi hedef türüne göre
     expect(alerts).toContain("r.target ? 'DB STATEMENT'");
     expect(alerts).toContain("isTarget ? tn('alertsP.cell.allCallers')"); // v0.10.2486 — katalogda
@@ -43,7 +43,7 @@ describe('DB statement hedefli kural', () => {
     const picker = readFileSync(resolve(__dirname, 'StatementPicker.tsx'), 'utf8');
     expect(picker).toContain('api.searchStatements(term, 20, ctl.signal, service)');
     expect(alerts).toContain("service={draft.service ?? ''}");
-    expect(types).toMatch(/export interface RuleTarget \{[\s\S]*?kind: 'db_statement' \| 'kafka_client' \| 'http_route' \| 'vm_metric';/); // v0.10.554 + v0.10.705
+    expect(types).toMatch(/export interface RuleTarget \{[\s\S]*?kind: 'db_statement' \| 'kafka_client' \| 'http_route' \| 'vm_metric' \| 'trace_query';/); // v0.10.554 + v0.10.705 + trace araması
     expect(types).toMatch(/export interface AlertRule \{[^}]*target\?: RuleTarget;/);
   });
 });

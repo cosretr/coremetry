@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// /alerts — "Başka bir metrik" kuralı: form ↔ API, istenince önizleme, liste
+// /alerts — VictoriaMetrics metriği kuralı: form ↔ API, istenince önizleme, liste
 // cümlesi, kopya; eski kural açılıp kaydedilince gövdesi değişmez.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act } from 'react';
@@ -92,8 +92,6 @@ const type = async (el: HTMLInputElement | HTMLSelectElement, v: string) => {
     el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
   });
 };
-const metricSelect = (el: HTMLElement) =>
-  [...el.querySelectorAll('select')].find(s => [...s.options].some(o => o.value === 'vm_metric')) as HTMLSelectElement;
 const metricInput = (el: HTMLElement) => el.querySelector('input[aria-label="Metric"]') as HTMLInputElement;
 const thresholdInput = (el: HTMLElement) => el.querySelector('[data-metric-rule-form] input[type=number]') as HTMLInputElement;
 const previewText = (el: HTMLElement) => el.querySelector('[data-metric-preview]')!.textContent ?? '';
@@ -132,7 +130,7 @@ describe('/alerts — herhangi bir metrik kuralı', () => {
   it('yeni kural: eksikler yazılır, sonra varsayılanlarla ve otomatik adla kaydolur', async () => {
     const el = await mount();
     await click(button(el, '+ New'));
-    await type(metricSelect(el), 'vm_metric');
+    await click(button(el, 'Metric (VictoriaMetrics)'));
     expect(el.querySelector('[data-classic-preview]')).toBeNull();
     expect(el.textContent).not.toContain('Pick a metric.');
     await click(button(el, 'Save rule'));

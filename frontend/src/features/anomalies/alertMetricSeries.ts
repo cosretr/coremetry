@@ -16,6 +16,7 @@ import { fmtInt, localize } from '@/lib/format/number';
 import { fmtMs } from '@/lib/utils';
 import type { ChartThreshold, ChartTimeRegion } from '@/lib/chart/overlays';
 import { comparatorSide } from '@/lib/chart/thresholdLines';
+import { isTraceRuleMetric } from '@/components/coremetry/alerts/traceRule';
 import { isSvcSlowdownRule } from './svcSlowdownPivots'; // v0.10.1091
 import { t, tf, type Lang } from '@/lib/i18n'; // v0.10.2290 — görünen metin isteğe bağlı lang (varsayılan 'tr')
 
@@ -28,7 +29,7 @@ const TRANSPORT_METRIC = /^(http|db|rpc|mq_publish|mq_consume)_([a-z0-9]+_)?(rat
 const TARGETED_PREFIXES = ['db_stmt_', 'http_route_', 'kafka_'];
 
 export function isAlertSeriesMetric(metric: string): boolean {
-  if (BASIC_METRICS.has(metric)) return true;
+  if (BASIC_METRICS.has(metric) || isTraceRuleMetric(metric)) return true;
   if (TARGETED_PREFIXES.some(p => metric.startsWith(p))) return false;
   return TRANSPORT_METRIC.test(metric);
 }

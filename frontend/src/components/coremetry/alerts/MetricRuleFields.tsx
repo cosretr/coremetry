@@ -23,15 +23,14 @@ const CAP = 'text-[length:var(--fs-sm)] leading-tight text-(--text2)';
 const toMx = (f: RuleMetricFilter): MxFilter => ({ k: f.key, op: f.op, v: f.value });
 const fromMx = (f: MxFilter): RuleMetricFilter => ({ key: f.k, op: f.op === '!=' ? '!=' : '=', value: f.v });
 
-// MetricRuleFields — "Başka bir metrik" kuralının formu. Önce metrik ve eşik;
+// MetricRuleFields — VictoriaMetrics metriği kuralının formu. Önce metrik ve eşik;
 // gerisi varsayılanla dolu, kapalı "Ayrıntılar"da. `children`: bütün kuralların
 // ortak alanları (runbook, bildirim), yine ayrıntılarda.
-export function MetricRuleFields({ draft, setDraft, showIssues, onBack, children }: {
+export function MetricRuleFields({ draft, setDraft, showIssues, children }: {
   draft: Draft;
   setDraft: (fn: (d: Draft) => Draft) => void;
   /** Kaydetme denendi: eksikler alanlarında yazılır. */
   showIssues: boolean;
-  onBack: () => void;
   children: ReactNode;
 }) {
   const lang = useLang();
@@ -67,10 +66,7 @@ export function MetricRuleFields({ draft, setDraft, showIssues, onBack, children
     <div className="flex flex-col gap-3" data-metric-rule-form>
       <div className="grid gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-1">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-            <span className={CAP}>{t('alertsP.f.metric', lang)}</span>
-            <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={onBack}>{t('alertsP.m.back', lang)}</Button>
-          </div>
+          <span className={CAP}>{t('alertsP.f.metric', lang)}</span>
           <MetricNamePicker service="" src="vm" value={metricName} width="100%"
             ariaLabel={t('alertsP.f.metric', lang)} placeholder={t('alertsP.m.metricPh', lang)}
             onChange={v => { setUnit(''); setTarget({ metricName: v }); }} onPick={picked} />
