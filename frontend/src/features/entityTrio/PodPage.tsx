@@ -139,7 +139,7 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
   const nsPodsQ = useNamespacePods(resolved.cluster, resolvedNs, wlOpen || folds.has('others'));
   const { cFrom, cTo } = useMemo(() => clampThanosWindow(w.from, w.to), [w.from, w.to]);
   const siblingRows = useMemo(() => joinSiblings(detail?.siblings ?? [], nsPodsQ.data?.pods), [detail, nsPodsQ.data]);
-  const workload = detail?.parents.find(x => x.type === 'workload');
+  const workload = detail?.parents?.find(x => x.type === 'workload');
 
   const problems = useOpenProblems(allServices);
   // Okunamayan ya da sorulamayan Problem listesi "yok" sayılmaz.

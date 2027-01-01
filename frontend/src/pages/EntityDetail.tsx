@@ -161,7 +161,7 @@ function Body({ data, svc, svcError, at, pageRange, from, to, onZoom, onZoomRese
   // tiplerde ve yalnız "şimdi" görünümünde (geçmiş an için anlamsız).
   const logCov = useEntityLogCoverage(entity.id, !at && LOG_COVERAGE_TYPES.has(entity.type)).data;
   const hrefOpts = { range: pageRange, at: at || undefined, clusterName: cluster?.name };
-  const chain = [...parents].reverse().filter(p => p.type !== 'cluster');
+  const chain = [...(parents ?? [])].reverse().filter(p => p.type !== 'cluster');
   const labels = Object.entries(entity.labels ?? {}).sort(([a], [b]) => a.localeCompare(b));
   const kids = Object.entries(children ?? {}).sort(([a], [b]) => a.localeCompare(b));
   const rows = svc?.rows ?? [];
