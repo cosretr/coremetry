@@ -5,7 +5,7 @@ import { opLabelTR, isOpMissing, msgOperationRows, OP_MISSING_LABEL } from './ms
 import type { MsgOperationStat } from '@/lib/types';
 
 describe('opLabelTR', () => {
-  it("boş / boşluk / null / undefined → '(yaymıyor)'", () => {
+  it("boş / boşluk / null / undefined → 'Operasyon adı yok'", () => {
     for (const v of ['', '   ', null, undefined]) {
       expect(opLabelTR(v)).toBe(OP_MISSING_LABEL);
       expect(isOpMissing(v)).toBe(true);

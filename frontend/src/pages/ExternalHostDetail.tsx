@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { navHref } from '@/lib/navHref';
+import { useListBackHref } from '@/lib/listReturn';
 import { timeRangeToNs } from '@/lib/utils';
 import { DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import { usePageZoomRange } from '@/lib/chart/usePageZoomRange';
@@ -138,7 +138,7 @@ export default function ExternalHostDetailPage() {
   const live = entRec ? entityLiveness(entRec) : null;
 
   const cols = useMemo(() => callerCols(lang), [lang]);
-  const listHref = navHref(externalListPath(scope), search);
+  const listHref = useListBackHref(externalListPath(scope), 'host');
 
   if (!host) {
     return (
@@ -317,10 +317,10 @@ export default function ExternalHostDetailPage() {
             pending={pathsQ.isPending}
             failed={pathsQ.isError && !pages}
             focusPath={path}
+            rawWindow={pages?.source === 'spans' ? durationSec(pages.windowS, lang) : undefined}
             rowHref={r => externalPathFocusHref(search, r.path)}
             notes={(
               <>
-                {pages?.source === 'spans' && <HostStrip>{tf('outb.paths.raw', lang, { w: durationSec(pages.windowS, lang) })}</HostStrip>}
                 {pages?.methodIgnored && <HostStrip>{tf('outb.methodIgnored', lang, { m: method })}</HostStrip>}
                 {pages?.envIgnored && <HostStrip>{tf('outb.envIgnored', lang, { env })}</HostStrip>}
               </>

@@ -13,14 +13,14 @@ import { t } from '@/lib/i18n';
 
 const drawer = readFileSync(resolve(__dirname, 'DetailDrawer.tsx'), 'utf8');
 
-describe('Operasyonlar · MV bölümü (v0.10.563)', () => {
+describe('Operasyonlar bölümü (v0.10.563)', () => {
   it('queue dalında: Consumers SONRASI, Kafka topic metrikleri ÖNCESİ (v0.10.1557)', () => {
     // 2026-12-19 (Messaging tur 2, M8) — başlık katalogda (dd.consumers).
     const consumers = drawer.indexOf("title={tf('dd.consumers', lang");
     // v0.10.2311 — başlık katalogda (dd.opsHead; TR değeri aynı).
     const sec = drawer.indexOf("tf('dd.opsHead', lang");
     const kafka = drawer.indexOf('<KafkaTopicMetrics');
-    expect(t('dd.opsHead', 'tr')).toBe('Operasyonlar · MV · {n} satır');
+    expect(t('dd.opsHead', 'tr')).toBe('Operasyonlar · {n} satır');
     expect(consumers).toBeGreaterThan(-1);
     expect(sec).toBeGreaterThan(consumers);
     expect(sec).toBeLessThan(kafka);
@@ -45,7 +45,7 @@ describe('Operasyonlar · MV bölümü (v0.10.563)', () => {
     expect(hook).toBeLessThan(earlyReturn);
   });
 
-  it("eksik operation '(yaymıyor)' diye yazılır, boş hücre bırakılmaz", () => {
+  it("eksik operation 'Operasyon adı yok' diye yazılır, boş hücre bırakılmaz", () => {
     // v0.10.2311 — çekmece arayüz dilini geçer (TR çıktısı aynı).
     expect(drawer).toContain('opLabelTR(o.operation, lang)');
     expect(drawer).toContain('opMissingTitle(lang)');
@@ -53,15 +53,15 @@ describe('Operasyonlar · MV bölümü (v0.10.563)', () => {
     // v0.10.2306 — metinler katalogda (TR değerleri aynı).
     expect(helper).toContain("t('mt.opMissing', 'tr')");
     expect(helper).toContain("t('mt.opMissingTitle', 'tr')");
-    expect(t('mt.opMissing', 'tr')).toBe('(yaymıyor)');
-    expect(t('mt.opMissingTitle', 'tr')).toBe('SDK messaging.operation.type/.name/.operation yaymıyor');
+    expect(t('mt.opMissing', 'tr')).toBe('Operasyon adı yok');
+    expect(t('mt.opMissingTitle', 'tr')).toBe('Servis operasyon adını göndermiyor: SDK messaging.operation.type/.name/.operation yaymıyor');
   });
 
   it('boş dilimde bölüm GİZLENMEZ — soluk satır yazar', () => {
     // v0.10.954 (tablo standardı T12) — soluk satır artık tablonun İÇİNDE
     // (DataTableState empty); başlık ve sütunlar durur.
     expect(drawer).toContain(`<DataTableState dt={msgOpsDt} kind="empty" message={t('dd.opsEmpty', lang)} />`);
-    expect(t('dd.opsEmpty', 'tr')).toBe("Bu pencerede MV'de operasyon satırı yok");
+    expect(t('dd.opsEmpty', 'tr')).toBe("Bu pencerede operasyon satırı yok");
     // <Empty> bloğu DEĞİL: bölüm başlığı ve satır sayısı görünür kalmalı.
     expect(drawer).not.toContain('Operasyon kırılımı yok');
   });

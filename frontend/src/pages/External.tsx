@@ -1,6 +1,7 @@
 import { ErrRate } from '@/components/coremetry/ErrRate';
 import { MsCell } from '@/components/coremetry/MsCell';
 import { useEffect, useMemo, useState } from 'react';
+import { useRememberList } from '@/lib/listReturn';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { useQueries, useQuery, keepPreviousData } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
@@ -87,6 +88,7 @@ function extCols(lang: Lang): ColumnDef<ExternalRow>[] {
 }
 
 export default function ExternalPage() {
+  useRememberList('/external');
   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
   const lang = useLang();
   const [range, setRange] = useUrlRange(DEFAULT_RANGE_PRESET);

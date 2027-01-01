@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { navHref } from '@/lib/navHref';
+import { useListBackHref } from '@/lib/listReturn';
 import { timeRangeToNs } from '@/lib/utils';
 import { DEFAULT_RANGE_PRESET, useUrlRange } from '@/lib/useUrlRange';
 import { useUrlEnv } from '@/lib/useUrlEnv';
@@ -92,7 +92,7 @@ export default function ExternalGroupPathsPage() {
 
   const caller = group.startsWith('caller:') ? group.slice('caller:'.length) : '';
   const cols = useMemo(() => hostCols(lang, !caller), [lang, caller]);
-  const listHref = navHref(externalListPath(scope), search);
+  const listHref = useListBackHref(externalListPath(scope), 'group');
   const back = <Link to={listHref}>{t('extd.backToList', lang)}</Link>;
   const hostHref = (h: string) => entityTargetHref({
     kind: 'external', host: h, opts: { range: sp.get('range'), env: sp.get('env'), scope, path },

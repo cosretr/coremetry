@@ -8,11 +8,14 @@
 // lib/kafkaTopicMetrics.ts'te (tablo testli). Sıra: özet kartları (lag dahil),
 // üretim↔tüketim + hata grafiği, lag (grafik + partition tablosu; lag/lead
 // eşiği aşıldıysa vurgulu), "kim yazıyor / kim okuyor" tablosu.
-import { QueryError } from '@/components/QueryError';
+import { Link } from 'react-router';
+import { HelpTip } from '@/components/coremetry/HelpTip';
+import { useAuthRole } from '@/components/AuthProvider';
+import { readErrorMessage, readErrorRaw } from '@/lib/readError';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
 import { KafkaAlertModal } from '@/pages/alerts/KafkaAlertModal';
-import { Empty, Spinner } from '@/components/Spinner';
+import { Spinner } from '@/components/Spinner';
 import { HttpStat, HttpChartPanel } from '@/pages/service/httpMetricsViz';
 import { useHttpPromql, type HttpPromqlItem } from '@/lib/queries/httpMetrics';
 import { relabel, scalarOf, sparkValues, seriesLabels, lastValue, stepSeconds } from '@/lib/httpMetrics';
@@ -55,6 +58,9 @@ export function KafkaTopicMetrics({ system, cluster, topic, range, win, compact 
 }) {
   useThemeTick();
   const lang = useLang();
+  const role = useAuthRole();
+  // Başka bir kuyruk sisteminin Kafka metriği olmaz: sorulmaz, uyarı da yazılmaz. Sistemi bilinmeyende sorulur.
+  const kafka = !system || /kafka|unknown/i.test(system);
   const [alertOpen, setAlertOpen] = useState(false);
   const step = stepSeconds(Math.max(60, Math.round((win.to - win.from) / 1e9)));
   // v0.10.2489 — panelin birebir PromQL'i kod kipinde (Service → Messaging topic grafikleriyle aynı tanım).
@@ -68,7 +74,7 @@ export function KafkaTopicMetrics({ system, cluster, topic, range, win, compact 
     { id: 'prod', expr: cq.producers, instant: true },
     { id: 'cons', expr: cq.consumers, instant: true },
     ...(compact ? [] : [{ id: 'parts', expr: kafkaTopicPartitionsExpr(topic), instant: true }]),
-  ], win);
+  ], win, kafka);
   const prodRows = (clientsQ.data.prod ?? []).map(s => ({ labels: seriesLabels(s), value: lastValue(s) }));
   const consRows = (clientsQ.data.cons ?? []).map(s => ({ labels: seriesLabels(s), value: lastValue(s) }));
   const clients = useMemo(
@@ -87,29 +93,43 @@ export function KafkaTopicMetrics({ system, cluster, topic, range, win, compact 
   const unreadAll = !pending && !!readErr && clients.length === 0;
   const none = !pending && !readErr && clients.length === 0;
 
-  const noMetric = none || unreadAll;
+  // Ayarlı metrik kaynağı yok: okuma hatası değil, eksik ayar (sunucu 400 ile söyler, metricsource.go).
+  const noSource = unreadAll && /^HTTP 400[\s\S]*metricsrc=vm/.test(readErr?.message ?? '');
+
+  const noMetric = !kafka || none || unreadAll;
   useEffect(() => { onNoMetric?.(noMetric); }, [noMetric, onNoMetric]);
 
   const st = useHttpPromql(itemsOf(stats), win, !noMetric);
   const ch = useHttpPromql(itemsOf(charts), win, !noMetric);
 
+  if (!kafka) return <>{!compact && tabs}</>;
   // v0.10.1962 — sekmeler yüklenirken / VM hatasında da durur: span sekmelerine erişim VM'e bağlı değil.
   if (pending) return <>{!compact && tabs}<Spinner label={t('kmsg.topicLoading', lang)} /></>;
-  if (unreadAll) {
-    return <>{!compact && tabs}<QueryError title={t('kmsg.vmErrTitle', lang)} error={readErr} data /></>;
-  }
-  if (none) {
+  const metrics = 'kafka_producer_record_send_rate / kafka_consumer_records_consumed_rate';
+  const noMetricHelp = `${t('kmsg.noTopic.a', lang)}topic="${topic}"${t('kmsg.noTopic.b', lang)} ${metrics}${t('kmsg.noTopic.c', lang)}${t(compact ? 'kmsg.noTopic.spanAbove' : 'kmsg.noTopic.spanTabs', lang)}`;
+  if (noMetric) {
+    // Tek satır: sayfanın asıl içeriği (trace tablosu) hemen altında. Üç durum ayrı yazılır.
     return (
       <>
-      {!compact && tabs}
-      <Empty icon="∅" title={t('kmsg.noTopicMetric', lang)}>
-        {t('kmsg.noTopic.a', lang)}<span className="mono">topic=&quot;{topic}&quot;</span>{t('kmsg.noTopic.b', lang)}
-        {/* i18n-exempt: metrik adları (kafka_producer_record_send_rate / kafka_consumer_records_consumed_rate), çevrilmez */}
-        {' '}<span className="mono">kafka_producer_record_send_rate</span> /{' '}
-        {/* i18n-exempt: metrik adı */}
-        <span className="mono">kafka_consumer_records_consumed_rate</span>{t('kmsg.noTopic.c', lang)}
-        {t(compact ? 'kmsg.noTopic.spanAbove' : 'kmsg.noTopic.spanTabs', lang)}
-      </Empty>
+        {!compact && tabs}
+        {noSource && (
+          <div className="kc-line">
+            {t('kmsg.noSource', lang)}
+            {role === 'admin' && <Link to="/settings/metrics-backend">{t('kmsg.noSource.open', lang)}</Link>}
+          </div>
+        )}
+        {unreadAll && !noSource && (
+          <div className="kc-line">
+            <span title={readErrorRaw(readErr)}>{t('kmsg.unread', lang)}. {readErrorMessage(readErr, lang, false, true)}</span>
+            <Button variant="ghost" size="sm" onClick={clientsQ.retry}>{t('ui.m.retry', lang)}</Button>
+          </div>
+        )}
+        {!unreadAll && (
+          <div className="kc-line">
+            {t('kmsg.noTopicMetric', lang)}
+            <HelpTip text={noMetricHelp} />
+          </div>
+        )}
       </>
     );
   }

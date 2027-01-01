@@ -24,6 +24,7 @@ import { KafkaTopicMetrics } from './KafkaTopicMetrics'; // v0.10.1557 (v0.10.55
 // bayt-bayt aynı (yeni propların ikisi de opsiyonel ve çekmece geçmiyor).
 import { CallerSection } from './CallerSection';
 import { kindSeries } from './msgSeries'; // v0.10.575 — saniye→ns tek yerde
+import { HelpTip } from '@/components/coremetry/HelpTip';
 import { opLabelTR, isOpMissing, msgOperationRows, opMissingTitle } from './msgOperations'; // v0.10.563
 import { t, tf, useLang, uiT } from '@/lib/i18n'; // v0.10.2311 — çekmece metinleri arayüz dilinde (TR aynı)
 import { duration } from '@/lib/format/duration';
@@ -508,7 +509,7 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
                       <tr key={`${o.operation}|${i}`}>
                         <DataTableCell dt={msgOpsDt} col="operation" row={o}
                           title={missing ? opMissingTitle(lang) : o.operation}>
-                          {opLabelTR(o.operation, lang)}
+                          {opLabelTR(o.operation, lang)}{missing && <HelpTip text={opMissingTitle(lang)} />}
                         </DataTableCell>
                         <DataTableCell dt={msgOpsDt} col="count" row={o} value={fmtNum(o.spanCount)} />
                         <DataTableCell dt={msgOpsDt} col="errRate" row={o}>

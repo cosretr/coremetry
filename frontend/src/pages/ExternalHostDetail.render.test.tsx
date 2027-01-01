@@ -311,3 +311,20 @@ describe('/external — eski çekmece adresi ve satır bağlantısı', () => {
     expect(h.querySelectorAll('.dep-strip').length).toBe(1);
   });
 });
+
+// 2027-01-02 — alt sayfa taraması (dış API maddesi 3): iki ayrı dönem ayrı yazılır.
+it('yedek kaynak: şerit eksik özeti, yollar başlığı kendi penceresini söyler; sütunlar durur', async () => {
+  m.detail = { ...DETAIL, source: 'topology_edges_5m' };
+  m.paths = { ...PATHS, source: 'spans', windowS: 21600, total: 100 };
+  const h = await mount(`/external/host?host=${HOST}&range=24h`);
+  expect(h.textContent).toContain('The summary does not cover the start of this range.');
+  const paths = q(h, 'ext-paths')!;
+  expect(paths.textContent).toMatch(/Paths · last 6 ?h/);
+  expect(paths.textContent).toContain('first 100 paths');
+  expect(paths.textContent).not.toContain('Raw span read');
+  expect(paths.querySelectorAll('thead th').length).toBe(8);
+});
+it('asıl kaynakta başlık sade kalır', async () => {
+  const h = await mount(`/external/host?host=${HOST}&range=1h`);
+  expect(q(h, 'ext-paths')!.textContent).not.toContain('Paths · last');
+});

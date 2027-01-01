@@ -118,7 +118,10 @@ export interface HostPathsControls {
 }
 
 /** `group`: /external/group — aynı tablo + "Hedef" sütunu, kendi depolama / URL anahtarı. */
-export function HostPathsTable({ rows, pending, failed, focusPath, rowHref, controls, notes, group = false }: {
+/** Ham span okumasının yol tavanı (sunucu). */
+const RAW_PATHS_CAP = 100;
+
+export function HostPathsTable({ rows, pending, failed, focusPath, rowHref, controls, notes, rawWindow, group = false }: {
   rows: ExternalPathRow[] | undefined;
   pending: boolean;
   failed: boolean;
@@ -126,6 +129,8 @@ export function HostPathsTable({ rows, pending, failed, focusPath, rowHref, cont
   rowHref: (r: ExternalPathRow) => string | undefined;
   controls: HostPathsControls;
   notes?: ReactNode;
+  /** Yollar sayfanın aralığından değil ham span'lerin son bu kadarından okundu (ör. "6 sa"). */
+  rawWindow?: string;
   group?: boolean;
 }) {
   const lang = useLang();
@@ -139,9 +144,12 @@ export function HostPathsTable({ rows, pending, failed, focusPath, rowHref, cont
   const methods = [...new Set([...(controls.method ? [controls.method] : []), ...controls.methodOptions])];
   return (
     <>
-      <SectionHead id="ext-paths" title={t('extd.paths', lang)}
-        badges={<HelpTip text={t(group ? 'outb.grp.paths.help' : 'outb.paths.help', lang)} />}
-        meta={controls.total > 0 ? tf('outb.paths.total', lang, { n: count(controls.total, lang) }) : undefined} />
+      <SectionHead id="ext-paths" title={rawWindow ? tf('outb.paths.lastTitle', lang, { w: rawWindow }) : t('extd.paths', lang)}
+        badges={<HelpTip text={t(group ? 'outb.grp.paths.help' : 'outb.paths.help', lang)
+          + (rawWindow ? ` ${tf('outb.paths.raw', lang, { w: rawWindow })}` : '')} />}
+        meta={controls.total > 0
+          ? tf(rawWindow && controls.total >= RAW_PATHS_CAP ? 'outb.paths.first' : 'outb.paths.total', lang, { n: count(controls.total, lang) })
+          : undefined} />
       {/* 2026-12-27 — süzgeçler başlığın sağ ucundan kendi satırına (sol) alındı. */}
       <PageControls>
         <Input type="search" className={`${FIELD_SURFACE} ${FIELD_SM} ext-paths-q`} value={controls.q}

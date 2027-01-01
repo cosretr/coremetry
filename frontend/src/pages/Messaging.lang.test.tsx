@@ -19,15 +19,16 @@ import { ServiceMessagingTab } from './service/ServiceMessagingTab';
 import { kafkaPanels, kafkaSectionTitle, KAFKA_SECTIONS } from '@/lib/kafkaMetrics';
 import { kafkaTopicPanels } from '@/lib/kafkaTopicMetrics';
 import { t } from '@/lib/i18n';
+import { servicePodCount } from './messaging/servicePodCount';
 import { opLabelTR, opMissingTitle, OP_MISSING_LABEL, OP_MISSING_TITLE } from '@/features/dependencies/msgOperations';
 
-const m = vi.hoisted(() => ({ lang: 'en' as 'en' | 'tr', kafka: true, overviewFail: false, detailCalls: 0 }));
+const m = vi.hoisted(() => ({ lang: 'en' as 'en' | 'tr', kafka: true, overviewFail: false, detailCalls: 0, role: 'viewer', vmError: '', vmCalls: 0 }));
 vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => m.lang }));
 vi.mock('@/lib/api', () => {
   const series = [{ groupKey: ['topic="topic-1"', 'service_name="svc-a"', 'client_id="c1"', 'host_name="pod-1"', 'partition="0"'], points: [{ time: 1, value: 12000 }, { time: 61, value: 12000 }] }];
   const caller = (role: string) => ({ service: 'svc-a', pod: 'pod-1', role, spanCount: 10, errorCount: 1, errorRate: 10, avgDurationMs: 4, p50DurationMs: 3, p95DurationMs: 5, p99DurationMs: 6 });
   const stub: Record<string, (...a: unknown[]) => Promise<unknown>> = {
-    httpMetricsPromql: () => Promise.resolve(m.kafka ? series : []),
+    httpMetricsPromql: () => { m.vmCalls++; return m.vmError ? Promise.reject(new Error(m.vmError)) : Promise.resolve(m.kafka ? series : []); },
     messaging: () => (m.overviewFail ? Promise.reject(new Error('CH 500')) : Promise.resolve({
       rows: [{ system: 'kafka', cluster: 'cluster-1', destination: 'topic-1', spanCount: 100, errorCount: 2, errorRate: 2, avgDurationMs: 3, p99DurationMs: 9, callers: [] }],
       rowsCapped: true, rowLimit: 200,
@@ -49,6 +50,7 @@ vi.mock('@/lib/api', () => {
 });
 vi.mock('@/components/AuthProvider', () => ({
   useAuth: () => ({ user: { username: 'op', role: 'viewer' }, loading: false }),
+  useAuthRole: () => m.role,
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -123,17 +125,17 @@ describe('Messaging / topic / servis Messaging sekmesi — İngilizce arayüz (v
     for (const en of ['Click a row → publishers', 'To inspect consumers from the entry-point view', '⚠ Only the 200 busiest destinations',
       'Lag ≥ 1,000', 'behind', 'Last poll', 'VictoriaMetrics · end of window', 'The list could not be read.',
       'No topic in this link', 'The address does not carry ', 'Back to the Messaging list →', ' › topic detail', 'Trace side (span)',
-      'Consumers · span · 1 row', 'Producers · span · 1 row', ' · other clients ', 'The series has a single bucket', '4 correlated pairs', 'slowest ',
-      'Operations · MV · 1 rows', '(not emitted)', 'Span names · 2 rows', '(empty)', 'Lag 12K, limit 10,000',
-      'Source: VictoriaMetrics, Kafka client metrics labelled ', 'No Kafka client metric for this topic', 'No Kafka client metric for this service',
+      'Consumers · span · 1 service, 1 pod', 'Producers · span · 1 service, 1 pod', ' · other clients ', 'The series has a single bucket', '4 correlated pairs', 'slowest ',
+      'Operations · 1 rows', 'No operation name', 'Span names · 2 rows', '(empty)', 'Lag 12K, limit 10,000',
+      'Source: VictoriaMetrics, Kafka client metrics labelled ', 'No Kafka client metric', 'No Kafka client metric for this service',
       'Overview', 'Health', 'Highest consumer lag', 'Producer buffer usage %', 'Charts are per client (client_id)',
     ]) expect(r.text, en).toContain(en);
   });
 
   it('saf yardımcılar: lang verilmezse Türkçe aynen; EN her panel katalogda', () => {
-    expect(opLabelTR('')).toBe('(yaymıyor)');
-    expect(opLabelTR(' ', 'en')).toBe('(not emitted)');
-    expect([OP_MISSING_LABEL, OP_MISSING_TITLE, opMissingTitle()]).toEqual(['(yaymıyor)', 'SDK messaging.operation.type/.name/.operation yaymıyor', 'SDK messaging.operation.type/.name/.operation yaymıyor']);
+    expect(opLabelTR('')).toBe('Operasyon adı yok');
+    expect(opLabelTR(' ', 'en')).toBe('No operation name');
+    expect([OP_MISSING_LABEL, OP_MISSING_TITLE, opMissingTitle()]).toEqual(['Operasyon adı yok', 'Servis operasyon adını göndermiyor: SDK messaging.operation.type/.name/.operation yaymıyor', 'Servis operasyon adını göndermiyor: SDK messaging.operation.type/.name/.operation yaymıyor']);
     expect(KAFKA_SECTIONS.map(s => kafkaSectionTitle(s.id))).toEqual(['Genel bakış', 'Sağlık', 'Ayrıntı', 'Diğer pano panelleri']);
     const tr = kafkaPanels({ service: 'svc-a' });
     const en = kafkaPanels({ service: 'svc-a' }, 'en');
@@ -156,10 +158,10 @@ describe('Messaging / topic / servis Messaging sekmesi — Türkçe arayüzde me
     for (const tr of ["Satıra tıkla → yayıncılar, tüketiciler ve uçtan uca gecikme; trace'ler için satırdaki destination bağlantısını kullan.",
       "Consumer'ları giriş-noktası görünümünde incelemek için", '⚠ Yalnız en yoğun 200 destination gösteriliyor', 'Lag ≥ 1.000', 'geride',
       'Son poll', 'VictoriaMetrics · pencere sonu', 'Liste okunamadı.', 'Bu linkte topic yok', 'Adres ', 'Messaging listesine dön →',
-      ' › topic detayı', 'Trace tarafı (span)', 'Tüketiciler · span · 1 satır', ' · diğer istemci ', '◌ Seri tek kovada', '4 korele çift',
-      'Operasyonlar · MV · 1 satır', '(yaymıyor)', 'Span adları · 2 satır', '(boş)', 'sınır 10.000',
+      ' › topic detayı', 'Trace tarafı (span)', 'Tüketiciler · span · 1 servis, 1 pod', ' · diğer istemci ', '◌ Seri tek kovada', '4 korele çift',
+      'Operasyonlar · 1 satır', 'Operasyon adı yok', 'Span adları · 2 satır', '(boş)', 'sınır 10.000',
       "etiketli Kafka istemci metrikleri. Bağlantı, broker gecikmesi ve rebalance topic'e değil istemciye aittir — servis satırından Service → Messaging sekmesinde.",
-      'Bu topic için Kafka istemci metriği yok', 'Bu servis için Kafka istemci metriği yok', 'Genel bakış', 'Sağlık', 'En yüksek consumer lag',
+      'Kafka istemci metriği yok', 'Bu servis için Kafka istemci metriği yok', 'Genel bakış', 'Sağlık', 'En yüksek consumer lag',
       'Producer buffer doluluğu %', 'Grafikler istemci (client_id) başınadır',
     ]) expect(r.text, tr).toContain(tr);
   });
@@ -203,7 +205,7 @@ describe('Messaging tur 2 — M8 katalog (TR + EN)', () => {
   it('EN: yeni yüzey metinleri İngilizce', async () => {
     const r = await all();
     for (const en of ['Topics', 'Compare vs prior', 'Produce/s', 'Consume/s', 'Send errors/s',
-      'Messaging › topic detail', 'Traces →', 'span producer / consumer ',
+      'Messaging › topic detail', 'Traces →', 'producers 1 service, 1 pod · consumers 1 service, 1 pod',
       'View traces →', 'Failed traces (2) →', 'Errors', 'Err rate', 'End-to-end latency · produce → consume',
       '4 correlated pairs', 'Publishers · 1 row', 'Consumers · 1 row', 'Other clients · 1', 'Top 2 operations', '→ traces',
       'Partitions', 'Producers', 'Lag',
@@ -215,7 +217,7 @@ describe('Messaging tur 2 — M8 katalog (TR + EN)', () => {
     const r = await all();
     // Kafka metrik karoları (Produce/s, Consume/s, Send errors/s) topic sayfasındaki karoyla aynı ortak anahtar (ktopic.p.*), iki dilde aynı.
     for (const tr of ["Topic'ler", 'Önceki pencereyle kıyasla', 'Produce/s', 'Tüketiciler',
-      'Mesajlaşma › topic detayı', "Trace'ler →", 'span üretici / tüketici ',
+      'Mesajlaşma › topic detayı', "Trace'ler →", 'üretici 1 servis, 1 pod · tüketici 1 servis, 1 pod',
       "Trace'leri gör →", "Hatalı trace'ler (2) →", 'Hata oranı', 'Uçtan uca gecikme · üretim → tüketim',
       'Yayıncılar · 1 satır', 'Tüketiciler · 1 satır', 'Diğer istemciler · 1', 'En yoğun 2 operasyon', "→ trace'ler",
       'Partition', 'Üreticiler',
@@ -253,7 +255,7 @@ describe('Messaging tur 2 — M3 topic sayfası detay kapısı', () => {
     expect(document.body.textContent).not.toContain('Trace side (span)');
     await act(async () => { tabBtn('Consumers')!.click(); }); await settle();
     expect(m.detailCalls).toBe(1);
-    expect(document.body.textContent).toContain('Consumers · span · 1 row');
+    expect(document.body.textContent).toContain('Consumers · span · 1 service, 1 pod');
     await act(async () => { tabBtn('Traces')!.click(); }); await settle();
     await act(async () => { tabBtn('Overview')!.click(); }); await settle();
     await act(async () => { tabBtn('Producers')!.click(); }); await settle();
@@ -297,4 +299,54 @@ describe('Messaging tur 2 — M7 Traces geçişinde cluster', () => {
     expect(groupsOf(head)).toHaveLength(1);
     expect(clusterVals(head)).toEqual([]);
   });
+});
+
+// 2027-01-02 — alt sayfa taraması (mesajlaşma maddeleri 2 ve 5).
+describe('Kafka metriği yokken topic sayfası', () => {
+  const text = () => document.body.textContent ?? '';
+  afterEach(() => { m.kafka = true; m.vmError = ''; m.role = 'viewer'; m.lang = 'en'; });
+  it('Kafka olmayan kuyrukta Kafka sorulmaz ve uyarı çıkmaz; sekmeler ve span tarafı durur', async () => {
+    m.lang = 'tr'; m.kafka = false; m.vmCalls = 0;
+    await mount('/messaging/topic?system=ibmmq&cluster=cluster-1&destination=queue-1&range=1h', <MessagingTopicPage />);
+    expect(m.vmCalls).toBe(0);
+    expect(text()).not.toMatch(/Kafka (istemci|metrik)/);
+    expect(document.querySelectorAll('[role="tab"]').length).toBe(4);
+    expect(text()).toContain('1 servis, 1 pod');
+  });
+  it('üç durum ayrı yazılır: metrik yok, okunamadı, ayarlı değil', async () => {
+    m.lang = 'tr'; m.kafka = false;
+    await mount(TOPIC, <MessagingTopicPage />);
+    expect(text()).toContain('Kafka istemci metriği yok');
+    expect([...document.querySelectorAll('[aria-label]')].some(e => e.getAttribute('aria-label')!.includes('kafka_producer_record_send_rate'))).toBe(true);
+    close();
+    m.vmError = 'HTTP 502: bad gateway';
+    await mount(TOPIC, <MessagingTopicPage />);
+    expect(text()).toContain('Kafka metrikleri okunamadı');
+    expect(text()).not.toContain('Kafka istemci metriği yok');
+    const before = m.vmCalls;
+    await act(async () => { [...document.querySelectorAll('button')].find(b => b.textContent?.includes('Tekrar dene'))!.click(); }); await settle();
+    expect(m.vmCalls).toBeGreaterThan(before);
+    close();
+    m.vmError = 'HTTP 400: {"error":"unsupported request: metricsrc=vm — VictoriaMetrics yapılandırılmamış"}';
+    await mount(TOPIC, <MessagingTopicPage />);
+    expect(text()).toContain('Metrik kaynağı ayarlı değil');
+    expect(text()).not.toContain('metricsrc');
+    expect(document.querySelector('a[href="/settings/metrics-backend"]')).toBeNull();
+    close();
+    m.role = 'admin';
+    await mount(TOPIC, <MessagingTopicPage />);
+    expect(document.querySelector('a[href="/settings/metrics-backend"]')!.textContent).toBe('Ayarı aç →');
+  });
+  it('Traces sekmesi: Span adları Operasyonlar tablosundan önce', async () => {
+    await mount(`${TOPIC}&tab=traces`, <MessagingTopicPage />);
+    expect(text().indexOf('Span names ·')).toBeGreaterThan(-1);
+    expect(text().indexOf('Span names ·')).toBeLessThan(text().indexOf('Operations ·'));
+  });
+});
+
+it('servicePodCount: servis ve pod ayrı sayılır, EN tekil', () => {
+  const rows = [['a', 'a-1'], ['a', 'a-2'], ['b', 'b-1'], ['b', '']].map(([service, pod]) => ({ service, pod }));
+  expect(servicePodCount(rows, 'tr')).toBe('2 servis, 3 pod');
+  expect(servicePodCount(rows.slice(0, 1), 'en')).toBe('1 service, 1 pod');
+  expect(servicePodCount([], 'tr')).toBe('0 servis');
 });

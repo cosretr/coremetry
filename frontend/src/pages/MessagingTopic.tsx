@@ -40,7 +40,7 @@ import { opLabelTR, isOpMissing, msgOperationRows, opMissingTitle } from '@/feat
 import { useMessagingTopicDetail } from '@/lib/queries/messaging';
 import { messagingTracesHref } from '@/lib/pivotHref';
 import { traceHref } from '@/lib/traceHref';
-import { navHref } from '@/lib/navHref';
+import { useListBackHref } from '@/lib/listReturn';
 import { msSyncKey } from '@/lib/chart/syncNamespace';
 import { fmtNum, timeRangeToNs } from '@/lib/utils';
 import { duration } from '@/lib/format/duration'; // 2026-12-18 (Messaging tur 1, M9) — liste ile aynı biçim
@@ -51,7 +51,9 @@ import { heavyWindowWhileLive } from '@/lib/autoRefresh';
 import { isClockRunning, useRefreshSettings } from '@/lib/useAutoRefresh';
 import { useUrlEnv } from '@/lib/useUrlEnv';
 import { parseTopicRef, parseTopicTab, MSG_TOPIC_DEFAULT_TAB, type MsgTopicTab } from './messaging/topicHref';
-import type { DBOpStat, MsgOperationStat, TimeRange } from '@/lib/types';
+import { servicePodCount } from './messaging/servicePodCount';
+import { HelpTip } from '@/components/coremetry/HelpTip';
+import type { DBCallerBreakdown, DBOpStat, MsgOperationStat, TimeRange } from '@/lib/types';
 import { QueryErrorInline } from '@/components/QueryError';
 import { failedParts } from '@/lib/unreadParts';
 import { t, tf, useLang, useT } from '@/lib/i18n'; // v0.10.2306 — sayfa metinleri arayüz dilinde (TR aynı)
@@ -74,6 +76,7 @@ export default function MessagingTopicPage() {
   const search = params.toString();
   const ref = useMemo(() => parseTopicRef(search), [search]);
   const tab = parseTopicTab(params.get('tab'));
+  const listHref = useListBackHref('/messaging', 'system,cluster,destination');
 
   // URL = tek doğruluk kaynağı. Yazım `prev`den TÜRETİLİYOR (yabancı param —
   // env, gelecekteki filtreler — korunur) ve `replace: true` (sekme gezinmesi
@@ -123,7 +126,7 @@ export default function MessagingTopicPage() {
           <Empty icon="⚠" title={t('mt.noRef', lang)}>
             {/* i18n-exempt: URL parametre adları (system / cluster / destination), çevrilmez */}
             {t('mt.noRef.a', lang)}<code>system</code>, <code>cluster</code>{t('mt.noRef.or', lang)}<code>destination</code>{t('mt.noRef.b', lang)}
-            {' '}<Link to={navHref('/messaging', search)}>{t('mt.backToList', lang)}</Link>
+            {' '}<Link to={listHref}>{t('mt.backToList', lang)}</Link>
           </Empty>
         </PageShell>
       </>
@@ -135,6 +138,7 @@ export default function MessagingTopicPage() {
   const producers = callers.filter(c => c.role === 'producer');
   const consumers = callers.filter(c => c.role === 'consumer');
   const others = callers.filter(c => c.role && c.role !== 'producer' && c.role !== 'consumer');
+  const who = (rows: DBCallerBreakdown[]) => servicePodCount(rows, lang);
   const msgOps = msgOperationRows(d?.operations);
   const topOps = d?.topOps ?? [];
   const e2e = d?.e2e;
@@ -155,9 +159,9 @@ export default function MessagingTopicPage() {
       <Topbar title={tn('page.topic')} range={range} onRangeChange={setRange} />
       <PageShell>
         <div className="mtp-crumb">
-          {/* Geri linki PENCEREYİ TAŞIR (navHref): bağlam değiştiren bir geri
+          {/* Geri linki PENCEREYİ ve listenin aramasını TAŞIR (listReturn): bağlam değiştiren bir geri
               linki, geri linki olmaktan çıkar (Pod.tsx:206-209, v0.9.965). */}
-          <Link to={navHref('/messaging', search)}>{t('nav.messaging', lang)}</Link>{t('mt.crumb', lang)}
+          <Link to={listHref}>{t('nav.messaging', lang)}</Link>{t('mt.crumb', lang)}
         </div>
 
         {/* KİMLİK: sistem ve cluster soluk, destination vurgulu — operatörün
@@ -212,7 +216,7 @@ export default function MessagingTopicPage() {
 
         {d && tab === 'consumers' && (
           <CallerSection
-            title={tf('mt.callers', lang, { r: t('tab.consumers', lang), n: consumers.length })}
+            title={tf('mt.callers', lang, { r: t('tab.consumers', lang), n: who(consumers) })}
             rows={consumers}
             emptyMessage={t('mt.noConsumers', lang)} state={callersLost}
             tone="consumer" range={range}
@@ -220,7 +224,7 @@ export default function MessagingTopicPage() {
         )}
         {d && tab === 'producers' && (
           <CallerSection
-            title={tf('mt.callers', lang, { r: t('tab.producers', lang), n: producers.length })}
+            title={tf('mt.callers', lang, { r: t('tab.producers', lang), n: who(producers) })}
             rows={producers}
             emptyMessage={t('mt.noProducers', lang)} state={callersLost}
             tone="producer" range={range}
@@ -230,15 +234,17 @@ export default function MessagingTopicPage() {
           <>
             {unread && <QueryErrorInline {...unread} />}
             <div className="mtp-cap">
-              {t('mt.cap.head', lang)}<b>{lost('callers') ? '—' : producers.length}</b> / <b>{lost('callers') ? '—' : consumers.length}</b>
-              {others.length > 0 && <>{t('mt.cap.others', lang)}<b>{others.length}</b></>}
+              {t('mt.cap.producers', lang)}<b>{lost('callers') ? '—' : who(producers)}</b>
+              {t('mt.cap.consumers', lang)}<b>{lost('callers') ? '—' : who(consumers)}</b>
+              {others.length > 0 && <>{t('mt.cap.others', lang)}<b>{who(others)}</b></>}
               {tf('mt.cap.tail', lang, { n: fmtNum(d.spanCount), r: percent(d.errorRate, lang, { from: 'pct' }) })}
             </div>
             {!lost('e2e') && <div className="mtp-card">
               <E2EPanel e2e={e2e} range={range} xRange={xRange} syncKey={syncKey} onZoom={handleZoom} onZoomReset={handleZoomReset} />
             </div>}
-            {!lost('operations') && <OperationsTable rows={msgOps} />}
+            {/* Göndermeyi ve almayı ayıran tablo önde: operasyon adı gelmeyen SDK'da öteki ikisini tek satırda toplar. */}
             {!lost('topOps') && <SpanNamesTable rows={topOps} range={range} system={system} cluster={cluster} destination={destination} />}
+            {!lost('operations') && <OperationsTable rows={msgOps} />}
           </>
         )}
       </PageShell>
@@ -351,7 +357,7 @@ function OperationsTable({ rows }: { rows: MsgOperationStat[] }) {
                   <DataTableCell dt={dt} col="operation" row={o}
                       className={missing ? 'mtp-op-missing' : 'mtp-op'}
                       title={missing ? opMissingTitle(lang) : o.operation}>
-                    {opLabelTR(o.operation, lang)}
+                    {opLabelTR(o.operation, lang)}{missing && <HelpTip text={opMissingTitle(lang)} />}
                   </DataTableCell>
                   <DataTableCell dt={dt} col="count" row={o} value={fmtNum(o.spanCount)} />
                   <DataTableCell dt={dt} col="errRate" row={o}>
