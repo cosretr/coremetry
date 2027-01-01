@@ -19970,3 +19970,15 @@ sınır, kime gitsin; altında kuralın tek cümlesi ve son 7 gün durur. Az kul
 - **Yapılmadı:** trace araması ve log sorgusunda normaline göre kural (14 günlük geçmiş ham kayıt taraması isterdi).
 - **Öncelik ekranda P2 / P3:** saklanan `severity` değişmedi; critical P2, warning ve info P3 başlar, aşımın büyüklüğü
   ve açık kalma süresi yükseltir (`computePriority`, `problem_escalation`).
+
+## 2027-01-01 — Çözüldü maili ekiplere de gider
+
+Operatör: "Çözüldü mailleri ekiplere de gitsin." Önceden ÇÖZÜLDÜ yalnız kanallara gidiyordu. Spec: `docs/notify/resolved-notify-spec.md` §4a.
+
+- **Açılış mailini alan adresler** kapanışı aynı konuşmada bir kez alır; `notify_policy.resolvedNotify` enforce değilken hiçbir şey gitmez
+  (varsayılan shadow, değişmedi).
+- **Öncelik ekibi elemez:** P3 kapanışı kanala gitmez ama açılışı almış ekibe gider, yoksa konuşma açık kalırdı. Bu kapanış konuyu da
+  kapatır; aynı imzanın sonraki açılışı GÜNCELLEME yerine YENİDEN BAŞLADI / AÇILDI der.
+- **Ayrı kayıt adı** (`team-routing-resolved`): açılış adıyla yazılsaydı sonraki açılış "gönderilmiş" sayılır, ekip habersiz kalırdı. Şema
+  değişmedi; eski sürüm bu satırları ekip maili saymaz.
+- **Düşen mail** 10 dakikada bir yalnız ekibe yeniden denenir; kanallar ikinci kez haber almaz.

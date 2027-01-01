@@ -628,6 +628,13 @@ func (n *Notifier) SendProblemAlert(ctx context.Context, p chstore.Problem) {
 		teamMD, teamErr := n.teamMetadata(ctx, rr, p, md, mdErr)
 		facts.Team = n.sendTeamMail(ctx, rr, p, teamMD, teamErr, n.ruleNotifyFor(ctx, p), kind)
 	}
+	// Ekibin ÇÖZÜLDÜ maili yalnız kapanış döngüsünün çağrısında (team_close.go).
+	if tc := teamCloseOf(ctx); tc != nil && p.Status == "resolved" {
+		facts.Team = n.sendTeamClose(ctx, rr, p, kind, tc)
+		if tc.only {
+			return
+		}
+	}
 	// relKind yukarı taşındı (v0.9.1344): kanal listesi boş çıktığında da
 	// yönlendirme işareti yazılabilmesi için gerekli. Yalnız p.Metric'i
 	// okur, yer değiştirmesi davranışı değiştirmez.
@@ -1356,11 +1363,20 @@ func (n *Notifier) sendEmail(ctx context.Context, c chstore.NotificationChannel,
 			return fmt.Errorf("compose email: %w", err)
 		}
 		if err := sendSMTP(addr, smtpCfg, from, []string{rcpt}, msg); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", rcpt, err))
+			errs = append(errs, &rcptError{rcpt, err})
 		}
 	}
 	return errors.Join(errs...)
 }
+
+// rcptError — alıcı başına ayrı giden mailin tek alıcısındaki hata.
+type rcptError struct {
+	rcpt string
+	err  error
+}
+
+func (e *rcptError) Error() string { return e.rcpt + ": " + e.err.Error() }
+func (e *rcptError) Unwrap() error { return e.err }
 
 // composeAltEmail assembles a multipart/alternative RFC-5322 message:
 // plain-text part first (lowest fidelity), HTML part last — clients

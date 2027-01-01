@@ -131,8 +131,10 @@ export function TeamRoutingTab() {
         (sy) takımlarına SMTP ayarları üzerinden otomatik e-posta gönderilir:
         sürdüğü sürece bir kez, kapanıp yeniden açılırsa yeniden. Kapandıktan
         sonraki 30 dakika içinde yeniden açılırsa e-posta bu süre dolunca, hâlâ
-        açıksa gider. Adresler virgülle çoğaltılabilir; adresi boş takımlar
-        sessizce atlanır.
+        açıksa gider. Çözüldü bildirimi açıksa (varsayılan kapalı) bu e-postayı
+        alan adresler, problem kapanınca aynı konuşmada bir çözüldü e-postası da
+        alır. Adresler virgülle çoğaltılabilir; adresi boş takımlar sessizce
+        atlanır.
       </p>
 
       {/* v0.9.828 — DÜRÜSTLÜK NOTU.

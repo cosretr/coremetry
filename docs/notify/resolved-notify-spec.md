@@ -62,6 +62,21 @@ büyüklükte; ÇÖZÜLDÜ'nün 15 dk gecikmesi operasyonel olarak zararsız. Re
 - Sabitleyen test: `TestResolvedNotifyDefaultSendsUnchanged` (varsayılanda gönderim yok; `notify.go` hunisi bu
   özelliği bilmez).
 
+## 4a. Ekip maili (operatör kararı 2027-01-01: "Çözüldü mailleri ekiplere de gitsin")
+
+Yalnız `enforce` kipinde, aynı döngüden ve aynı huniden (`notify/team_close.go`, kural `chstore.TeamMailClosingOf`).
+
+- **Kim alır:** açılış maili başarıyla giden adresler (`notification_log.target`); o günkü ekip kaydı değil. Flap ve açık
+  kardeş kuralı aynen geçerli. Öncelik (P3) ve kanalların açılışı alıp almadığı ekibi elemez.
+- **O anki ayar:** ekip mailinin açma/kapama ve tür süzgeci uygulanır; en düşük önem uygulanmaz.
+- **30 dk içinde yeniden açılan Problem aynı arızadır:** ilk mailin ÇÖZÜLDÜ'sü henüz gitmediyse son kapanışta bir kez gider;
+  gittiyse, bekletilip düşen açılış için ikinci mail gitmez.
+- **Kayıt:** `channel_name='team-routing-resolved'`. Açılışın adı (`team-routing`) kullanılmaz: sonraki açılış "gönderilmiş"
+  sayılırdı.
+- **Hata:** ekip maili düşerse 10 dk arayla yalnız ekibe, yalnız alamayan adrese yeniden denenir (kapanış anı + flap + 30 dk'ya
+  kadar). Kanallara ikinci kez gitmez.
+- Incident ve exception grupları ekibe ÇÖZÜLDÜ maili göndermez.
+
 ## 5. "GÜNCELLEME" etiketi
 
 enforce'ta ÇÖZÜLDÜ gidince konu R4 kuralıyla "çözüldü" olur; aynı imzanın sonraki açılışı ≤ 24 sa ise

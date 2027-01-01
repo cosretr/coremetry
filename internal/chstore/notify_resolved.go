@@ -8,7 +8,8 @@ package chstore
 // kaldığı için aynı imzanın sonraki açılışları "GÜNCELLEME" etiketi alıyor.
 //
 // Karar: ÇÖZÜLDÜ YALNIZ açılış bildirimi gerçekten gitmiş Problem'e, P3'e
-// asla. Kanca dedektörlerde DEĞİL: lider kilitli tek döngü
+// asla (ekip maili ayrı: açılış mailini alan ekip önceliğe bakılmadan kapanışı da
+// alır, notify_team_mail.go TeamMailClosingOf). Kanca dedektörlerde DEĞİL: lider kilitli tek döngü
 // (notify/resolved_notify.go) kapanmış satırları problems tablosundan okur —
 // bütün kapanış yolları (dedektör, bayat süpürme, toplu "çözüldü") tek yerden.
 //
@@ -67,7 +68,7 @@ const (
 )
 
 // ResolvedSendFacts — bir Problem'in başarılı gönderimleri (notification_log,
-// related_kind='problem', policy / none / ignore hariç); P* = konu satırında
+// related_kind='problem', policy / none / ignore ve ekibin çözüldü maili hariç); P* = konu satırında
 // "[P1]" / "[P2]" / "[P3]" etiketi taşıyan başarılı gönderim sayısı.
 type ResolvedSendFacts struct {
 	OK, P1, P2, P3 int
@@ -90,6 +91,9 @@ type ResolvedNotifyDecision struct {
 	Priority string // ÇÖZÜLDÜ'nün dayandığı öncelik (gönderilen en yüksek)
 	DueAt    int64  // karar anı (kapanış + flap)
 	By       string // flap / sibling: diğer Problem'in kimliği
+	// Settled — kapanış kalıcı (flap ve açık kardeş yok). Açılış mailini alan ekip
+	// kapanışı Verdict'in öncelik ve kanal koşullarına bakılmadan alır.
+	Settled bool
 }
 
 // resolvedClosedBy — SAF: o, at anında kapalı mı.
@@ -135,6 +139,8 @@ func ResolvedNotifyVerdict(in ResolvedNotifyInput, now time.Time) ResolvedNotify
 		d.Verdict = ResolvedNotifyWait
 		return d
 	}
+	blocked, by := resolvedBlockedBy(p, in.Others, r, d.DueAt)
+	d.Settled = blocked == ""
 	if in.Sends.OK <= 0 {
 		d.Verdict = ResolvedNotifyNotOpened
 		return d
@@ -144,24 +150,33 @@ func ResolvedNotifyVerdict(in ResolvedNotifyInput, now time.Time) ResolvedNotify
 		d.Verdict = ResolvedNotifyP3
 		return d
 	}
-	sig := RuleProblemVerdictSignature(p.RuleID, p.Service)
-	if sig != "" {
-		for _, o := range in.Others {
-			if o.ID == p.ID || RuleProblemVerdictSignature(o.RuleID, o.Service) != sig || o.StartedAt <= 0 || o.StartedAt > d.DueAt {
-				continue
-			}
-			if o.StartedAt >= r {
-				d.Verdict, d.By = ResolvedNotifyFlap, o.ID
-				return d
-			}
-			if !resolvedClosedBy(o, d.DueAt) {
-				d.Verdict, d.By = ResolvedNotifySibling, o.ID
-				return d
-			}
-		}
+	if blocked != "" {
+		d.Verdict, d.By = blocked, by
+		return d
 	}
 	d.Verdict = ResolvedNotifySend
 	return d
+}
+
+// resolvedBlockedBy — SAF: aynı imza kapanış..karar anı içinde yeniden açıldı mı
+// (flap), karar anında açık kardeşi var mı; ikisi de yoksa "".
+func resolvedBlockedBy(p Problem, others []Problem, resolvedAt, dueAt int64) (verdict, by string) {
+	sig := RuleProblemVerdictSignature(p.RuleID, p.Service)
+	if sig == "" {
+		return "", ""
+	}
+	for _, o := range others {
+		if o.ID == p.ID || RuleProblemVerdictSignature(o.RuleID, o.Service) != sig || o.StartedAt <= 0 || o.StartedAt > dueAt {
+			continue
+		}
+		if o.StartedAt >= resolvedAt {
+			return ResolvedNotifyFlap, o.ID
+		}
+		if !resolvedClosedBy(o, dueAt) {
+			return ResolvedNotifySibling, o.ID
+		}
+	}
+	return "", ""
 }
 
 // ResolvedNotifyMarkerCode — SAF: karar → işaret kodu (shadow / enforce).
@@ -261,12 +276,12 @@ func problemSendFactsSQL(ids []string, since time.Time) (string, []any) {
 		       countIf(ok = 1 AND position(subject, '[P3]') > 0) AS p3_n
 		FROM notification_log
 		WHERE sent_at >= toDateTime64(?, 9, 'UTC')
-		  AND channel_kind NOT IN ('none', 'ignore', 'policy')
+		  AND channel_kind NOT IN ('none', 'ignore', 'policy') AND channel_name != ?
 		  AND related_kind = 'problem' AND related_id IN (?)
 		GROUP BY related_id
 		LIMIT ?
 		SETTINGS max_execution_time = 10`,
-		[]any{chDateTime64Arg(since), ids, len(ids)}
+		[]any{chDateTime64Arg(since), TeamMailResolvedChannel, ids, len(ids)}
 }
 
 // ProblemSendFacts — kimlik → başarılı gönderim özeti (since'ten bu yana).
