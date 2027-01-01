@@ -284,6 +284,9 @@ type Notifier struct {
 	// hold — açılış bekletmesi (open_hold.go); yalnız openHold=enforce iken dolar.
 	hold openHoldBook
 
+	// team — ekip mailinin açılış başına kapısı (team_mail.go).
+	team teamMailBook
+
 	// maint — bakım penceresinde açılanların geciken bildirimi (maintenance_notice.go).
 	maint maintBook
 
@@ -609,8 +612,8 @@ func (n *Notifier) SendProblemAlert(ctx context.Context, p chstore.Problem) {
 	// firing service's owner (ug) + SRE (sy) teams, addresses resolved
 	// from the team_contacts settings blob. Independent of the
 	// operator-configured channel list — it runs even with zero
-	// channels — and dedupes per problem via notification_log, so a
-	// severity-bump re-fire never re-mails.
+	// channels — and dedupes per opening via notification_log
+	// (team_mail.go), so a severity-bump re-fire never re-mails.
 	//
 	// v0.9.1344 — sonucu SAYILIYOR. Daha önce sendTeamMail hiçbir şey
 	// döndürmüyordu; "mail gitti mi" bilgisi çağıranda YOKTU, dolayısıyla
@@ -1066,23 +1069,12 @@ func (n *Notifier) sendTeamMail(ctx context.Context, rr *routeReads, p chstore.P
 			n.releaseTeamMail(p.ID)
 		}
 	}()
-	// "İlk defa" — one mail per problem lifetime. The severity-bump
-	// path re-enters SendProblemAlert with status=open for the SAME
-	// problem id; the successful first send gates every retry.
-	// problemRelatedKind keeps the dedup key aligned with what
-	// sendOne records below (watcher problems log kind="watcher").
-	if n.teamMailSeen(ctx, rr, problemRelatedKind(p), p.ID) {
+	// AÇILIŞ başına tek mail (team_mail.go): yükseliş ve yeniden deneme aynı
+	// açılıştır; kapanıp yeniden açılan Problem yeni açılıştır ve önceki
+	// kapanıştan 30 dk geçmeden gitmez (bekleyeni RunTeamMailLoop bırakır).
+	ok, reopened := n.teamMailGate(ctx, rr, p)
+	if !ok {
 		return teamMailAlreadySent
-	}
-	// v0.9.196 rollout-transition (review-fix): watcher problem'lerinin
-	// ESKİ bildirimleri related_kind='problem' ile kayıtlı — yalnız yeni
-	// 'watcher' anahtarına bakmak, upgrade anında açık duran problem'e
-	// KOPYA team-mail attırırdı. Eski anahtara da bak; eski kayıtlar
-	// 90g TTL ile aktıkça bu dal doğal ölür.
-	if problemRelatedKind(p) == "watcher" {
-		if n.teamMailSeen(ctx, rr, "problem", p.ID) {
-			return teamMailAlreadySent
-		}
 	}
 	if unread {
 		rr.note("servisin ekip kaydı", mdErr)
@@ -1100,6 +1092,9 @@ func (n *Notifier) sendTeamMail(ctx context.Context, rr *routeReads, p chstore.P
 		Name:   teamRoutingChannelName,
 		Type:   "email",
 		Config: cfg,
+	}
+	if reopened {
+		ctx = n.reopenedTeamView(ctx, p)
 	}
 	send := func(ctx context.Context, p chstore.Problem) {
 		if err := n.sendOne(ctx, ch, p, problemRelatedKind(p), p.ID); err != nil {

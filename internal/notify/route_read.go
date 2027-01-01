@@ -36,7 +36,7 @@ type routeSources struct {
 	contacts func(ctx context.Context) (chstore.TeamContacts, error)
 	channels func(ctx context.Context, severity string) ([]chstore.NotificationChannel, error)
 	clusters func(ctx context.Context, since time.Duration) (map[string][]string, error)
-	seen     func(ctx context.Context, relKind, relID, channel string) (bool, error)
+	mails    func(ctx context.Context, relKinds []string, relID string) (chstore.TeamMailFacts, error)
 }
 
 // unreadRecord — sonucu etkileyen, okunamamış bir kayıt.
@@ -175,19 +175,6 @@ func (n *Notifier) readClusters(ctx context.Context, r *routeReads, service stri
 		return nil, err // hatada dönen kısmi harita kullanılmaz
 	}
 	return m[service], nil
-}
-
-// teamMailSeen — ekip maili bu Problem için gitmiş mi. Denemelere rağmen
-// okunamazsa "gitmemiş" sayılır (eski yön: bildirim kaybolmaz).
-func (n *Notifier) teamMailSeen(ctx context.Context, r *routeReads, relKind, id string) bool {
-	read := n.route.seen
-	if read == nil {
-		read = n.store.HasNotification
-	}
-	seen, err := readRoute(ctx, r, routeReadTries, func(ctx context.Context) (bool, error) {
-		return read(ctx, relKind, id, teamRoutingChannelName)
-	})
-	return err == nil && seen
 }
 
 // ruleNeedsOwner — alıcılar servisin ekip kaydına bağlı mı (kural yalnız kendi

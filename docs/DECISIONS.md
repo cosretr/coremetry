@@ -19858,3 +19858,16 @@ cluster'ında bulunamadı, Collector ise her cluster'a ayrı bir kurulum isterdi
 - **Tek kapalı ClickHouse replikası okumayı durdurmaz:** "tablo hazır değil" ancak cevap veren bir replikada tablo yoksa söylenir.
 - **Pod sayfası dört durumu ayırır:** okuma kurulu değil, şu an okunamıyor (nedeniyle), şu andan beri dinleniyor, olay yok.
 - Token sözleşmesi Thanos token'ıyla aynı; saklı token yalnız girildiği adrese gider. Kurulum: `docs/operator/openshift-api.md`.
+
+## 2027-01-01 — Ekip maili kimlik başına değil açılış başına
+
+Operatör: "Ekle". Önceki kapı aynı Problem kimliğine 90 gün içinde bir mail gittiyse bir daha göndermiyordu; kimliği sabit
+Problem'lerde (ML, terfi, küme, disk, servis, veritabanı …) sonraki arızalarda ekip habersiz kalıyordu.
+
+- **Aynı açılışa tek mail.** Yükseliş, yeniden deneme, yeniden başlatma ve güncelleme yeni açılış değildir.
+- **Kapanıştan en az 30 dakika sonra yeniden açılan Problem'e yeni mail gider.** Ölçülemediği için kapanan da kapanmış sayılır.
+- **30 dakika dolmadan açılan bekler**; kapanış + 30 dakikada hâlâ açıksa bir kez, yalnız ekibe gider (`RunTeamMailLoop`, lider kilitli).
+  Bakım penceresinde bitmesini bekler; üstlenilmiş, susturulmuş ya da kapanmışsa gitmez; SMTP hatasında 10 dakikada bir yeniden denenir.
+- **StartedAt tek başına yetmez:** bazı aileler açılışı geriye tarihler, yeniden açılan satır da eski kapanış anını siler. Kapanış bu yüzden
+  `notification_log`'a işaret olarak yazılır (`team_mail:closed`; şema değişmedi). İşaret yoksa karar StartedAt ile son mail karşılaştırılarak verilir.
+- Exception grupları, P1 anonsu, incident ve kanalların tekrar kuralları değişmedi.

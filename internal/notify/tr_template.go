@@ -56,23 +56,30 @@ func (n *Notifier) prepareAlertView(ctx context.Context, p chstore.Problem) cont
 		return ctx
 	}
 	now := time.Now()
-	sens := n.shadowSens()
-	facts := chstore.StdFacts{Now: now, CalendarKind: sens.Calendar.SpecialKindOn(now), Batch: sens.IsBatchService(p.Service)}
-	if p.RecentDeploy != nil {
-		facts.RecentDeploy = p.RecentDeploy.Version
-		facts.HasRecentDeploy = true // v0.10.2564: tag'siz deploy da bağlamdır, sürümsüz
-	}
-	std := chstore.StandardizeProblem(p, facts)
+	std := n.standardOf(ctx, p, now, false)
 	life, th := n.advanceThread(ctx, p, std.Headline, now)
 	if life != LifeUpdate && p.StartedAt > 0 {
-		facts.Traffic = n.shadowTraffic(ctx, p, time.Unix(0, p.StartedAt))
-		std = chstore.StandardizeProblem(p, facts)
+		std = n.standardOf(ctx, p, now, true)
 	}
 	view := &alertView{Life: life, Thread: th, Std: std, Now: now}
 	if r := maintReleaseOf(ctx); r != nil {
 		view.Maint, _ = maintNote(r.m)
 	}
 	return withAlertView(ctx, view)
+}
+
+// standardOf — bildirimin standart kaydı; traffic: açılış anındaki trafik okunsun.
+func (n *Notifier) standardOf(ctx context.Context, p chstore.Problem, now time.Time, traffic bool) chstore.ProblemStandard {
+	sens := n.shadowSens()
+	facts := chstore.StdFacts{Now: now, CalendarKind: sens.Calendar.SpecialKindOn(now), Batch: sens.IsBatchService(p.Service)}
+	if p.RecentDeploy != nil {
+		facts.RecentDeploy = p.RecentDeploy.Version
+		facts.HasRecentDeploy = true // v0.10.2564: tag'siz deploy da bağlamdır, sürümsüz
+	}
+	if traffic && p.StartedAt > 0 {
+		facts.Traffic = n.shadowTraffic(ctx, p, time.Unix(0, p.StartedAt))
+	}
+	return chstore.StandardizeProblem(p, facts)
 }
 
 // ── Saf metin yardımcıları (FE lib/problemStandardView.ts ikizi) ──────────

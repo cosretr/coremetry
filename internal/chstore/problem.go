@@ -229,6 +229,9 @@ type Problem struct {
 	Assignee   string `json:"assignee,omitempty"`
 	StartedAt  int64  `json:"startedAt"` // unix ns
 	ResolvedAt *int64 `json:"resolvedAt,omitempty"`
+	// justClosed — MarkResolved koyar, UpsertProblem okur: kapanış işareti yalnız
+	// kapatan yazımda düşer (notify_team_mail.go). Saklanmaz.
+	justClosed bool
 	// RunbookURL — composed at read time from the firing
 	// alert rule (preferred) or the service catalog metadata
 	// (fallback). Not stored on the problems table; the URL
@@ -701,6 +704,7 @@ func MarkResolved(p *Problem, resolvedAtNs int64) {
 	}
 	p.Status = "resolved"
 	p.ResolvedAt = &resolvedAtNs
+	p.justClosed = true
 	p.Description = StripProblemHold(p.Description) // kapanan satır "ölçüm okunamıyor" demez
 }
 
@@ -2213,6 +2217,9 @@ func (s *Store) UpsertProblem(ctx context.Context, p Problem) error {
 	}
 	err = batch.Send()
 	s.invalidateOpenSnapshot() // v0.10.156
+	if err == nil && needsCloseMark(p) {
+		s.markTeamMailClosed(ctx, p.ID)
+	}
 	return err
 }
 
