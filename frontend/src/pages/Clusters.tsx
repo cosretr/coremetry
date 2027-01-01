@@ -245,7 +245,8 @@ export default function ClustersPage() {
   const podHref = (r: ClusterPodRow) => podDetailPath({
     cluster: r.cluster, namespace: r.namespace, pod: r.pod,
     service: r.service ?? '',
-    range: params.get('range'), from: 'clusters',
+    // Adreste aralık yoksa da yürürlükteki (varsayılan 15 dk) yazılır; /pod'un varsayılanı 3 saat.
+    range: encodeRange(range), from: 'clusters',
   });
 
   // Genel görünüm: v0.10.2185 — kart başına fan-out KALKTI (20 cluster'da ilk

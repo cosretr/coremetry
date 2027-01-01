@@ -1,5 +1,6 @@
 import { MiddleEllipsis } from '@/components/coremetry/DataTable';
 import { Suspense, useMemo, useState } from 'react';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { TabStrip } from '@/components/ui/TabStrip'; // v0.10.456 (D5)
 import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
@@ -22,6 +23,13 @@ import { t, tf, useLang, useT, uiT } from '@/lib/i18n';
 import { uiRich } from '@/lib/i18nRich';
 
 type CompareTab = 'split' | 'diff';
+type CompareScale = 'shared' | 'own';
+
+/** SAF: ilk span'in başından sonuncunun bitişine; span yoksa 0. */
+function spanWindowNs(spans: readonly SpanRow[]): number {
+  if (spans.length === 0) return 0;
+  return Math.max(...spans.map(s => s.endTime)) - Math.min(...spans.map(s => s.startTime));
+}
 
 // /trace/compare?a=<traceId>&b=<traceId>
 //
@@ -82,6 +90,10 @@ function Inner() {
   // button) and then paste the other ID into this field.
   const [bDraft, setBDraft] = useState(b);
   const [tab, setTab] = useState<CompareTab>('split');
+  // İki şelale aynı zaman ölçeğinde (uzun olanınki); süreler çok farklıysa kendi ölçeğine dönülür.
+  const [scale, setScale] = useState<CompareScale>('shared');
+  const sharedNs = useMemo(() => Math.max(spanWindowNs(aQ.data?.spans ?? []), spanWindowNs(bQ.data?.spans ?? [])), [aQ.data, bQ.data]);
+  const scaleNs = scale === 'shared' ? sharedNs : 0;
 
   if (!a) {
     return (
@@ -168,9 +180,15 @@ function Inner() {
                 alan flex satırı. "Aligned diff" sekmesi BİLEREK normal
                 akışta kalıyor: tablo uzadıkça sayfa kaydırır. */}
             {tab === 'split' && (
+              <div style={{ marginBottom: 10 }}>
+                <SegmentedControl<CompareScale> size="sm" aria-label={uiT('ui.m.compareScale')} value={scale} onChange={setScale}
+                  options={[{ value: 'shared', label: uiT('ui.m.scaleShared') }, { value: 'own', label: uiT('ui.m.scaleOwn') }]} />
+              </div>
+            )}
+            {tab === 'split' && (
               <div className="grid-2 tc-split" style={{ gap: 12 }}>
-                <TraceSide label="A" id={a} q={aQ} otherQ={bQ} svcColors={svcColors} />
-                <TraceSide label="B" id={b} q={bQ} otherQ={aQ} svcColors={svcColors} />
+                <TraceSide label="A" id={a} q={aQ} otherQ={bQ} svcColors={svcColors} scaleNs={scaleNs} />
+                <TraceSide label="B" id={b} q={bQ} otherQ={aQ} svcColors={svcColors} scaleNs={scaleNs} />
               </div>
             )}
 
@@ -185,7 +203,8 @@ function Inner() {
   );
 }
 
-function TraceSide({ label, id, q, otherQ, svcColors }: {
+function TraceSide({ label, id, q, otherQ, svcColors, scaleNs }: {
+  scaleNs: number;
   svcColors: ReadonlyMap<string, string>;
   label: 'A' | 'B';
   id: string;
@@ -195,12 +214,7 @@ function TraceSide({ label, id, q, otherQ, svcColors }: {
   const lang = useLang();
   const [selected, setSelected] = useState<string | null>(null);
   const spans: SpanRow[] = q.data?.spans ?? [];
-  const totalNs = useMemo(() => {
-    if (spans.length === 0) return 0;
-    const minT = Math.min(...spans.map(s => s.startTime));
-    const maxT = Math.max(...spans.map(s => s.endTime));
-    return maxT - minT;
-  }, [spans]);
+  const totalNs = useMemo(() => spanWindowNs(spans), [spans]);
 
   const critical = useMemo(() => {
     if (spans.length === 0) return null;
@@ -216,12 +230,7 @@ function TraceSide({ label, id, q, otherQ, svcColors }: {
   // queries have data. Positive (B − A) > 0 → B is slower (red);
   // < 0 → B faster (nötr --text2, v0.10.929 K5); 0 → identical.
   const otherSpans: SpanRow[] = otherQ.data?.spans ?? [];
-  const otherTotalNs = useMemo(() => {
-    if (otherSpans.length === 0) return 0;
-    const minT = Math.min(...otherSpans.map(s => s.startTime));
-    const maxT = Math.max(...otherSpans.map(s => s.endTime));
-    return maxT - minT;
-  }, [otherSpans]);
+  const otherTotalNs = useMemo(() => spanWindowNs(otherSpans), [otherSpans]);
   const deltaNs = label === 'B' && otherTotalNs > 0 ? totalNs - otherTotalNs : 0;
   const deltaColor = deltaNs > 0 ? 'var(--err)' : deltaNs < 0 ? 'var(--text2)' : 'var(--text3)';
 
@@ -271,7 +280,7 @@ function TraceSide({ label, id, q, otherQ, svcColors }: {
           (`flex: 1; min-height: 0`) ile GERÇEK yerleşimden geliyor. */}
       {q.data && spans.length > 0 && (
         <div className="tc-wf">
-          <TraceWaterfall spans={spans} selectedId={selected} onSelect={setSelected} svcColors={svcColors}
+          <TraceWaterfall spans={spans} selectedId={selected} onSelect={setSelected} svcColors={svcColors} scaleNs={scaleNs}
                           criticalPathIds={critical?.ids} />
         </div>
       )}

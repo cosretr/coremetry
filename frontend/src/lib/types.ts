@@ -2902,6 +2902,8 @@ export interface ClusterNodeRow {
 export interface NodePodUsage {
   namespace: string;
   pod: string;
+  /** Cluster pod listesiyle aynı eşleme; yok = eşlenemedi. */
+  service?: string;
   cpuCores: number | null;
   memBytes: number | null;
   cpuLimitCores: number | null;

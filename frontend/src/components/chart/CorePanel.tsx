@@ -27,7 +27,7 @@
 // DÖRT DURUM discriminated union: yükleniyor/boş/hata/kısmi. Spec: boş
 // durum NEDENİNİ ve sonraki adımı söyler; kısmi veri görsel işaretlenir.
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useEscLayer } from '@/lib/escLayer';
 import type uPlot from 'uplot';
 import {
@@ -79,6 +79,7 @@ import { fmtSmart, seriesCueDashes } from '@/lib/chartFmt';
 import { Spinner, Empty } from '@/components/Spinner';
 import { Button, MenuItem } from '@/components/ui';
 import type { PanelMenuAction } from '@/lib/chart/panelMenu';
+import { PANEL_GAP, fullscreenPlotHeight } from '@/lib/chart/fullscreenHeight';
 import { escapeHTML } from '@/lib/utils';
 import { t, useLang, type Lang } from '@/lib/i18n';
 
@@ -391,6 +392,8 @@ export interface CorePanelProps {
   /** İmleç kutusu yalnız Shift / Alt basılıyken ve bant üzerinde çıkar; seri başına imleç noktası
    *  çizilmez. Değerleri kart kendi başlığında yazar. Shift+tık sabitleme aynen çalışır. */
   quietTip?: boolean;
+  /** Başlıksız panelin (pano: ad çerçevede) yalnız tam ekranda yazılan adı; yoksa ariaLabel. */
+  fullscreenTitle?: string;
   /** Başlığın hemen sağı (bilgi simgesi). */
   titleExtra?: ReactNode;
   /** ⋯ menüsünün solundaki büyük değer. */
@@ -414,12 +417,12 @@ function fullNameOf(frame: { meta?: { custom?: Record<string, unknown> } } | und
 }
 
 export function CorePanel({
-  title, ariaLabel, data, height = 200, roles, colors, onZoom, onZoomReset, syncKey, logScale, zeroBase, storageKey, legendDefaultOpen,
+  title, ariaLabel, data, height: panelHeight = 200, roles, colors, onZoom, onZoomReset, syncKey, logScale, zeroBase, storageKey, legendDefaultOpen,
   thresholds, regions, queryText,
   defaultHidden, xRange, note, onExpandClick, exemplars, onExemplarClick, onRegionClick, regionClickHint,
   onBucketClick, bucketClickHint, hiddenNames, hideLegend, onCursorTime, dashed, viz = 'line',
   tipExtra, focusedLabel, menuExtra, onFocusChange, embedded, rightAxis, rightAxisLabel, fillBetween, plain, bridgeNullRuns,
-  widths, frontFirst, quietTip, titleExtra, headValue, subline, footer, onPlot,
+  widths, frontFirst, quietTip, fullscreenTitle, titleExtra, headValue, subline, footer, onPlot,
 }: CorePanelProps) {
   const lang = useLang();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -439,6 +442,13 @@ export function CorePanel({
   // taşıma yok, ESC ile çıkılır. Log toggle logScale prop'unu TOHUM alır.
   const [menuOpen, setMenuOpen] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  // Tam ekranda grafik, başlık / not / lejanttan kalan yüksekliği doldurur
+  // (ölçülür; lejant açılıp kapanınca yeniden). Normal boyda panelin kendi boyu.
+  const [fullHeight, setFullHeight] = useState(0);
+  const height = fullscreen && fullHeight > 0 ? fullHeight : panelHeight;
+  // Tam ekranda lejant açık gelir; düğmesi yalnız bu görünümü kapatır.
+  const [fullLegendOpen, setFullLegendOpen] = useState(true);
+  const toggleFullscreen = (on: boolean) => { setFullscreen(on); setFullLegendOpen(true); setFullHeight(0); };
   // v0.9.737 — tek-tık/tam-ekran ayrımı için basış konumu + bekleme.
   const clickRef = useRef<{ x: number; y: number } | null>(null);
   const clickTimerRef = useRef<number | null>(null);
@@ -472,7 +482,21 @@ export function CorePanel({
   // katmanlar: tam ekranken menüyü açan operatörün ilk Esc'i menüyü,
   // ikincisi tam ekranı kapatır (LIFO). Öncesinde ikisi de bağımsız
   // document dinleyicisiydi ve tek Esc İKİSİNİ birden kapatıyordu.
-  useEscLayer(fullscreen, () => setFullscreen(false));
+  useEscLayer(fullscreen, () => toggleFullscreen(false));
+  // Bağımlılık dizisi yok: tam ekranda her çizimde ölçer (aynı değer yeniden çizmez).
+  useLayoutEffect(() => {
+    if (!fullscreen) return;
+    const measure = () => {
+      const wrap = wrapRef.current;
+      const box = wrap?.parentElement;
+      if (!wrap || !box) return;
+      const rest = Array.from(box.children).filter(c => c !== wrap).map(c => (c as HTMLElement).offsetHeight);
+      setFullHeight(fullscreenPlotHeight(window.innerHeight, rest, panelHeight));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  });
 
   // v0.9.711 (self-review WCAG bulgusu, kendim doğruladım) — menü
   // klavye sözleşmesi: role=menu vaat edip ESC/dış-tık vermemek ekran
@@ -1330,6 +1354,8 @@ export function CorePanel({
     });
   };
 
+  const shownTitle = (title.trim() || (fullscreen ? fullscreenTitle || ariaLabel || '' : '')).trim();
+
   return (
     // v0.9.735 (operatör: "arka plan PatternFly'da gri kalıyor") — "panel"
     // sınıfı globals.css'te TANIMLI DEĞİLDİ; kök çıplak kalıp sayfa
@@ -1344,7 +1370,7 @@ export function CorePanel({
       role={ariaLabel ? 'group' : undefined}
       aria-label={ariaLabel || undefined}
       style={{
-        display: 'flex', flexDirection: 'column', gap: 6,
+        display: 'flex', flexDirection: 'column', gap: PANEL_GAP,
         // Tam ekran: CSS overlay. Route/DOM taşınmaz — uPlot instance'ı
         // yaşamaya devam eder, ResizeObserver genişliği kendisi yakalar.
         ...(fullscreen ? {
@@ -1356,7 +1382,7 @@ export function CorePanel({
         {/* v0.10.978 — boş/yalnız boşluk başlıkta <h3> HİÇ yok; satır
             (rozet + ⋯) olduğu gibi kalır. Boş h3 zaten 0 yükseklikti,
             yalnız gap'e bir öğe katıyordu — yerleşim kaymaz. */}
-        {title.trim() !== '' && <h3 style={{ margin: 0, fontSize: 12 }}>{title}</h3>}
+        {shownTitle !== '' && <h3 style={{ margin: 0, fontSize: 12 }}>{shownTitle}</h3>}
         {titleExtra}
         {data.state === 'ready' && data.partial && (
           <span className="badge b-warn" title={data.partial}>{t('mx.x.partial', lang)}</span>
@@ -1374,7 +1400,12 @@ export function CorePanel({
             gerekçesi). minWidth 150 → 188: Dashboard PanelMenu ve MetricPanel
             dropdown'larıyla aynı ölçü, ve devredilen etiketler daha uzun. */}
         {headValue}
-        <span ref={menuRef} style={{ marginLeft: headValue ? undefined : 'auto', position: 'relative' }}>
+        {fullscreen && (
+          <Button variant="secondary" size="xs" style={{ marginLeft: headValue ? undefined : 'auto' }}
+            // Düğme kaybolur: klavye odağı menü düğmesinde kalsın.
+            onClick={() => { toggleFullscreen(false); menuRef.current?.querySelector('button')?.focus(); }}>{t('mx.x.exitFull', lang)}</Button>
+        )}
+        <span ref={menuRef} style={{ marginLeft: headValue || fullscreen ? undefined : 'auto', position: 'relative' }}>
           <IconButton variant="secondary" size="xs"
             aria-label={t('mx.x.panelMenu', lang)} aria-haspopup="menu" aria-expanded={menuOpen}
             onClick={() => setMenuOpen(o => !o)} icon="⋯" />
@@ -1399,7 +1430,7 @@ export function CorePanel({
                   height: 1, background: 'var(--divider)', margin: '2px 0',
                 }} />
               )}
-              <MenuItem onClick={() => { setFullscreen(f => !f); setMenuOpen(false); }}>
+              <MenuItem onClick={() => { toggleFullscreen(!fullscreen); setMenuOpen(false); }}>
                 {fullscreen ? t('mx.x.exitFull', lang) : t('mx.x.full', lang)}
               </MenuItem>
               <MenuItem disabled={data.state !== 'ready'}
@@ -1560,7 +1591,7 @@ export function CorePanel({
 
       {data.state === 'ready' && aligned.names.length > 0 && !hideLegend && (!footer || fullscreen) && (
         <PanelLegend
-          count={aligned.names.length} open={legendOpen} onToggle={toggleLegend}
+          count={aligned.names.length} open={fullscreen ? fullLegendOpen : legendOpen} onToggle={fullscreen ? () => setFullLegendOpen(o => !o) : toggleLegend}
           stats={stats} vis={vis} onVisChange={setVis}
           focusName={focusName}
           onHover={(name, leaving) => setHoverName(n => (name !== null ? name : (n === leaving ? null : n)))}
