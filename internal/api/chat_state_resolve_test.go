@@ -427,7 +427,7 @@ func TestCompareCueKeepsWindowAndSteersBaseline(t *testing.T) {
 			t.Errorf("%q → taban %q set=%v inherit=%v rangeS=%d toMs=%d", q, out.CompareBaseline, out.WindowSet, out.InheritWindow, out.Next.RangeS, out.Next.WinToMs)
 		}
 	}
-	for _, q := range []string{"dün ne oldu", "geçen hafta deploy var mıydı", "önceki 6 saate göre arttı mı"} {
+	for _, q := range []string{"dün ne oldu", "geçen hafta deploy var mıydı"} {
 		if out := resolveQ(q, day); out.CompareBaseline != "" {
 			t.Errorf("%q kıyas deyişi sanıldı: %q", q, out.CompareBaseline)
 		}

@@ -159,6 +159,18 @@ func dropNavigationOps(raw string, m opMatch) opMatch {
 	return m
 }
 
+const messagingHealthTool = "get_messaging_health"
+
+// messagingFleetAsk — SAF: "kuyruklarda sorun var mı", "topic'ler nasıl": tek
+// kuyruk adı olmadan kuyrukların durumu. Problem aracı kuyrukları ölçmez.
+func messagingFleetAsk(q string) bool {
+	low := normalizeGuidedMsg(q)
+	toks := guidedTokens(low)
+	// Çoğul "kuyruklar" mesajlaşmadır; tekil "kuyruk" iş listesi de olabilir (hasMessagingSignal).
+	return (hasMessagingSignal(toks) || tokenHasPrefix(toks, "kuyruklar")) && (hasHealthSignal(toks) || hasErrorSignal(toks) || hasProblemSignal(toks) || hasLatencyAsk(low)) &&
+		!hasHowToShape(toks) && !hasLogSignal(toks) && !namesIdentifier(q) && extractTraceID(low) == ""
+}
+
 var externalSubjectRe = regexp.MustCompile(`(^|\s)(dış|harici|external|third.?party|üçüncü parti)\s+(\S+\s+)?(servis|sistem|host|api|hedef|bağımlılık|çağrı|service|system|dependenc|call)`)
 
 // externalHostsAsk — SAF: "dış servislerden hata dönen var mı", "en yavaş dış
@@ -220,7 +232,12 @@ type subjectPrefetchIn struct {
 	// PageService — servis sayfasının servisi; soru ve konuşma servis vermediyse.
 	PageService string
 	RangeS      int64 // ekranın / konuşmanın penceresi (0 = bilinmiyor)
-	Offered     func(tool string) bool
+	// Baseline — sorudaki göreli kıyasın tabanı (chat_compare_ask.go; "" = yok).
+	Baseline string
+	// Operation — konuşmanın operasyonu: devam kıyası servise genişletilmez.
+	Operation string
+	Focus     *chatFocus // taşınan özne (chat_focus.go)
+	Offered   func(tool string) bool
 }
 
 // subjectPrefetchPlan — SAF: koşulacak tek çağrı (ok=false → koşmaz).
@@ -244,6 +261,14 @@ func subjectPrefetchPlan(in subjectPrefetchIn) (tool string, args json.RawMessag
 	switch {
 	case in.Topic != "":
 		tool, v = mcptools.MessagingFlowName, map[string]any{"topic": in.Topic, "range_s": rangeS}
+	case in.Service == "" && focusAsked(in.Question, in.Focus):
+		var a map[string]any
+		if tool, a = focusCall(in.Focus, rangeS); a == nil {
+			return "", nil, false
+		}
+		v = a
+	case in.Service == "" && messagingFleetAsk(in.Question):
+		tool, v = messagingHealthTool, map[string]any{"range_s": rangeS}
 	case externalHostsAsk(in.Question):
 		a := map[string]any{"view": "outbound", "range_s": rangeS}
 		if in.Service != "" && dbNameInText(in.Question, in.Service) {
@@ -252,6 +277,9 @@ func subjectPrefetchPlan(in subjectPrefetchIn) (tool string, args json.RawMessag
 		tool, v = mcptools.LFDependenciesName, a
 	case service != "" && serviceSlowAsk(in.Question, service) && !scopeWiderThanPage(in.Question) && !productSlowAsk(in.Question):
 		tool, v = mcptools.LFProblemsName, mcptools.LFProblemsArgs{Service: service, View: "root_cause", RangeS: int(rangeS)}
+	case in.Baseline != "" && (in.Operation == "" || dbNameInText(in.Question, service)) && compareServiceAsk(in.Question, service):
+		// Pencereyi çözücü seçti (compareTurnWindow); "dün bu saatlerde"nin "saat"i süre değildir.
+		tool, v = mcptools.LFCompareWindowsName, mcptools.LFCompareWindowsArgs{Service: service, Baseline: in.Baseline, RangeS: int(compareWindowS(in.Baseline, in.RangeS))}
 	default:
 		return "", nil, false
 	}

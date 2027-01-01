@@ -131,7 +131,7 @@ type stateResolveOut struct {
 	// CompareBaseline — QA 2026-12-20: soru kendisi bir kıyas ("dün bu
 	// saatlerde", "geçen hafta bu zaman", "dünküyle kıyasla"); pencere
 	// KAYDIRILMAZ, compare_windows'un baseline'ı buradan gelir
-	// ("yesterday" | "last_week"; "" = kıyas deyişi yok).
+	// (compareAskBaseline; "" = kıyas deyişi yok).
 	CompareBaseline string
 }
 
@@ -184,7 +184,10 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 	// kaydırıyor, model de üstüne compare_windows(baseline=last_week) çağırıyordu
 	// → 11/12–12/12 ile 18/12–19/12 kıyaslandı. Kıyas deyişi pencereyi
 	// kaydırmaz; bugünkü pencere kalır, kıyasın tabanı deyişten gelir.
-	out.CompareBaseline = compareCueBaseline(wNorm, wToks)
+	out.CompareBaseline = compareAskBaseline(wNorm, wToks, in.Now, in.Loc)
+	if out.CompareBaseline != "" {
+		w, ok = compareTurnWindow(out.CompareBaseline, wNorm, prev, in.Now, in.Loc)
+	}
 	if in.ArgFill && out.CompareBaseline == "" {
 		w, ok = relativeDayWindow(wToks, in.Now, in.Loc)
 	}
@@ -204,6 +207,7 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 			out.Next.Operation, out.Next.Trace = "", "" // eski servisin öznesi yeni servise taşınmaz
 		}
 		if svcs[0] != prev.Service {
+			out.Next = withoutFocus(out.Next)
 			out.Next.Filters = nil // v0.10.2356 — süzgeçler eski servise aitti
 		}
 		out.Next.Service = svcs[0]
@@ -215,6 +219,7 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 	} else if svc, a := aliasStateService(in.Question, in.Services, in.Aliases); a != nil {
 		if svc != prev.Service {
 			out.Next.Operation, out.Next.Trace = "", ""
+			out.Next = withoutFocus(out.Next)
 		}
 		out.Next.Service, out.Next.Services = svc, nil
 		out.ServiceSet, out.Alias = true, a

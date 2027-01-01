@@ -280,6 +280,13 @@ func applyScreenContext(tool string, args json.RawMessage, schema map[string]any
 		m["baseline"] = sc.CompareBaseline
 		changed = true
 	}
+	if sc.CompareBaseline != "" && tool == mcptools.LFCompareWindowsName && has("range_s") && sc.RangeS > 0 {
+		// Kıyasın penceresini de sunucu seçer (ön okumayla aynı pencere).
+		if want := float64(compareWindowS(sc.CompareBaseline, sc.RangeS)); m["range_s"] != want {
+			m["range_s"] = want
+			changed = true
+		}
+	}
 
 	if searchSlotTools[tool] && !hasTrace && injectSearchSlots(m, has, tool, sc) {
 		changed = true

@@ -209,7 +209,7 @@ func nextLoopOpen(cur, tool, href string) string {
 // çıktısı" ölü metin kalıyordu. href sunucunun kendi buildLink çıktısı; sınır
 // yine de aynı: yalnız kök-göreli, protokol-göreli (// ya da /\) asla. Saf.
 func buildLinkResultLink(tool, content string) (guidedAnswerLink, bool) {
-	if tool == "product_guide" {
+	if tool == "product_guide" || tool == "search_knowledge" { // boş belge araması yol tarifini taşır
 		return guideResultLink(content)
 	}
 	if tool != "build_link" {

@@ -2999,6 +2999,11 @@ func guidedTraceFilter(service, env string, from, to time.Time) chstore.TraceFil
 func (s *Server) guidedRootCauseBundle(ctx context.Context, emit func(string, any), service, env string, from, to time.Time, rangeS int64, slowAsk, errAsk bool) (string, string, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "SORU ŞEKLİ: nedensellik — %q servisinde NE OLDU değil NEDEN OLDU sorusu.\n\n", service)
+	// 2027-01-02 — v2 "neden yavaş": süre nerede geçti, kanıtın başında (chat_service_slow.go).
+	slowFirst := cosreV2Marked(ctx) && serviceSlowAsk(stateTurnFrom(ctx).askedText(), service)
+	if slowFirst {
+		b.WriteString(s.slowServiceEvidence(ctx, emit, service, env, from, to) + "\n")
+	}
 
 	// v0.10.808 (dış skill denetimi V4 — Honeycomb: oryantasyon SLO'yla
 	// başlar): hedef/bütçe/tükenme, problemlerden ÖNCE.
@@ -3017,7 +3022,7 @@ func (s *Server) guidedRootCauseBundle(ctx context.Context, emit func(string, an
 			renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(to), probTotal), nil)
 		nRC := emitGuidedStep(emit, "root_cause_hypotheses", "")
 		probs = s.store.EnrichProblemsWithRootCause(ctx, probs)
-		blk := renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(to), probTotal)
+		blk := renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(to), probTotal, s.problemNotes(ctx, probs, evidenceAsOf(to)))
 		emitGuidedStepResult(emit, nRC, "root_cause_hypotheses", blk, nil)
 		b.WriteString(blk)
 		// v0.10.1287 (AI SRE Faz 1b) — problemin kayıtlı AI SRE araştırması:
@@ -3055,7 +3060,9 @@ func (s *Server) guidedRootCauseBundle(ctx context.Context, emit func(string, an
 	// v0.10.992 (dış skill denetimi V1) — BubbleUp: sorun hangi rota / pod /
 	// sürümde yoğunlaşıyor. RED'den hemen sonra: "ne değişti"nin ardından
 	// "nerede". Ortam süzgeci uygulanmaz (RED notu gibi, tüm ortamlar).
-	s.guidedBubbleUpStep(ctx, emit, &b, service, probs, cx, to)
+	if !slowFirst { // hatalı span dağılımı yavaşlığın nedeni diye sunuluyordu
+		s.guidedBubbleUpStep(ctx, emit, &b, service, probs, cx, to)
+	}
 	if errAsk {
 		s.guidedRootCauseErrorStep(ctx, emit, &b, service, env, from, to)
 	}
@@ -3102,7 +3109,7 @@ func (s *Server) guidedRootCauseBundle(ctx context.Context, emit func(string, an
 	// trace'lerin logları; yalnız p99 tabana göre yükseldiyse ya da soru
 	// yavaşlık/timeout soruyorsa (chat_trace_drill.go).
 	drilled := false
-	if rootCauseWantsTraceDrill(cx.Current, cx.Baseline, cx.curErr, slowAsk) {
+	if !slowFirst && rootCauseWantsTraceDrill(cx.Current, cx.Baseline, cx.curErr, slowAsk) {
 		// v0.10.2136 — karar 3: v2'de kırılım (ham span) en çok son 24 sa; RED yukarıda tam pencere.
 		drillS := drillWindowS(rangeS, cosreV2Marked(ctx))
 		drillFrom := from
@@ -3124,6 +3131,9 @@ func (s *Server) guidedRootCauseBundle(ctx context.Context, emit func(string, an
 	b.WriteString(rootCauseNarrationRuleTR)
 
 	src := fmt.Sprintf("SLO durumu + kök-neden hipotezi + açık problemler + servis RED değişimi + ayrışan boyutlar (BubbleUp) + deploy geçmişi + pencere değişiklikleri (rollout) + log desenleri (son %s)", fmtAgoTR(rangeS))
+	if slowFirst { // bu dalda BubbleUp okunmadı
+		src = strings.Replace(src, "ayrışan boyutlar (BubbleUp)", "en yavaş istekler + veritabanı özeti", 1)
+	}
 	if errAsk {
 		src += " + hata dağılımı (hatalı operasyonlar, teknik hatalar, aşağı hedefler)"
 	}
@@ -3178,7 +3188,7 @@ func (s *Server) guidedProblemsRead(ctx context.Context, emit func(string, any),
 		renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(asOf), probTotal), nil)
 	nRC := emitGuidedStep(emit, "root_cause_hypotheses", "")
 	probs = s.store.EnrichProblemsWithRootCause(ctx, probs)
-	evidence := renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(asOf), probTotal)
+	evidence := renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(asOf), probTotal, s.problemNotes(ctx, probs, evidenceAsOf(asOf)))
 	emitGuidedStepResult(emit, nRC, "root_cause_hypotheses", evidence, nil)
 	src := "açık problemler + triage önceliği + kök-neden hipotezleri (canlı)"
 	if env != "" {
@@ -3451,7 +3461,7 @@ func (s *Server) guidedOperationHealthBundle(ctx context.Context, emit func(stri
 			b.WriteString("Servis düzeyinde açık problem yok.\n")
 		} else {
 			b.WriteString("Servis düzeyinde açık problemler (operasyon-özel değil):\n")
-			b.WriteString(renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(to), probTotal))
+			b.WriteString(renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(to), probTotal, s.problemNotes(ctx, probs, evidenceAsOf(to))))
 		}
 		emitGuidedStepResult(emit, nProb, "list_problems", guidedStepSegment(&b, atProb), nil)
 	} else {
@@ -4648,7 +4658,7 @@ func guidedScopeTR(service, env string) string {
 	return ", " + strings.Join(parts, ", ")
 }
 
-func renderProblemsEvidenceTR(probs []chstore.Problem, service, env string, now time.Time, total problemsTotal) string {
+func renderProblemsEvidenceTR(probs []chstore.Problem, service, env string, now time.Time, total problemsTotal, notes ...map[string]string) string {
 	scope := ""
 	if sc := guidedScopeTR(service, env); sc != "" {
 		scope = " (" + sc[2:] + ")" // strip the leading ", " — header form
@@ -4708,6 +4718,11 @@ func renderProblemsEvidenceTR(probs []chstore.Problem, service, env string, now 
 		}
 		if r := priorityReasonTR(p); r != "" {
 			fmt.Fprintf(&b, " | öncelik nedeni: %s", r)
+		}
+		for _, n := range notes { // v2: sahibi takım, monitörün son sonucu (chat_problem_notes.go)
+			if n[p.ID] != "" {
+				b.WriteString(" | " + n[p.ID])
+			}
 		}
 		b.WriteString("\n")
 	}
@@ -5150,6 +5165,9 @@ func (s *Server) guidedWindowCompareBundle(ctx context.Context, emit func(string
 		emitGuidedStepResult(emit, n, "service_red", fmt.Sprintf("pencere %d: %d span", i+1, red.Spans), nil)
 	}
 	ev, src := windowCompareEvidenceTR(route.Service, route.Env, scoped, route.Windows, reds, loc)
+	if cosreV2Marked(ctx) {
+		ev = compareSummaryTR(route.Service, route.Windows, reds, loc) + ev
+	}
 	return ev, src, nil
 }
 

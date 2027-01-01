@@ -113,6 +113,13 @@ type ChatContext struct {
 	// başta, ≤ verifyGroundedMax). Sonraki turda aynı değer yeniden yazılınca
 	// "bu turun verisinde bulunamadı" işareti almaz. İstemciye yansımaz.
 	Grounded []string `json:"grounded,omitempty"`
+	// Focus / TraceErr — servis dışındaki özne ve okunan trace'in hata kaynağı
+	// (chat_focus.go).
+	Focus    *chatFocus `json:"focus,omitempty"`
+	TraceErr string     `json:"traceErr,omitempty"`
+	// Read — son veri okuyan turun ölçümleri (chat_read_values.go). İstemciye
+	// yansımaz; yankıdan kurulan durumda kanıt sayılmaz (noteState).
+	Read []string `json:"read,omitempty"`
 	// Corrections — v0.10.2334 (G, chat_state_correction.go): bu konuşmanın
 	// varlık düzeltmeleri (≤5); aynı deyim konuşmada doğrudan yeni varlığa
 	// çözülür, öneri kartı bir kez çıkar. Yalnız v2 + durum açıkken yazılır.

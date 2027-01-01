@@ -276,16 +276,21 @@ func lfPlanCompareWindows(a mcptools.LFCompareWindowsArgs) (lfCall, error) {
 	if err != nil {
 		return lfCall{}, err
 	}
-	base, err := lfPick("baseline", a.Baseline, "previous", mcptools.LFBaselines)
-	if err != nil {
-		return lfCall{}, err
+	base := strings.TrimSpace(a.Baseline)
+	if _, ok := compareShift(base); !ok { // serbest kaymayı yalnız sunucu yazar (chat_compare_ask.go)
+		if base, err = lfPick("baseline", a.Baseline, "previous", mcptools.LFBaselines); err != nil {
+			return lfCall{}, err
+		}
 	}
 	c := lfCall{View: base, RangeS: int64(mcptools.LFRangeS(a.RangeS)), Route: guidedRoute{Service: svc, Env: strings.TrimSpace(a.Env)}}
 	if base == "deploy" {
 		c.Route.Intent = guidedDeployImpact
 		return c, nil
 	}
-	c.Route.Intent, c.Baseline = guidedWindowCompare, base
+	c.Route.Intent, c.Baseline, c.RangeS = guidedWindowCompare, base, compareWindowS(base, c.RangeS)
+	if _, ok := compareShift(base); ok {
+		c.View = "earlier"
+	}
 	return c, nil
 }
 
@@ -347,6 +352,9 @@ func lfBaselineShift(baseline string, rangeS int64) time.Duration {
 		return 24 * time.Hour
 	case "last_week":
 		return 7 * 24 * time.Hour
+	}
+	if d, ok := compareShift(baseline); ok {
+		return d
 	}
 	return time.Duration(rangeS) * time.Second
 }
@@ -755,6 +763,10 @@ func (s *Server) lfRun(ctx context.Context, c lfCall) (any, error) {
 		route = rankScopeRoute(route, p.Scope, p.FleetAsked)
 	}
 	route.RedOnly = route.RedOnly || lfHealthRedOnly(v2LoopPlanFrom(ctx), c.Tool, route.Intent) // qa5 — tek ölçü sorusu
+	var nearNote string
+	if c.Tool == mcptools.LFServiceHealthName && route.Service != "" && len(route.Family) == 0 {
+		route.Service, nearNote = nearService(route.Service, s.guidedServiceNames(ctx)) // chat_near_service.go
+	}
 	if c.Baseline != "" {
 		route.Windows = lfCompareWindows(c.Baseline, from, to, c.RangeS, loc)
 	}
@@ -816,6 +828,9 @@ func (s *Server) lfRun(ctx context.Context, c lfCall) (any, error) {
 		res.Note = lfTelemetryNoneNote
 	case res.Evidence == "" && res.Ask == "" && res.Note == "":
 		res.Note = lfEmptyEvidenceNote
+	}
+	if nearNote != "" {
+		res.Note = strings.TrimSpace(nearNote + " " + res.Note)
 	}
 	if c.Tool == mcptools.LFProblemsName && c.View == "open" {
 		// Açık problemler anlık listedir; pencere yazılınca model "son 1 saatte

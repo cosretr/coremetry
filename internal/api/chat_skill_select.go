@@ -223,7 +223,7 @@ func rankChatSkillsWith(in skillSelectIn, slotCues map[string][]string) []string
 	if in.ExcFollowUp {
 		add(mcptools.SkillProblems) // "kodda nereden geliyor", "stack trace'ini göster": istisna araçları sunulmalı
 	}
-	if in.MsgTopic {
+	if in.MsgTopic || messagingFleetAsk(in.Question) {
 		add(mcptools.SkillTopology)
 	}
 	intent := in.Intent

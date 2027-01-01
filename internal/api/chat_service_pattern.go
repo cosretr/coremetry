@@ -560,6 +560,7 @@ func (st *chatContextState) noteServiceSet(set *chatServiceSet) {
 	next.ServiceSet = set
 	if set != nil {
 		next.Service, next.Services, next.Operation, next.Trace = "", nil, "", ""
+		next = withoutFocus(next)
 	}
 	if !chatContextEqual(st.ctx, next) {
 		st.ctx, st.dirty = next, true

@@ -1754,7 +1754,9 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	} else {
 		conv = s.applyRedirect(ctx, emit, apCont.rd, conv, exchangeID) // v0.10.2368 — I2 (nil → aynen)
 	}
-	if lf.On { // 2026-12-20 — hata mesajı ön-getirmesi: "X var mı" / "ne zamandan beri" (chat_error_message_prefetch.go)
+	var readIn subjectPrefetchIn // soru planının girdisi; araçsız ikinci cevapta sunucu aynı girdiyle okur
+	if lf.On {                   // 2026-12-20 — hata mesajı ön-getirmesi: "X var mı" / "ne zamandan beri" (chat_error_message_prefetch.go)
+		ctx = mcptools.WithChatReads(ctx) // boş belge araması → yol tarifi, kuyruk problemleri (mcptools/chat_reads.go)
 		emIn := errMsgPrefetchIn{LoopFirst: true, Offered: byName[mcptools.LFTopErrorsName] != nil, Question: lastUserText(req.Messages),
 			Blocked: dm.On || ct.On || dm.problemScope || prRec != nil || isTraceFollowUp || req.Context.Explain != "" || req.Context.Subject != "" || req.Context.ExplainAsk != nil || opPre != nil || guidedEsc != nil}
 		dbIn := dbHealthPrefetchIn{Offered: byName[dbHealthToolName] != nil, Blocked: emIn.Blocked, Question: emIn.Question, RangeS: req.Context.RangeS} // 2027-01-01 — tek veritabanının hatası (chat_db_health_prefetch.go)
@@ -1773,14 +1775,15 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 				subjSvc = n
 			}
 		}
+		readIn = subjectPrefetchIn{Blocked: emIn.Blocked, Question: emIn.Question, Topic: stt.topicAsked(), Service: subjSvc, PageService: toolScope.Service, RangeS: toolScope.RangeS,
+			Baseline: toolScope.CompareBaseline, Operation: toolScope.StateOperation, Focus: stt.focus(), Offered: func(n string) bool { return byName[n] != nil }}
 		if dr := s.runDBHealthPrefetch(ctx, emit, exec, dbIn, conv); dr.ran {
 			conv, calledTools, callsLeft = dr.conv, append(calledTools, dr.tools...), callsLeft-1
 			executedN, skippedN = executedN+dr.executed, skippedN+dr.skipped
 			if dr.hasLink {
 				loopLinks = mergeToolLinks(loopLinks, dr.link)
 			}
-		} else if sr := s.runSubjectPrefetch(ctx, emit, exec, subjectPrefetchIn{Blocked: emIn.Blocked, Question: emIn.Question, Topic: stt.topicAsked(),
-			Service: subjSvc, PageService: toolScope.Service, RangeS: toolScope.RangeS, Offered: func(n string) bool { return byName[n] != nil }}, conv); sr.ran { // 2027-01-01 — chat_subject_prefetch.go
+		} else if sr := s.runSubjectPrefetch(ctx, emit, exec, readIn, conv); sr.ran { // 2027-01-01 — chat_subject_prefetch.go
 			conv, calledTools, callsLeft = sr.conv, append(calledTools, sr.tools...), callsLeft-1
 			executedN, skippedN = executedN+sr.executed, skippedN+sr.skipped
 			if sr.hasLink {
@@ -1889,9 +1892,26 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 				honest = ""
 			}
 			reread.restoreUnusable(dctx, &turn)
-			if msgs := reread.next(ctx, ungroundedIn{Turn: turn, Tools: append(opPre.seededTools(), calledTools...), Round: round, Max: maxRounds, CallsLeft: callsLeft,
+			unread := ungroundedIn{Turn: turn, Tools: append(opPre.seededTools(), calledTools...), Round: round, Max: maxRounds, CallsLeft: callsLeft,
 				HasSpecs: len(specs) > 0, CodeTurn: ct.On, ApprovalRun: apCont.on,
-				FollowUp: lf.On && chatUserTurns(req.Messages) > 1, Question: lastUserText(req.Messages)}); msgs != nil { // QA 2026-12-19 — araçsız devam cevabı (döngü-önce)
+				FollowUp: lf.On && chatUserTurns(req.Messages) > 1, Question: lastUserText(req.Messages)} // QA 2026-12-19 — araçsız devam cevabı (döngü-önce)
+			if lf.On && reread.stillUnread(ctx, unread) { // ikinci cevap da okumadı: sunucu okur (chat_unread_fallback.go)
+				reread.serve()
+				if tool, args, ok := unreadFallbackCall(readIn, cst.ctx); ok {
+					emit("step", map[string]string{"label": chatServerReadLabel})
+					emit("delta", chatDeltaPayload(copilot.TextDelta{Reset: true}))
+					if ur := s.runSeededLoopCall(ctx, emit, exec, tool, unreadSeedCallID, args, conv, func(string) bool { return true }); len(ur.tools) > 0 {
+						conv, calledTools, callsLeft = ur.conv, append(calledTools, ur.tools...), callsLeft-1
+						executedN, skippedN = executedN+ur.executed, skippedN+ur.skipped
+						if ur.hasLink {
+							loopLinks = mergeToolLinks(loopLinks, ur.link)
+						}
+						continue
+					}
+				}
+				honest = unreadAnswerTR(stt.addressSiz())
+			}
+			if msgs := reread.next(ctx, unread); msgs != nil {
 				conv = append(conv, msgs...)
 				emit("step", map[string]string{"label": chatUngroundedRetryLabel})
 				emit("delta", chatDeltaPayload(copilot.TextDelta{Reset: true}))
@@ -1913,9 +1933,9 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			}
 			// v0.10.2331 — B: sınıf tavanı dolduysa son tam cümlede biter (üslup kapalıyken aynen).
 			answerText = answerEndClean(ctx, answerText)
-			answerText = subj.ensureNamed(v2Plan != nil && honest == "", lastUserText(req.Messages), answerText)                                            // v0.10.2580 — cevap çözülmüş servisi anar (sunucunun dürüst cümlesine değil)
-			xch.verify.noteLoopAnswer(answerText, conv)                                                                                                     // v0.10.2327 — gölge: yalnız kayıt
-			srcNote, srcStep := splitSourceNoteV2(loopSourceNoteTR(fuHadExplain, opPre.seededTools(), calledTools, executedN+skippedN), cosreV2Marked(ctx)) // v0.10.2213
+			answerText = subj.ensureNamed(v2Plan != nil && honest == "" && !subj.known(toolScope.Service, req.Messages), lastUserText(req.Messages), plainShortAnswer(ctx, answerText)) // v0.10.2580 — cevap çözülmüş servisi anar (sunucunun dürüst cümlesine değil)
+			xch.verify.noteLoopAnswer(answerText, conv)                                                                                                                                 // v0.10.2327 — gölge: yalnız kayıt
+			srcNote, srcStep := splitSourceNoteV2(loopSourceNoteTR(fuHadExplain, opPre.seededTools(), calledTools, executedN+skippedN), cosreV2Marked(ctx))                             // v0.10.2213
 			if srcStep != "" {
 				emit("step", map[string]string{"label": srcStep}) // araçsız etiket adımı (pencere çıpası emsali)
 			}
@@ -2405,9 +2425,9 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 				}
 				// v0.10.2331 — B: sınıf tavanı (üslup kapalıyken aynen).
 				answerText = answerEndClean(ctx, answerText)
-				answerText = subj.ensureNamed(v2Plan != nil && modelText, lastUserText(req.Messages), answerText)                                               // v0.10.2580
-				xch.verify.noteLoopAnswer(answerText, conv)                                                                                                     // v0.10.2327
-				srcNote, srcStep := splitSourceNoteV2(loopSourceNoteTR(fuHadExplain, opPre.seededTools(), calledTools, executedN+skippedN), cosreV2Marked(ctx)) // v0.10.2213
+				answerText = subj.ensureNamed(v2Plan != nil && modelText && !subj.known(toolScope.Service, req.Messages), lastUserText(req.Messages), plainShortAnswer(ctx, answerText)) // v0.10.2580
+				xch.verify.noteLoopAnswer(answerText, conv)                                                                                                                              // v0.10.2327
+				srcNote, srcStep := splitSourceNoteV2(loopSourceNoteTR(fuHadExplain, opPre.seededTools(), calledTools, executedN+skippedN), cosreV2Marked(ctx))                          // v0.10.2213
 				if srcStep != "" {
 					emit("step", map[string]string{"label": srcStep})
 				}

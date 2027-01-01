@@ -224,6 +224,12 @@ func (v *answerVerifyTurn) noteState(st *chatContextState) {
 	if len(c.Grounded) > 0 { // QA 2026-12-19 — önceki turların doğrulanmış değerleri (answer_verify_carry.go)
 		v.addText(strings.Join(c.Grounded, "\n"))
 	}
+	if l := focusLineTR(c.Focus, time.UTC); l != "" || c.TraceErr != "" {
+		v.addText(l + "\n" + c.TraceErr)
+	}
+	if len(c.Read) > 0 {
+		v.addText(strings.Join(c.Read, "\n"))
+	}
 	if c.RangeS > 0 && c.WinToMs > 0 {
 		to := time.UnixMilli(c.WinToMs)
 		v.addWindow(to.Add(-time.Duration(c.RangeS)*time.Second), to, c.RangeS)

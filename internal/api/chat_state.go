@@ -177,6 +177,7 @@ type chatStateTurn struct {
 	svcNames []string
 	loc      *time.Location
 	facts    []chatFact
+	read     []string // okunan ölçümler (chat_read_values.go)
 	offer    *chatOffer
 	answered bool
 	// otherSource — cevap konuşmanın dışında bir kaynağa dayandı (araç adımı ya
@@ -239,6 +240,22 @@ func (t *chatStateTurn) topicAsked() string {
 		return ""
 	}
 	return t.msgTopic
+}
+
+// focus — konuşmanın servis dışındaki öznesi (nil-güvenli).
+func (t *chatStateTurn) focus() *chatFocus {
+	if t == nil || t.st == nil {
+		return nil
+	}
+	return t.st.ctx.Focus
+}
+
+// askedText — turun kullanıcı metni (nil-güvenli).
+func (t *chatStateTurn) askedText() string {
+	if t == nil {
+		return ""
+	}
+	return t.question
 }
 
 // setTailSource — v0.10.2550: sunucu ekinin kaynağı (nil-güvenli).
@@ -514,6 +531,7 @@ func (t *chatStateTurn) noteTool(name string, args json.RawMessage, content stri
 		c.RangeS = int64(f)
 		c.WinLabel = fmtRangeTR(c.RangeS)
 	}
+	c = noteFocus(c, name, m, content, t.svcNames)
 	c = noteSearchTool(c, name, m, content) // v0.10.2356 — S2
 	if svc, rows := exceptionSampleRows(name, content); svc != "" {
 		// Okunan istisna grubunun servisi ve trace'leri sonraki tura taşınır.
@@ -525,6 +543,7 @@ func (t *chatStateTurn) noteTool(name string, args json.RawMessage, content stri
 	if !chatContextEqual(t.st.ctx, c) {
 		t.st.ctx, t.st.dirty = c, true
 	}
+	t.read = readValuesOf(t.read, content)
 	scope := strings.Trim(argStr(m, "service")+" "+concreteEnv(argStr(m, "env")), " ")
 	for _, f := range ledgerFacts(name, scope, stateWindowLabel(c, t.loc), content) {
 		if len(t.facts) >= chatLedgerMax {
@@ -746,7 +765,10 @@ func (t *chatStateTurn) finalize() {
 	if len(c.Ledger) == 0 {
 		c.Ledger = nil
 	}
-	c.Grounded = carryGrounded(t.verify.groundedValues(), c.Grounded)           // QA 2026-12-19 — doğrulanmış değerler sonraki turun kanıtı
+	c.Grounded = carryGrounded(t.verify.groundedValues(), c.Grounded) // QA 2026-12-19 — doğrulanmış değerler sonraki turun kanıtı
+	if len(t.read) > 0 {
+		c.Read = t.read // okumayan tur ("teşekkürler") öncekinin kanıtını silmez
+	}
 	c.Rows, c.Steps, c.Picked = finalRows(c.Rows, t.rows, t.picked), t.steps, 0 // v0.10.2472
 	if len(t.rows) == 0 && t.picked > 0 {
 		c.Picked = t.picked
@@ -792,6 +814,12 @@ func chatStateLineTR(c ChatContext, loc *time.Location) string {
 	}
 	if c.Problem != "" {
 		lines = append(lines, "- problem: "+c.Problem)
+	}
+	if l := focusLineTR(c.Focus, loc); l != "" {
+		lines = append(lines, l)
+	}
+	if c.TraceErr != "" {
+		lines = append(lines, "- okunan trace: "+c.TraceErr)
 	}
 	if c.ClientIP != "" { // v0.10.2356 — S2
 		lines = append(lines, "- istemci IP: "+c.ClientIP)
@@ -880,7 +908,7 @@ func chatStateIntentLine(c ChatContext, loc *time.Location) string {
 // stateHasSubject — karar 14: durumda özne (servis, trace, operasyon,
 // problem) var mı.
 func stateHasSubject(c ChatContext) bool {
-	return c.Service != "" || c.Trace != "" || c.Operation != "" || c.Problem != ""
+	return c.Service != "" || c.Trace != "" || c.Operation != "" || c.Problem != "" || c.Focus != nil
 }
 
 // ── istemci yankısı (Redis yok, karar 2) ───────────────────────────────────
@@ -1038,6 +1066,7 @@ func applyStatePatch(c ChatContext, p chatStatePatch, svcs, envs []string, now t
 		switch f {
 		case "service":
 			c.Service, c.Services, c.Operation, c.Trace = "", nil, "", ""
+			c = withoutFocus(c)
 		case "env":
 			c.Env = ""
 		case "window":
@@ -1055,6 +1084,7 @@ func applyStatePatch(c ChatContext, p chatStatePatch, svcs, envs []string, now t
 		}
 		if v != c.Service {
 			c.Operation, c.Trace = "", ""
+			c = withoutFocus(c)
 		}
 		c.Service, c.Services = v, nil
 	}
@@ -1095,6 +1125,7 @@ func (t *chatStateTurn) noteCorrection(res *stateResolveOut, prev ChatContext, m
 		case !res.ServiceSet:
 			res.InheritService = false
 			res.Next.Service, res.Next.Services, res.Next.Operation, res.Next.Trace = "", nil, "", ""
+			res.Next = withoutFocus(res.Next)
 			t.corr = &chatCorrection{Phrase: phrase, Wrong: prev.Service}
 		}
 		if t.corr != nil {

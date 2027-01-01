@@ -53,6 +53,8 @@ var ungroundedNoReadTools = map[string]bool{"render_chart": true, "build_link": 
 type ungroundedRetry struct {
 	used  bool
 	draft *copilot.ChatTurn
+	// served — ikinci deneme de okumadı, sunucu kendisi okudu (chat_unread_fallback.go).
+	served bool
 }
 
 // ungroundedIn — kararın girdisi.
@@ -73,32 +75,42 @@ type ungroundedIn struct {
 // next — cevap turu ek tur gerektiriyorsa konuşmaya eklenecek iki mesaj
 // (taslak + düzeltme notu); nil = cevap teslim edilir.
 func (u *ungroundedRetry) next(ctx context.Context, in ungroundedIn) []copilot.ChatMessage {
-	text := strings.TrimSpace(in.Turn.Text)
-	if u.used || text == "" || in.Turn.Degenerated || in.Turn.Truncated() || !in.HasSpecs || in.CodeTurn || in.ApprovalRun ||
-		in.Round+1 >= in.Max || in.CallsLeft <= 0 || !verifyEnforceOn(ctx) || !ungroundedSubject(ctx) {
+	if u.used {
 		return nil
 	}
-	for _, t := range in.Tools {
-		if !ungroundedNoReadTools[t] {
-			return nil
-		}
-	}
-	if dl, ok := ctx.Deadline(); ctx.Err() != nil || (ok && time.Until(dl) < ungroundedMinTime) {
-		return nil
-	}
-	var note string
-	if toks := verifyTurnFrom(ctx).ungroundedValues(text); len(toks) >= ungroundedMinClaims {
-		note = copilot.ChatUngroundedValuesNote(toks)
-	} else if st := chatContextFromCtx(ctx); st != nil && noToolTelemetryAnswer(in.FollowUp, len(in.Tools), in.Question, st.ctx, text) {
-		note = copilot.ChatNoToolReadNote() // QA 2026-12-19 — rakamsız iddia ya da yer tutucu
-	}
+	note := unreadNote(ctx, in)
 	if note == "" {
 		return nil
 	}
 	draft := in.Turn
 	u.used, u.draft = true, &draft
 	verifyTurnFrom(ctx).noteReread()
-	return []copilot.ChatMessage{{Role: "assistant", Text: text}, {Role: "user", Text: note}}
+	return []copilot.ChatMessage{{Role: "assistant", Text: strings.TrimSpace(in.Turn.Text)}, {Role: "user", Text: note}}
+}
+
+// unreadNote — cevap bu turda okunmamış veri hakkında iddia taşıyor mu: modele
+// verilecek düzeltme notu, "" = cevap teslim edilebilir.
+func unreadNote(ctx context.Context, in ungroundedIn) string {
+	text := strings.TrimSpace(in.Turn.Text)
+	if text == "" || in.Turn.Degenerated || in.Turn.Truncated() || !in.HasSpecs || in.CodeTurn || in.ApprovalRun ||
+		in.Round+1 >= in.Max || in.CallsLeft <= 0 || !verifyEnforceOn(ctx) || !ungroundedSubject(ctx) {
+		return ""
+	}
+	for _, t := range in.Tools {
+		if !ungroundedNoReadTools[t] {
+			return ""
+		}
+	}
+	if dl, ok := ctx.Deadline(); ctx.Err() != nil || (ok && time.Until(dl) < ungroundedMinTime) {
+		return ""
+	}
+	if toks := verifyTurnFrom(ctx).ungroundedValues(text); len(toks) >= ungroundedMinClaims {
+		return copilot.ChatUngroundedValuesNote(toks)
+	}
+	if st := chatContextFromCtx(ctx); st != nil && noToolTelemetryAnswer(in.FollowUp, len(in.Tools), in.Question, st.ctx, text) {
+		return copilot.ChatNoToolReadNote() // QA 2026-12-19 — rakamsız iddia ya da yer tutucu
+	}
+	return ""
 }
 
 // noToolTelemetryAnswer — SAF (QA 2026-12-19): devam turunda hiçbir araç
