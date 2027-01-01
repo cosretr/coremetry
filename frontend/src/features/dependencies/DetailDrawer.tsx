@@ -29,6 +29,7 @@ import { t, tf, useLang, uiT } from '@/lib/i18n'; // v0.10.2311 — çekmece met
 import { duration } from '@/lib/format/duration';
 import { percent } from '@/lib/format/percent';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { QueryErrorInline } from '@/components/QueryError';
 
 // v0.9.814 — drawer'ın mini panelleri de CorePanel. LAZY: @grafana/*
 // statik import edilseydi /messaging + /databases vendor chunk'ı ~1 MB
@@ -372,6 +373,8 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
           pair doubles as the exemplar pivot into the consumer's
           trace. Linkless renders the honest "SDKs aren't emitting
           links" hint instead of a meaningless 0ms. */}
+      {/* Sunucu uçtan uca okuması düşerse alanı göndermez. */}
+      {kind === 'queue' && !e2e && <QueryErrorInline text={tf('readErr.parts', lang, { list: t('unread.e2e', lang) })} />}
       {e2e && (
         <div style={{ marginBottom: 14 }}>
           <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text3)',

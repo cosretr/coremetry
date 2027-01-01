@@ -24,7 +24,7 @@ import { CoveragePanel } from '@/pages/clusters/CoveragePanel'; // kapsama harit
 import { MultiLineChart } from '@/components/MultiLineChart';
 import { Topbar } from '@/components/Topbar';
 import { Spinner, Empty } from '@/components/Spinner';
-import { QueryError } from '@/components/QueryError';
+import { QueryErrorInline, QueryError } from '@/components/QueryError';
 import { Button } from '@/components/shadcn/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/shadcn/tabs';
 import { NativeSelect, NativeSelectOption } from '@/components/shadcn/native-select';
@@ -66,6 +66,7 @@ import { PageShell } from '@/components/coremetry/PageShell';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { FROM_LIST, useBackToList } from '@/lib/backToList';
 import { nodeHref } from '@/lib/entityHref';
+import { unreadParts } from '@/lib/unreadParts';
 
 // /clusters — uzak OpenShift cluster'larının Thanos metrikleri.
 // v0.8.587 redesign (audit: docs/audit/clusters-overview-redesign-
@@ -450,6 +451,9 @@ export default function ClustersPage() {
     meta: LIVE_META,
   });
 
+  // Kartı sessizce kaybolan okumalar: "alarm yok" sanılmasın.
+  const overviewUnread = unreadParts([[t('unread.alerts', lang), alertsQ], [t('unread.cpuTrend', lang), cpuTrendQ], [t('unread.memTrend', lang), memTrendQ]], lang);
+
   // Detay: yalnız seçili cluster'ın AKTİF sekme sorguları.
   const detailList = isDetail ? [clusterParam] : [];
   const podQs = useQueries({
@@ -611,6 +615,7 @@ export default function ClustersPage() {
   });
   const podFound = podSearchOn ? podSearchQ.data : undefined;
   const podSearching = podSearchOn && podSearchQ.isPending;
+  const podSearchUnread = podSearchOn ? unreadParts([[t('unread.podSearch', lang), podSearchQ]], lang) : null;
   const rows = useMemo(() => {
     const seen = new Set<string>();
     let all = [...podDatas.flatMap(d => d?.pods ?? []), ...(podFound?.pods ?? [])].filter(r => {
@@ -1030,7 +1035,8 @@ export default function ClustersPage() {
                       hem boş listede: dolu listede "hepsi bu değil", boş
                       listede "yok, kesin değil". */}
                   {podErr && rows.length > 0 && staleErrNote(POD_ERR)}
-                  {!podErr && !podQs[0]?.isPending && (podSearching || (podFound ? podFound.truncated : truncatedClusters.length > 0)) && (
+                  {podSearchUnread && <QueryErrorInline {...podSearchUnread} />}
+                  {!podErr && !podSearchUnread && !podQs[0]?.isPending && (podSearching || (podFound ? podFound.truncated : truncatedClusters.length > 0)) && (
                     <p className="cl-cut-note" role="status"
                       title={tf('clusters.pods.cutTitle', lang, { clusters: truncatedClusters.join(', ') })}>
                       {podSearching ? tf('clusters.pods.searching', lang, { q: podQ }) : t('clusters.pods.cut', lang)}
@@ -1055,6 +1061,7 @@ export default function ClustersPage() {
                     in / out KPI kartları ağ bölümüne indi. v0.10.2190 (operatör):
                     CPU / Memory kutusu halka (yüzde ortada), Pods faz donut'u;
                     alttaki "Göstergeler" bölümü kalktı (pod sağlığı halkası da). */}
+                {section === 'overview' && overviewUnread && <QueryErrorInline {...overviewUnread} />}
                 {section === 'overview' && (() => {
                   const boxes = overviewBoxes(detailSummaryQ.data, alertsQ.data != null, lang);
                   if (boxes.length === 0) return null;
@@ -1137,7 +1144,9 @@ export default function ClustersPage() {
                             height={200} />
                         </ClusterCard>
                       ) : netTrendQ.isPending ? <Spinner /> : (
-                        <p className="cl-ov-note">{t('clusters.net.none', lang)}</p>
+                        netTrendQ.isError
+                          ? <QueryErrorInline text={tf('readErr.short', lang, { name: t('clustersP.netThroughput', lang) })} onRetry={() => { void netTrendQ.refetch(); }} />
+                          : <p className="cl-ov-note">{t('clusters.net.none', lang)}</p>
                       )}
                     </CollapsedSection>
                   </div>

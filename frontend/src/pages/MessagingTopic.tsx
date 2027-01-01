@@ -52,6 +52,7 @@ import { isClockRunning, useRefreshSettings } from '@/lib/useAutoRefresh';
 import { useUrlEnv } from '@/lib/useUrlEnv';
 import { parseTopicRef, parseTopicTab, MSG_TOPIC_DEFAULT_TAB, type MsgTopicTab } from './messaging/topicHref';
 import type { DBOpStat, MsgOperationStat, TimeRange } from '@/lib/types';
+import { QueryErrorInline } from '@/components/QueryError';
 import { t, tf, useLang, useT } from '@/lib/i18n'; // v0.10.2306 — sayfa metinleri arayüz dilinde (TR aynı)
 
 // Çekmecedeki gerekçenin aynısı (v0.9.814): @grafana paketleri statik bağlanırsa bu
@@ -252,7 +253,9 @@ function E2EPanel({ e2e, range, xRange, syncKey, onZoom, onZoomReset }: {
   const series = e2e?.series ?? [];
   // linkless = HİÇ çift korele olmadı. Bu 0 ms DEĞİL: SDK'lar messaging span
   // link'i yaymıyor demek, ve ikisini aynı ekrana yazmak yanlış teşhis üretir.
-  if (!e2e || e2e.linkless) {
+  // Sunucu e2e okuması düşerse alanı hiç göndermez; `linkless` ayrı bir olgu.
+  if (!e2e) return <QueryErrorInline text={tf('readErr.parts', lang, { list: t('unread.e2e', lang) })} />;
+  if (e2e.linkless) {
     return (
       <div className="kc-line">
         {t('mt.e2e.linkless', lang)}

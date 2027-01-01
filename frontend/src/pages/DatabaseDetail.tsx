@@ -25,7 +25,9 @@ import { urlSpec, zParam, z, useUrlParams } from '@/lib/urlSchema';
 import { DatabaseErrorsSection } from '@/pages/databases/DatabaseErrorsSection';
 import type { DBDetail, SlowQueryRow } from '@/lib/types';
 import { PageShell } from '@/components/coremetry/PageShell';
-import { useT } from '@/lib/i18n';
+import { useLang, useT } from '@/lib/i18n';
+import { isUnread } from '@/lib/unreadParts';
+import { readErrorMessage } from '@/lib/readError';
 
 // 2026-12-18 (Databases tur 2, madde 4) — ifade kartının merceği URL'de
 // (?stmtLens=errors|p99; varsayılan "total" yazılmaz): paylaşılan bağlantı
@@ -81,6 +83,7 @@ const DB_DETAIL_URL_SPEC = urlSpec({
 // anda AÇILAMAZ; bölümler yine de kabuk hakkında hiçbir şey bilmiyor ki
 // gerekirse iki ayrı kabuğa sarılabilsinler.
 export default function DatabaseDetailPage() {
+  const lang = useLang();
   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
   const [params] = useSearchParams();
   const search = params.toString();
@@ -206,7 +209,7 @@ export default function DatabaseDetailPage() {
         {d === undefined && <Spinner />}
         {d === null && (
           <Empty icon="⚠" title={tn('dbDetail.failed')}>
-            {tn('dbDetail.failedBody')}
+            {readErrorMessage(detailQ.error, lang, false, true)}
             {' '}<Link to={navHref('/databases', search)}>{tn('dbDetail.backList')} →</Link>
           </Empty>
         )}
@@ -218,6 +221,7 @@ export default function DatabaseDetailPage() {
             {/* Üç seri — tek veritabanının trend ucundan; başlık kova
                 genişliğini söyler (1 dk / 5 dk, v0.10.1095). */}
             <DatabaseTrendCards trend={trendQ.data} seconds={seconds} pending={trendQ.isPending} xRange={xRange}
+              error={isUnread(trendQ) ? readErrorMessage(trendQ.error, lang, false, true) : undefined}
               exploreHref={aggs => spanChartHref({ aggs, root: dbFilterRoot(refObj), range })}
               onZoom={handleZoom} onZoomReset={handleZoomReset} />
 

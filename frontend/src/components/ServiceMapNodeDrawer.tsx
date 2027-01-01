@@ -12,7 +12,9 @@ import { useIncidentsEnabled } from '@/components/AuthProvider'; // v0.10.1827
 import type { TimeRange } from '@/lib/types';
 import { HEALTH_BADGE, healthFromServer } from '@/components/coremetry/HealthDot';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
-import { useT } from '@/lib/i18n';
+import { useLang, useT } from '@/lib/i18n';
+import { QueryErrorInline } from '@/components/QueryError';
+import { readErrorMessage } from '@/lib/readError';
 
 // ServiceMapNodeDrawer — v0.9.1112 (Faz 5 "harita salt görselden giriş
 // kapısına"). Odaklı düğüme ikinci tık bu çekmeceyi açar: pencerenin
@@ -29,6 +31,7 @@ export function ServiceMapNodeDrawer({ service, range, fromNs, toNs, onClose }: 
   onClose: () => void;
 }) {
   const tn = useT();
+  const lang = useLang();
   const incidentsOn = useIncidentsEnabled();
   const q = useQuery({
     queryKey: ['servicemap', 'node-red', service, fromNs, toNs],
@@ -61,7 +64,8 @@ export function ServiceMapNodeDrawer({ service, range, fromNs, toNs, onClose }: 
     }>
       <div style={{ paddingTop: 10 }}>
         {q.isLoading && <Spinner />}
-        {!q.isLoading && !s && (
+        {q.isError && !s && <QueryErrorInline text={readErrorMessage(q.error, lang, false, true)} onRetry={() => { void q.refetch(); }} />}
+        {!q.isLoading && !q.isError && !s && (
           <Empty icon="⬡" title={tn('rt.noData')}>
             {tn('smap.node.noData')}
           </Empty>

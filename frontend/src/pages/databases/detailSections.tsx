@@ -365,11 +365,13 @@ function TrendCard({ exploreHref, ...p }: ComponentProps<typeof CorePanelMultiLa
  * bridgeNullRuns; SIKI doktrinin bu iki panele özgü gevşetmesi, DECISIONS
  * 2026-12-18). Süre paneli Avg · P99.
  */
-export function DatabaseTrendCards({ trend, seconds, pending, xRange, onZoom, onZoomReset, exploreHref }: {
+export function DatabaseTrendCards({ trend, seconds, pending, error, xRange, onZoom, onZoomReset, exploreHref }: {
   trend: DBDetailTrend | null | undefined;
   /** ≤ 10 dk pencerenin 1 saniyelik istek / hata sayısı; yoksa trend çizilir. */
   seconds?: SecondTrend | null;
   pending: boolean;
+  /** Okuma düştü: "veri yok" değil, hata yazılır. */
+  error?: string;
   xRange: { from: number; to: number };
   /** 2026-12-21 (operatör) — alan seçimi sayfanın aralığını daraltır, çift tık bir adım geri (Overview ile aynı). */
   onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
@@ -418,6 +420,7 @@ export function DatabaseTrendCards({ trend, seconds, pending, xRange, onZoom, on
               // the crosshair correlates the three.
               syncKey={msSyncKey('database-detail')}
               loading={empty && pending}
+              error={empty ? error : undefined}
               emptyReason={empty ? tKey('dbDetail.chart.empty', lang) : undefined}
               items={p.items} />
           </Suspense>
