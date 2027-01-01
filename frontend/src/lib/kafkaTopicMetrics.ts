@@ -50,9 +50,16 @@ const anyIsBad = (v: number | null): KafkaTopicTone => (v != null && v > 0 ? 'er
 const lowIsBad = (warn: number, err: number) => (v: number | null): KafkaTopicTone =>
   v == null ? undefined : v <= err ? 'err' : v <= warn ? 'warn' : undefined;
 
+/** Lag ve lead sınırları; karo rengi ve Lag başlığındaki rozet aynı yerden okur. */
+const LIMITS = { max_lag: { warn: 1000, err: 10_000 }, min_lead: { warn: 1000, err: 100 } } as const;
+export type KafkaLagMeasure = keyof typeof LIMITS;
+/** Aşılan sınır: rozet hangi sayının hangi sınırı geçtiğini yazar. */
+export const kafkaTopicLimit = (id: KafkaLagMeasure, tone: 'err' | 'warn'): number => LIMITS[id][tone];
+
 /** lang ≠ 'tr' iken başlık / ipucu / "hata" lejantı katalogdan (ktopic.p.<id>); sorgu / id aynı. */
 export function kafkaTopicPanels(topic: string, service?: string, lang: Lang = 'tr'): KafkaTopicPanel[] {
-  const ps = kafkaTopicPanelsTR(topic, service);
+  // Başlık zaten "/sn" der: karoda birim yok, grafikte kayıt/sn ("count:" = reqps ile aynı ölçek, kendi adıyla).
+  const ps = kafkaTopicPanelsTR(topic, service, `count:${t('ui.g.recordsS', lang)}`);
   if (lang === 'tr') return ps;
   const lg = (l: string) => (l === 'hata' ? t('ktopic.lg.err', lang) : l.startsWith('hata - ') ? t('ktopic.lg.err', lang) + l.slice(4) : l);
   return ps.map(p => ({
@@ -61,32 +68,32 @@ export function kafkaTopicPanels(topic: string, service?: string, lang: Lang = '
   }));
 }
 
-function kafkaTopicPanelsTR(topic: string, service?: string): KafkaTopicPanel[] {
+function kafkaTopicPanelsTR(topic: string, service: string | undefined, rateUnit: string): KafkaTopicPanel[] {
   const s = kafkaTopicSel(topic, service);
   const by = (agg: string, m: string, legend: string): KafkaTopicQuery =>
     ({ expr: `${agg} by (service_name, client_id) (${m}${s})`, legend });
   return [
     // ── Özet (stat) ──
-    { id: 'send_rate', kind: 'stat', side: 'producer', title: uiT('ui.m.produceS'), unit: 'reqps',
+    { id: 'send_rate', kind: 'stat', side: 'producer', title: uiT('ui.m.produceS'), unit: '',
       hint: 'Bu topic\'e saniyede gönderilen kayıt (kafka_producer_record_send_rate, tüm üreticiler).',
       queries: [{ expr: `sum(kafka_producer_record_send_rate${s})`, legend: uiT('ui.m.produce') }] },
-    { id: 'send_errors', kind: 'stat', side: 'producer', title: uiT('ui.m.sendErrorsS'), unit: 'reqps',
+    { id: 'send_errors', kind: 'stat', side: 'producer', title: uiT('ui.m.sendErrorsS'), unit: '',
       hint: 'Bu topic için saniyede başarısız gönderim (kafka_producer_record_error_rate). 0 dışı her değer hata.',
       queries: [{ expr: `sum(kafka_producer_record_error_rate${s})`, legend: 'hata' }], tone: anyIsBad },
-    { id: 'consume_rate', kind: 'stat', side: 'consumer', title: uiT('ui.m.consumeS'), unit: 'reqps',
+    { id: 'consume_rate', kind: 'stat', side: 'consumer', title: uiT('ui.m.consumeS'), unit: '',
       hint: 'Bu topic\'ten saniyede tüketilen kayıt (kafka_consumer_records_consumed_rate, tüm tüketiciler).',
       queries: [{ expr: `sum(kafka_consumer_records_consumed_rate${s})`, legend: uiT('ui.m.consume') }] },
     { id: 'max_lag', kind: 'stat', side: 'consumer', title: uiT('ui.m.maxLag2'), unit: '',
       hint: 'Bu topic\'in partition\'larında tüketicilerin gördüğü en yüksek lag (kafka_consumer_records_lag_max, kayıt).',
-      queries: [{ expr: `max(kafka_consumer_records_lag_max${s})`, legend: 'lag' }], tone: ge(1000, 10000) },
+      queries: [{ expr: `max(kafka_consumer_records_lag_max${s})`, legend: 'lag' }], tone: ge(LIMITS.max_lag.warn, LIMITS.max_lag.err) },
     { id: 'min_lead', kind: 'stat', side: 'consumer', title: uiT('ui.m.minLead'), unit: '',
       hint: 'Retention sınırına uzaklık (kafka_consumer_records_lead_min, kayıt). Sıfıra yaklaşırsa okunmamış kayıt silinmek üzere.',
-      queries: [{ expr: `min(kafka_consumer_records_lead_min${s})`, legend: 'lead' }], tone: lowIsBad(1000, 100) },
+      queries: [{ expr: `min(kafka_consumer_records_lead_min${s})`, legend: 'lead' }], tone: lowIsBad(LIMITS.min_lead.warn, LIMITS.min_lead.err) },
     // ── Grafikler — v0.10.1539 operatör: "panoyu baz al, sade ve anlamlı;
     // sayı aynı olmak zorunda değil". Üç soru: akış dengede mi, kim geride,
     // gönderim bozuk mu. Bayt/istemci sayısı grafiği yok (istemci tablosu ve
     // kartlar taşıyor).
-    { id: 'flow', kind: 'chart', side: 'producer', title: uiT('ui.m.produceConsume'), unit: 'reqps',
+    { id: 'flow', kind: 'chart', side: 'producer', title: uiT('ui.m.produceConsume'), unit: rateUnit,
       hint: 'Topic toplamı: produce ve consume kayıt/sn. Consume sürekli produce altındaysa lag büyür.',
       queries: [
         { expr: `sum(kafka_producer_record_send_rate${s})`, legend: uiT('ui.m.produce') },
@@ -95,7 +102,7 @@ function kafkaTopicPanelsTR(topic: string, service?: string): KafkaTopicPanel[] 
     { id: 'lag_by_client', kind: 'chart', side: 'consumer', title: 'Lag — servis / client', unit: '',
       hint: 'kafka_consumer_records_lag_max: her tüketici istemcinin bu topic\'te gördüğü en kötü partition lag\'i (kayıt). Partition ayrıntısı altta.',
       queries: [by('max', 'kafka_consumer_records_lag_max', SC)] },
-    { id: 'errors_by_client', kind: 'chart', side: 'producer', title: 'Gönderim hatası ve yeniden deneme', unit: 'reqps',
+    { id: 'errors_by_client', kind: 'chart', side: 'producer', title: 'Gönderim hatası ve yeniden deneme', unit: rateUnit,
       hint: 'kafka_producer_record_error_rate / record_retry_rate, bu topic. Retry artıp hata sıfırsa broker yavaş; hata varsa kayıt kayboluyor.',
       queries: [by('sum', 'kafka_producer_record_error_rate', `hata - ${SC}`), by('sum', 'kafka_producer_record_retry_rate', `retry - ${SC}`)] },
   ];

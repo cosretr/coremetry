@@ -151,6 +151,28 @@ describe('Rollouts Toplu — statik top-N tabloları (P-2)', () => {
     for (const tr of ['Tamamlanan', 'Geri alınan', 'Devralınan', 'Sürüyor', 'Takılı']) expect(text).not.toContain(tr);
   });
 
+  it('durum süzgeci yalnız Canlı sekmesinde; seçim adreste kalır', () => {
+    h.stats = { data: STATS, isPending: false, error: null };
+    h.list = { data: LIST, isPending: false, error: null };
+    const statusSelect = (el: HTMLElement) => Array.from(el.querySelectorAll('select'))
+      .find(s => s.querySelector('option[value="rolled_back"]'));
+    const el = mount('/rollouts?tab=stats&status=rolled_back');
+    expect(statusSelect(el)).toBeUndefined();
+    const live = Array.from(el.querySelectorAll<HTMLElement>('[role="tab"]')).find(b => b.textContent === 'Canlı')!;
+    act(() => { live.click(); });
+    expect(statusSelect(el)!.value).toBe('rolled_back');
+  });
+
+  it('geri alma oranı neyin oranı olduğunu yazar; biten yoksa oran yok', () => {
+    h.stats = { data: { ...STATS, total: 12, completed: 8, rolledBack: 1, rollbackRate: 1 / 9 }, isPending: false, error: null };
+    const el = mount('/rollouts?tab=stats');
+    expect(el.textContent).toContain("bitenlerin %11,1'i (1/9)");
+    expect(el.querySelector('[title="Completed + Rolled back"]')).not.toBeNull();
+    act(() => { root?.unmount(); }); host?.remove();
+    h.stats = { data: { ...STATS, completed: 0, rolledBack: 0 }, isPending: false, error: null };
+    expect(mount('/rollouts?tab=stats').textContent).not.toContain('bitenlerin');
+  });
+
   // DOM, DataTableState'in boş satırını dilim 4'ün elle yazılmış ara
   // işaretlemesinden AYIRAMAZ (ikisi aynı <tr data-dt-state><td.dt-state>);
   // göçün geri alınmasını yalnız kaynak yakalar.

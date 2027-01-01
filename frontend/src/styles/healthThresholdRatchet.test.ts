@@ -63,7 +63,7 @@ const HINT = 'hata oranı eşiği: hücre rengi için lib/format/tone.ts errorTo
 // 50 / 33 dosya. Dilim 4 (v0.10.2488): 50 → 48 — Service.tsx serviceHeadDot
 // (>5 / >1, iki satır) kalktı. lib/health.ts healthToken (topoloji düğüm
 // tonu) eşiği pinli kalır (k5Residue: >5 / >1); errorTone'a geçişi dilim 5.
-const TOTAL = 27; // 2026-12-30 hata oranı hücresi tek yerde (coremetry/ErrRate) 42 → 27; 2026-12-28 topoloji kutusu errorTone 44 → 43; v0.10.2695 (endpoint span şeridi errorTone) 45 → 44; v0.10.2671 (External dilim 4, errorTone) 46 → 45; 2026-12-20 dış host tam sayfası (External çekmecesi kalktı) 47 → 46; 2026-12-19 tasarım turu E2 48 → 47
+const TOTAL = 26; // 2027-01-01 veritabanı hata oranı karosu errorTone 27 → 26; 2026-12-30 hata oranı hücresi tek yerde (coremetry/ErrRate) 42 → 27; 2026-12-28 topoloji kutusu errorTone 44 → 43; v0.10.2695 (endpoint span şeridi errorTone) 45 → 44; v0.10.2671 (External dilim 4, errorTone) 46 → 45; 2026-12-20 dış host tam sayfası (External çekmecesi kalktı) 47 → 46; 2026-12-19 tasarım turu E2 48 → 47
 const CEIL: Record<string, number> = {
   'components/DependenciesTable.tsx': 1,
   'components/ExternalPaths.tsx': 2,
@@ -79,7 +79,6 @@ const CEIL: Record<string, number> = {
   'pages/AdminStats.tsx': 1,
   'pages/Endpoints.tsx': 2,
   'pages/ServiceBacktrace.tsx': 2,
-  'pages/databases/detailSections.tsx': 1,
   'pages/search/SearchDetailDrawer.tsx': 1,
   'pages/service/DetailsEndpointsSection.tsx': 1,
   'pages/service/DownstreamTargetsTable.tsx': 1,

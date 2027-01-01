@@ -197,6 +197,8 @@ describe('display processor ondalığı (v0.9.799)', () => {
   it('reqps · büyük aralık: ondalık 0 → tam sayı, birim korunur', () => {
     expect(fmt('reqps', 100)).toBe('100 req/s');
     expect(fmt('reqps', 300)).toBe('300 req/s');
+    // Kafka kaydı istek değil: aynı ölçek, kendi adıyla.
+    expect(fmt('count:records/s', 300)).toBe('300 records/s');
   });
 
   it('ms · her iki uçta da doğru (birim ÖLÇEKLEMESİ köprünün işi)', () => {

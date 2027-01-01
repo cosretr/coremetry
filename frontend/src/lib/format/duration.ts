@@ -1,5 +1,5 @@
 import { NO_DATA, isNum, type Lang, activeLang } from './lang';
-import { localize, sig3Plain } from './number';
+import { localize, sig3Plain, upTo } from './number';
 
 // lib/format/duration — süre biçimi (v0.10.2484, denetim BÖLÜM 2, A7).
 //
@@ -36,6 +36,11 @@ export function duration(ms: number | null | undefined, lang: Lang): string {
   }
   const u = UNITS[i];
   return `${localize(s, lang)} ${lang === 'tr' ? u.tr : u.en}`;
+}
+
+/** Yuvarlanmış sürenin ipucu: tam milisaniye, en çok 3 ondalık ("3.716,2 ms"). */
+export function durationExact(ms: number | null | undefined, lang: Lang): string | undefined {
+  return isNum(ms) ? `${upTo(ms, 3, lang)} ms` : undefined;
 }
 
 /** Nanosaniye girişli kardeşi (span süreleri). */

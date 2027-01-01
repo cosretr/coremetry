@@ -64,6 +64,15 @@ describe('madde 1 — kimlik başlığı', () => {
   });
 });
 
+describe('hata oranı karosu — liste ile aynı renk kuralı', () => {
+  it.each([[0.845, ''], [1, 'var(--warn)'], [5, 'var(--err)']])('%s → "%s"', (errorRate, color) => {
+    const el = render(<DatabaseSignalStrip d={{ ...DETAIL, errorRate } as DBDetail} />);
+    const tile = Array.from(el.querySelectorAll('.stat-box')).find(b => /rate/i.test(b.textContent ?? ''))!;
+    const html = tile.innerHTML;
+    if (color) expect(html).toContain(color); else expect(html).not.toMatch(/var\(--(warn|err)\)/);
+  });
+});
+
 describe('madde 4 — ifade merceği', () => {
   const section = (lens: 'total' | 'errors' | 'p99', onLensChange?: (l: string) => void) => render(
     <DatabaseStatementsSection refObj={REF} rows={ROWS} pending={false} error={false} onRetry={() => {}}

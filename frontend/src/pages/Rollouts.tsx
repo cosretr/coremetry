@@ -49,6 +49,8 @@ import {
 } from '@/components/ui/DataTable';
 import { useUrlRange } from '@/lib/useUrlRange';
 import { timeRangeToNs, fmtFixed } from '@/lib/utils';
+import { percent } from '@/lib/format/percent';
+import { trPossNum } from '@/lib/trSuffix';
 import { fmtNum, fmtDateTime, fmtDurShort, tsCompact } from '@/lib/utils';
 import { api } from '@/lib/api';
 import { useAuth } from '@/components/AuthProvider';
@@ -226,12 +228,15 @@ export default function RolloutsPage() {
               {clusters.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
-          <label style={{ display: 'grid', gap: 4, fontSize: 11, color: 'var(--text3)' }}>
-            {t('podpage.col.status', lang)}
-            <select value={status} onChange={e => setParam('status', e.target.value)}>
-              {STATUSES.map(s => <option key={s} value={s}>{s ? statusLabel(s) : t('facet.all', lang)}</option>)}
-            </select>
-          </label>
+          {/* Toplu her durumu kendi kutusunda sayar, süzgeci uygulamaz; seçim URL'de kalır. */}
+          {tab === 'live' && (
+            <label style={{ display: 'grid', gap: 4, fontSize: 11, color: 'var(--text3)' }}>
+              {t('podpage.col.status', lang)}
+              <select value={status} onChange={e => setParam('status', e.target.value)}>
+                {STATUSES.map(s => <option key={s} value={s}>{s ? statusLabel(s) : t('facet.all', lang)}</option>)}
+              </select>
+            </label>
+          )}
           <label style={{ display: 'grid', gap: 4, fontSize: 11, color: 'var(--text3)' }}>
             Namespace
             <input value={nsDraft} placeholder={t('facet.all', lang)} onChange={e => setNsDraft(e.target.value)} style={{ width: 160 }} />
@@ -369,6 +374,9 @@ function StatsPanel({ st, clusterName }: { st: NonNullable<ReturnType<typeof use
   const lang = useLang();
   const dayCols = useMemo(() => DAY_COLS(lang), [lang]);
   const dayDt = useDataTable<DayRow>({ storageKey: 'rollouts-by-day', columns: dayCols, rows: st.byDay });
+  // Oran yalnız biten rollout'lar üzerinden (sunucu: rolled back / (completed + rolled back)).
+  const finished = st.completed + st.rolledBack;
+  const rate = percent(st.rollbackRate, lang, { from: 'ratio' });
   // v0.10.1436 — Toplu sayaç kutuları da durum rozetiyle aynı İngilizce
   // sözlükten (statusLabel, v0.10.1421); 1421 Canlı rozetlerini çevirmiş,
   // buradaki Türkçe başlıkları (Tamamlanan / Geri alınan / …) bırakmıştı.
@@ -377,7 +385,7 @@ function StatsPanel({ st, clusterName }: { st: NonNullable<ReturnType<typeof use
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
         <StatTile label="Rollout"><span className="mono">{fmtNum(st.total)}</span> <span className="field-hint">{tf('ro.perDay', lang, { n: fmtFixed(st.perDay, 1) })}</span></StatTile>
         <StatTile label={statusLabel('completed')}><span className="mono">{fmtNum(st.completed)}</span></StatTile>
-        <StatTile label={statusLabel('rolled_back')} tone={st.rolledBack > 0 ? 'err' : undefined}><span className="mono">{fmtNum(st.rolledBack)}</span> <span className="field-hint">{tf('ro.rate', lang, { v: fmtFixed(st.rollbackRate * 100, 1) })}</span></StatTile>
+        <StatTile label={statusLabel('rolled_back')} tone={st.rolledBack > 0 ? 'err' : undefined}><span className="mono">{fmtNum(st.rolledBack)}</span> {finished > 0 && <span className="field-hint" title={`${statusLabel('completed')} + ${statusLabel('rolled_back')}`}>{tf('ro.rate', lang, { v: lang === 'tr' ? trPossNum(rate) : rate, a: fmtNum(st.rolledBack), b: fmtNum(finished) })}</span>}</StatTile>
         <StatTile label={statusLabel('superseded')}><span className="mono">{fmtNum(st.superseded)}</span></StatTile>
         <StatTile label={statusLabel('in_progress')}><span className="mono">{fmtNum(st.inProgress)}</span></StatTile>
         <StatTile label={statusLabel('stalled')} tone={st.stalled > 0 ? 'warn' : undefined}><span className="mono">{fmtNum(st.stalled)}</span></StatTile>

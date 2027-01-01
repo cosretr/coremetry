@@ -1,4 +1,5 @@
 import { ErrRate } from '@/components/coremetry/ErrRate';
+import { MsCell } from '@/components/coremetry/MsCell';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
@@ -74,11 +75,11 @@ const PATHS_SORT_KEY = 's_external-host-paths';
 const callerCols = (lang: Lang): ColumnDef<ExternalCaller>[] => [
   { id: 'service',   label: t('extd.col.service', lang), sortValue: c => c.service,   naturalDir: 'asc', flex: true, minWidth: 180, priority: 1, mono: true },
   { id: 'calls',     label: t('extd.col.calls', lang),   sortValue: c => c.calls,     numeric: true, naturalDir: 'desc', width: 100, minWidth: 70, priority: 2 },
-  { id: 'errorRate', label: t('extd.col.errRate', lang), sortValue: c => c.errorRate, numeric: true, naturalDir: 'desc', width: 90, minWidth: 64, priority: 2,
+  { id: 'errorRate', label: t('extd.col.errRate', lang), sortValue: c => c.errorRate, numeric: true, naturalDir: 'desc', width: 90, minWidth: 76, priority: 2,
     tone: c => errorTone(c.errorRate) ?? 'faint' },
   { id: 'avgMs',     label: t('extd.col.avg', lang),     sortValue: c => c.avgMs,     numeric: true, naturalDir: 'desc', width: 100, minWidth: 70, priority: 3 },
-  { id: 'p50Ms',     label: 'P50 ms',                    sortValue: c => c.p50Ms ?? 0, numeric: true, naturalDir: 'desc', width: 90, minWidth: 64, priority: 3 },
-  { id: 'p95Ms',     label: 'P95 ms',                    sortValue: c => c.p95Ms ?? 0, numeric: true, naturalDir: 'desc', width: 90, minWidth: 64, priority: 3 },
+  { id: 'p50Ms',     label: 'P50',                       sortValue: c => c.p50Ms ?? 0, numeric: true, naturalDir: 'desc', width: 90, minWidth: 68, priority: 3 },
+  { id: 'p95Ms',     label: 'P95',                       sortValue: c => c.p95Ms ?? 0, numeric: true, naturalDir: 'desc', width: 90, minWidth: 68, priority: 3 },
   { id: 'p99Ms',     label: t('extd.col.p99', lang),     sortValue: c => c.p99Ms,     numeric: true, naturalDir: 'desc', width: 100, minWidth: 70, priority: 2,
     tone: c => (c.p99Ms > 1000 ? 'err' : undefined) },
 ];
@@ -282,11 +283,11 @@ export default function ExternalHostDetailPage() {
                     </EntityLink>
                   );
                 case 'calls': return count(c.calls, lang);
-                case 'errorRate': return <ErrRate pct={c.errorRate}>{fixed(c.errorRate, 2, lang)}</ErrRate>;
-                case 'avgMs': return fixed(c.avgMs, 1, lang);
-                case 'p50Ms': return c.p50Ms ? fixed(c.p50Ms, 0, lang) : null;
-                case 'p95Ms': return c.p95Ms ? fixed(c.p95Ms, 0, lang) : null;
-                case 'p99Ms': return fixed(c.p99Ms, 0, lang);
+                case 'errorRate': return <ErrRate pct={c.errorRate}>{percent(c.errorRate, lang, { from: 'pct', digits: 2 })}</ErrRate>;
+                case 'avgMs': return <MsCell ms={c.avgMs} />;
+                case 'p50Ms': return c.p50Ms ? <MsCell ms={c.p50Ms} /> : null;
+                case 'p95Ms': return c.p95Ms ? <MsCell ms={c.p95Ms} /> : null;
+                case 'p99Ms': return <MsCell ms={c.p99Ms} />;
                 default: return null;
               }
             }} />

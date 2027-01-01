@@ -16,7 +16,7 @@ import { Empty, Spinner } from '@/components/Spinner';
 import { HttpStat, HttpChartPanel } from '@/pages/service/httpMetricsViz';
 import { useHttpPromql, type HttpPromqlItem } from '@/lib/queries/httpMetrics';
 import { relabel, scalarOf, sparkValues, seriesLabels, lastValue, stepSeconds } from '@/lib/httpMetrics';
-import { kafkaTopicPanels, kafkaTopicClientQueries, kafkaTopicClientRows, kafkaTopicPartitionsExpr, type KafkaTopicPanel } from '@/lib/kafkaTopicMetrics';
+import { kafkaTopicPanels, kafkaTopicClientQueries, kafkaTopicClientRows, kafkaTopicPartitionsExpr, kafkaTopicLimit, type KafkaLagMeasure, type KafkaTopicPanel } from '@/lib/kafkaTopicMetrics';
 import { fmtSmart } from '@/lib/chartFmt';
 import { fmtNum } from '@/lib/utils';
 import { TopicConsumersTable, TopicProducersTable } from './KafkaTopicClients';
@@ -24,7 +24,8 @@ import type { MsgTopicTab } from '@/pages/messaging/topicHref';
 import { useThemeTick } from '@/lib/useThemeTick';
 import { PartitionLagTable } from './PartitionLagTable';
 import type { TimeRange } from '@/lib/types';
-import { t, useLang } from '@/lib/i18n'; // v0.10.2306 — metrik bölümü arayüz dilinde (TR aynı)
+import { count } from '@/lib/format/number';
+import { t, tf, useLang } from '@/lib/i18n'; // v0.10.2306 — metrik bölümü arayüz dilinde (TR aynı)
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { useMetricsExpand } from '@/components/chart/useMetricsExpand'; // v0.10.2489 — grafiğe tık → Metrics
 import { kafkaCodeOf } from '@/lib/kafkaMetrics';
@@ -121,6 +122,13 @@ export function KafkaTopicMetrics({ system, cluster, topic, range, win, compact 
   const lag = statOf(stats.find(p => p.id === 'max_lag')!);
   const lead = statOf(stats.find(p => p.id === 'min_lead')!);
   const lagAlarm = lag.tone != null || lead.tone != null;
+  // Rozet aşan ölçüyü, değerini ve geçtiği sınırı yazar; ikisi de aştıysa iki rozet.
+  const overBadge = (id: KafkaLagMeasure, { v, tone }: ReturnType<typeof statOf>) => v != null && tone && (
+    <span className={`badge ${tone === 'err' ? 'b-err' : 'b-warn'}`} style={{ marginLeft: 8 }}>
+      {tf(`kmsg.over.${id}`, lang, { v: fmtSmart(v, ''), l: count(kafkaTopicLimit(id, tone), lang) })}
+    </span>
+  );
+  const overBadges = <>{overBadge('max_lag', lag)}{overBadge('min_lead', lead)}</>;
 
   const chart = (p: KafkaTopicPanel) => (
     <div key={p.id} title={p.hint}>
@@ -162,7 +170,7 @@ export function KafkaTopicMetrics({ system, cluster, topic, range, win, compact 
         <div className="mtp-kafka-compact-head">
           <h3 className="mtp-kafka-h">
             Kafka · VictoriaMetrics
-            {lagAlarm && <span className="badge b-warn" style={{ marginLeft: 8 }}>{t('kmsg.lagOver', lang)}</span>}
+            {overBadges}
           </h3>
           {consumerServices.length > 0 && (
             <Button variant="secondary" size="sm" onClick={() => setAlertOpen(true)}
@@ -190,7 +198,7 @@ export function KafkaTopicMetrics({ system, cluster, topic, range, win, compact 
   const lagSection = (
     <section aria-label={t('kmsg.lagHead', lang)} data-testid="mtp-kafka-lag" className={lagAlarm ? 'mtp-kafka-lag mtp-kafka-lag--alarm' : 'mtp-kafka-lag'}>
       <h3 className="mtp-kafka-h">
-        {t('kmsg.lagHead', lang)}{lagAlarm && <span className="badge b-warn" style={{ marginLeft: 8 }}>{t('kmsg.overThr', lang)}</span>}
+        {t('kmsg.lagHead', lang)}{overBadges}
       </h3>
       <div className="mtp-kafka-grid">{chart(byId('lag_by_client'))}</div>
       <PartitionLagTable system={system} cluster={cluster} destination={topic} range={range} />

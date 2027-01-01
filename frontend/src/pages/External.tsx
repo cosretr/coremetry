@@ -1,4 +1,5 @@
 import { ErrRate } from '@/components/coremetry/ErrRate';
+import { MsCell } from '@/components/coremetry/MsCell';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { useQueries, useQuery, keepPreviousData } from '@tanstack/react-query';
@@ -21,6 +22,7 @@ import { useUrlEnv } from '@/lib/useUrlEnv';
 import { useUrlParams } from '@/lib/urlSchema';
 import { entityTargetHref } from '@/lib/entityKinds';
 import { count, fixed } from '@/lib/format/number';
+import { percent } from '@/lib/format/percent';
 import { errorTone } from '@/lib/format/tone';
 import { externalCategoryLabel } from '@/pages/external/externalCategory';
 import { useT, useLang, t, tf, type Lang } from '@/lib/i18n';
@@ -74,8 +76,8 @@ function extCols(lang: Lang): ColumnDef<ExternalRow>[] {
     { id: 'errorRate', label: t('extd.col.errRate', lang),  sortValue: r => r.errorRate, numeric: true, width: 80, headPx: 88, minWidth: 74, priority: 2,
       tone: r => errorTone(r.errorRate) ?? 'faint' },
     { id: 'avgMs',     label: t('extd.col.avg', lang),      sortValue: r => r.avgMs,     numeric: true, width: 80, minWidth: 74, priority: 3 },
-    { id: 'p50Ms',     label: 'P50 ms',                     sortValue: r => r.p50Ms ?? 0, numeric: true, width: 76, minWidth: 72, priority: 3 },
-    { id: 'p95Ms',     label: 'P95 ms',                     sortValue: r => r.p95Ms ?? 0, numeric: true, width: 76, minWidth: 72, priority: 3 },
+    { id: 'p50Ms',     label: 'P50',                        sortValue: r => r.p50Ms ?? 0, numeric: true, width: 76, minWidth: 72, priority: 3 },
+    { id: 'p95Ms',     label: 'P95',                        sortValue: r => r.p95Ms ?? 0, numeric: true, width: 76, minWidth: 72, priority: 3 },
     { id: 'p99Ms',     label: t('extd.col.p99', lang),      sortValue: r => r.p99Ms,     numeric: true, width: 80, minWidth: 74, priority: 2,
       tone: r => (r.p99Ms > 1000 ? 'err' : undefined) },
     // Sparkline (SVG + üzerine gelince okuma) bağlantıya sarılmaz.
@@ -303,11 +305,11 @@ export default function ExternalPage() {
                   );
                 case 'calls': return count(r.calls, lang);
                 case 'rpm': return fixed(r.calls / windowMin, 1, lang);
-                case 'errorRate': return <ErrRate pct={r.errorRate}>{fixed(r.errorRate, 2, lang)}</ErrRate>;
-                case 'avgMs': return fixed(r.avgMs, 1, lang);
-                case 'p50Ms': return r.p50Ms ? fixed(r.p50Ms, 0, lang) : null;
-                case 'p95Ms': return r.p95Ms ? fixed(r.p95Ms, 0, lang) : null;
-                case 'p99Ms': return fixed(r.p99Ms, 0, lang);
+                case 'errorRate': return <ErrRate pct={r.errorRate}>{percent(r.errorRate, lang, { from: 'pct', digits: 2 })}</ErrRate>;
+                case 'avgMs': return <MsCell ms={r.avgMs} />;
+                case 'p50Ms': return r.p50Ms ? <MsCell ms={r.p50Ms} /> : null;
+                case 'p95Ms': return r.p95Ms ? <MsCell ms={r.p95Ms} /> : null;
+                case 'p99Ms': return <MsCell ms={r.p99Ms} />;
                 case 'trend': {
                   const v = sparkValues(r.spark, page?.sparkStepSec, fromSec, page?.settledToSec ?? toSec);
                   return v.length ? <Sparkline values={v} width={80} height={18} color="var(--text3)" title={t('extd.col.calls', lang)} /> : null;
