@@ -85,15 +85,19 @@ export function thresholdVisible(value: number, yMin: number, yMax: number): boo
 // yalnız veri o yöne ulaşmıyorsa ölçeği eşiğe uzatır; veri eşiği aşarsa
 // ölçek yine veriden gelir. Log ölçekte dokunulmaz (decade'ler),
 // çubuklarda taban 0 kalır (negatif eşik softMin'i ezmez).
+const LABEL_ROOM = 0.12;
 export function thresholdSoftRange(
-  thresholds: ReadonlyArray<{ value: number }> | null | undefined,
+  thresholds: ReadonlyArray<{ value: number; label?: string }> | null | undefined,
   opts: { log: boolean; bars: boolean },
 ): { softMin?: number; softMax?: number } {
   if (opts.log || !thresholds?.length) return {};
   const vals = thresholds.map(t => t.value).filter(v => Number.isFinite(v));
   if (!vals.length) return {};
-  const out: { softMin?: number; softMax?: number } = { softMax: Math.max(...vals) };
+  const hi = Math.max(...vals);
   const lo = Math.min(...vals);
+  // En üstteki çizginin yazısı çizginin üstüne sığsın: tepede bir satır boşluk.
+  const room = hi > 0 && thresholds.some(t => t.value === hi && t.label) ? (hi - Math.min(0, lo)) * LABEL_ROOM : 0;
+  const out: { softMin?: number; softMax?: number } = { softMax: hi + room };
   if (lo < 0 && !opts.bars) out.softMin = lo;
   return out;
 }
@@ -148,6 +152,10 @@ export function drawThresholds(
   const ctx = u.ctx;
   ctx.save();
   ctx.font = chartMonoFont(10);
+  // uPlot eksenden 'right' hizayı bırakır; yazı kendi boyu kadar sola kayıp
+  // eksen sayılarının üstüne biniyordu (drawTimeRegions'taki sızıntının aynısı).
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
   for (const th of thresholds) {
     if (!thresholdVisible(th.value, yMin, yMax)) continue;
     const y = u.valToPos(th.value, scaleKey, true);

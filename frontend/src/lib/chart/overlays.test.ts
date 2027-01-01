@@ -155,6 +155,10 @@ describe('thresholdSoftRange — eşik ölçeğe girer', () => {
   it('seriden büyük eşik softMax olur; pozitif eşik softMin vermez', () => {
     expect(thresholdSoftRange([{ value: 500 }, { value: 800 }], { log: false, bars: false })).toEqual({ softMax: 800 });
   });
+  it('yazılı en üst çizginin üstünde bir satır yer kalır', () => {
+    expect(thresholdSoftRange([{ value: 100, label: 'sınır' }], { log: false, bars: false }).softMax).toBeCloseTo(112);
+    expect(thresholdSoftRange([{ value: 50, label: 'istek' }, { value: 100 }], { log: false, bars: false })).toEqual({ softMax: 100 });
+  });
   it('negatif eşik line/area\'da softMin, çubukta değil (taban 0 kalır)', () => {
     expect(thresholdSoftRange([{ value: -5 }], { log: false, bars: false })).toEqual({ softMax: -5, softMin: -5 });
     expect(thresholdSoftRange([{ value: -5 }], { log: false, bars: true })).toEqual({ softMax: -5 });

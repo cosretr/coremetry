@@ -75,3 +75,29 @@ describe('Clusters › Pods — hazır olma süresi (v0.10.2622)', () => {
     expect(unknown?.textContent).toBe('—');
   });
 });
+
+describe('Clusters › Pods — limit yüzdesi, sıra, Hazır sütunu', () => {
+  const heads = (el: HTMLElement) => [...el.querySelectorAll('thead th')].map(h => (h.textContent ?? '').replace(/[↕↑↓⋯\s]/g, ''));
+  const names = (el: HTMLElement) => [...el.querySelectorAll('tbody tr')].map(tr => /(api|cart)-\d/.exec(tr.textContent ?? '')?.[0]);
+
+  it('sorunlu pod önde, ötekiler CPU sırasında; yüzde ayrı ve kısalmayan parçada', async () => {
+    m.pods = [
+      { ...pod('api-1'), cpuCores: 0.19 }, { ...pod('api-2'), cpuCores: 0.204, cpuPct: 14, memPct: 66 },
+      { ...pod('cart-1'), cpuCores: 0.021, cpuPct: 1, memPct: 94, restarts: 17, lastTermReason: 'OOMKilled' },
+    ];
+    const el = await mount('/clusters?cluster=c1&section=pods');
+    expect(names(el)).toEqual(['cart-1', 'api-2', 'api-1']);
+    const [cpu, mem] = [...el.querySelectorAll('tbody tr:first-child .truncate + .shrink-0')];
+    expect([cpu.textContent, mem.textContent]).toEqual(['%1', '%94']);
+    expect([cpu, mem].map(c => c.firstElementChild!.className)).toEqual(['cell-faint', 'cell-err']);
+    expect(mem.parentElement!.getAttribute('title')).toContain('94');
+  });
+
+  it('Hazır sütunu hiçbir değer gelmese de durur, nedeni ipucunda', async () => {
+    m.pods = [pod('api-1')];
+    const el = await mount('/clusters?cluster=c1&section=pods');
+    const i = heads(el).indexOf('Hazır');
+    expect(i).toBeGreaterThan(0);
+    expect(el.querySelectorAll('tbody tr:first-child td')[i].querySelector('[title]')?.textContent).toBe('—');
+  });
+});

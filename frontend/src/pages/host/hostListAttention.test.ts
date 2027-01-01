@@ -26,13 +26,16 @@ const miss = (a: RowAttention) => a.unchecked.map(u => u.key);
 
 describe('rowAttention', () => {
   it.each<[string, Parameters<typeof run>[0], string[], string | undefined, number]>([
-    ['durmuş havuz', { hosts: [host('web-01')], attention: [{ host: 'web-01', kind: 'iis', items: [{ kind: 'pool_stopped', name: 'shop-web' }], diskRead: true }] }, ['shop-web havuzu durmuş'], 'own', 3],
-    ['hatayla durmuş servis', { hosts: [host('web-01')], attention: [{ host: 'web-01', kind: 'windows', items: [{ kind: 'service_failed', name: 'Orders Service' }], diskRead: true }] }, ['Orders Service hatayla durmuş'], 'own', 1],
-    ['iki servis tek not', { hosts: [host('web-01')], attention: [{ host: 'web-01', kind: 'windows', items: [{ kind: 'service_failed', name: 'A' }, { kind: 'service_failed', name: 'B' }], diskRead: true }] }, ['2 Windows servisi hatayla durmuş'], 'own', 1],
-    ['node hazır değil', { clusters: [cluster(node('worker-1', { ready: 'false' }))] }, ['hazır değil'], 'own', 3],
-    ['kök disk eşiği', { clusters: [cluster(node('worker-1', { diskUsedPct: 88 }))] }, ['kök disk %88 dolu'], 'own', 1],
+    ['durmuş havuz', { hosts: [host('web-01')], attention: [{ host: 'web-01', kind: 'iis', items: [{ kind: 'pool_stopped', name: 'shop-web' }], diskRead: true }] }, ['shop-web havuzu durmuş'], 'own', 4],
+    ['hatayla durmuş servis', { hosts: [host('web-01')], attention: [{ host: 'web-01', kind: 'windows', items: [{ kind: 'service_failed', name: 'Orders Service' }], diskRead: true }] }, ['Orders Service hatayla durmuş'], 'own', 3],
+    ['iki servis tek not', { hosts: [host('web-01')], attention: [{ host: 'web-01', kind: 'windows', items: [{ kind: 'service_failed', name: 'A' }, { kind: 'service_failed', name: 'B' }], diskRead: true }] }, ['2 Windows servisi hatayla durmuş'], 'own', 3],
+    ['node hazır değil', { clusters: [cluster(node('worker-1', { ready: 'false' }))] }, ['hazır değil'], 'own', 4],
+    ['kök disk eşiği', { clusters: [cluster(node('worker-1', { diskUsedPct: 88 }))] }, ['kök disk %88 dolu'], 'own', 3],
+    ['dolmak üzere olan disk kırmızı', { hosts: [host('web-01')], attention: [{ host: 'web-01', kind: 'windows', items: [{ kind: 'disk_full', name: 'C:', pct: 96 }], diskRead: true }] }, ['C: diski %96 dolu'], 'own', 4],
     ['eşiğin altı', { clusters: [cluster(node('worker-1', { diskUsedPct: 84.9 }))] }, [], undefined, 0],
-    ['cordon ve baskı', { clusters: [cluster(node('worker-1', { unschedulable: true, pressure: ['DiskPressure'] }))] }, ['disk baskısı', 'yeni pod almıyor'], 'own', 1],
+    ['cordon ve baskı', { clusters: [cluster(node('worker-1', { unschedulable: true, pressure: ['DiskPressure'] }))] }, ['disk baskısı', 'yeni pod almıyor'], 'own', 3],
+    ['yalnız cordon: bilerek kapatıldı, öne çıkmaz', { clusters: [cluster(node('worker-1', { unschedulable: true }))] }, ['yeni pod almıyor'], 'own', 1],
+    ['kendi uyarısı servisinin kritik probleminden önce yazılır', { hosts: [host('web-01', { services: ['shop-orders'] })], attention: [{ host: 'web-01', kind: 'windows', items: [{ kind: 'disk_full', name: 'D:', pct: 88 }], diskRead: true }], problems: [problem()] }, ['D: diski %88 dolu', 'açık problem: Hata oranı'], 'own', 3],
     ['veri kesildi', { hosts: [host('linux-03', { up: false, lastSeen: TO - 2520e9 })], kinds: [linux('linux-03')] }, ["42 dk'dır veri gelmiyor"], 'silent', 1],
     ['servisinde problem', { hosts: [host('a', { services: ['shop-orders'] })], kinds: [linux('a')], problems: [problem()] }, ['açık problem: Hata oranı'], 'service', 2],
     ['başka servisin problemi', { hosts: [host('a')], kinds: [linux('a')], problems: [problem()] }, [], undefined, 0],
@@ -64,7 +67,7 @@ describe('rowAttention', () => {
   it('pod adı yazılı problem yalnız o pod’un kendi sorunudur', () => {
     const kinds: HostKind[] = ['shop-orders-1', 'shop-orders-2'].map(h => ({ host: h, podMatches: 1 }));
     const { rows, att } = run({ hosts: [host('shop-orders-1', { services: ['shop-orders'] }), host('shop-orders-2', { services: ['shop-orders'] })], kinds, problems: [problem({ pod: 'shop-orders-1', rule: 'Pod yeniden başlıyor' })] });
-    expect(att.get(rows[0].key)).toMatchObject({ cat: 'own', rank: 3 });
+    expect(att.get(rows[0].key)).toMatchObject({ cat: 'own', rank: 4 });
     expect(att.get(rows[1].key)!.notes).toEqual([]);
   });
 
@@ -128,7 +131,7 @@ describe('hostSentence', () => {
     const s = say(full);
     expect(s.lead).toBe("6 host'tan 5'i dikkat istiyor");
     expect(s.detail).toBe("2'sinin kendi sorunu var, 1'i veri göndermiyor, 2'sinin servisinde açık problem var");
-    expect(s.worst.map(w => [w.row.host, w.text, w.tone])).toEqual([['web-01', 'shop-web havuzu durmuş', 'err'], ['o-1', 'açık problem: Hata oranı', 'err']]);
+    expect(s.worst.map(w => [w.row.host, w.text, w.tone])).toEqual([['web-01', 'shop-web havuzu durmuş', 'err'], ['worker-1', 'kök disk %88 dolu', 'warn']]);
     expect(s.scope).toEqual(["Pod'larda ve Linux sunucularda yalnız açık problemlere ve veri akışına bakıldı."]);
   });
 

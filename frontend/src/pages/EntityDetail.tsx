@@ -11,6 +11,7 @@ import { Link } from 'react-router';
 import { urlSpec, useUrlParams, zParam, zInt, z } from '@/lib/urlSchema';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { StatGrid, StatTip } from '@/components/coremetry/UsageCells';
 import { Stat } from '@/features/dependencies/panels/shared';
 import { clampThanosWindow, THANOS_MAX_WINDOW_LABEL } from '@/lib/thanosWindow';
 import { fmtBytes } from '@/lib/utils';
@@ -244,7 +245,7 @@ function Body({ data, svc, svcError, at, pageRange, from, to, onZoom, onZoomRese
       {!isNode && attributes}
       {entity.type !== 'external' && (<>
       {isNode
-        ? <><SectionHead id="node-services" title={t('nodepg.svc', lang)} meta={t('nodepg.svcMeta', lang)} /><ImpactStrip id={entity.id} from={from} to={to} svc={svc} /></>
+        ? <><SectionHead id="node-services" title={t('nodepg.svc', lang)} meta={t('nodepg.svcMeta', lang)} /><ImpactStrip id={entity.id} from={from} to={to} svc={svc} node svcFailed={!!svcError} /></>
         : <h3>{tf('entityD.servicesUnder', lang, { type: entity.type })}</h3>}
       {svcError && svc && svc.services.length > 0 && <Empty icon="!" title={t('entityD.svcLoadFail', lang)} compact>{svcError}</Empty>}
       {/* v0.10.947 — .table-wrap: DataTableColgroup kabı bulamazsa fitColumnWidths
@@ -351,7 +352,8 @@ function Body({ data, svc, svcError, at, pageRange, from, to, onZoom, onZoomRese
 
 // Etki + latency KPI şeridi: pod/servis sayısı entity_seen satırlarından,
 // p50/p95/p99 + hata ham spans'ten (/api/entity/latency).
-function ImpactStrip({ id, from, to, svc }: { id: string; from: number; to: number; svc?: EntityServicesResponse }) {
+// node: düzgün ızgara; iki okuma da bitip trace bulunmadıysa karoların üstünde nedenini söyleyen cümle.
+function ImpactStrip({ id, from, to, svc, node = false, svcFailed = false }: { id: string; from: number; to: number; svc?: EntityServicesResponse; node?: boolean; svcFailed?: boolean }) {
   const lang = useLang();
   const latQ = useEntityLatency(id, { from, to });
   const l = latQ.data?.latency;
@@ -362,17 +364,22 @@ function ImpactStrip({ id, from, to, svc }: { id: string; from: number; to: numb
   const capped = !!svc && (svc.pods.length >= 500 || rows.length >= 2000);
   const lat = latQ.data;
   const msLabel = (v?: number) => (v === undefined || v <= 0 ? '—' : duration(v, lang));
-  return (
-    <Row gap={3} wrap>
+  const noTraces = !!svc && !svcFailed && svc.pods.length === 0 && rows.length === 0 && latQ.isSuccess && !l?.entrySpans;
+  const tiles = (
+    <>
       <Stat label={t('entityD.stat.pods', lang)} value={svc ? `${svc.pods.length}${capped ? '+' : ''}` : '—'} sub={capped ? t('entityD.capPods', lang) : undefined} tone={capped ? 'warn' : undefined} />
       <Stat label={t('entityD.stat.services', lang)} value={svc ? String(svc.services.length) : '—'} />
-      <Stat label={t('entityD.stat.spans', lang)} value={svc ? `${count(spans, lang)}${capped ? '+' : ''}` : '—'} sub={capped ? t('entityD.capRows', lang) : 'entity_seen_5m'} />
+      {/* i18n-exempt: tablo adı */}
+      <StatTip title="entity_seen_5m">
+        <Stat label={t('entityD.stat.spans', lang)} value={svc ? `${count(spans, lang)}${capped ? '+' : ''}` : '—'} sub={capped ? t('entityD.capRows', lang) : t('entityD.stat.spansSub', lang)} />
+      </StatTip>
       <Stat label={t('entityD.stat.errPct', lang)} value={svc && spans ? percent(errors / spans, lang, { from: 'ratio' }) : '—'} tone={spans ? errorTone((100 * errors) / spans) : undefined} />
       <Stat label={tf('entityD.stat.entry', lang, { q: 'p50' })} value={latQ.isError ? t('entityD.err', lang) : msLabel(l?.p50Ms)} />
       <Stat label={tf('entityD.stat.entry', lang, { q: 'p95' })} value={latQ.isError ? t('entityD.err', lang) : msLabel(l?.p95Ms)} />
       <Stat label={tf('entityD.stat.entry', lang, { q: 'p99' })} value={latQ.isError ? t('entityD.err', lang) : msLabel(l?.p99Ms)} sub={l ? `${tf('entityD.entrySpans', lang, { n: count(l.entrySpans, lang) })}${lat?.clamped ? t('entityD.last24', lang) : ''}` : undefined} />
-    </Row>
+    </>
   );
+  return node ? <>{noTraces && <span className="field-hint">{t('entityD.noNodeTraces', lang)}</span>}<StatGrid>{tiles}</StatGrid></> : <Row gap={3} wrap>{tiles}</Row>;
 }
 
 function NamespacePanel({ entity, clusterName, from, to, svc }: { entity: EntityRecord; clusterName: string; from: number; to: number; svc?: EntityServicesResponse }) {

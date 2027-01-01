@@ -28,8 +28,9 @@ export interface RowAttention {
   /** Boş hücrenin ipucu: neye bakıldığı. */
   checked: string;
   cat?: NoteCat;
-  /** Sıra: 3 kendi sorunu (kırmızı), 2 servis problemi (kırmızı), 1 öteki notlar, 0 yok. */
-  rank: 0 | 1 | 2 | 3;
+  /** Sıra: 4 kendi sorunu (kırmızı), 3 kendi uyarısı, 2 servis problemi (kırmızı), 1 öteki notlar, 0 yok.
+   *  Yalnız yeni pod almayan (bilerek kapatılmış) node 1'de kalır. */
+  rank: 0 | 1 | 2 | 3 | 4;
 }
 
 /** Kaynakların durumu; satır hangi denetimin yapılamadığını buradan bilir. */
@@ -66,19 +67,22 @@ export function rowAttention(r: HostListRow, problems: ProblemIndex<HostProblem>
   const stopped = rules.find(n => n.kind === 'data_stopped');
   if (stopped) notes.push({ cat: 'silent', tone: stopped.tone, text: r.lastSeen > 0 ? tf('hosts.att.silent', lang, { since: sinceText(lastAge(r, toNs), lang) }) : t('hosts.att.silent0', lang) });
   for (const n of noteTexts(rules.filter(n => n !== stopped), lang)) notes.push({ cat: 'own', ...n });
+  let ownWarn = rules.some(n => n !== stopped && n.kind !== 'node_cordon');
   if (src.problems !== 'past') {
     const shared = r.podMatches > 1;
     const at = problemsAt(problems, {
       pods: [...new Set([r.host, ...(r.pod ? [r.pod.name] : [])])].map(name => ({ name, services: r.services, shared })), services: r.services,
     });
     const own = problemText(at.own, lang, at.nameOnly.length > 0);
-    if (own) notes.push({ cat: 'own', ...own });
+    if (own) { notes.push({ cat: 'own', ...own }); ownWarn = true; }
     const service = problemText(at.inherited, lang);
     if (service) notes.push({ cat: 'service', ...service });
   }
 
-  // Kırmızı önce; eşitlikte sustu → kendi sorunu → servis (eklenme sırası).
-  notes.sort((a, b) => Number(b.tone === 'err') - Number(a.tone === 'err'));
+  // Satır kendi uyarısıyla öne geldiyse o uyarı, servisinin probleminden önce yazılır (rank ile aynı sıra).
+  // Sonra kırmızı önce; eşitlikte sustu → kendi sorunu → servis (eklenme sırası).
+  const late = (n: AttNote) => Number(ownWarn && n.cat === 'service');
+  notes.sort((a, b) => late(a) - late(b) || Number(b.tone === 'err') - Number(a.tone === 'err'));
 
   const unchecked: Unchecked[] = [];
   const miss = (key: string) => unchecked.push({ key, text: t(`hosts.miss.${key}`, lang) });
@@ -100,7 +104,7 @@ export function rowAttention(r: HostListRow, problems: ProblemIndex<HostProblem>
   return {
     notes, unchecked, cat,
     checked: ended ? t('hosts.st.batch', lang) : tf('hosts.att.clean', lang, { checks: checks.join(', ') }),
-    rank: has('own', 'err') ? 3 : has('service', 'err') ? 2 : notes.length ? 1 : 0,
+    rank: has('own', 'err') ? 4 : ownWarn ? 3 : has('service', 'err') ? 2 : notes.length ? 1 : 0,
   };
 }
 

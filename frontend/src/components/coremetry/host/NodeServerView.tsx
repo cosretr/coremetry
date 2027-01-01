@@ -18,7 +18,7 @@ import { encodeRange } from '@/lib/urlState';
 import { clampThanosWindow, THANOS_MAX_WINDOW_LABEL } from '@/lib/thanosWindow';
 import type { ClusterNamedSeries, ClusterNodeRow, EntityRecord, EntityServicesResponse, NodePodUsage, TimeRange } from '@/lib/types';
 import { namedSeriesToSeries } from '@/pages/clusters/trendSeries';
-import { attentionNotes, isHigh, problemsAt, ROOT_DISK, usageTone } from '@/pages/host/hostAttention';
+import { attentionNotes, diskTone, isHigh, problemsAt, ROOT_DISK, usageTone } from '@/pages/host/hostAttention';
 import { pressureWord, problemText } from '@/pages/host/hostAttentionText';
 import { nodeMissing, nodeSentence, podServices, rootDiskPct } from '@/pages/host/nodePage';
 import { hasData } from '@/pages/host/serverPage';
@@ -150,7 +150,7 @@ function NodeTiles({ row, pct, size, free }: { row: ClusterNodeRow | undefined; 
   if (!row && pct == null) return null;
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-5" data-testid="node-tiles">
-      {pct != null && <Stat label={t('nodepg.tile.disk', lang)} value={p0(pct)} tone={attentionNotes({ disks: [{ name: ROOT_DISK, usedPct: pct }], nowMs: 0 })[0]?.tone}
+      {pct != null && <Stat label={t('nodepg.tile.disk', lang)} value={p0(pct)} tone={diskTone(pct)}
         sub={size && free != null ? tf('nodepg.tile.diskSub', lang, { total: bytes(size, lang), free: bytes(free, lang) }) : undefined} />}
       {row && <Stat label={t('nodepg.cap.cpu', lang)} {...usage(row.cpuPct, decimal(row.cpuCores, lang), row.cpuCapacityCores ? decimal(row.cpuCapacityCores, lang) : undefined, 'nodepg.tile.cpuSub')} />}
       {row && <Stat label={t('nodepg.cap.mem', lang)} {...usage(row.memPct, bytes(row.memBytes, lang), row.memCapacityBytes ? bytes(row.memCapacityBytes, lang) : undefined, 'nodepg.tile.memSub')} />}
