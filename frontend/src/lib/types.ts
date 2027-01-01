@@ -9002,9 +9002,9 @@ export interface CallerRow {
   errors: number;
   errorRate: number;
   avgMs: number;
-  p50Ms: number;
-  p95Ms: number;
-  p99Ms: number;
+  /** Penceredeki 5 dakikalık dilimlerin en yüksek p95 / p99'u; pencerenin yüzdeliği değil. */
+  max5mP95Ms: number;
+  max5mP99Ms: number;
   lastSeenNs: number;
 }
 

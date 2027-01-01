@@ -122,6 +122,11 @@ func (s *Store) WriteServiceCallersBucket(ctx context.Context, bucketStart time.
 // nested-aggregate guard. Fix: alias the totals c_calls / c_errors so the
 // compound expressions still reference the raw columns. Scan stays positional,
 // so the alias rename is invisible to the Go side.
+//
+// Pencere yüzdeliği bu tablodan hesaplanamaz: satırda yalnız 5 dakikalık kovanın
+// bitmiş p50/p95/p99 değeri var, birleştirilebilir durum yok. max(p50_ms) pencerenin
+// p50'si diye sunuluyordu (ölçüm: ortalama 1071 ms iken p50 = p95 = p99 = 2663 ms).
+// Artık p50 okunmaz; p95/p99 ne iseler o adla döner: en yüksek 5 dk değeri.
 func serviceCallersAggSQL(limit int, cluster bool) string {
 	cl := "''" // v0.10.2584 — kolon yoksa boş
 	if cluster {
@@ -137,9 +142,8 @@ func serviceCallersAggSQL(limit int, cluster bool) string {
 		       sum(errors)                                             AS c_errors,
 		       sum(errors) * 100.0 / nullIf(sum(calls), 0)             AS error_rate,
 		       sum(sum_duration_ns) / nullIf(sum(calls), 0) / 1e6      AS avg_ms,
-		       max(p50_ms)                                             AS p50_ms,
-		       max(p95_ms)                                             AS p95_ms,
-		       max(p99_ms)                                             AS p99_ms,
+		       max(p95_ms)                                             AS max_5m_p95_ms,
+		       max(p99_ms)                                             AS max_5m_p99_ms,
 		       toInt64(max(last_seen_ns))                              AS last_seen_ns,
 		       %s                                                      AS caller_cluster
 		FROM service_callers_5m FINAL
@@ -153,7 +157,7 @@ func serviceCallersAggSQL(limit int, cluster bool) string {
 		SETTINGS max_execution_time = 10`, cl, limit)
 }
 
-// ReadServiceCallersAgg surfaces the same CallerRow shape from
+// ReadServiceCallersAgg reads the callers rollup (CallerRow) from
 // the MV. Bucket-aligns the lower bound (the standard *_5m
 // idiom) and reads with FINAL so ReplacingMergeTree version
 // dedup is honoured. Sub-second even at billion-span scale —
@@ -179,28 +183,27 @@ func (s *Store) ReadServiceCallersAgg(
 	out := []CallerRow{}
 	for rows.Next() {
 		var r CallerRow
-		var errRate, avgMs, p50, p95, p99 *float64
+		var errRate, avgMs, maxP95, maxP99 *float64
 		if err := rows.Scan(
 			&r.CallerService, &r.CallerHost, &r.CallerInstance,
 			&r.ClientAddress, &r.UserAgent,
 			&r.Calls, &r.Errors, &errRate, &avgMs,
-			&p50, &p95, &p99,
+			&maxP95, &maxP99,
 			&r.LastSeenNs, &r.CallerCluster,
 		); err != nil {
 			return nil, err
 		}
 		r.ErrorRate = safeF(errRate)
 		r.AvgMs = safeF(avgMs)
-		r.P50Ms = safeF(p50)
-		r.P95Ms = safeF(p95)
-		r.P99Ms = safeF(p99)
+		r.Max5mP95Ms = safeF(maxP95)
+		r.Max5mP99Ms = safeF(maxP99)
 		out = append(out, r)
 	}
 	return out, rows.Err()
 }
 
-// CallerRow is one row of the inbound-callers backtrace for a
-// service: a unique combination of (caller service × caller pod /
+// callerStats is the part shared by both sources of the inbound-callers backtrace for a
+// service. A row is a unique combination of (caller service × caller pod /
 // instance × client address × user agent) that has invoked the
 // inspected service over the requested window, plus RED stats.
 //
@@ -208,7 +211,7 @@ func (s *Store) ReadServiceCallersAgg(
 // resource attributes via a self-join on (trace_id, parent_id);
 // client.address and user_agent.original are read directly off
 // the receiving (server) span.
-type CallerRow struct {
+type callerStats struct {
 	CallerService  string  `json:"callerService"`
 	CallerHost     string  `json:"callerHost"`
 	CallerInstance string  `json:"callerInstance"`
@@ -219,10 +222,24 @@ type CallerRow struct {
 	Errors         uint64  `json:"errors"`
 	ErrorRate      float64 `json:"errorRate"`
 	AvgMs          float64 `json:"avgMs"`
-	P50Ms          float64 `json:"p50Ms"`
-	P95Ms          float64 `json:"p95Ms"`
-	P99Ms          float64 `json:"p99Ms"`
 	LastSeenNs     int64   `json:"lastSeenNs"`
+}
+
+// CallerRow — service_callers_5m satırı. Max5m*: penceredeki 5 dakikalık
+// kovaların en yüksek p95 / p99'u; pencerenin yüzdeliği DEĞİL (o ham span ister).
+type CallerRow struct {
+	callerStats
+	Max5mP95Ms float64 `json:"max5mP95Ms"`
+	Max5mP99Ms float64 `json:"max5mP99Ms"`
+}
+
+// CallerSpanRow — ham spans okuması: yüzdelikler pencerenin tamamından
+// hesaplanır, CallerRow'un en yüksek 5 dk değerleriyle aynı şey değildir.
+type CallerSpanRow struct {
+	callerStats
+	P50Ms float64 `json:"p50Ms"`
+	P95Ms float64 `json:"p95Ms"`
+	P99Ms float64 `json:"p99Ms"`
 }
 
 // ServiceCallers returns the inbound-callers backtrace for `service`
@@ -252,7 +269,7 @@ type CallerRow struct {
 //     thousand rows in the typical case.
 func (s *Store) ServiceCallers(
 	ctx context.Context, service string, from, to time.Time, limit int,
-) ([]CallerRow, error) {
+) ([]CallerSpanRow, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 100
 	}
@@ -304,9 +321,9 @@ func (s *Store) ServiceCallers(
 	}
 	defer rows.Close()
 
-	out := []CallerRow{}
+	out := []CallerSpanRow{}
 	for rows.Next() {
-		var r CallerRow
+		var r CallerSpanRow
 		if err := rows.Scan(
 			&r.CallerService, &r.CallerHost, &r.CallerInstance,
 			&r.ClientAddress, &r.UserAgent,
