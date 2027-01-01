@@ -17,6 +17,7 @@
 //
 // SAF: sorgu kurucu + lejant + eşik tonları; tablo testli. Sorgular VM'e
 // /api/metrics/promql üzerinden gider (useHttpPromql, 30 sn sunucu önbelleği).
+import { queryErrorMessage } from '@/lib/readError';
 import { promStr } from './httpMetrics';
 import type { MxFilter } from './metricsExplorer/model';
 import type { MetricsLinkQuery, MetricsLinkSpec } from './metricsLink';
@@ -101,7 +102,7 @@ export function kafkaEnvScopeView(
   lang: Lang = 'tr',
 ): HttpEnvScopeView {
   if (!(env.trim() || cluster.trim())) return { state: 'off' };
-  if (fam.error) return { state: 'error', reason: fam.error.message };
+  if (fam.error) return { state: 'error', reason: queryErrorMessage(fam.error, lang) };
   if (fam.pending) return { state: 'pending' };
   const d = fam.data;
   if (!d || d.state === 'unknown') return { state: 'error', reason: d?.reason ?? t('hm.env.unknownErr', lang) };

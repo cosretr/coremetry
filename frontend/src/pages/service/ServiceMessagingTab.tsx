@@ -52,7 +52,7 @@ import { kafkaTopicMatch } from '@/lib/kafkaMetrics';
 import { kafkaSpanTopics } from '@/lib/kafkaTopics';
 import { ServiceKafkaTopics } from './ServiceKafkaTopics';
 import { KafkaTopicPicker } from './KafkaTopicPicker';
-import { QueryErrorInline } from '@/components/QueryError';
+import { QueryErrorInline, QueryError } from '@/components/QueryError';
 import { isUnread, unreadParts } from '@/lib/unreadParts';
 
 const TOPIC_PICK_LIMIT = 50;
@@ -117,7 +117,10 @@ export function ServiceMessagingTab({ service, range, env = '', cluster = '', on
       return Promise.resolve({ items: hits.slice(0, TOPIC_PICK_LIMIT), total: hits.length });
     }
     return api.metricsDiscoverLabelValues({ label: 'topic', match: kafkaTopicMatch(service, envSel), q: needle || undefined, limit: TOPIC_PICK_LIMIT, src: 'vm' })
-      .then(d => (d.supported ? { items: d.values, total: d.values.length + (d.hasMore ? 1 : 0) } : { items: [], total: 0 }));
+      .then(d => {
+        if (!d.supported) throw new Error(d.reason);
+        return { items: d.values, total: d.values.length + (d.hasMore ? 1 : 0) };
+      });
   }, [spansMode, spanTopics, service, envSel]);
   const bySection = (s: KafkaSection) => panels.filter(p => p.section === s);
   // Bölüm başına ayrı kanca: kapalı bölüm sorgu atmaz (enabled=false).
@@ -130,7 +133,7 @@ export function ServiceMessagingTab({ service, range, env = '', cluster = '', on
   if (opts.pending('cons') && opts.pending('prod')) return <Spinner />;
   // Biri düştü, öteki boş: "Kafka metriği yok" denemez (yalnız tüketen serviste düşen okuma tüketicininki olabilir).
   if (optsErr && consRows.length === 0 && prodRows.length === 0) {
-    return <Empty icon="⚠" title={t('kmsg.vmErrTitle', lang)}>{optsErr.message}</Empty>;
+    return <QueryError title={t('kmsg.vmErrTitle', lang)} error={optsErr} data />;
   }
   // v0.10.2450 — bağlantı metriği yok ama aile çözüldüyse (Micrometer / span
   // yedeği) topic bölümü yine çizilir; okunamadı (unknown) → bugünkü boş durum.

@@ -7,6 +7,7 @@
 //
 // Veri: GET /api/exception-groups/{fp}/oracle (fetch-on-open, yalnız Oracle
 // grubunda). Öznitelik paneli = KeyValue atomu (tablo standardı: kayıt değil).
+import { readErrorMessage } from '@/lib/readError';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { fmtNum } from '@/lib/utils';
@@ -48,7 +49,7 @@ export function OracleGroupPanel({ group, samples }: { group: ExceptionGroup; sa
       </div>
       <div className="ov-card-b">
         {q.isError && !info ? (
-          <QueryErrorInline text={`${tf('ora.err', lang, { label })}${q.error instanceof Error ? ` — ${q.error.message}` : ''}`}
+          <QueryErrorInline text={`${tf('ora.err', lang, { label })}${` — ${readErrorMessage(q.error, lang)}`}`}
             onRetry={() => q.refetch()} />
         ) : (
           <KeyValue>

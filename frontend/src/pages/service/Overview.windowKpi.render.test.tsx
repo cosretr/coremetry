@@ -158,7 +158,7 @@ describe('Service Overview metrik karoları — pencere değeri (v0.10.1360)', (
     expect(t.val).toBe('50 ms');
     expect(t.sub).toBe('P99 (metrik · son adım) · 900 ms');
     expect(t.note).toContain('son adım');
-    expect(t.note).toContain('pencere sorgusu başarısız: HTTP 502');
+    expect(t.note).toContain('pencere sorgusu başarısız: Veri okunamadı');
   });
 
   it('span kipi: pencere sorgusu atılmaz, karo "son adım" yazar', async () => {

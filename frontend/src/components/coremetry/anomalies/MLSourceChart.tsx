@@ -8,6 +8,7 @@
 // Log (v0.10.2035): tek /api/anomalies/log-chart = tek ES _search; metrik /
 // bağımlılık (v0.10.2036): tek /api/ml/source-series = tek VM ya da Thanos
 // aralık sorgusu).
+import { readErrorMessage } from '@/lib/readError';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { HttpChartPanel } from '@/pages/service/httpMetricsViz';
@@ -21,7 +22,7 @@ import { api, isCanceled } from '@/lib/api';
 import { serviceHref } from '@/lib/serviceHref';
 import { operationTracesHref, tracesPivotHref } from '@/lib/pivotHref';
 import { fmtClock } from '@/lib/utils';
-import { t as tl, tf, useLang, useT, type Lang } from '@/lib/i18n'; // v0.10.2291 — kaynak / işaret / bağlantı metni arayüz dilinde
+import { t as tl, tf, useLang, useT, type Lang, currentLang } from '@/lib/i18n'; // v0.10.2291 — kaynak / işaret / bağlantı metni arayüz dilinde
 import { dslService, entryLatencyDSL } from '@/lib/entrySpans';
 import { metricRedSeries, metricRedUnit } from '@/components/cosreChartSpec';
 import { kafkaPanelLink } from '@/lib/kafkaMetrics'; // v0.10.2489 — lag grafiği Metrics açılışı
@@ -258,7 +259,7 @@ function MetricSeries({ panel, win, lead, marks, fallback, onPeak, direction, on
     api.mlSourceSeries({ detector: panel.detector, service: panel.service, code: panel.code, family: panel.family, measure: panel.measure,
       svcLabel: panel.labels?.svc, routeLabel: panel.labels?.route, statusLabel: panel.labels?.status, from: win.fromNs, to: win.toNs }, ctl.signal)
       .then(setData)
-      .catch((e: unknown) => { if (!isCanceled(e)) { setReqErr(e instanceof Error ? e.message : String(e)); setData(null); } });
+      .catch((e: unknown) => { if (!isCanceled(e)) { setReqErr(readErrorMessage(e, currentLang(), false, true)); setData(null); } });
     return () => ctl.abort();
   }, [panel, win]);
   const gapReason = data === undefined ? undefined : sourceGapReason(data, reqErr, lang);

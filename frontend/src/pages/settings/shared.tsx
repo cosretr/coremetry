@@ -13,6 +13,7 @@
 // (aynı değerler, token'lar); kullanılmayan `Field.flex` /
 // `SettingsSection.maxWidth` prop'ları düştü. Davranış (rol / aria-live,
 // okuma kapısı) aynı.
+import { apiErrorText } from '@/lib/apiErrorText';
 import { enTerms } from '@/lib/enTerms';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { QueryError } from '@/components/QueryError';
@@ -80,15 +81,7 @@ export function SectionTitle({ children, lang }: { children: ReactNode; lang?: '
 // humanize — pull a clean message out of a fetch error. Strips the
 // "HTTP NNN:" prefix our api client prepends and, if the body is a
 // JSON {error} envelope, surfaces just the message.
-export function humanize(err: unknown): string {
-  const msg = err instanceof Error ? err.message : String(err);
-  const body = msg.replace(/^HTTP \d+:\s*/, '');
-  try {
-    const j = JSON.parse(body);
-    if (j && typeof j.error === 'string') return j.error;
-  } catch {}
-  return body || msg;
-}
+export const humanize = (err: unknown): string => apiErrorText(err);
 
 // ── Ayar okuma kapısı (v0.9.938, UX denetimi C4) ────────────────────────────
 //

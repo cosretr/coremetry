@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Topbar } from '@/components/Topbar';
 import { Button, Chip, SegmentedControl, useConfirm } from '@/components/ui';
@@ -160,7 +161,7 @@ export default function AlertsPage() {
       });
       reloadPresets();
     } catch (e) {
-      alert(tf('alertsP.preset.saveFailed', lang, { err: e instanceof Error ? e.message : String(e) }));
+      alert(tf('alertsP.preset.saveFailed', lang, { err: apiErrorText(e) }));
     }
   };
   const deletePreset = async (id: string, name: string) => {
@@ -174,7 +175,7 @@ export default function AlertsPage() {
       await api.deleteSavedView(id);
       reloadPresets();
     } catch (e) {
-      alert(tf('alertsP.preset.deleteFailed', lang, { err: e instanceof Error ? e.message : String(e) }));
+      alert(tf('alertsP.preset.deleteFailed', lang, { err: apiErrorText(e) }));
     }
   };
   // Export / import (v0.5.172). Export bundles every preset

@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState } from 'react';
 import { uiT } from '@/lib/i18n';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -56,7 +57,7 @@ function TeamsEditor({ saved, canEdit }: { saved: string[]; canEdit: boolean }) 
     mutationFn: (teams: string[]) => api.putCosreConversationLoopFirstTeams(teams),
     onSuccess: (d: CosreConversationSettings) => { qc.setQueryData(KEY, d); setDraft(null); },
   });
-  const saveErr = m.error instanceof Error && m.error.message ? `${SAVE_ERR}: ${m.error.message}` : m.isError ? SAVE_ERR : undefined;
+  const saveErr = m.error instanceof Error && m.error.message ? `${SAVE_ERR}: ${apiErrorText(m.error)}` : m.isError ? SAVE_ERR : undefined;
   return (
     <div className="flex w-full max-w-[520px] flex-col gap-1" data-testid="cosre-loop-first-teams">
       <TextareaField
@@ -103,7 +104,7 @@ export function CosreLoopFirstControl({ canEdit }: { canEdit: boolean }) {
       {value === 'team' && <TeamsEditor saved={q.data.loopFirstTeams ?? []} canEdit={canEdit} />}
       {m.isError && (
         <span role="alert" className="text-[length:var(--fs-sm)] text-(--err)">
-          {SAVE_ERR}{m.error instanceof Error && m.error.message ? `: ${m.error.message}` : ''}
+          {SAVE_ERR}{m.error instanceof Error && m.error.message ? `: ${apiErrorText(m.error)}` : ''}
         </span>
       )}
     </div>

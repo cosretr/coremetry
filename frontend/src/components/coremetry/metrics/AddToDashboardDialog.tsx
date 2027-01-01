@@ -3,6 +3,7 @@
 // da var olan panoya panel ekle, sonra panoya git. Pano listesi açılınca
 // okunur (önden çekilmez). Yazma editor+ (sunucu kapısı); düğme viewer'da
 // gerekçesiyle kapalı.
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Button } from '@/components/shadcn/button';
@@ -55,7 +56,7 @@ export function AddToDashboardDialog({ open, onOpenChange, buildPanels }: AddToD
       onOpenChange(false);
       navigate(`/dashboard?id=${encodeURIComponent(id)}`);
     } catch (e) {
-      toast.error(`Kaydedilemedi: ${e instanceof Error ? e.message : String(e)}`);
+      toast.error(`Kaydedilemedi: ${apiErrorText(e)}`);
     } finally {
       setSaving(false);
     }

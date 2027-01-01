@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState, type FormEvent } from 'react';
 import { uiT } from '@/lib/i18n';
 import { Spinner } from '@/components/Spinner';
@@ -73,7 +74,7 @@ export function LogBridgeTab() {
     } catch (err) {
       // Backend hangi ortamın hatalı olduğunu gövdede söylüyor; olduğu
       // gibi gösteriyoruz — "geçersiz şablon" tek başına yetersiz.
-      setMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Kaydedilemedi' });
+      setMsg({ kind: 'err', text: apiErrorText(err, 'Kaydedilemedi') });
     } finally {
       setBusy(false);
     }

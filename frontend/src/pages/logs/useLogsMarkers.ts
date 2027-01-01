@@ -1,3 +1,6 @@
+import { annotationsFailed } from '@/lib/annotationsFailed';
+import { t, useLang } from '@/lib/i18n';
+import { unreadParts, type UnreadNote } from '@/lib/unreadParts';
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -19,20 +22,24 @@ export function logsMarkerService(service: string | undefined): string {
 }
 
 export function useLogsMarkers(o: { service?: string; fromNs?: number; toNs?: number; enabled: boolean }): {
-  markers: LogsMarker[]; regions: ChartTimeRegion[]; truncated: boolean;
+  markers: LogsMarker[]; regions: ChartTimeRegion[]; truncated: boolean; unread: UnreadNote | null;
 } {
   const svc = logsMarkerService(o.service);
   const on = o.enabled && !!svc && !!o.fromNs && !!o.toNs;
   const q = useQuery({
     queryKey: ['annotations', svc, o.fromNs, o.toNs],
-    queryFn: () => api.annotations(svc, o.fromNs!, o.toNs!),
+    // Okunamayan yanıt sunucuda 30 sn önbelleklenir: yeniden denemede atlanır.
+    queryFn: ({ client, queryKey }) => api.annotations(svc, o.fromNs!, o.toNs!, ...(annotationsFailed(client.getQueryData(queryKey)) ? [true] : [])),
     enabled: on, staleTime: 30_000,
   });
   const items = on ? q.data?.items : undefined;
-  return useMemo(() => {
+  const lang = useLang();
+  const unread = on ? unreadParts([[t('unread.markers', lang), annotationsFailed(q.data) ? { isError: true, refetch: q.refetch } : q]], lang) : null;
+  const marks = useMemo(() => {
     if (!items || !o.fromNs || !o.toNs) return { markers: [], regions: [], truncated: false };
     const markers = logsMarkers(items, o.fromNs, o.toNs);
     const bucket = logsBucketSec((o.toNs - o.fromNs) / 1e9);
     return { markers, regions: logsMarkerRegions(markers, bucket), truncated: !!q.data?.truncated };
   }, [items, o.fromNs, o.toNs, q.data?.truncated]);
+  return { ...marks, unread };
 }

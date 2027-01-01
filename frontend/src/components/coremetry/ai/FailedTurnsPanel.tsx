@@ -13,6 +13,7 @@
 // replay dilim 2 (v0.10.2581) — "Gürültülü kol da" seçiliyse her tur ayrıca
 // başka turların gerçek kayıtlı sonuçları eklenerek koşar; özet iki kolun
 // geçme oranını ve ayrışmasını yan yana, satır gürültülü kol çipini gösterir.
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Badge, SegmentedControl } from '@/components/ui';
@@ -77,7 +78,7 @@ export function FailedTurnsPanel() {
     setFlash(null);
     replay.mutate({ exchangeIds: ids, noise }, {
       onSuccess: r => { if (r.missing.length) setFlash(tf('ui.ai.f.missing', lang, { c: r.missing.length })); },
-      onError: e => setFlash(e instanceof Error ? e.message : String(e)),
+      onError: e => setFlash(apiErrorText(e)),
     });
   };
   const replayDisabledTitle = !isAdmin ? tt('ui.ai.f.adminOnly', lang) : undefined;
@@ -188,7 +189,7 @@ function PromoteDrawer({ turn, onClose, onDone }: { turn: FailedTurn; onClose: (
   const [f, setF] = useState<PromoteForm>(() => emptyPromoteForm(turn));
   const promote = usePromoteTurn();
   const busy = promote.isPending;
-  const err = promote.error ? (promote.error instanceof Error ? promote.error.message : String(promote.error)) : null;
+  const err = promote.error ? (apiErrorText(promote.error)) : null;
   const set = <K extends keyof PromoteForm>(k: K, v: PromoteForm[K]) => setF(prev => ({ ...prev, [k]: v }));
   const submit = () => promote.mutate(promoteBody(turn, f), { onSuccess: r => onDone(r.caseId) });
   return (

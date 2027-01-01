@@ -82,8 +82,11 @@ export function useAttributeKeys(
 ): {
   keys: string[];
   observed: ObservedKey[];
+  /** Son keşif okunamadı: `keys` yalnız bilinen adlardan oluşuyor. */
+  failed: boolean;
 } {
   const [observed, setObserved] = useState<ObservedKey[]>([]);
+  const [failed, setFailed] = useState(false);
   const sig = JSON.stringify(filters ?? []);
   // v0.9.969 — pencere artık bir NESNE (since | fromNs/toNs). Effect'in dep
   // listesine nesneyi koymak her render'da yeni referans demek olurdu, yani
@@ -97,6 +100,7 @@ export function useAttributeKeys(
   // yokluğuydu: iki istek uçuştayken GEÇ dönen ESKİ yanıt yeniyi ezebiliyor,
   // yani operatör filtresini daralttıkça daha ESKİ bir liste görebiliyordu.
   useEffect(() => {
+    setFailed(false);
     if (!enabled) { setObserved([]); return; }
     let cancelled = false;
     const t = window.setTimeout(() => {
@@ -110,11 +114,11 @@ export function useAttributeKeys(
           if (cancelled) return;
           setObserved((rows ?? []).map(r => ({ key: scopedKey(r), count: r.count })));
         })
-        .catch(() => { if (!cancelled) setObserved([]); });
+        .catch(() => { if (!cancelled) { setObserved([]); setFailed(true); } });
     }, 200);
     return () => { cancelled = true; window.clearTimeout(t); };
   }, [sig, winSig, enabled]);
 
   const keys = useMemo(() => mergeKeys(observed), [observed]);
-  return { keys, observed };
+  return { keys, observed, failed };
 }

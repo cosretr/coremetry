@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState } from 'react';
 import { uiT } from '@/lib/i18n';
 import { parseEnvText } from './mcpEnv';
@@ -89,7 +90,7 @@ export function McpServersTab() {
       setStatus(s.status || []);
       setRows(rs => rs.map(r => ({ ...r, hasToken: r.token !== '' || r.hasToken })));
     } catch (err) {
-      setMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Kaydedilemedi' });
+      setMsg({ kind: 'err', text: apiErrorText(err, 'Kaydedilemedi') });
     } finally {
       setBusy(false);
     }

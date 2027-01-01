@@ -1,3 +1,4 @@
+import { queryErrorMessage, readErrorRaw } from '@/lib/readError';
 import './GroupTable.css';
 import { memo, lazy, Suspense } from 'react';
 import { msSyncKey } from '@/lib/chart/syncNamespace';
@@ -148,8 +149,8 @@ export const QueryPanel = memo(function QueryPanel({
         }}>
           <span style={{ fontSize: 18 }}>⚠</span>
           <span>{tf('ui.g.queryFailed', lang, { q: panel.letter })}</span>
-          <span style={{ color: 'var(--text2)', wordBreak: 'break-word' }}>
-            {panel.errorMessage}
+          <span title={readErrorRaw(panel.errorMessage)} style={{ color: 'var(--text2)', wordBreak: 'break-word' }}>
+            {panel.errorMessage && queryErrorMessage(panel.errorMessage, lang)}
           </span>
         </div>
       ) : panel.series.length === 0 ? (

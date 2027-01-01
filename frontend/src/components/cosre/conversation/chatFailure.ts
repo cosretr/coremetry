@@ -7,6 +7,7 @@
 //   • aiErrorHint'in tanıdığı sağlayıcı hatası → ipucu, ham metin ayrıntıda;
 //   • tanınmayan → genel cümle, ham metin ayrıntıda (HelpTip arkasında).
 // SAF: tablo testli (chatFailure.test.ts).
+import { apiErrorText } from '@/lib/apiErrorText';
 import { chatErrorText } from '@/components/ai/chatErrorText';
 import { tCosre } from '@/components/ai/capabilityHints';
 
@@ -38,7 +39,7 @@ export function cosreFailure(err: string, opts: { online: boolean; cls?: string 
   }
   if (!opts.online) return { kind: 'offline', text: tCosre('cosre.fail.offline'), raw: raw || null };
   if (raw && ((opts.cls && SERVER_SENTENCE.has(opts.cls)) || TURKISH_RE.test(raw))) {
-    return { kind: 'server', text: raw, raw: null };
+    return { kind: 'server', text: apiErrorText(raw), raw: null };
   }
   const v = chatErrorText(raw);
   if (v.raw !== null) return { kind: 'hint', text: v.text, raw: v.raw };

@@ -17,6 +17,7 @@
 // 2026-12-28 — varsayılan görünüm Grafikler (BrowseCharts); tablolar "Liste ve
 // kardinalite" görünümünde aynen. Seri ya da etiket süzgeci taşıyan bağlantı
 // listeyi açar: o süzgeçler yalnız orada geçerli.
+import { readErrorMessage } from '@/lib/readError';
 import { useMemo, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
@@ -156,7 +157,7 @@ export function DiscoverTab({ from, to, cluster, caps, canEdit }: DiscoverTabPro
         ) : unsupported ? (
           <span className="text-muted-foreground">{t('mx.x.noCard', lang)} {unsupported}. {t('mx.x.listGoesOn', lang)}{caps?.source === 'clickhouse' ? <>{t('mx.x.chCard', lang)} <Link className="text-[var(--accent2)] hover:underline" to="/system/cardinality">{t('mx.x.sysCard', lang)}</Link></> : null}.</span>
         ) : card.isError ? (
-          <span className="text-status-critical">{t('mx.x.cardFail', lang)} {card.error instanceof Error ? card.error.message : String(card.error)}</span>
+          <span className="text-status-critical">{t('mx.x.cardFail', lang)} {readErrorMessage(card.error, lang, true, true)}</span>
         ) : <span className="text-muted-foreground">{t('mx.x.cardLoading', lang)}</span>}
       </p>
       </div>

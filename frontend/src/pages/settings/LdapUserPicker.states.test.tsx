@@ -85,7 +85,7 @@ describe('LDAPUserPicker — arama durumları tablonun içinde (P-2)', () => {
     expect(row, 'hata tablonun içinde değil').not.toBeNull();
     expect(el.querySelectorAll('tbody tr')).toHaveLength(1);
     expect(row!.querySelector('td')!.colSpan).toBe(4);
-    expect(row!.textContent).toContain('Dizin araması başarısız: HTTP 500: ldap bind failed');
+    expect(row!.textContent).toContain('Dizin araması başarısız: ldap bind failed');
   });
 
   it('terimle arandı, sıfır sonuç: "Eşleşme yok" (temizle eylemi yok), "No matches." paragrafı yok', async () => {

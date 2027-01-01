@@ -11,6 +11,7 @@
 // altında, akışta. Canlı kuyrukta pencere yok → ana düğme hep "Ara". Sayfa gövdesi `children`.
 // Saf sunum: durum Logs.tsx'te. ui/ importu ve satır içi stil yok.
 
+import { QueryErrorInline } from '@/components/QueryError';
 import type { ReactNode } from 'react';
 import { ServicePicker } from '@/components/ServicePicker';
 import { ListPage } from '@/components/coremetry/ListPage';
@@ -33,9 +34,12 @@ export interface LogsQueryBarProps {
   /** v0.10.24xx (CLS) — küme listesi yüklenirken seçici YERİ ayrılır (devre dışı);
    *  gelince belirmesi eylem yuvasını ikinci satıra itip /logs'u kaydırıyordu. */
   clustersPending?: boolean;
+  /** Küme listesi okunamadı: seçicinin yerinde tek satır + yeniden dene. */
+  onRetryClusters?: () => void;
   autocompleteSince: string;
   fields: string[];
   fieldsTotal?: number;
+  fieldsFailed?: boolean;
   /** Taslağı uygula (Search). */
   onApply: () => void;
   /** Pencereyi şimdiye taşı + yeniden sorgula (↻). */
@@ -92,6 +96,7 @@ export function LogsQueryBar(p: LogsQueryBarProps) {
           // /api/logs/fields durumundan (ek ES turu yok) + gerçek yol sayısı.
           fields={p.fields}
           fieldsTotal={p.fieldsTotal}
+          fieldsFailed={p.fieldsFailed}
           history={p.history}
           lang={p.queryLang} forcedLucene={p.forcedLucene} onToggleLang={p.onToggleLang}
           onLint={p.onLint}
@@ -117,6 +122,7 @@ export function LogsQueryBar(p: LogsQueryBarProps) {
               {p.clusters.map(c => <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>)}
             </NativeSelect>
           )}
+          {p.onRetryClusters && <QueryErrorInline text={tf('readErr.short', lang, { name: tl('unread.clusterList', lang) })} onRetry={p.onRetryClusters} />}
           {p.addFilter}
         </>
       )}

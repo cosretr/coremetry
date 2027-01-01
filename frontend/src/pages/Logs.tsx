@@ -1,3 +1,5 @@
+import { isUnread } from '@/lib/unreadParts';
+import { QueryErrorInline } from '@/components/QueryError';
 import { Suspense, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import type { ReactNode } from 'react';
@@ -983,6 +985,8 @@ function LogsInner() {
   // the list; the rail says "first N of M" rather than implying
   // the cap is the whole mapping.
   const fieldsTotal = fieldsData?.total;
+  const fieldsStatus = logFieldsStatus(fieldsQ);
+  const fieldsFailed = fieldsStatus.error != null;
   // v0.10.280 — alan → mapping tipi (panel tip rozeti); CH'de sabit şema.
   const fieldTypes = fieldsData?.types ?? EMPTY_FIELD_TYPES;
   // v0.10.1856 — akıllı kolonlar yalnız ES log yolunda (CH'de sessizce kapalı).
@@ -1603,8 +1607,8 @@ function LogsInner() {
         <LogsQueryBar
           draft={draft} onDraft={setDraft}
           preferredServices={scopeNames} serviceMeta={serviceMeta}
-          clusters={clusters} clustersPending={clustersQ.isLoading} autocompleteSince={autocompleteSince}
-          fields={fields} fieldsTotal={fieldsTotal} history={historyTexts}
+          clusters={clusters} clustersPending={clustersQ.isLoading} onRetryClusters={isUnread(clustersQ) ? () => { void clustersQ.refetch(); } : undefined} autocompleteSince={autocompleteSince}
+          fields={fields} fieldsTotal={fieldsTotal} fieldsFailed={fieldsFailed} history={historyTexts}
           queryLang={lang === 'lucene' ? 'lucene' : (staticQ.data?.queryLang ?? 'kql')}
           forcedLucene={lang === 'lucene'} onToggleLang={toggleLang}
           queryError={staticQ.isError ? queryErr : null} sentQuery={compiledSearch}
@@ -1626,7 +1630,7 @@ function LogsInner() {
               onSetTeam={t => { setTeam(t); setTeamPickerOpen(false); }}
               onClearTeam={clearTeam}
               filters={draftPills} pending={pendingPills(draftPills, filters)} unapplied={pillsDirty} onPills={editPills} onApply={apply}
-              fields={fields} types={fieldTypes}
+              fields={fields} types={fieldTypes} fieldsFailed={fieldsFailed}
               since={autocompleteSince}
               compiledSearch={compiledSearch}
               traceHint={traceHint} onUseTraceHint={applyTraceHint} />
@@ -1639,7 +1643,7 @@ function LogsInner() {
               myTeamName={scopeGate ? '' : myTeamName} teamActive={!!filter.team}
               onApplyMyTeam={() => setTeam(myTeamName)}
               onAddPill={f => editPills(cur => [...cur, f])}
-              since={autocompleteSince} fields={fields} types={fieldTypes} />
+              since={autocompleteSince} fields={fields} types={fieldTypes} fieldsFailed={fieldsFailed} />
           )}
           saved={<SavedViewsBar page="logs" variant="compact" />}
           menus={(
@@ -1679,7 +1683,7 @@ function LogsInner() {
             fieldsTotal={fieldsTotal}
             types={fieldTypes}
             noValues={fieldsData?.noValues}
-            status={logFieldsStatus(fieldsQ)}
+            status={fieldsStatus}
             rows={loadedRows}
             canToggleColumn={isRemovableLogColumn}
             columns={viewCols}
@@ -1725,6 +1729,7 @@ function LogsInner() {
               {levelChips}
             </>
           )} />
+        {!chartHidden && marks.unread && <QueryErrorInline {...marks.unread} />}
         {!chartHidden && <HistogramMarkers markers={marks.markers} truncated={marks.truncated} onPick={mk => zoomToMarker(mk.tsNs)} />}
 
         {/* v0.10.1499 (Discover dilim 2) — görünüm anahtarı: Logs | Desenler |
@@ -1749,7 +1754,7 @@ function LogsInner() {
           {view === 'logs' && (
             <LogsTableTools
               explain={<LogsExplainControl ctx={explainCtx} surface="logs" disabled={live || scopeGate} slim />}
-              columns={viewCols} fields={fields} fieldsTotal={fieldsTotal} onColumns={editCols}
+              columns={viewCols} fields={fields} fieldsTotal={fieldsTotal} onColumns={editCols} fieldsStatus={fieldsStatus}
               display={<DisplayOptions value={display} onChange={setDisplay}
                 order={live ? undefined : { asc, onToggleAsc: toggleAsc }}
                 group={live ? undefined : { on: groupMode === 'trace', disabled: !data || loadedRows.length === 0, onChange: setGroupMode }}

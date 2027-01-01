@@ -93,6 +93,6 @@ describe('ekran davranışı', () => {
   // Backend hangi ortamın hatalı olduğunu gövdede söylüyor; "geçersiz
   // şablon" tek başına operatöre hangi alanı düzelteceğini söylemez.
   it('backend hata mesajı olduğu gibi gösteriliyor', () => {
-    expect(tab).toContain('err.message');
+    expect(tab).toContain('apiErrorText(err');
   });
 });

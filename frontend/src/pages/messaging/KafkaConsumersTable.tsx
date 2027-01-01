@@ -40,7 +40,7 @@ export function KafkaConsumersTable({ range, win, clusterOf }: {
     [q.data.lag, q.data.lead, q.data.rate, q.data.poll]);
   const state: DataTableStateInput<KafkaConsumerRow> =
     q.pending('lag') || q.pending('rate') ? { kind: 'loading' }
-    : q.error('lag') && q.error('rate') ? { kind: 'error', message: tf('kmsg.vmErr', lang, { e: q.error('lag')?.message ?? '' }) }
+    : q.error('lag') && q.error('rate') ? { kind: 'error', error: q.error('lag') }
     : { kind: 'empty', message: t('kmsg.noTopicCons', lang) };
   const cell = (r: KafkaConsumerRow, c: ColumnDef<KafkaConsumerRow>) => {
     switch (c.id) {

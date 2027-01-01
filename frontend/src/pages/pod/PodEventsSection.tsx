@@ -87,7 +87,7 @@ export function PodEventsTable({ entityId, from, to, resolving, lookupFailed, on
     : !entityId && lookupFailed ? { kind: 'error' as const, message: t('podpage.ev.lookupFailed', lang), onRetry: onRetryLookup }
     : !entityId ? { kind: 'empty' as const, message: t('podpage.ev.noId', lang) }
     : q.isPending ? { kind: 'loading' as const }
-    : q.isError ? { kind: 'error' as const, message: t('podpage.ev.failed', lang), detail: q.error instanceof Error ? q.error.message : undefined, onRetry: () => { void q.refetch(); } }
+    : q.isError ? { kind: 'error' as const, error: q.error, onRetry: () => { void q.refetch(); } }
     : reading ? { kind: d?.state === 'unavailable' ? 'error' as const : 'empty' as const, message: [reading, ...gaps].join(' ') }
     : { kind: 'empty' as const, message: gaps.length ? [t('podpage.ev.noneStored', lang), ...gaps].join(' ') : t('podpage.ev.none', lang) };
   const notes = rows.length > 0 ? [reading, ...gaps, d?.truncated ? t('podpage.ev.truncated', lang) : ''].filter(Boolean) : [];

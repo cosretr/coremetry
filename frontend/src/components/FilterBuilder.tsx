@@ -51,12 +51,14 @@ export function FilterBuilder({ value, onChange, suggestedValues, metricName, me
   // Metrik modunda anahtarlar metrikte görülmüş etiketler. Sunucu 60 sn
   // cache'li; fetch metrik/servis değişince tazelenir.
   const [metricKeys, setMetricKeys] = useState<string[]>([]);
+  const [metricKeysFailed, setMetricKeysFailed] = useState(false);
   useEffect(() => {
+    setMetricKeysFailed(false);
     if (!metricMode) { setMetricKeys([]); return; }
     let cancelled = false;
     api.metricAttrKeys(metricName!.trim(), metricService ?? '')
       .then(keys => { if (!cancelled) setMetricKeys(keys ?? []); })
-      .catch(() => { if (!cancelled) setMetricKeys([]); });
+      .catch(() => { if (!cancelled) { setMetricKeys([]); setMetricKeysFailed(true); } });
     return () => { cancelled = true; };
   }, [metricMode, metricName, metricService]);
 
@@ -78,7 +80,7 @@ export function FilterBuilder({ value, onChange, suggestedValues, metricName, me
   // cache anahtarını her dokunuşta ıskalatırdı (v0.8.270).
   const [keyRange] = useUrlRange();
   const attrWindow = useMemo(() => attrKeyWindowParams(keyRange), [keyRange]);
-  const { keys: spanKeys, observed: observedKeys } = useAttributeKeys(value, attrWindow, !metricMode);
+  const { keys: spanKeys, observed: observedKeys, failed: spanKeysFailed } = useAttributeKeys(value, attrWindow, !metricMode);
   const allKeys = metricMode ? metricKeys : spanKeys;
   // Top-5 hint surfaced under the picker so the operator sees
   // "what's heavy right now" without scrolling the dropdown.
@@ -131,6 +133,7 @@ export function FilterBuilder({ value, onChange, suggestedValues, metricName, me
           onCancel={() => setDraft(null)}
           suggestedValues={suggestedValues}
           keyOptions={allKeys}
+          keysFailed={metricMode ? metricKeysFailed : spanKeysFailed}
           topHints={topHints}
           metricName={metricMode ? metricName!.trim() : undefined}
         />
@@ -139,12 +142,13 @@ export function FilterBuilder({ value, onChange, suggestedValues, metricName, me
   );
 }
 
-function DraftEditor({ draft, onSave, onCancel, suggestedValues, keyOptions, topHints, metricName }: {
+function DraftEditor({ draft, onSave, onCancel, suggestedValues, keyOptions, keysFailed, topHints, metricName }: {
   draft: FilterExpr;
   onSave: (f: FilterExpr) => void;
   onCancel: () => void;
   suggestedValues?: Record<string, string[]>;
   keyOptions: string[];
+  keysFailed: boolean;
   // v0.5.261 — top-5 observed-by-count attribute keys, used as a
   // one-click hint row above the picker so the operator doesn't
   // have to scroll the dropdown to find what's heavy.
@@ -183,6 +187,7 @@ function DraftEditor({ draft, onSave, onCancel, suggestedValues, keyOptions, top
   // typist doesn't fan out N requests per keystroke.
   const [liveValues, setLiveValues] = useState<string[]>([]);
   const [liveLoading, setLiveLoading] = useState(false);
+  const [liveFailed, setLiveFailed] = useState(false);
   // Substring the operator is currently typing in the value
   // field. We don't use `local.v[0]` directly because that
   // double-fires on every keystroke; the debounced effect
@@ -190,6 +195,7 @@ function DraftEditor({ draft, onSave, onCancel, suggestedValues, keyOptions, top
   const typedValue = (local.v[0] ?? '').trim();
   useEffect(() => {
     const k = local.k.trim();
+    setLiveFailed(false);
     if (!k) { setLiveValues([]); return; }
     let cancelled = false;
     setLiveLoading(true);
@@ -208,7 +214,7 @@ function DraftEditor({ draft, onSave, onCancel, suggestedValues, keyOptions, top
             .then(rows => (rows ?? []).map(r => r.value));
       fetchValues
         .then(vals => { if (!cancelled) setLiveValues(vals); })
-        .catch(() => { if (!cancelled) setLiveValues([]); })
+        .catch(() => { if (!cancelled) { setLiveValues([]); setLiveFailed(true); } })
         .finally(() => { if (!cancelled) setLiveLoading(false); });
     }, 200);
     return () => { cancelled = true; clearTimeout(handle); };
@@ -250,7 +256,7 @@ function DraftEditor({ draft, onSave, onCancel, suggestedValues, keyOptions, top
         <label>
           <span>{uiT('ui.m.attribute')}</span>
           <Combobox value={local.k} onChange={k => setLocal({ ...local, k })}
-            options={keyOptions} placeholder={uiT('ui.m.eGHttpStatusCodeOr')} width={260}
+            options={keyOptions} status={keysFailed ? 'error' : undefined} placeholder={uiT('ui.m.eGHttpStatusCodeOr')} width={260}
             onEnter={submit} />
         </label>
         {/* v0.5.261 — context-aware top-5 hint row. Click → instant
@@ -298,6 +304,7 @@ function DraftEditor({ draft, onSave, onCancel, suggestedValues, keyOptions, top
             <Combobox value={local.v[0] ?? ''}
               onChange={v => setLocal({ ...local, v: [v] })}
               options={valueOptions}
+              status={liveLoading ? 'loading' : liveFailed ? 'error' : undefined}
               placeholder={isList ? 'a, b, c' : uiT('ui.m.value2')}
               width={'100%'} onEnter={submit} />
           </label>

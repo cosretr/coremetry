@@ -1,8 +1,9 @@
 // entityTrio/tabs — üç sayfanın paylaştığı sekme gövdeleri ve yan panel
 // içerikleri: Problemler, Trace, Log, Değişiklikler (trace tıkı doğrudan /trace).
+import { annotationsFailed } from '@/lib/annotationsFailed';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
 import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
@@ -222,11 +223,12 @@ export function useAnnotations(services: string[], from: number, to: number) {
   const qs = useQueries({
     queries: services.map(sv => ({
       queryKey: ['trio-ann', sv, Math.floor(from / 60e9), Math.floor(to / 60e9)],
-      queryFn: () => api.annotations(sv, Math.round(from), Math.round(to)),
+      queryFn: ({ client, queryKey }: { client: QueryClient; queryKey: readonly unknown[] }) =>
+        api.annotations(sv, Math.round(from), Math.round(to), ...(annotationsFailed(client.getQueryData(queryKey)) ? [true] : [])),
       staleTime: 60_000, retry: 1, enabled: !!sv,
     })),
   });
-  const unread = (q: (typeof qs)[number]) => q.isError || !!q.data?.failed?.length;
+  const unread = (q: (typeof qs)[number]) => q.isError || annotationsFailed(q.data);
   const items: AnnotationItem[] = qs.flatMap(q => q.data?.items ?? []);
   return { items, pending: qs.some(q => q.isPending), error: qs.some(unread), refetch: () => qs.forEach(q => { if (unread(q)) void q.refetch(); }) };
 }

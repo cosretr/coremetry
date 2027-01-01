@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/shadcn/button';
 import { Badge } from '@/components/shadcn/badge';
@@ -98,7 +99,7 @@ export function ApiTokensTab() {
       setName('');
       load();
     } catch (e) {
-      setMsg({ kind: 'err', text: e instanceof Error ? e.message : String(e) });
+      setMsg({ kind: 'err', text: apiErrorText(e) });
     } finally { setBusy(false); }
   };
 
@@ -110,7 +111,7 @@ export function ApiTokensTab() {
       danger: true,
     })) return;
     try { await api.revokeAPIToken(t.id); load(); }
-    catch (e) { setMsg({ kind: 'err', text: e instanceof Error ? e.message : String(e) }); }
+    catch (e) { setMsg({ kind: 'err', text: apiErrorText(e) }); }
   };
 
   // R10 — iptal edilmiş satırın sönükleştirmesi satır içi opacity yerine

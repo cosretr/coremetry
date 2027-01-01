@@ -586,7 +586,7 @@ export function DatabaseCallersSection({ callers, failed, onRetry, range, env, r
  * yeni sekme), klavye Enter/boşluk aynı adrese.
  */
 export function DatabaseStatementsSection({
-  refObj, rows, pending, error, errorMessage, onRetry, hrefOf, lens = 'total', onLensChange,
+  refObj, rows, pending, error, err, onRetry, hrefOf, lens = 'total', onLensChange,
 }: {
   refObj: DatabaseRef;
   /** 2026-12-18 (tur 2, madde 4) — sıralama merceği (?stmtLens): toplam süre /
@@ -602,7 +602,7 @@ export function DatabaseStatementsSection({
    * metnini yazar. İki alanı tek bir `Error | null`a katlamak, o dalda
    * uydurma bir mesaj basmak olurdu — çıktı bugünküyle aynı kalmıyordu.
    */
-  errorMessage?: string;
+  err?: unknown;
   onRetry: () => void;
   hrefOf: (r: SlowQueryRow) => string | null;
 }) {
@@ -632,7 +632,7 @@ export function DatabaseStatementsSection({
     search);
   const tableState: Omit<DataTableStateProps<SlowQueryRow>, 'dt'> =
     pending ? { kind: 'loading', skeletonRows: 5 }
-    : error ? { kind: 'error', onRetry, message: errorMessage ? tf('dbDetail.stmt.readFailed', lang, { msg: errorMessage }) : undefined }
+    : error ? { kind: 'error', onRetry, error: err }
     : {
         kind: 'empty',
         message: lens === 'errors'
@@ -661,7 +661,7 @@ export function DatabaseStatementsSection({
           diye okunuyordu. v0.10.954 — satır yokken hata tablonun
           içinde (tableState); bu kutu yalnız eski satırların üstünde. */}
       {error && hasRows && (
-        <QueryError onRetry={onRetry} message={errorMessage}>
+        <QueryError onRetry={onRetry} error={err}>
           {tKey('dbDetail.stmt.failed', lang)}
         </QueryError>
       )}

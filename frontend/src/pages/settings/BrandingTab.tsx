@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState, type FormEvent, type ChangeEvent } from 'react';
 import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/shadcn/button';
@@ -76,7 +77,7 @@ export function BrandingTab() {
       await invalidateBranding();
       setMsg({ kind: 'ok', text: 'Saved — branding applied immediately.' });
     } catch (err) {
-      setMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Save failed' });
+      setMsg({ kind: 'err', text: apiErrorText(err, 'Save failed') });
     } finally {
       setBusy(false);
     }
@@ -96,7 +97,7 @@ export function BrandingTab() {
       await invalidateBranding();
       setMsg({ kind: 'ok', text: 'Reset — Coremetry defaults restored.' });
     } catch (err) {
-      setMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Reset failed' });
+      setMsg({ kind: 'err', text: apiErrorText(err, 'Reset failed') });
     } finally {
       setBusy(false);
     }
@@ -281,7 +282,7 @@ function AnnouncementSection() {
       setA(saved);
       setMsg(uiT('ui.m.savedShownAgainToUsersWho'));
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : uiT('ui.m.couldNotSave'));
+      setMsg(apiErrorText(e, uiT('ui.m.couldNotSave')));
     } finally { setBusy(false); }
   };
 

@@ -2843,10 +2843,10 @@ export const api = {
       `&namespace=${encodeURIComponent(namespace)}&pod=${encodeURIComponent(pod)}` +
       (deploy ? `&deploy=${encodeURIComponent(deploy)}` : '') + `&to=${toNs}`),
   // v0.10.2182 (Clusters S13) — restarts: restart dikey işaretleri (+1 range sorgu; yalnız restart>0).
-  clusterPodDetail: (cluster: string, namespace: string, pod: string, fromNs: number, toNs: number, restarts = false) =>
+  clusterPodDetail: (cluster: string, namespace: string, pod: string, fromNs: number, toNs: number, restarts = false, refresh = false) =>
     get<ClusterPodDetail>(`/api/clusters/pods/detail?cluster=${encodeURIComponent(cluster)}` +
       `&namespace=${encodeURIComponent(namespace)}&pod=${encodeURIComponent(pod)}&from=${fromNs}&to=${toNs}` +
-      (restarts ? '&restarts=1' : '')),
+      (restarts ? '&restarts=1' : '') + (refresh ? '&refresh=1' : '')),
   // v0.10.2696 — pod grafiklerinin ek katmanı; pods/detail'den ayrı istek (biri yavaşsa CPU / bellek beklemez).
   clusterPodResources: (cluster: string, namespace: string, pod: string, fromNs: number, toNs: number, signal?: AbortSignal) =>
     get<ClusterPodResources>(`/api/clusters/pods/resources?cluster=${encodeURIComponent(cluster)}` +

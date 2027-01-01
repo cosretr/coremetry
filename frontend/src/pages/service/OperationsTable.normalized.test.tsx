@@ -6,6 +6,7 @@
 // değil, BOŞ liste. Pinlenen: Normalized satırın bağlantısı (ve satır altı
 // panelin "View traces" + Explore bağlantıları) `op_group = <şekil>` taşır;
 // Raw kipte aynı satır bugünkü `name =` çipini taşır.
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, it, expect, afterEach } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -36,10 +37,10 @@ function mount(normalized: boolean): HTMLElement {
   act(() => {
     root = createRoot(host!);
     root.render(
-      <MemoryRouter>
+      <QueryClientProvider client={new QueryClient()}><MemoryRouter>
         <OperationsTable service="svc-orders" rows={ROWS} range={{ preset: '1h' }} preset="1h"
           normalized={normalized} onToggleNormalized={() => {}} loading={false} />
-      </MemoryRouter>,
+      </MemoryRouter></QueryClientProvider>,
     );
   });
   return host!;

@@ -16,6 +16,7 @@
 //     tablosunda Kip + Taban; admin "Aynı kümeyi yeniden koş" ({rerunOf});
 //     seçili koşu yeniden koşuysa taban ↔ bu koşu karşılaştırması
 //     (SREEvalCompare).
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -290,7 +291,7 @@ function StartForm({ onStarted, enabled, selected }: { onStarted: (id: string) =
       await qc.invalidateQueries({ queryKey: keys.sre.all });
       onStarted(run.runId);
     } catch (e) {
-      setErr(e instanceof Error ? e.message.replace(/^HTTP \d+: /, '') : t('ui.ai.e.startFail', lang));
+      setErr(apiErrorText(e, t('ui.ai.e.startFail', lang)));
     } finally {
       setBusy(false);
     }

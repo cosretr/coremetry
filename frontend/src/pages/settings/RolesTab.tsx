@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { uiT } from '@/lib/i18n';
 import { Spinner } from '@/components/Spinner';
@@ -78,7 +79,7 @@ export function CustomRolesTab() {
       setMsg({ kind: 'ok', text: `Deleted "${name}"` });
       load();
     } catch (e) {
-      setMsg({ kind: 'err', text: e instanceof Error ? e.message : String(e) });
+      setMsg({ kind: 'err', text: apiErrorText(e) });
     } finally {
       setBusy(null);
     }
@@ -181,7 +182,7 @@ function RoleEditorModal({ existing, pages, onClose, onSaved }: {
       await api.upsertCustomRole({ name: name.trim(), pages: [...selected] });
       onSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(apiErrorText(err));
     } finally {
       setBusy(false);
     }

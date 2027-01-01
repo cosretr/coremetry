@@ -1,3 +1,6 @@
+import { apiErrorText } from '@/lib/apiErrorText';
+import { queryErrorMessage, readErrorRaw } from '@/lib/readError';
+import { unreadParts } from '@/lib/unreadParts';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTablePrefs } from '@/lib/queries/prefs';
 import type { CSSProperties } from 'react';
@@ -88,7 +91,7 @@ import { isAdditiveUnit } from '@/lib/chart/legendStats';
 import { fmtSmart } from '@/lib/chartFmt';
 import { serverText } from '@/lib/serverText';
 import { fmtInt } from '@/lib/format/number';
-import { QueryError } from '@/components/QueryError';
+import { QueryError, QueryErrorInline } from '@/components/QueryError';
 
 // Explore (explore-v2 Phase 2) — the metric result mode is now the
 // multi-query builder: up to four queries A–D (span signals or catalogue
@@ -522,7 +525,7 @@ function ExploreInner({ onSelfWrite }: {
     anyLoading, errorByLetter,
     // v0.9.824 — önceki dönem (hayalet). Karşılaştırma kapalıyken üçü de
     // boş/0 döner ve ikinci fan-out HİÇ koşmaz.
-    compareByLetter, compareStepByLetter, compareOffsetNs,
+    compareByLetter, compareStepByLetter, compareOffsetNs, exemplarReads,
   } = useExploreQueries(
     chartScoped,
     builderFrom,
@@ -534,7 +537,12 @@ function ExploreInner({ onSelfWrite }: {
   // pinnedOperation okuyor ve env/cluster çipleri servis pinini
   // DEĞİŞTİRMİYOR. Kapsanmış state'i vermek aynı deploy/SLO listesini ikinci
   // bir memo kimliği altında yeniden hesaplatırdı, tek kazancı olmadan.
-  const overlaysByLetter = useExploreOverlays(chartState, builderFrom, exploreRange.to);
+  const { byLetter: overlaysByLetter, deployReads, eventReads } = useExploreOverlays(chartState, builderFrom, exploreRange.to);
+  const overlayUnread = unreadParts([
+    ...deployReads.map(q => [tn('svc.unread.deploys'), q] as const),
+    ...eventReads.map(q => [tn('nav.events'), q] as const),
+    ...exemplarReads.map(q => [tn('unread.exemplars'), q] as const),
+  ], lang);
   const panels = useMemo(
     () => buildPanels(chartState, {
       byLetter,
@@ -709,7 +717,7 @@ function ExploreInner({ onSelfWrite }: {
           // okuma hatasının metni ise sonuç alanındaki QueryError'a iner.
           // v0.9.867 öncesi ikincisi ATILIYORDU ve null hiçbir dala girmediği
           // için sonuç alanı bomboş kalıyordu (MT1).
-          setQueryError(msg.includes('DSL') ? msg : null);
+          setQueryError(msg.includes('DSL') ? apiErrorText(msg) : null);
           setReadErr(msg);
         });
     } else {
@@ -726,7 +734,7 @@ function ExploreInner({ onSelfWrite }: {
           setBusy(false);
           setRepeats(null);
           const msg = String(err?.message ?? err);
-          setQueryError(msg.includes('DSL') ? msg : null);
+          setQueryError(msg.includes('DSL') ? apiErrorText(msg) : null);
           setReadErr(msg);
         });
     }
@@ -1287,6 +1295,8 @@ name ~ checkout`}
           </>
         )}
 
+        {resultMode === 'metric' && debounced.viz !== 'heatmap' && overlayUnread && <QueryErrorInline {...overlayUnread} />}
+
         {/* ── Metric mode · panel stack ─────────────────────────────────────── */}
         {resultMode === 'metric' && debounced.viz !== 'heatmap' && !dimsOn && (
           <>
@@ -1296,7 +1306,7 @@ name ~ checkout`}
             {builderErrors.length > 0 && (
               <div className="trp-error" style={{ marginBottom: 10 }}>
                 {builderErrors.map(([letter, message]) => (
-                  <div key={letter}>{tn('exploreP.queryFailed').replace('{letter}', letter).replace('{msg}', message)}</div>
+                  <div key={letter} title={readErrorRaw(message)}>{tn('exploreP.queryFailed').replace('{letter}', letter).replace('{msg}', () => queryErrorMessage(message, lang))}</div>
                 ))}
               </div>
             )}

@@ -1,6 +1,9 @@
+import { QueryErrorInline } from '@/components/QueryError';
+import { unreadParts } from '@/lib/unreadParts';
+import { useOperatorEvents } from '@/lib/queries/events';
 import { ErrRate } from '@/components/coremetry/ErrRate';
 import { usePivotCtx, withPivotCtx } from '@/lib/pivotContext';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { trendSparkWidth, nextOpDetail } from './operationsTableLayout';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/Button';
@@ -741,6 +744,8 @@ export function OperationMetricPanel({
   // emsali): deploy/incident dikey çizgileri "p99 spike deploy'dan mı"
   // sorusunu modal'dan çıkmadan yanıtlar.
   const bounds = useMemo(() => timeRangeToNs(range), [range]);
+  const eventsQ = useOperatorEvents({ from: bounds.from, to: bounds.to, service: service || undefined, limit: 100 });
+  const unread = unreadParts([[t('nav.events', lang), eventsQ]], lang);
   const series = useMemo(() => {
     // v0.9.206 review-fix — bayat satırdan seri fabrikasyonu yok;
     // boş seri OpMetricTile'ın "no data" boş hâlini düşürür.
@@ -803,21 +808,21 @@ export function OperationMetricPanel({
       <OpMetricTile key="calls" label={t('opsT.calls', lang)} big={fmtNum(op.spanCount)}
         sub={tf('opsT.peakBucket', lang, { v: fmtNum(peakCalls) })}
         series={series.calls} emptyLabel={emptyLabel}
-        service={service} bounds={bounds} onZoom={onZoom} onZoomReset={onZoomReset} />
+        events={eventsQ.data} bounds={bounds} onZoom={onZoom} onZoomReset={onZoomReset} />
     ),
     errors: (
       <OpMetricTile key="errors" label={t('opsT.errors', lang)} big={fmtNum(op.errorCount)}
         sub={tf('opsT.rate', lang, { p: percent(op.errorRate, lang, { from: 'pct' }) })}
         subCls={errCls}
         series={series.errors} emptyLabel={emptyLabel}
-        service={service} bounds={bounds} onZoom={onZoom} onZoomReset={onZoomReset} />
+        events={eventsQ.data} bounds={bounds} onZoom={onZoom} onZoomReset={onZoomReset} />
     ),
     p99: (
       <OpMetricTile key="p99" label={t('opsT.p99Latency', lang)}
         big={duration(op.p99DurationMs, lang)}
         sub={tf('opsT.peakAvg', lang, { peak: duration(maxP99, lang), avg: duration(op.avgDurationMs, lang) })}
         series={series.p99} unit="ms" emptyLabel={emptyLabel}
-        service={service} bounds={bounds} onZoom={onZoom} onZoomReset={onZoomReset} />
+        events={eventsQ.data} bounds={bounds} onZoom={onZoom} onZoomReset={onZoomReset} />
     ),
   };
   const order: OpMetricKey[] = [focus, ...(['calls', 'errors', 'p99'] as OpMetricKey[]).filter(k => k !== focus)];
@@ -832,6 +837,7 @@ export function OperationMetricPanel({
         <Button variant="secondary" size="sm" onClick={onClose}
           style={{ marginLeft: 'auto' }}>{t('opsT.close', lang)}</Button>
       </div>
+      {unread && <QueryErrorInline {...unread} />}
       <div className="grid-3" style={{
         display: 'grid', gap: 12, marginBottom: 14,
       }}>
@@ -869,13 +875,13 @@ export function OperationMetricPanel({
 }
 
 function OpMetricTile({
-  label, big, sub, subCls, series, unit, service, bounds, emptyLabel, onZoom, onZoomReset,
+  label, big, sub, subCls, series, unit, events, bounds, emptyLabel, onZoom, onZoomReset,
 }: {
   label: string; big: string; sub: string; subCls?: string;
   series: SpanMetricSeries[]; unit?: string;
   // Madde 4 sweep — EventMarkers overlay (Endpoints MetricTile emsali) +
   // drag-zoom → sayfa range'i / çift-tık → geri-yığın.
-  service?: string; bounds?: { from: number; to: number };
+  events?: ComponentProps<typeof EventMarkers>['events']; bounds?: { from: number; to: number };
   // v0.9.206 review-fix — boş hâl mesajı override'ı (bayat-satır hâli).
   emptyLabel?: string;
   onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
@@ -897,8 +903,8 @@ function OpMetricTile({
         <div style={{ position: 'relative' }}>
           <MultiLineChart series={series} unit={unit} height={140} syncKey="op-detail"
             onZoom={onZoom} onZoomReset={onZoomReset} />
-          {bounds && (
-            <EventMarkers fromNs={bounds.from} toNs={bounds.to} service={service || undefined} />
+          {bounds && events && (
+            <EventMarkers fromNs={bounds.from} toNs={bounds.to} events={events} />
           )}
         </div>
       ) : (

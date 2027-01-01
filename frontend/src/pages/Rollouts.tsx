@@ -33,6 +33,7 @@
 // `service` basar); eşleşme yoksa entity sayfası (wl: yedeği). Yanındaki küçük
 // süzgeç düğmesi ("Bu workload'a süz") ve Namespace hücresi ?workload= /
 // ?namespace= yazar.
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useEffect, useMemo, useState } from 'react';
 import { TabStrip } from '@/components/ui/TabStrip'; // v0.10.456 (D5)
 import { Link, useSearchParams } from 'react-router';
@@ -40,7 +41,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Topbar } from '@/components/Topbar';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { Spinner, Empty } from '@/components/Spinner';
-import { QueryError } from '@/components/QueryError';
+import { QueryError, QueryErrorInline } from '@/components/QueryError';
 import { Badge, Button, Field, StatTile } from '@/components/ui';
 import {
   useDataTable, DataTableColgroup, DataTableHead, DataTableCell, DataTableState,
@@ -206,7 +207,7 @@ export default function RolloutsPage() {
       await api.putRolloutSettings({ ...cur.settings, enabled: true });
       await qc.invalidateQueries({ queryKey: keys.rollouts.all });
     } catch (e) {
-      setEnableErr(e instanceof Error ? e.message : String(e));
+      setEnableErr(apiErrorText(e));
     } finally {
       setEnabling(false);
     }
@@ -241,6 +242,7 @@ export default function RolloutsPage() {
             <RolloutWorkloadPicker value={wl} onCommit={v => setParam('workload', v)} from={from} to={to}
               cluster={cluster || undefined} namespace={ns || undefined} />
           </div>
+          {isUnread(clustersQ) && <QueryErrorInline text={tf('readErr.short', lang, { name: t('unread.clusterList', lang) })} onRetry={() => { void clustersQ.refetch(); }} />}
           {isAdmin && (
             <span className="field-hint" style={{ marginLeft: 'auto' }}>
               {/* v0.10.929 (K5) — arka plan işinin 'ok' bitişi normal sonuç: nötr.
@@ -468,7 +470,7 @@ function PlatformNsBar({ patterns, applied, explicitNs, isAdmin, onSaved }: {
       setEditing(false);
       await onSaved();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setErr(apiErrorText(e));
     } finally {
       setSaving(false);
     }

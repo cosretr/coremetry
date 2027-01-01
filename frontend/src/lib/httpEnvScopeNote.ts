@@ -12,6 +12,7 @@
 //   unresolved — metrikte bu ortam yok: süzgeçsiz çizilir, bant SÖYLER;
 //   error      — etiket okuması / uç başarısız: süzgeçsiz çizilir, bant söyler.
 // Sessizce düşen süzgeç yok: uygulanmayan her hâlde "TÜM ortamları kapsıyor".
+import { queryErrorMessage } from '@/lib/readError';
 import type { HttpEnvScope, HttpEnvTerm } from './types';
 import { currentLang, t, tf, type Lang } from './i18n'; // v0.10.2305 — bant metni isteğe bağlı lang (varsayılan 'tr')
 import { serverText } from './serverText';
@@ -33,7 +34,7 @@ export function httpEnvScopeView(
   q: { data?: HttpEnvScope; error?: Error | null }, enabled = true,
 ): HttpEnvScopeView {
   if (!enabled || !(env.trim() || cluster.trim())) return { state: 'off' };
-  if (q.error) return { state: 'error', reason: q.error.message };
+  if (q.error) return { state: 'error', reason: queryErrorMessage(q.error, currentLang()) };
   const sc = q.data;
   if (!sc) return { state: 'pending' };
   if (sc.failed) return { state: 'error', scope: sc, reason: serverText(sc.reason, sc.reasonMsg) || t('ui.g.readingTheLabelsFailed', currentLang()) };

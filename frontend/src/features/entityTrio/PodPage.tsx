@@ -275,7 +275,8 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
   const eventsUnread = ann.error || seenQ.isError;
   const unread = unreadParts([[s('fail.record'), entQ], [s('fail.record'), { ...pathsQ, isError: entityOn && pathsQ.isError }],
     [s('fail.record'), { isError: clustersFailed, refetch: refetchClusters }], [s('fail.owner'), meta],
-    [s('fail.changes'), { isError: ann.error, refetch: ann.refetch }]], lang);
+    [s('fail.changes'), { isError: ann.error, refetch: ann.refetch }],
+    [t('unread.restarts', lang), { isError: story.restartsFailed, refetch: story.refetchDetail }]], lang);
 
   const genel = () => (
     <>

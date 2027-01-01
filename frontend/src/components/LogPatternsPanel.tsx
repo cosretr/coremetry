@@ -190,14 +190,13 @@ export function LogPatternsPanel({ params, open, onSearch, tab: tabProp, onTab, 
   // satırların yerine geçer — Hosts/Events'teki `q.isError ? null` ile aynı
   // (eski Empty dolu tabloda da görünüyordu; yenileme hatası saklanmaz).
   // Mesajsız hatada özne ("Desenler alınamadı") yine görünür.
-  const errMsg = (subject: string, e: unknown) => (e instanceof Error && e.message ? `${subject}: ${e.message}` : subject);
   const patternsState: Omit<DataTableStateProps<LogPatternGroup>, 'dt'> =
     q.isPending ? { kind: 'loading', message: t('logs.x.patternsLoading', lang) }
-    : q.isError ? { kind: 'error', message: errMsg(t('logs.x.patternsError', lang), q.error) }
+    : q.isError ? { kind: 'error', message: t('logs.x.patternsError', lang), error: q.error, onRetry: () => { void q.refetch(); } }
     : { kind: 'empty', message: t('logs.x.patternsEmpty', lang) };
   const templatesState: Omit<DataTableStateProps<LogTemplate>, 'dt'> =
     tq.isPending ? { kind: 'loading', message: t('logs.x.templatesLoading', lang) }
-    : tq.isError ? { kind: 'error', message: errMsg(t('logs.x.templatesError', lang), tq.error) }
+    : tq.isError ? { kind: 'error', message: t('logs.x.templatesError', lang), error: tq.error, onRetry: () => { void tq.refetch(); } }
     : {
       kind: 'empty',
       message: t('logs.x.templatesEmpty', lang),

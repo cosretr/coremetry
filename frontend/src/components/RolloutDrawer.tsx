@@ -10,6 +10,7 @@
 // v0.10.984 (Rollouts v2 P2.3) — 6 parçalı kimlik (rollout_events) de açılır;
 // v2 satırında Geçiş paneli nesil, replika, tam imaj listesi ve takılma
 // nedenini ekler; durum ipucu KSM anlamıyla (statusTitle v2).
+import { QueryError } from '@/components/QueryError';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Drawer, DrawerSection, Badge } from '@/components/ui';
@@ -69,7 +70,7 @@ export function RolloutDrawer({ id, onClose }: { id: RolloutIdParam; onClose: ()
       </>
     }>
       {q.isPending && <Spinner />}
-      {q.isError && <Empty icon="!" title={t('rod.err', lang)}>{(q.error as Error).message}</Empty>}
+      {q.isError && <QueryError error={q.error} noRange data onRetry={() => { void q.refetch(); }} />}
       {d && (d.rollout.note || d.note) && (
         <div className="field-hint" style={{ marginBottom: 8 }}>{d.rollout.note && <OrigLang>{d.rollout.note}</OrigLang>}{d.rollout.note && d.note ? ' · ' : ''}{d.note && <MsgText msg={d.noteMsg} text={d.note} />}</div>
       )}

@@ -264,7 +264,7 @@ export function CompactLogSearch({ service, range, from, to, env, onZoom, onZoom
       <div className="cls-bar">
         <span className="cls-svc" title={t('logs.x.svcFixed', uiLang)}>{uiT('ui.m.service4')} <b>{service}</b></span>
         <LogQueryInput className="cls-q" value={draft} onChange={setDraft} onSubmit={() => applySearch(draft)}
-          since={rangeToSince(range).since} fields={fieldsQ.data?.fields} fieldsTotal={fieldsQ.data?.total}
+          since={rangeToSince(range).since} fields={fieldsQ.data?.fields} fieldsTotal={fieldsQ.data?.total} fieldsFailed={logFieldsStatus(fieldsQ).error != null}
           history={historyTexts} lang={lucene ? 'lucene' : (q.data?.queryLang ?? 'kql')} forcedLucene={lucene}
           onToggleLang={() => setParam('llang', lucene ? null : 'lucene')}
           placeholder={t('logs.x.searchPh', uiLang)} />

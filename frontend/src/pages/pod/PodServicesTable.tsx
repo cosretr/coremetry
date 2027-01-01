@@ -60,7 +60,7 @@ export function PodServicesTable({ data, pending, error, pod, spanCluster, pageR
   const showRows = !pending && !error && rows.length > 0;
   const state: Omit<DataTableStateProps<Row>, 'dt'> =
     pending ? { kind: 'loading' }
-    : error ? { kind: 'error', message: tf('podpage.svc.loadErr', lang, { err: String(error) }) }
+    : error ? { kind: 'error', error }
     : { kind: 'empty', message: t('podpage.svc.empty', lang) };
   const filters = JSON.stringify([{ k: 'k8s.pod.name', op: '=', v: [pod] }]);
   return (

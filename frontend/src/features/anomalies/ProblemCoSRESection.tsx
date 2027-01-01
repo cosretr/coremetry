@@ -2,6 +2,7 @@
 // CoSRE sohbetleri (çağıranın KENDİ konuşmaları; bağ konuşmanın bağlamından
 // türer ya da elle kurulur — internal/api/ai_conversation_link.go). Satır
 // /cosre?chat=<id> ile konuşmayı açar. Kapalı başlar, açılınca okunur.
+import { readErrorMessage } from '@/lib/readError';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -28,7 +29,7 @@ function ConversationList({ problemId }: { problemId: string }) {
     staleTime: 30_000,
   });
   if (q.isPending) return <Spinner />;
-  if (q.isError) return <Empty icon="⚠" title={t('pd.cosre.err', lang)} compact>{q.error instanceof Error ? q.error.message : ''}</Empty>;
+  if (q.isError) return <Empty icon="⚠" title={t('pd.cosre.err', lang)} compact>{readErrorMessage(q.error, lang, true)}</Empty>;
   if (!q.data?.length) {
     return <Empty icon="💬" title={t('pd.cosre.empty', lang)} compact>{t('pd.cosre.emptyBody', lang)}</Empty>;
   }
@@ -53,7 +54,7 @@ function NoteList({ problemId }: { problemId: string }) {
     staleTime: 30_000,
   });
   if (q.isPending) return <Spinner />;
-  if (q.isError) return <Empty icon="⚠" title={t('pd.cosre.notesErr', lang)} compact>{q.error instanceof Error ? q.error.message : ''}</Empty>;
+  if (q.isError) return <Empty icon="⚠" title={t('pd.cosre.notesErr', lang)} compact>{readErrorMessage(q.error, lang, true)}</Empty>;
   if (!q.data?.length) return null;
   return (
     <div style={{ marginTop: 10 }}>

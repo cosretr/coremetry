@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
@@ -36,7 +37,7 @@ export function LDAPUserPicker() {
       const r = await api.searchLDAPUsers(q, 25);
       setResults(r.users ?? []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Search failed');
+      setError(apiErrorText(err, 'Search failed'));
     } finally {
       setBusy(false);
     }
@@ -53,7 +54,7 @@ export function LDAPUserPicker() {
       setProvisionMsg(`Provisioned ${email} as ${role}.`);
       setProvisionFor(null);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Provision failed';
+      const msg = apiErrorText(err, 'Provision failed');
       setProvisionFailed(true);
       setProvisionMsg(msg.includes('account record unreadable')
         ? "The user's Coremetry record could not be read right now, so nothing was saved. Please try again." : msg);

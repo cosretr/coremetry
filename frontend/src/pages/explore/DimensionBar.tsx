@@ -20,7 +20,7 @@ export function DimensionBar({ value, filters, onChange }: {
 }) {
   const lang = useLang();
   const [draft, setDraft] = useState('');
-  const options = useSplitKeyOptions(value, undefined, serviceOfFilters(filters));
+  const { options, failed } = useSplitKeyOptions(value, undefined, serviceOfFilters(filters));
   const labels = dimLabels(value, lang);
   const free = freeDims(value, filters);
   const freeLabels = dimLabels(free, lang);
@@ -51,7 +51,7 @@ export function DimensionBar({ value, filters, onChange }: {
             {free.map((k, i) => (
               <Button key={k} variant="ghost" size="xs" onClick={() => add(k)}>+ {freeLabels[i]}</Button>
             ))}
-            <Combobox value={draft} onChange={setDraft} options={options}
+            <Combobox value={draft} onChange={setDraft} options={options} status={failed ? 'error' : undefined}
               placeholder={t('exploreP.dims.otherAttr', lang)} width={170} onEnter={() => add(draft)} />
             {draft && <Button variant="outline" size="xs" onClick={() => add(draft)}>{t('exploreP.dims.add', lang)}</Button>}
           </>

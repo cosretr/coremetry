@@ -3131,6 +3131,8 @@ export interface ClusterPodDetail {
   rateWindowSec?: number;
   /** v0.10.2182 (Clusters S13) — ?restarts=1 ile: yeniden başlamanın görüldüğü kova anları (unix sn). */
   restarts?: number[];
+  /** restarts=1 istendi ama işaretler okunamadı ("yeniden başlama yok" değil). */
+  restartsFailed?: boolean;
 }
 
 // GET /api/clusters/pods/resources (thanos.PodResources, v0.10.2696): container başına CPU + istek / limit.

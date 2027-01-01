@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useCallback, useEffect, useState } from 'react';
 import { uiT } from '@/lib/i18n';
 import { Spinner } from '@/components/Spinner';
@@ -105,7 +106,7 @@ export function WikiKnowledgeSection({ canEdit = true }: { canEdit?: boolean }) 
         ? { kind: 'err', text: `Kaydedildi — uyarı: ${next.modeWarning}` }
         : { kind: 'ok', text: 'Kaydedildi.' });
     } catch (e) {
-      setMsg({ kind: 'err', text: e instanceof Error ? e.message : String(e) });
+      setMsg({ kind: 'err', text: apiErrorText(e) });
     } finally { setBusy(false); }
   };
 
@@ -116,7 +117,7 @@ export function WikiKnowledgeSection({ canEdit = true }: { canEdit?: boolean }) 
       setView(v => (v ? { ...v, status: r.status } : v));
       setMsg({ kind: 'ok', text: 'Senkron istendi — lider pod 15 sn içinde başlatır.' });
     } catch (e) {
-      setMsg({ kind: 'err', text: e instanceof Error ? e.message : String(e) });
+      setMsg({ kind: 'err', text: apiErrorText(e) });
     } finally { setBusy(false); }
   };
 
@@ -136,7 +137,7 @@ export function WikiKnowledgeSection({ canEdit = true }: { canEdit?: boolean }) 
       setView(v => (v ? { ...v, status: r.status } : v));
       setMsg({ kind: 'ok', text: 'İndeks temizlendi.' });
     } catch (e) {
-      setMsg({ kind: 'err', text: e instanceof Error ? e.message : String(e) });
+      setMsg({ kind: 'err', text: apiErrorText(e) });
     } finally { setBusy(false); }
   };
 

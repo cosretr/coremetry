@@ -14,6 +14,8 @@
 // arkasına (PageControls emsali). Yoğunluk cascade'i globals.css'te;
 // satır içi ölçü yok. role="group" aria-label="Query context".
 
+import { QueryErrorInline } from '@/components/QueryError';
+import { isUnread } from '@/lib/unreadParts';
 import { useMemo, useState, type ReactNode } from 'react';
 import { TimeRangePicker } from '../TimeRangePicker';
 import { RefreshPicker } from '../RefreshPicker';
@@ -24,7 +26,7 @@ import { Chip } from '../ui/Chip';
 import { DisclosureButton } from '../ui/DisclosureButton';
 import { useClusters } from '@/lib/queries/services';
 import { useIsNarrow } from '@/lib/useNarrow';
-import { t, useLang, uiT } from '@/lib/i18n';
+import { t, useLang, uiT, tf } from '@/lib/i18n';
 import type { ContextParamsResult, ContextPatch } from '@/hooks/useContextParams';
 import type { ContextDim } from '@/lib/contextParams';
 
@@ -61,7 +63,7 @@ export function ContextBar({ ctx, envApplies = false, hidden = [] }: ContextBarP
 
   const scopeControls: ReactNode = (
     <>
-      {!hide.has('cluster') && <ClusterControl value={params.cluster} options={clusters} disabled={!clusterOn}
+      {!hide.has('cluster') && <ClusterControl value={params.cluster} options={clusters} disabled={!clusterOn} onRetry={clusterOn && isUnread(clustersQ) ? () => { void clustersQ.refetch(); } : undefined}
         onChange={v => patch({ cluster: v })} />}
       {!hide.has('service') && (
         <div className="ctx-field" title={applies.has('service') ? undefined : t(NOT_APPLIED, lang)}>
@@ -100,7 +102,7 @@ export function ContextBar({ ctx, envApplies = false, hidden = [] }: ContextBarP
   );
 }
 
-function ClusterControl({ value, options, disabled, onChange }: { value: string; options: string[]; disabled: boolean; onChange: (v: string) => void }) {
+function ClusterControl({ value, options, disabled, onRetry, onChange }: { /** Yalnız liste okunamadığında verilir. */ onRetry?: () => void; value: string; options: string[]; disabled: boolean; onChange: (v: string) => void }) {
   const lang = useLang();
   const title = disabled ? t(NOT_APPLIED, lang) : undefined;
   if (disabled || options.length <= CLUSTER_SELECT_MAX) {
@@ -112,6 +114,7 @@ function ClusterControl({ value, options, disabled, onChange }: { value: string;
           {options.map(c => <option key={c} value={c}>{c}</option>)}
           {value && !options.includes(value) && <option value={value}>{value}</option>}
         </select>
+        {onRetry && <QueryErrorInline text={tf('readErr.short', lang, { name: t('unread.clusterList', lang) })} onRetry={onRetry} />}
       </div>
     );
   }

@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useT, uiT } from '@/lib/i18n';
@@ -90,11 +91,11 @@ export function CommandPaletteBody({ open, onOpenChange, openSeq, takeBufferedQu
   }, [pathname, locationSearch, copilot?.enabled, openSeq]);
   const [query, setQuery] = useState('');
   const { services, searching, failed } = usePaletteServices(query, open);
-  const endpoints = usePaletteEndpoints(query, open, locationSearch);
-  const oracleOps = usePaletteOracleOps(query, open, locationSearch);
-  const extHosts = usePaletteExternalHosts(query, open, locationSearch); // v0.10.2671
+  const { rows: endpoints, failed: endpointsFailed } = usePaletteEndpoints(query, open, locationSearch);
+  const { rows: oracleOps, failed: oracleFailed } = usePaletteOracleOps(query, open, locationSearch);
+  const { rows: extHosts, failed: hostsFailed } = usePaletteExternalHosts(query, open, locationSearch); // v0.10.2671
   const savedViews = usePaletteViews(open, openSeq);
-  const pods = usePalettePods(query, open);
+  const { pods, failed: podsFailed } = usePalettePods(query, open);
   const [, setRange] = useUrlRange();
   // v0.7.89 — pinned + recently-viewed services, refreshed each open.
   const [pivotSvcs, setPivotSvcs] = useState<PaletteResult[]>([]);
@@ -108,6 +109,7 @@ export function CommandPaletteBody({ open, onOpenChange, openSeq, takeBufferedQu
   const [suggestQuery, setSuggestQuery] = useState('');
   const [suggestResults, setSuggestResults] = useState<SuggestItem[]>([]);
   const [suggestLoading, setSuggestLoading] = useState(false);
+  const [suggestFailed, setSuggestFailed] = useState(false);
 
   const backToList = () => {
     setActiveAction(null);
@@ -117,6 +119,7 @@ export function CommandPaletteBody({ open, onOpenChange, openSeq, takeBufferedQu
     setSuggestQuery('');
     setSuggestResults([]);
     setSuggestLoading(false);
+    setSuggestFailed(false);
   };
   // Reset all transient state on every open so re-opening doesn't
   // resume mid-action from a previous session.
@@ -130,12 +133,13 @@ export function CommandPaletteBody({ open, onOpenChange, openSeq, takeBufferedQu
     const q = suggestQuery;
     let cancelled = false;
     setSuggestLoading(true);
+    setSuggestFailed(false);
     const tm = window.setTimeout(async () => {
       try {
         const rows = await cur.suggest!(q);
         if (!cancelled) setSuggestResults(rows);
       } catch {
-        if (!cancelled) setSuggestResults([]);
+        if (!cancelled) { setSuggestResults([]); setSuggestFailed(true); }
       } finally {
         if (!cancelled) setSuggestLoading(false);
       }
@@ -230,8 +234,7 @@ export function CommandPaletteBody({ open, onOpenChange, openSeq, takeBufferedQu
       onOpenChange(false);
       resetState();
     } catch (e) {
-      const m = e instanceof Error ? e.message : String(e);
-      toast.error(uiT('ui.m.failed', { a: activeAction.label, b: m }));
+      toast.error(uiT('ui.m.failed', { a: activeAction.label, b: apiErrorText(e) }));
       setRunning(false);
     }
   };
@@ -277,7 +280,7 @@ export function CommandPaletteBody({ open, onOpenChange, openSeq, takeBufferedQu
   let loading = false;
   let empty: string | undefined;
   if (activeAction) {
-    const m = promptModel({ action: activeAction, paramIdx, paramValues, suggestQuery, suggestResults, suggestLoading, running });
+    const m = promptModel({ action: activeAction, paramIdx, paramValues, suggestQuery, suggestResults, suggestLoading, suggestFailed, running });
     const cur = activeAction.params[paramIdx];
     groups = [{ id: 'prompt', label: m.heading, items: m.rows.map(r => ({ id: r.id, label: r.label, hint: r.hint, run: () => onPromptPick(r.pick) })) }];
     queryProp = {
@@ -314,7 +317,7 @@ export function CommandPaletteBody({ open, onOpenChange, openSeq, takeBufferedQu
       })),
     }));
     queryProp = { value: query, onChange: setQuery, placeholder: t('palette.placeholder') };
-    empty = t(failed ? 'unread.search' : 'palette.empty');
+    empty = t(failed || endpointsFailed || oracleFailed || hostsFailed || podsFailed ? 'unread.search' : 'palette.empty');
   }
 
   return (

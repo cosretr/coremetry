@@ -2,6 +2,7 @@
 // yavaşlasa ya da düşse de ana grafik çizilir. Aynı anahtarı isteyen kartlar tek isteği paylaşır.
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import type { ClusterPodDetail } from '@/lib/types';
 import { seriesColorsFor } from '@/lib/chartFmt';
 import { useThemeTick } from '@/lib/useThemeTick';
 
@@ -21,7 +22,9 @@ export function usePodDetail(a: PodChartArgs, restarts: boolean, enabled: boolea
   const key = ['cluster-pod-detail', a.cluster, a.namespace, a.pod, a.fromNs, a.toNs];
   return useQuery({
     queryKey: [...key, restarts],
-    queryFn: () => api.clusterPodDetail(a.cluster, a.namespace, a.pod, a.fromNs, a.toNs, restarts),
+    // Okunamayan restart işaretleri sunucu önbelleğinde kalır: yeniden denemede atlanır.
+    queryFn: ({ client, queryKey }) => api.clusterPodDetail(a.cluster, a.namespace, a.pod, a.fromNs, a.toNs, restarts,
+      ...(client.getQueryData<ClusterPodDetail>(queryKey)?.restartsFailed ? [true] : [])),
     staleTime: 60_000, enabled,
     // Yalnız yeniden başlama bayrağı değiştiyse (pod satırı sonradan geldi) çizgi durur.
     placeholderData: (prev, q) => (q && key.every((k, i) => q.queryKey[i] === k) ? prev : undefined),

@@ -115,7 +115,7 @@ describe('LogPatternsPanel', () => {
     logsPatterns.mockRejectedValueOnce(new Error('boom'));
     await act(async () => { await qc.refetchQueries({ queryKey: ['logs', 'patterns'] }); }); await settled();
     const err = el.querySelector('tr[data-dt-state="error"]');
-    expect(err?.textContent).toContain('Desenler alınamadı: boom');
+    expect(err?.textContent).toContain('Desenler alınamadı');
     expect(el.querySelectorAll('tr.lp-row').length).toBe(0);
     // Bayat örnek/toplam sayıları güncel gibi sunulmaz.
     expect(el.textContent).not.toMatch(/pencere toplamı/);
@@ -129,7 +129,7 @@ describe('LogPatternsPanel', () => {
     logsTemplates.mockRejectedValueOnce(new Error('boom'));
     await act(async () => { await qc.refetchQueries({ queryKey: ['logs', 'templates'] }); }); await settled();
     const err = el.querySelector('tr[data-dt-state="error"]');
-    expect(err?.textContent).toContain('Şablonlar alınamadı: boom');
+    expect(err?.textContent).toContain('Şablonlar alınamadı');
     expect(el.querySelectorAll('tr.lp-row').length).toBe(0);
     // v0.10.969 — desenlerle aynı kural: bayat şablon sayısı güncel gibi
     // sunulmaz; sayımın ne olduğunu anlatan not kalır.
@@ -143,7 +143,7 @@ describe('LogPatternsPanel', () => {
     const now = Date.now();
     const el = render(<LogPatternsPanel params={{ service: 'svc', from: (now - 5 * 3600 * 1000) * 1e6, to: now * 1e6 }} tab="templates" open onSearch={() => {}} />);
     await settled();
-    expect(el.querySelector('tr[data-dt-state="error"]')?.textContent).toContain('Şablonlar alınamadı: boom');
+    expect(el.querySelector('tr[data-dt-state="error"]')?.textContent).toContain('Şablonlar alınamadı');
     expect(el.textContent).not.toMatch(/kalıcı şablon/);
   });
   it('mesajsız hata öznesini kaybetmez', async () => {

@@ -16,6 +16,7 @@
 // ("gRPC" rozeti; sütunlar Service / Method; hata = sunucu-hatası kodları).
 // İkisi de varsa iki BÖLÜM: önce HTTP, altta gRPC — asla toplanmaz; gRPC
 // bölümünün süzgeçleri ?groute/?gmethod. Downstream (http_client_*) yalnız HTTP.
+import { readErrorMessage } from '@/lib/readError';
 import { useMemo, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { Badge, Card, MethodBadge, PanelTitle, SelectField } from '@/components/ui';
@@ -204,7 +205,7 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
       <>
         {header}
         <Empty icon="!" title={tf('hm.famErr', lang, { f: family.label })}>
-          {tf('hm.famErr.tab', lang, { e: optsErr.message, m: `${family.names.count.replace(/_count$/, '_*')}${grpc ? '' : ' / http_client_request_duration_seconds_*'}` })}
+          {tf('hm.famErr.tab', lang, { e: readErrorMessage(optsErr, lang, false, true), m: `${family.names.count.replace(/_count$/, '_*')}${grpc ? '' : ' / http_client_request_duration_seconds_*'}` })}
         </Empty>
       </>
     );

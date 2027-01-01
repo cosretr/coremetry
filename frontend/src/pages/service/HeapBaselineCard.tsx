@@ -1,3 +1,4 @@
+import { readErrorMessage } from '@/lib/readError';
 import { useMemo, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
@@ -165,8 +166,7 @@ function HeapNearLimit({ service, from, to }: HeapCardProps) {
       <div className="card" data-testid="heap-baseline-error">
         <div className="ov-card-h"><h3>{title}</h3></div>
         <div className="ov-card-b heap-near-b">
-          {table(<DataTableState dt={dt} kind="error"
-            message={tf('ui.g.theHeapBandCouldNot', lang, { a: q.error instanceof Error ? q.error.message : String(q.error) })} />)}
+          {table(<DataTableState dt={dt} kind="error" error={q.error} />)}
         </div>
       </div>
     );
@@ -277,7 +277,7 @@ function HeapBaselineLines({ service, from, to, onZoom, onZoomReset }: HeapCardP
     return (
       <div className="card" data-testid="heap-baseline-error">
         <div className="ov-card-h"><h3>{title}</h3></div>
-        <div role="alert"><Empty icon="!" title={tf('ui.g.theHeapBandCouldNot', lang, { a: q.error instanceof Error ? q.error.message : String(q.error) })} /></div>
+        <div role="alert"><Empty icon="!" title={tf('ui.g.theHeapBandCouldNot', lang, { a: readErrorMessage(q.error, lang, false, true) })} /></div>
       </div>
     );
   }

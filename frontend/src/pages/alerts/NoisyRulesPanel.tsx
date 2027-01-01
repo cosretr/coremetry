@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useCallback, useEffect, useState } from 'react';
 import { Button, useConfirm } from '@/components/ui';
 import { Spinner } from '@/components/Spinner';
@@ -69,7 +70,7 @@ export function NoisyRulesPanel({ rules, onEditFromSuggestion }: {
       const r = await api.explainAlertNoise();
       setAi({ busy: false, text: r.explanation, err: null });
     } catch (e) {
-      setAi({ busy: false, text: null, err: e instanceof Error ? e.message : t('ui.g.theNarrativeCouldNotBe', lang) });
+      setAi({ busy: false, text: null, err: apiErrorText(e, t('ui.g.theNarrativeCouldNotBe', lang)) });
     }
   };
   const updateRule = useUpdateAlertRule();

@@ -4,6 +4,7 @@
 // geçerlilik + ebeveyn zinciri + etiketler + çocuk sayıları + bu entity
 // altındaki servisler ve pod'lar (entity_seen_5m). Ölü entity 404 DEĞİL:
 // "artık mevcut değil, son görülme X" + tarihçe. Bayrak kapalı → açık ilan.
+import { readErrorMessage } from '@/lib/readError';
 import { useMemo, useState } from 'react';
 import { DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import { Link } from 'react-router';
@@ -84,10 +85,10 @@ function GenericEntityDetail({ id, at }: { id: string; at: number }) {
           : (entQ.error || !entQ.data)
             ? <Empty icon="—" title={t(!entQ.error || isNotFound(entQ.error) ? 'entityD.notFound' : 'entityD.readErr', lang)}>
                 <span className="mono">{id}</span>
-                {entQ.error && !isNotFound(entQ.error) && <div>{String(entQ.error.message)}</div>}
+                {entQ.error && !isNotFound(entQ.error) && <div>{readErrorMessage(entQ.error, lang, true, true)}</div>}
                 <EntityNotFoundLinks id={id} />
               </Empty>
-            : <Body data={entQ.data} svc={svcQ.data} svcError={svcQ.error ? String(svcQ.error) : undefined} at={at} pageRange={range} from={from} to={to} onZoom={handleZoom} onZoomReset={handleZoomReset} />)}
+            : <Body data={entQ.data} svc={svcQ.data} svcError={svcQ.error ? readErrorMessage(svcQ.error, lang, true) : undefined} at={at} pageRange={range} from={from} to={to} onZoom={handleZoom} onZoomReset={handleZoomReset} />)}
       </PageShell>
     </>
   );

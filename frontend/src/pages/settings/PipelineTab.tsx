@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { fmtPct } from '@/lib/utils';
 import { uiT } from '@/lib/i18n';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -111,7 +112,7 @@ function PipelineAdvanced() {
       setMsg({ kind: 'ok', text: `${r.name}: ${!r.enabled ? 'enabled' : 'disabled'}` });
       load();
     } catch (e) {
-      setMsg({ kind: 'err', text: e instanceof Error ? e.message : String(e) });
+      setMsg({ kind: 'err', text: apiErrorText(e) });
     }
   };
 
@@ -128,7 +129,7 @@ function PipelineAdvanced() {
       setMsg({ kind: 'ok', text: `Deleted "${r.name}"` });
       load();
     } catch (e) {
-      setMsg({ kind: 'err', text: e instanceof Error ? e.message : String(e) });
+      setMsg({ kind: 'err', text: apiErrorText(e) });
     }
   };
 

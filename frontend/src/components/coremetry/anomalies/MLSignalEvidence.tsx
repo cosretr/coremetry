@@ -42,7 +42,7 @@ function useEvidence<R>(id: string, kind: MLEvidenceKind, enabled: boolean) {
 
 function stateOf<R>(q: { isLoading: boolean; error: unknown; data?: MLEvidence<R> }, empty: string, lang: Lang) {
   if (q.isLoading) return { kind: 'loading' as const };
-  if (q.error) return { kind: 'error' as const, message: q.error instanceof Error ? q.error.message : String(q.error) };
+  if (q.error) return { kind: 'error' as const, error: q.error };
   if (q.data?.degraded) return { kind: 'error' as const, message: t('mlx.ev.degraded', lang) };
   return { kind: 'empty' as const, message: empty };
 }

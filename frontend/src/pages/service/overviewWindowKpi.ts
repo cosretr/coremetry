@@ -13,6 +13,7 @@
 // etiketiyle SÖYLER — sessiz düşüş yok.
 //
 // SAF: React yok; kanca sonucu (HttpPromqlResult) girdi olarak gelir.
+import { readErrorMessage } from '@/lib/readError';
 import { windowQueries, scalarOf } from '@/lib/httpMetrics';
 import { HTTP_FAMILY, type RedFamilySpec } from '@/lib/redFamily';
 import type { HttpPromqlItem, HttpPromqlResult } from '@/lib/queries/httpMetrics';
@@ -94,7 +95,7 @@ export function overviewWindowKpi(res: Pick<HttpPromqlResult, 'data' | 'pending'
     avgPending: res.pending('wAvg'),
     avgMissingFailed: !!err,
     avgMissingReason: avgMs !== null ? null
-      : err ? tf('ov.win.failed', lang, { e: err.message }) // v0.10.2315 — arayüz dilinde (TR aynı)
+      : err ? tf('ov.win.failed', lang, { e: readErrorMessage(err, lang, false, true) }) // v0.10.2315 — arayüz dilinde (TR aynı)
         : tf('ov.win.absent', lang, { fam: family.label, names: family.names.count.replace(/_count$/, '') }),
   };
 }

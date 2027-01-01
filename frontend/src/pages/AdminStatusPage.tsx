@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useEffect, useState, FormEvent } from 'react';
 import { TabStrip } from '@/components/ui/TabStrip'; // v0.10.456 (D5)
 import { Link } from 'react-router';
@@ -86,7 +87,7 @@ function ConfigTab() {
     e.preventDefault();
     setMsg(null);
     try { await putConfig.mutateAsync(c); setDirty(false); setMsg('Saved'); }
-    catch (err) { setMsg(err instanceof Error ? err.message : 'Save failed'); }
+    catch (err) { setMsg(apiErrorText(err, 'Save failed')); }
   };
   return (
     <form onSubmit={submit} style={{ maxWidth: 480 }}>
@@ -211,7 +212,7 @@ function ComponentModal({ initial, monitors, onClose, onSaved }: {
       else         await createComponent.mutateAsync(payload);
       onSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Save failed');
+      setError(apiErrorText(err, 'Save failed'));
     }
   };
   return (

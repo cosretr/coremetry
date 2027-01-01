@@ -13,6 +13,7 @@
 //     iki raporun karşılaştırması (GET /api/sre/replay/compare).
 //   - Admin: "Replay başlat" (gün / koşu / Problem / varyant) + haftalık
 //     zamanlama aç/kapa (varsayılan kapalı).
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -233,7 +234,7 @@ function StartForm({ enabled, schedule, onStarted }: { enabled: boolean; schedul
       await fn();
       await qc.invalidateQueries({ queryKey: keys.sre.all });
     } catch (e) {
-      setErr(e instanceof Error ? e.message.replace(/^HTTP \d+: /, '') : t('ui.ai.y.fail', lang));
+      setErr(apiErrorText(e, t('ui.ai.y.fail', lang)));
     } finally {
       setBusy(false);
     }

@@ -106,11 +106,12 @@ export function ExploreFilterChips({ value, onChange, suggestedValues, recentKey
   const rangeNs = useMemo(() => timeRangeToNs(range), [range]);
   const attrWindow = useMemo(() => attrKeyWindowParams(range), [range]);
   // Anahtar keşfi yalnız alan seçicisi açıkken (öneri isteği; sorgu turu değil).
-  const { keys, observed } = useAttributeKeys(serviceContext(service, value), attrWindow, fieldsOpen);
+  const { keys, observed, failed } = useAttributeKeys(serviceContext(service, value), attrWindow, fieldsOpen);
   const source = useMemo<FilterFieldSource>(() => {
     const counts = new Map(observed.map(o => [o.key, o.count]));
     return {
       fields: keys.map(k => ({ key: k, count: counts.get(k) })),
+      fieldsFailed: failed,
       commonKeys: COMMON_KEYS,
       onFieldsOpen: setFieldsOpen,
       opsFor: opsForField,
@@ -128,7 +129,7 @@ export function ExploreFilterChips({ value, onChange, suggestedValues, recentKey
       valueLabel: (key, v) => (isHttpStatusKey(key) && v === '0' ? `0 — ${tl('trc.noHttpStatus', lang)}` : undefined),
       parse: parseExpression,
     };
-  }, [keys, observed, rangeNs, attrWindow, service, lang, suggestedValues]);
+  }, [keys, observed, failed, rangeNs, attrWindow, service, lang, suggestedValues]);
 
   // × sonrası odak: aynı konumdaki (sonraki) çipin ×'i, yoksa "+ Süzgeç".
   useEffect(() => {
@@ -224,7 +225,7 @@ export function ExploreFilterChips({ value, onChange, suggestedValues, recentKey
           className={add.step === 'value' ? 'w-[22rem]' : 'w-[26rem]'}
           trigger={<Button size="xs" variant="ghost" className="trl-add" data-part="add">{tl('fb.add', lang)}</Button>}>
           {add.step === 'field' ? (
-            <FilterFieldPicker fields={source.fields} commonKeys={source.commonKeys} typeOf={fieldType} parse={parseExpression}
+            <FilterFieldPicker fields={source.fields} failed={source.fieldsFailed} commonKeys={source.commonKeys} typeOf={fieldType} parse={parseExpression}
               onActive={setFieldsOpen}
               onPick={key => setAdd({ step: 'value', key, draft: { op: '=', values: [] } })}
               onExpression={c => { closeAdd(); addExpr(chipToExpr(c)); }} />

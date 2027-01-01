@@ -11,6 +11,7 @@
 //     iki motorun sonucu birbirine karıştırılmaz;
 //   - zaman çizelgesi ≤30 olay (sıralı liste; tablo değil — tek sütunlu olay
 //     akışı, tablo standardının "kayıt listesi" sınıfına girmez).
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { EvidenceChips } from '@/components/ai/EvidenceChips';
@@ -96,7 +97,7 @@ function HypothesisCard({ inv, h, canEdit }: { inv: SREInvestigation; h: SREHypo
       else toast.info(r.reason ? tf('hyp.toast.already', lang, { r: queueReasonText(r.state, r.reason, lang) }) : t('hyp.toast.inQueue', lang));
       await refresh();
     } catch (e) {
-      toast.error(tf('hyp.toast.queueErr', lang, { e: e instanceof Error ? e.message : String(e) }));
+      toast.error(tf('hyp.toast.queueErr', lang, { e: apiErrorText(e) }));
     } finally {
       setBusy('');
     }
@@ -111,7 +112,7 @@ function HypothesisCard({ inv, h, canEdit }: { inv: SREInvestigation; h: SREHypo
       setNote('');
       await refresh();
     } catch (e) {
-      toast.error(tf('hyp.toast.markErr', lang, { e: e instanceof Error ? e.message : String(e) }));
+      toast.error(tf('hyp.toast.markErr', lang, { e: apiErrorText(e) }));
     } finally {
       setBusy('');
     }

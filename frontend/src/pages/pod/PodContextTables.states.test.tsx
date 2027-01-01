@@ -110,11 +110,11 @@ describe('PodContainersTable — durumlar tablonun içinde (P-2)', () => {
   });
 
   it('HTTP tazeleme hatası + önbellekteki satırlar: satırlar durur, şerit hatayı söyler (sessiz eski liste yok)', () => {
-    const el = mount(<PodContainersTable pending={false} ctr={CTR} error={new Error('HTTP 502')} />);
+    const el = mount(<PodContainersTable pending={false} ctr={CTR} error={new Error('HTTP 502: vm')} />);
     expect(bodyRows(el)).toHaveLength(2);
     expect(el.querySelector('tbody tr[data-dt-state]')).toBeNull();
     expect(el.textContent).toContain('Konteyner durumu tazelenemedi');
-    expect(el.querySelector('[title="HTTP 502"]')).not.toBeNull();
+    expect(el.querySelector('[title="HTTP 502: vm"]')).not.toBeNull();
   });
 
   it('hata yokken şerit yok', () => {

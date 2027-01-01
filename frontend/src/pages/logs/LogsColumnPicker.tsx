@@ -18,7 +18,7 @@ import {
   BUILTIN_LOG_COLUMNS, DEFAULT_LOG_COLUMNS, isRemovableLogColumn, logColumnLabel, normalizeLogColumns,
 } from '@/components/LogTable';
 import { addLogColumn, addableLogColumns, moveLogColumn, removeLogColumn } from './logColumns';
-import { useLogFieldSearch } from '@/lib/queries/logs';
+import { useLogFieldSearch, type LogFieldsStatus } from '@/lib/queries/logs';
 import { useT } from '@/lib/i18n';
 
 export interface LogsColumnPickerProps {
@@ -27,15 +27,18 @@ export interface LogsColumnPickerProps {
   fields: string[];
   /** Eşlemenin gerçek yol sayısı; fields'tan büyükse liste kesilmiştir. */
   fieldsTotal?: number;
+  /** Alan listesi okuması: düştüyse "eşleşen alan yok" yazılmaz. */
+  fieldsStatus?: LogFieldsStatus;
   onChange: (next: string[]) => void;
 }
 
-export function LogsColumnPicker({ columns, fields, fieldsTotal, onChange }: LogsColumnPickerProps) {
+export function LogsColumnPicker({ columns, fields, fieldsTotal, fieldsStatus, onChange }: LogsColumnPickerProps) {
   const tr = useT();
   const [needle, setNeedle] = useState('');
   const list = normalizeLogColumns(columns);
   const search = useLogFieldSearch(needle, (fieldsTotal ?? 0) > fields.length);
   const addable = addableLogColumns(columns, BUILTIN_LOG_COLUMNS, search.data ? [...search.data.fields, ...fields] : fields, needle);
+  const failed = search.failed || fieldsStatus?.error != null;
   const isDefault = list.join(',') === normalizeLogColumns(DEFAULT_LOG_COLUMNS).join(',');
   return (
     <ColumnsPicker
@@ -59,13 +62,13 @@ export function LogsColumnPicker({ columns, fields, fieldsTotal, onChange }: Log
         }} />
       <div className="colpick-add">
         {search.loading && <span className="colpick-none" role="status">{tr('logs.x.fieldsSearching')}</span>}
-        {search.failed && (
+        {failed && (
           <span className="colpick-none" role="alert">
             {tr('logs.x.fieldsSearchErr')}{' '}
-            <Button variant="secondary" size="xs" onClick={search.retry}>{tr('logs.x.fieldsRetry')}</Button>
+            <Button variant="secondary" size="xs" onClick={search.failed ? search.retry : fieldsStatus?.onRetry}>{tr('logs.x.fieldsRetry')}</Button>
           </span>
         )}
-        {addable.length === 0 && !search.loading && !search.failed && <span className="colpick-none">{tr('logs.dv.colNoMatch')}</span>}
+        {addable.length === 0 && !search.loading && !failed && <span className="colpick-none">{tr('logs.dv.colNoMatch')}</span>}
         {addable.map(f => (
           <Button key={f} variant="ghost" size="xs" className="colpick-cand" title={f}
             onClick={() => onChange(addLogColumn(columns, f))}>

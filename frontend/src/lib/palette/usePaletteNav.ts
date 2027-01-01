@@ -31,27 +31,30 @@ let clustersOnce: Promise<EntityClusterInfo[]> | null = null;
 function entityClusters(): Promise<EntityClusterInfo[]> {
   clustersOnce ??= api.entityClusters()
     .then(r => (r?.disabled ? [] : r?.clusters ?? []))
-    .catch(() => { clustersOnce = null; return []; });
+    .catch((e: unknown) => { clustersOnce = null; throw e; });
   return clustersOnce;
 }
 
 export type PalettePod = { rec: EntityRecord; clusterName: string };
 
-export function usePalettePods(query: string, open: boolean): PalettePod[] {
+export function usePalettePods(query: string, open: boolean): { pods: PalettePod[]; failed: boolean } {
   const [pods, setPods] = useState<PalettePod[]>([]);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     const q = paletteServiceQuery(query);
+    setFailed(false);
     if (!open || !q) { setPods([]); return; }
     let cancelled = false;
     const tm = window.setTimeout(async () => {
-      const clusters = (await entityClusters()).slice(0, PALETTE_POD_CLUSTERS);
+      let bad = false;
+      const clusters = (await entityClusters().catch(() => { bad = true; return []; })).slice(0, PALETTE_POD_CLUSTERS);
       const lists = await Promise.all(clusters.map(c =>
         api.entities({ cluster: c.id, type: 'pod', q, limit: PALETTE_POD_LIMIT })
           .then(r => (r?.items ?? []).map(rec => ({ rec, clusterName: c.name || c.id })))
-          .catch(() => [] as PalettePod[])));
-      if (!cancelled) setPods(lists.flat());
+          .catch(() => { bad = true; return [] as PalettePod[]; })));
+      if (!cancelled) { setPods(lists.flat()); setFailed(bad); }
     }, PALETTE_DEBOUNCE_MS);
     return () => { cancelled = true; clearTimeout(tm); };
   }, [query, open]);
-  return pods;
+  return { pods, failed };
 }

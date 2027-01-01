@@ -24,6 +24,13 @@ describe('apiErrorText', () => {
     expect(apiErrorText(new Error('HTTP 500: {"status":"x"}'))).toBe('{"status":"x"}');
   });
 
+  it('vekil sunucunun HTML sayfası etiketsiz düz metne iner; boşsa fallback', () => {
+    const page = '<html><head><style>b{color:red}</style></head><body><h1>502 Bad Gateway</h1></body></html>';
+    expect(apiErrorText(new Error(`HTTP 502: ${page}`))).toBe('502 Bad Gateway');
+    expect(apiErrorText(new Error('HTTP 502: <!DOCTYPE html><html></html>'), 'Kaydedilemedi')).toBe('Kaydedilemedi');
+    expect(apiErrorText(new Error('HTTP 400: <name> alanı boş'))).toBe('<name> alanı boş');
+  });
+
   it('bozuk JSON → düz metin', () => {
     expect(apiErrorText(new Error('HTTP 502: {oops'))).toBe('{oops');
   });

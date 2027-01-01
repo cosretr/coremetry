@@ -5,6 +5,7 @@
 // çalışır → rapor gösterilir (alınan paneller notlarıyla, atlanan her panel
 // ve değişken NEDENİYLE). "İçe aktar" denmeden sunucuya hiçbir şey gitmez;
 // onayda var olan POST /api/dashboards (audit dashboard.create) kullanılır.
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/shadcn/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/coremetry/overlay/Dialog';
@@ -30,7 +31,7 @@ export function GrafanaImportDialog({ open, onOpenChange, onImported }: {
     try {
       setResult(importGrafanaDashboard(await f.text()));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(apiErrorText(e));
     } finally {
       if (fileRef.current) fileRef.current.value = '';
     }
@@ -45,7 +46,7 @@ export function GrafanaImportDialog({ open, onOpenChange, onImported }: {
       reset();
       onImported(d.id);
     } catch (e) {
-      toast.error(tf('ui.g.importFailed', lang, { e: e instanceof Error ? e.message : String(e) }));
+      toast.error(tf('ui.g.importFailed', lang, { e: apiErrorText(e) }));
     } finally {
       setBusy(false);
     }

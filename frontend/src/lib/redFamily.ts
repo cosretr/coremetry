@@ -21,8 +21,9 @@
 // (1 3 5 6 7 9 10 11 16) 4xx gibi ayrı oranda — NOT_FOUND sunucu hatası
 // sayılmaz. Route eşdeğeri (rpc_service, rpc_method): sütunlar "Service /
 // Method", lejant "pkg.Service/Method".
+import { queryErrorMessage } from '@/lib/readError';
 import type { RedFamilyId, RedFamilyKind, RedFamilyPresence, RedFamilyResolution } from './types';
-import { t, tf, type Lang } from './i18n'; // v0.10.2305 — notlar isteğe bağlı lang (varsayılan 'tr')
+import { t, tf, type Lang, currentLang } from './i18n'; // v0.10.2305 — notlar isteğe bağlı lang (varsayılan 'tr')
 export type { RedFamilyId, RedFamilyKind, RedFamilyPresence, RedFamilyResolution } from './types';
 
 export interface RedFamilyLabels { service: string; route: string; method: string; status: string }
@@ -229,7 +230,7 @@ export interface RedFamilyView {
 export function redFamilyView(q: { data?: RedFamilyResolution; error?: Error | null }, enabled = true): RedFamilyView {
   const httpDefault: RedFamilySection = { family: HTTP_FAMILY };
   if (!enabled) return { state: 'known', ready: true, primary: 'http', http: httpDefault, both: false, tried: [] };
-  if (q.error) return { state: 'error', ready: true, reason: q.error.message, primary: 'http', http: httpDefault, both: false, tried: [] };
+  if (q.error) return { state: 'error', ready: true, reason: queryErrorMessage(q.error, currentLang()), primary: 'http', http: httpDefault, both: false, tried: [] };
   const r = q.data;
   if (!r) return { state: 'pending', ready: false, primary: 'http', both: false, tried: [] };
   if (r.state === 'unknown') {

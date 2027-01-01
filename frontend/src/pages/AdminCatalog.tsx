@@ -290,7 +290,7 @@ function EditRow({ draft, busy, onChange, onSave, onCancel }: {
       if (s.reasoning)   parts.push(s.reasoning);
       setAiHint(parts.join(' · '));
     } catch (e: unknown) {
-      setAiError(e instanceof Error ? e.message : 'Suggest failed');
+      setAiError(apiErrorText(e, 'Suggest failed'));
     } finally {
       setAiBusy(false);
     }

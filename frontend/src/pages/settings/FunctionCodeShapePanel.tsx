@@ -2,6 +2,7 @@
 // kodu biçimine (business_code_summary_5m kapısı) uyuyor, kaçı dışarıda
 // kalıyor. Okuma pahalı olabilir: yalnız düğmeyle başlar (ES/CH maliyet
 // disiplini), sunucu 5 dk önbellekler.
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState } from 'react';
 import { Button } from '@/components/shadcn/button';
 import { Badge } from '@/components/shadcn/badge';
@@ -19,7 +20,7 @@ export function FunctionCodeShapePanel() {
   const [err, setErr] = useState('');
   const measure = () => {
     setBusy(true); setErr('');
-    api.functionCodeShape().then(setData, e => setErr((e as Error).message)).finally(() => setBusy(false));
+    api.functionCodeShape().then(setData, e => setErr(apiErrorText(e))).finally(() => setBusy(false));
   };
   const s = data ? summarizeShape(data.rows) : null;
   return (

@@ -1,3 +1,5 @@
+import { apiErrorText } from '@/lib/apiErrorText';
+import { readErrorMessage } from '@/lib/readError';
 import { RATE_WINDOW_FLOOR_S, statusCodeRateQuery, statusCodeSeries, totalRequestsQuery, scalarOf, HTTP_METRICS_POINTS, windowRange, infraHiddenCountQuery, infraHiddenCount } from '@/lib/httpMetrics';
 import { useShowInfraRoutes, withInfraExclude, infraRouteRegexBody } from '@/lib/infraRoutes';
 import { InfraRoutesToggle } from '@/components/coremetry/InfraRoutesToggle';
@@ -590,8 +592,10 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   const { user } = useAuth();
   const canEditAnomaly = user?.role === 'admin' || user?.role === 'editor';
   // Yeni görünümde (goldenOnly) düşen okumaları sayfanın kendi satırı söyler.
+  const deploysUnread = unreadParts([[tl('svc.unread.deploys'), deploysQ]], lang);
   const bandsUnread = unreadParts([[tl('svc.unread.anoms'), anomaliesQ], [tl('svc.unread.silences'), silencesQ], [tl('svc.unread.deploys'), deploysQ],
     [tl('unread.mlEvents'), { isError: !!anomaliesQ.data?.failed?.includes('ml'), refetch: anomaliesQ.refetch }]], lang);
+  const bandsNote = goldenOnly ? deploysUnread : bandsUnread;
   const windowEvents = useMemo(() => windowAnomalies(anomaliesQ.data?.items, service, from, to), [anomaliesQ.data, service, from, to]);
   const silenced = useMemo(() => silencedSet(silencesQ.data), [silencesQ.data]);
   // v0.10.170 — bantlar varsayılan KAPALI (?bands=1 açar; operatör "2 de olsun");
@@ -648,11 +652,11 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
       putVerdict.mutateAsync({ id: e.id, verdict: 'not_anomaly', kind: e.kind, pattern: e.pattern, service: e.service }),
     ]);
     const failed = results.map((r, i) => (r.status === 'rejected' ? tl(i === 0 ? 'ov.toast.partSilence' : 'ov.toast.partVerdict', lang) : null)).filter(Boolean);
-    if (failed.length) toast.error(tf('ov.toast.notFail', lang, { what: failed.join(' + '), err: String((results.find(r => r.status === 'rejected') as PromiseRejectedResult).reason) }));
+    if (failed.length) toast.error(tf('ov.toast.notFail', lang, { what: failed.join(' + '), err: apiErrorText((results.find(r => r.status === 'rejected') as PromiseRejectedResult).reason) }));
   };
   const setVerdict = async (e: AnomalyEvent, verdict: 'anomaly' | 'not_anomaly') => {
     try { await putVerdict.mutateAsync({ id: e.id, verdict, kind: e.kind, pattern: e.pattern, service: e.service }); }
-    catch (err) { toast.error(tf('ov.toast.verdictFail', lang, { err: err instanceof Error ? err.message : String(err) })); }
+    catch (err) { toast.error(tf('ov.toast.verdictFail', lang, { err: apiErrorText(err) })); }
   };
 
   // v0.10.180 — banda tık → ?anomaly=<id> çekmecesi (deploy ▼ id taşımaz, no-op).
@@ -1084,7 +1088,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
         <span style={{ color: 'var(--text3)' }}>{tl(`ov.cmp.${compare}`, lang)}</span>
         {ghostEnabled && <span style={{ color: 'var(--text3)' }}>{tl(metricMode ? 'ov.ghostNoteAll' : 'ov.ghostNote', lang)}</span>}
         {noPriorData && <span className="badge b-gray">{tl('ov.ghost.noPrior', lang)}</span>}
-        {metricMode && metricRedQ.isError && <span className="badge b-err" title={metricRedQ.error instanceof Error ? metricRedQ.error.message : ''}>{tl('ov.redErr', lang)}</span>}
+        {metricMode && metricRedQ.isError && <span className="badge b-err" title={readErrorMessage(metricRedQ.error, lang, false, true)}>{tl('ov.redErr', lang)}</span>}
         {(metricMode || metricAutoFellBack) && metricRedQ.data && !metricRedQ.data.metricExists && <span className="badge b-warn" title={redNote}>{tl('ov.noMetric', lang)}</span>}
         {metricMode && metricRedQ.data?.metricExists && (metricRedQ.data.errorsUnknown || !metricRedQ.data.latencyUnitKnown || metricRedQ.data.envAmbiguous) && (
           <span className="badge b-warn" title={redNote}>{tl('ov.missing', lang)}{[
@@ -1165,7 +1169,8 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
           zaman ekseni yok) — bantlar grafik içinde kalır (v0.10.170: yalnız
           ?bands=1 iken; varsayılan kapalı), tablo yalnız anomali varken
           çizilir ve çakışan bantları satır satır ayırır. */}
-      {!goldenOnly && bandsUnread && <QueryErrorInline {...bandsUnread} />}
+      {/* Yeni servis sayfası anomali okumasını kendisi söyler; sürüm okuması yalnız burada. */}
+      {bandsNote && <QueryErrorInline {...bandsNote} />}
       {windowEvents.length > 0 && !goldenOnly && (
         <div className="anom-win">
           <PanelTitle sub={<>{tf('ov.anom.count', lang, { n: windowEvents.length })}{tl(bandsOn ? 'acd.on' : 'acd.off', lang)} · <LinkButton onClick={toggleBands} aria-pressed={bandsOn} title={tl('ov.anom.tip', lang)} className="bands-toggle">{tl(bandsOn ? 'ov.anom.off' : 'ov.anom.on', lang)}</LinkButton>{tl('ov.anom.row', lang)}</>}>{tl('ov.anom.title', lang)}</PanelTitle>

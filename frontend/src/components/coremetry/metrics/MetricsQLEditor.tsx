@@ -92,14 +92,14 @@ export function MetricsQLEditor({ value, onChange, onRun, errorPos, metricsql, m
     groups.push({
       heading: tf('mx.x.labelsHead', lang, { m: ctx.metric || t('mx.x.allSeries', lang) }),
       items: d && d.supported ? d.labels.filter(l => l.name !== '__name__').map(l => ({ key: `l:${l.name}`, insert: l.name, label: l.name, hint: l.valueCount != null ? tf('mx.x.nValues', lang, { n: l.valueCount }) : undefined })) : [],
-      note: labels.loading ? t('mx.x.searching', lang) : d && !d.supported ? serverText(d.reason, d.reasonMsg, lang) : undefined,
+      note: labels.loading ? t('mx.x.searching', lang) : labels.error ? tf('mx.x.unreadable', lang, { e: labels.error }) : d && !d.supported ? serverText(d.reason, d.reasonMsg, lang) : undefined,
     });
   } else if (ctx.kind === 'value') {
     const d = values.data;
     groups.push({
       heading: tf('mx.x.valuesHead', lang, { l: ctx.label ?? '' }),
       items: d && d.supported ? d.values.map(v => ({ key: `v:${v}`, insert: v, label: v })) : [],
-      note: values.loading ? t('mx.x.searching', lang) : d && !d.supported ? serverText(d.reason, d.reasonMsg, lang) : undefined,
+      note: values.loading ? t('mx.x.searching', lang) : values.error ? tf('mx.x.unreadable', lang, { e: values.error }) : d && !d.supported ? serverText(d.reason, d.reasonMsg, lang) : undefined,
     });
   }
   const flat = groups.flatMap(g => g.items).filter(i => !i.disabled);

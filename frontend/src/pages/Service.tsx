@@ -398,7 +398,7 @@ function ServiceDetailInner() {
         // sayfa sessizce SOYULUYOR, operatör servisin telemetrisiz
         // olduğunu sanıyordu. Hata metni saklanıp gösteriliyor.
         setBundleFailed([]); setInfo(null); setProblems([]); setOperations([]); setOpsWindow(null); setEndpoints([]);
-        setBundleErr(e instanceof Error ? e.message : String(e));
+        setBundleErr(e instanceof Error ? e.message : String(e)); // ham metin: QueryError düz cümleye çevirir
       })
       .finally(() => {
         if (!cancelled) {
@@ -661,7 +661,7 @@ function ServiceDetailInner() {
         {unread && <QueryErrorInline {...unread} />}
         {loading && <Spinner />}
         {!loading && bundleErr && (
-          <QueryError message={bundleErr} onRetry={() => setRetryNonce(n => n + 1)}>
+          <QueryError error={bundleErr} data onRetry={() => setRetryNonce(n => n + 1)}>
             {uiTIn(lang, 'ui.m.thisServicesDataCouldNotBe')}
           </QueryError>
         )}

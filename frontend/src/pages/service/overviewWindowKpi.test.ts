@@ -94,7 +94,7 @@ describe('overviewWindowKpi', () => {
     const k = overviewWindowKpi(res({ wAvg: one(0.2), wP99: one(0.4) }, { wAvg: new Error('HTTP 502: vm yok'), wP99: new Error('x') }));
     expect(k.avgMs).toBeNull();
     expect(k.p99Ms).toBeNull();
-    expect(k.avgMissingReason).toBe('pencere sorgusu başarısız: HTTP 502: vm yok');
+    expect(k.avgMissingReason).toBe('pencere sorgusu başarısız: Veri okunamadı. Bu, veri yok demek değil; tekrar deneyin.');
   });
 
   it('bekleme bayrağı avg sorgusundan', () => {

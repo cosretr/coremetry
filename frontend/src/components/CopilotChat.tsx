@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useEffect, useMemo, useRef, useState, useCallback, type ReactNode } from 'react';
 import '@/styles/cosreChat.css';
 import { mergeOpenHref } from '@/lib/openHref'; // v0.10.460
@@ -243,7 +244,7 @@ export function CopilotChat({ launcher: launcherProp = true, variant = 'drawer',
       await load(t.id);
       setShowHistory(false);
     } catch (e) {
-      setHistErr(e instanceof Error ? e.message : String(e));
+      setHistErr(apiErrorText(e));
     }
   };
 
@@ -395,7 +396,7 @@ export function CopilotChat({ launcher: launcherProp = true, variant = 'drawer',
     // açık kalır, operatör hatayı görür ve yeniden deneyebilir.
     void flushSave().then(go, (err: unknown) => {
       setOpening(false);
-      toast.error(`Konuşma kaydedilemedi — tam sayfaya geçilmedi. ${err instanceof Error ? err.message : String(err)}`.trim());
+      toast.error(`Konuşma kaydedilemedi — tam sayfaya geçilmedi. ${apiErrorText(err)}`.trim());
     });
   };
 
@@ -781,14 +782,15 @@ export function CosreComposerForm({ input: composer, ask, busy, stop, codeLocked
           // desteklemez (axe aria-allowed-attr); aria-controls yalnız popup DOM'dayken
           // (yok olan id'ye işaret = aria-valid-attr-value).
           'aria-controls': completion.open ? 'chat-complete' : undefined,
-          'aria-activedescendant': completion.open ? `chat-complete-${completion.highlight}` : undefined,
+          'aria-activedescendant': completion.open && completion.items.length > 0 ? `chat-complete-${completion.highlight}` : undefined,
         }}
         popup={completion.open && (
-          <NameCompletionPopup id="chat-complete" items={completion.items} highlight={completion.highlight}
+          <NameCompletionPopup id="chat-complete" items={completion.items} failed={completion.failed} highlight={completion.highlight}
             onPick={acceptCompletion} onHover={completion.setHighlight} />
         )}
         onBeforeKey={e => {
           if (!completion.open) return false;
+          if (completion.items.length === 0 && e.key !== 'Escape') return false; // yalnız okuma notu: tuşlar yazıya kalır
           if (e.key === 'ArrowDown') { e.preventDefault(); completion.move(1); return true; }
           if (e.key === 'ArrowUp') { e.preventDefault(); completion.move(-1); return true; }
           if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); acceptCompletion(completion.items[completion.highlight]); return true; }
@@ -824,7 +826,7 @@ export function CosreComposerForm({ input: composer, ask, busy, stop, codeLocked
       {/* v0.10.2536 — aralık / ortam çipi menü açar; yoksa "+ Zaman aralığı" / "+ Ortam". */}
       <ChatContextBar items={ctxItems}
         onRemove={onRemoveCtx}
-        picker={{ current: ask.reqCtx, envOptions: envOpts.options, envTruncated: envOpts.truncated,
+        picker={{ current: ask.reqCtx, envOptions: envOpts.options, envTruncated: envOpts.truncated, envFailed: envOpts.failed,
           onPickRange: ask.pickCtxRange, onPickEnv: ask.pickCtxEnv }} />
       {/* v0.10.1138 — yapısal kapsam çipleri: gönderimde context.scope/command olarak gider. */}
       {composerChips.length > 0 && (

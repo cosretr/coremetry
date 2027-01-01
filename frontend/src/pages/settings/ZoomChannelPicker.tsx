@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useRef, useState } from 'react';
 import { rowActivation } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3)
 import { Button } from '@/components/shadcn/button';
@@ -98,7 +99,7 @@ export function ZoomChannelPicker({
       const j = await r.json();
       setRows(j.channels ?? []);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setErr(apiErrorText(e));
     } finally {
       setBusy(false);
     }

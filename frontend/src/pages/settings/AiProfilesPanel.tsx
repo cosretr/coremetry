@@ -3,6 +3,7 @@
 // sağlayıcı/endpoint/anahtar/model'i (ai_settings_profiles.go); admin bir
 // profili VARSAYILAN yapar, aşağıdaki eski form o profili düzenler.
 // Anahtar hiç geri gelmez (hasKey); boş anahtar = mevcut korunur.
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { uiT } from '@/lib/i18n';
 import { Button } from '@/components/shadcn/button';
@@ -92,7 +93,7 @@ export function AiProfilesPanel({ payload, onChange }: { payload: AIProfilesPayl
   const run = async (fn: () => Promise<AIProfilesPayload>, ok: string) => {
     setBusy(true); setMsg(null);
     try { onChange(await fn()); setMsg({ kind: 'ok', text: ok }); }
-    catch (e) { setMsg({ kind: 'err', text: e instanceof Error ? e.message : String(e) }); }
+    catch (e) { setMsg({ kind: 'err', text: apiErrorText(e) }); }
     finally { setBusy(false); }
   };
   const saveDraft = async (e: FormEvent) => {

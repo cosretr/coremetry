@@ -35,6 +35,14 @@ export function readErrorMessage(err: unknown, lang: Lang, noRange = false, data
   return t(`readErr.${kind}${kind === 'timeout' && noRange ? '.noRange' : ''}`, lang);
 }
 
+/** Kullanıcının yazdığı sorgunun hatası: 400 / 422'de sunucunun cümlesi sorunu anlatır, istemcinin kendi cümlesi de aynen kalır; gerisi düz cümle. */
+export function queryErrorMessage(err: unknown, lang: Lang): string {
+  const text = textOf(err);
+  const status = statusOf(text);
+  const own = status === 400 || status === 422 || (status === 0 && text !== '' && readErrorKind(err) === 'other');
+  return own ? apiErrorText(text) : readErrorMessage(err, lang, false, true);
+}
+
 /** Küçük yazılan ham hata: durum kodu + sunucunun metni (JSON ve HTML kabuğu olmadan). */
 export function readErrorRaw(err: unknown): string {
   const text = textOf(err);

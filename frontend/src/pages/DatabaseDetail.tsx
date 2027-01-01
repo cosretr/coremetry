@@ -252,7 +252,7 @@ export default function DatabaseDetailPage() {
                 rows={stmtRead.rows}
                 pending={stmtRead.pending}
                 error={stmtRead.error}
-                errorMessage={stmtRead.err instanceof Error ? stmtRead.err.message : undefined}
+                err={stmtRead.err}
                 onRetry={() => { void stmtRead.retry(); }}
                 lens={stmtLens}
                 onLensChange={l => setDetailParams({ stmtLens: l })}

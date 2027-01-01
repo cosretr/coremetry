@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState } from 'react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
@@ -55,7 +56,7 @@ export function NLQueryBox({
       if (msg.toLowerCase().includes('not configured')) {
         setState({ kind: 'unavailable' });
       } else {
-        setState({ kind: 'err', msg });
+        setState({ kind: 'err', msg: apiErrorText(e) });
       }
     } finally {
       setBusy(false);

@@ -1,3 +1,4 @@
+import { readErrorMessage } from '@/lib/readError';
 import { lazy, Suspense, useMemo } from 'react';
 import { msSyncKey } from '@/lib/chart/syncNamespace';
 import { useNavigate } from 'react-router';
@@ -154,7 +155,7 @@ export function DetailsMetricsSection({ service, rangeNs, onZoom, onZoomReset }:
                 items={items}
                 loading={loading}
                 error={errored
-                  ? (errored.r?.error instanceof Error ? errored.r.error.message : t('ui.g.theMetricQueryFailed', lang))
+                  ? readErrorMessage(errored.r?.error, lang, false, true)
                   : undefined}
                 emptyReason={empty ? t('ep.tileEmpty', lang) : undefined}
                 emptyHint={empty

@@ -226,8 +226,11 @@ func (s *Server) getClusterPodDetail(w http.ResponseWriter, r *http.Request) {
 			"trend": trend, "rateWindowSec": thanos.PodTrendRateWindowSec(from, to),
 		}
 		if withRestarts {
-			// best-effort: seri yoksa alan yok, grafik işaretsiz çizilir.
-			if marks, err := s.thanos.PodRestartMarkers(qctx, cfg, namespace, pod, from, to); err == nil && len(marks) > 0 {
+			// Seri yoksa alan yok; okuma düştüyse restartsFailed söyler, grafik işaretsiz çizilir.
+			marks, err := s.thanos.PodRestartMarkers(qctx, cfg, namespace, pod, from, to)
+			if err != nil {
+				out["restartsFailed"] = true
+			} else if len(marks) > 0 {
 				out["restarts"] = marks
 			}
 		}

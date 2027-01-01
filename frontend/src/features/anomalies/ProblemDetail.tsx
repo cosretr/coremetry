@@ -1,3 +1,6 @@
+import { apiErrorText } from '@/lib/apiErrorText';
+import { toast } from '@/lib/toast';
+import { readErrorMessage } from '@/lib/readError';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
 import { SafeHref } from '@/components/ui/SafeHref'; // v0.10.1315 — olay/katalog linki XSS kapısı
 import { useEscLayer } from '@/lib/escLayer';
@@ -595,7 +598,7 @@ export function ProblemDetail({ group, isAdmin, onBack, onChanged }: {
       await api.setExceptionGroupState(group.fingerprint, next);
       onChanged();
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      toast.error(apiErrorText(err));
       setState(group.state);
     } finally {
       setActing(null);
@@ -758,7 +761,7 @@ export function ProblemDetail({ group, isAdmin, onBack, onChanged }: {
                okunuyordu. */
             occQ.isError ? (
               <QueryErrorInline
-                text={tf('probD.occ.err', lang, { detail: occQ.error instanceof Error ? ` — ${occQ.error.message}` : '' })}
+                text={tf('probD.occ.err', lang, { detail: ` — ${readErrorMessage(occQ.error, lang, false, true)}` })}
                 onRetry={() => occQ.refetch()} />
             ) : (
               <div style={{ color: 'var(--text3)', fontSize: 12 }}>
@@ -811,7 +814,7 @@ export function ProblemDetail({ group, isAdmin, onBack, onChanged }: {
                  "No sample traces." olarak sunuluyordu. */
               samplesQ.isError ? (
                 <QueryErrorInline
-                  text={tf('probD.samples.err', lang, { detail: samplesQ.error instanceof Error ? ` — ${samplesQ.error.message}` : '' })}
+                  text={tf('probD.samples.err', lang, { detail: ` — ${readErrorMessage(samplesQ.error, lang, false, true)}` })}
                   onRetry={() => samplesQ.refetch()} />
               ) : (
                 <div style={{ color: samples.length === 0 && emptyNote.warn ? 'var(--warn)' : 'var(--text3)', fontSize: 12 }}>
@@ -942,7 +945,7 @@ function ProblemTriage({ problem, isAdmin, onBack, onChanged }: {
       // Kuyruğun İlgilenen kolonu ve sayaç da tazelensin.
       void qc.invalidateQueries({ queryKey: keys.inbox.all });
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setErr(apiErrorText(e));
     } finally {
       setBusy(null);
     }

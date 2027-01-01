@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { selectOnClick } from '@/lib/useTableNav';
 import { stopRowClick } from '@/lib/a11y'; // v0.10.455 (dış denetim D3 dilim 3); v0.10.1414 satır linki
@@ -76,7 +77,7 @@ import { uiRich } from '@/lib/i18nRich';
 import { TeamCell, AssigneePill, GraphClusterMembers, ImpactCell, SinceCell, ConfidenceCell, EvidenceCell, ClosedWhen } from './inbox/InboxCells';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { QueryErrorInline } from '@/components/QueryError';
-import { failedParts } from '@/lib/unreadParts';
+import { failedParts, unreadParts } from '@/lib/unreadParts';
 
 
 // exception ailesi — httperror satırları da exception payload'u taşır
@@ -665,7 +666,7 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
       setPicked(new Set());
       qc.invalidateQueries({ queryKey: ['inbox'] });
     } catch (e) {
-      setBulkNote(e instanceof Error ? e.message : String(e));
+      setBulkNote(apiErrorText(e));
     } finally {
       setBulkBusy(false);
     }
@@ -678,7 +679,7 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
       setPicked(new Set());
       qc.invalidateQueries({ queryKey: ['inbox'] });
     } catch (e) {
-      setBulkNote(e instanceof Error ? e.message : String(e));
+      setBulkNote(apiErrorText(e));
     } finally {
       setBulkBusy(false);
     }
@@ -797,6 +798,7 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
       sreOptions:   teamOptionsCI(mds.map(md => md.sreTeam)),
     };
   }, [catalogQ.data]);
+  const teamsUnread = unreadParts([[tl('pd.unread.teams', lang), catalogQ]], lang);
   // v0.10.2124 (S4) — Ekip seçenekleri: owner ∪ SRE (team paramı ikisini de
   // eşler); seçili değer katalogda yoksa da listede.
   const teamOptions = useMemo(() => {
@@ -889,6 +891,7 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
               <NativeSelectOption value="">{tl('inbox.team.all', lang)}</NativeSelectOption>
               {teamOptions.map(o => <NativeSelectOption key={o} value={o}>{o}</NativeSelectOption>)}
             </NativeSelect>
+            {teamsUnread && <QueryErrorInline {...teamsUnread} />}
             {/* v0.9.357 (mockup C, operatör: "C daha uygun bizim kuruma") —
                 çip grupları sayılı multi-select dropdown'lara döndü; Owner/SRE
                 select'leriyle tek dil. v0.9.356'nın "sadece"/"tümü" jestleri

@@ -113,11 +113,12 @@ export function TracesFilterRow(p: TracesFilterRowProps) {
 
   // Anahtar keşfi yalnız alan seçicisi açıkken (öneri isteği; sorgu turu değil).
   const exprs = useMemo(() => appliedFilters(draft), [draft]);
-  const { keys, observed } = useAttributeKeys(exprs, p.attrWindow, fieldsOpen);
+  const { keys, observed, failed } = useAttributeKeys(exprs, p.attrWindow, fieldsOpen);
   const source = useMemo<FilterFieldSource>(() => {
     const counts = new Map(observed.map(o => [o.key, o.count]));
     return {
       fields: withExtraKeys(keys, TRACES_EXTRA_FILTER_KEYS).map(k => ({ key: k, count: counts.get(k) })),
+      fieldsFailed: failed,
       commonKeys: COMMON_KEYS,
       onFieldsOpen: setFieldsOpen,
       opsFor: opsForField,
@@ -129,7 +130,7 @@ export function TracesFilterRow(p: TracesFilterRowProps) {
       parse: parseExpression,
       // 2026-12-18 — "Ara ile gönderilir" ipucu düştü: onay anında uygular.
     };
-  }, [keys, observed, p.rangeNs, lang]);
+  }, [keys, observed, failed, p.rangeNs, lang]);
 
   // × sonrası odak: aynı konumdaki (sonraki) çipin ×'i, yoksa "+ Süzgeç".
   useEffect(() => {
@@ -311,7 +312,7 @@ export function TracesFilterRow(p: TracesFilterRowProps) {
               className={add.step === 'value' ? 'w-[22rem]' : 'w-[26rem]'}
               trigger={<Button size="xs" variant="ghost" className="trl-add" data-part="add">{tl('fb.add', lang)}</Button>}>
               {add.step === 'field' ? (
-                <FilterFieldPicker fields={source.fields} commonKeys={source.commonKeys} typeOf={fieldType} parse={parseExpression}
+                <FilterFieldPicker fields={source.fields} failed={source.fieldsFailed} commonKeys={source.commonKeys} typeOf={fieldType} parse={parseExpression}
                   onActive={setFieldsOpen}
                   onPick={key => setAdd({ step: 'value', key, draft: { op: '=', values: [] } })}
                   onExpression={c => { closeAdd(); addExpr(chipToExpr(c)); }} />

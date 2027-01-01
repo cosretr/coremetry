@@ -2,6 +2,7 @@
 // Hedef sayfadan gelir (hash + db); kalan alanlar kural sözleşmesi: metrik
 // (p95 varsayılan / max seçilebilir), eşik ms, pencere, yürütme tabanı,
 // süreklilik, şiddet. Kaydet → POST /api/alert-rules (mevcut hook).
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -33,7 +34,7 @@ export function StatementAlertModal({ open, onClose, target }: { open: boolean; 
       await create.mutateAsync({ name, service: '', metric, comparator: '>', threshold, windowSec, severity, enabled: true, minSamples, forSec, cooldownSec: 900, target });
       onClose();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : uiT('ui.m.saveFailed2'));
+      setErr(apiErrorText(e, uiT('ui.m.saveFailed2')));
     }
   };
   return (

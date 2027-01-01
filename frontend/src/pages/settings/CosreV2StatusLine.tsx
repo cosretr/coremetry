@@ -1,6 +1,8 @@
+import { readErrorMessage } from '@/lib/readError';
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Spinner } from '@/components/Spinner';
-import { useCatalogs } from '@/lib/i18n';
+import { useCatalogs, currentLang } from '@/lib/i18n';
 import { Button } from '@/components/shadcn/button';
 import { CheckboxField } from '@/components/coremetry/Field';
 import { api } from '@/lib/api';
@@ -30,7 +32,7 @@ export function CosreV2StatusLine() {
     <div className="mt-1 mb-2 flex flex-wrap items-center gap-3" data-testid="cosre-v2-status">
       {q.isPending ? <Spinner label="CoSRE v2 durumu okunuyor…" />
         : q.isError ? (
-          <span className="field-hint" title={q.error instanceof Error ? q.error.message : ''}>
+          <span className="field-hint" title={readErrorMessage(q.error, currentLang(), true, true)}>
             CoSRE v2 sohbeti: durum okunamadı
           </span>
         ) : (
@@ -44,7 +46,7 @@ export function CosreV2StatusLine() {
       {m.isPending && <Spinner label="Kaydediliyor…" />}
       {m.isError && (
         <span role="alert" className="text-[length:var(--fs-sm)] text-(--err)">
-          Kaydedilemedi{m.error instanceof Error && m.error.message ? `: ${m.error.message}` : ''}
+          Kaydedilemedi{m.error instanceof Error && m.error.message ? `: ${apiErrorText(m.error)}` : ''}
         </span>
       )}
       {m.isSuccess && (

@@ -164,3 +164,33 @@ func TestThanosSettingsAuditDetails(t *testing.T) {
 		}
 	}
 }
+
+// Restart işaretleri okunamazsa yanıt yine gelir ama restartsFailed bunu söyler;
+// seri boşsa alan hiç yoktur ("yeniden başlama yok" ile "okunamadı" karışmaz).
+func TestClusterPodDetailRestartsFailed(t *testing.T) {
+	for name, fail := range map[string]bool{"okunamadı": true, "seri boş": false} {
+		t.Run(name, func(t *testing.T) {
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_ = r.ParseForm()
+				if fail && strings.Contains(r.Form.Get("query"), "changes(") {
+					http.Error(w, "boom", http.StatusInternalServerError)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"status":"success","data":{"resultType":"matrix","result":[]}}`))
+			}))
+			defer up.Close()
+			svc := thanos.New()
+			svc.Configure(thanos.Settings{Clusters: []thanos.ClusterConfig{{ID: "c-aaaaaaaa", Name: "cluster-a", URL: up.URL, Enabled: true}}})
+			rec := httptest.NewRecorder()
+			(&Server{thanos: svc, cache: &fakeCache{}, l1: newL1Cache(8), stats: newCacheStats()}).getClusterPodDetail(rec, httptest.NewRequest(http.MethodGet,
+				"/api/clusters/pods/detail?cluster=cluster-a&namespace=orders&pod=api-1&restarts=1", nil))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("durum %d: %s", rec.Code, rec.Body.String())
+			}
+			if got := strings.Contains(rec.Body.String(), `"restartsFailed":true`); got != fail {
+				t.Fatalf("restartsFailed = %v, beklenen %v: %s", got, fail, rec.Body.String())
+			}
+		})
+	}
+}

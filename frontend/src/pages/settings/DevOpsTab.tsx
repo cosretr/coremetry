@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState, type FormEvent } from 'react';
 import { uiT } from '@/lib/i18n';
 import { Spinner } from '@/components/Spinner';
@@ -116,7 +117,7 @@ export function DevOpsTab() {
       setSchema(out); setSchemaCsv('');
       setSchemaMsg({ kind: 'ok', text: `${out.tables} tablo · ${out.columns} kolon yüklendi.` });
     } catch (err) {
-      setSchemaMsg({ kind: 'err', text: String((err as Error).message || err) });
+      setSchemaMsg({ kind: 'err', text: apiErrorText(err) });
     } finally { setSchemaBusy(false); }
   };
   const clearSchema = async () => {
@@ -131,7 +132,7 @@ export function DevOpsTab() {
     })) return;
     setSchemaBusy(true); setSchemaMsg(null);
     try { setSchema(await api.deleteSchemaCatalog()); setSchemaMsg({ kind: 'ok', text: 'Katalog temizlendi.' }); }
-    catch (err) { setSchemaMsg({ kind: 'err', text: String((err as Error).message || err) }); }
+    catch (err) { setSchemaMsg({ kind: 'err', text: apiErrorText(err) }); }
     finally { setSchemaBusy(false); }
   };
   const readCsvFile = (f: File | undefined) => {
@@ -239,7 +240,7 @@ export function DevOpsTab() {
         ? 'Kaydedildi — bağlantı bilgileri saklandı (tüm pod’lar <30s içinde eşitlenir).'
         : 'Kaydedildi — bağlantı temizlendi.' });
     } catch (err) {
-      setMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Kayıt başarısız' });
+      setMsg({ kind: 'err', text: apiErrorText(err, 'Kayıt başarısız') });
     } finally {
       setBusy(false);
     }

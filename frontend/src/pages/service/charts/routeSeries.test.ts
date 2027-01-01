@@ -180,7 +180,7 @@ describe('Service Overview — Toplam çizgisi ve karo kaynak birliği (v0.9.799
     // Response time paneli doğrudan kırpma çıktısını çiziyor.
     expect(src).toMatch(/items=\{rtView\.items\}/);
     // Kırpma notu yine sade.
-    expect(src).toMatch(/rtView\.note,/);
+    expect(src).toMatch(/rtView\.note : null,/);
   });
 
   it('grupsuz sorgu YAŞIYOR — karo onu okuyor (panelde değil)', () => {

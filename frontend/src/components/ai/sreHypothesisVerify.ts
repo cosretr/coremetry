@@ -2,6 +2,7 @@
 // Aksiyon bloğu (SREHypothesisButton, v0.10.1288) ve takip çipi (FollowupChips)
 // AYNI çağrıyı paylaşır: POST /api/problems/{id}/investigation {kind:'verify'}
 // (editor+, audit; uç türü yeniden doğrular).
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -22,7 +23,7 @@ export function useSREHypothesisVerify(action: Pick<SREHypothesisAction, 'proble
       await qc.invalidateQueries({ queryKey: keys.problems.investigation(action.problemId) });
     } catch (e) {
       setState('idle');
-      toast.error(`Kuyruğa alınamadı: ${e instanceof Error ? e.message : String(e)}`);
+      toast.error(`Kuyruğa alınamadı: ${apiErrorText(e)}`);
     }
   };
   return { state, run };

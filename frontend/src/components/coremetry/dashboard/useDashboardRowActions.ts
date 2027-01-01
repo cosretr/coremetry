@@ -5,6 +5,7 @@
 // paylaşılan menü). Çoğalt ve Sil editor+ (sunucu da editorRoles ister);
 // Dışa aktar herkes (salt okuma). Sil onaylı ve kırmızı (`danger: true`);
 // sunucu tarafı `dashboard.delete` audit kaydını zaten yazar.
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { Copy, Download, ExternalLink, Trash2 } from 'lucide-react';
@@ -17,7 +18,6 @@ import { t, tf, useLang } from '@/lib/i18n';
 import { toast } from '@/lib/toast';
 import type { DashboardSummary } from '@/lib/types';
 
-const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function useDashboardRowActions(canWrite: boolean, all: readonly DashboardSummary[]): (d: DashboardSummary) => MenuItemSpec[] {
   const lang = useLang();
@@ -39,7 +39,7 @@ export function useDashboardRowActions(canWrite: boolean, all: readonly Dashboar
       await refresh();
       toast.success(tf('ui.g.wasCreated', lang, { a: created.name }));
     } catch (e) {
-      toast.error(tf('ui.g.couldNotDuplicate', lang, { e: errText(e) }));
+      toast.error(tf('ui.g.couldNotDuplicate', lang, { e: apiErrorText(e) }));
     }
   };
 
@@ -47,7 +47,7 @@ export function useDashboardRowActions(canWrite: boolean, all: readonly Dashboar
     try {
       downloadDashboard(await api.getDashboard(d.id));
     } catch (e) {
-      toast.error(tf('ui.g.couldNotExport', lang, { e: errText(e) }));
+      toast.error(tf('ui.g.couldNotExport', lang, { e: apiErrorText(e) }));
     }
   };
 
@@ -63,7 +63,7 @@ export function useDashboardRowActions(canWrite: boolean, all: readonly Dashboar
       await refresh();
       toast.success(tf('ui.g.wasDeleted', lang, { a: d.name }));
     } catch (e) {
-      toast.error(tf('ui.g.couldNotDelete', lang, { e: errText(e) }));
+      toast.error(tf('ui.g.couldNotDelete', lang, { e: apiErrorText(e) }));
     }
   };
 

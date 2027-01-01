@@ -67,9 +67,7 @@ export function RepeatsResult({
     : rs === 'error' ? {
       kind: 'error',
       onRetry,
-      message: errorText
-        ? tf('ui.g.repeatedSpanPatternsCouldNot', lang, { a: errorText })
-        : t('ui.g.repeatedSpanPatternsCouldNot2', lang),
+      error: errorText ?? undefined,
     }
     : {
       kind: 'empty',

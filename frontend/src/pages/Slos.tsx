@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { fmtMs, fmtPct, fmtFixed } from '@/lib/utils';
 import { useEffect, useMemo, useState, FormEvent } from 'react';
 import { burnWinLabel } from './slos/burnWindow'; // v0.10.794
@@ -244,7 +245,7 @@ function AutoSLOModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
     setRunning(true);
     api.autocreateSLOs(true)
       .then(d => setPreview(d.suggestions ?? []))
-      .catch(e => setError(e instanceof Error ? e.message : String(e)))
+      .catch(e => setError(apiErrorText(e)))
       .finally(() => setRunning(false));
   }, []);
   const commit = async () => {
@@ -253,7 +254,7 @@ function AutoSLOModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
       await api.autocreateSLOs(false);
       onCreated();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(apiErrorText(e));
     } finally {
       setRunning(false);
     }
@@ -445,9 +446,7 @@ function NewSLOModal({ onClose, onCreated }: {
       });
       onCreated();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      try { setError(JSON.parse(msg.replace(/^HTTP \d+:\s*/, ''))?.error ?? msg); }
-      catch { setError(msg); }
+      setError(apiErrorText(err));
     }
   };
 
@@ -545,7 +544,7 @@ function BurnExplainButton({ sloId }: { sloId: string }) {
       const r = await api.copilotExplainSLO(sloId);
       setResp(r);
     } catch (e) {
-      setError(e instanceof Error ? e.message : uiT('ui.m.explainFailed'));
+      setError(apiErrorText(e, uiT('ui.m.explainFailed')));
     } finally {
       setBusy(false);
     }

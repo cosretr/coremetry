@@ -86,7 +86,7 @@ describe('ProblemLogEvidence — durumlar tablonun içinde (v0.10.967)', () => {
     const el = mountOpen();
     const row = stateRow(el);
     expect(row?.dataset.dtState).toBe('error');
-    expect(row?.textContent).toContain('Log kanıtı alınamadı: ES 503');
+    expect(row?.textContent).toContain('Bu, kayıt yok demek değil');
     expect(headers(el).join('|')).toContain('Kayıt');
   });
 

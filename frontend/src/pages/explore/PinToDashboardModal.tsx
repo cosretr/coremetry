@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
@@ -75,7 +76,7 @@ export function PinToDashboardModal({ panels, onClose, origin, defaultName }: {
       }
       void qc.invalidateQueries({ queryKey: ['dashboards'] });
     } catch (e) {
-      setErr(e instanceof Error ? e.message : uiT('ui.m.pinFailed'));
+      setErr(apiErrorText(e, uiT('ui.m.pinFailed')));
     } finally {
       setBusy(false);
     }

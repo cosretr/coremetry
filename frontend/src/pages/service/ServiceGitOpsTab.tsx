@@ -114,7 +114,7 @@ function ArgoSection({ d, pending, err, onRetry }: {
     : srcMeta || undefined;
   const state: Omit<DataTableStateProps<ArgoServiceApp>, 'dt'> =
     pending ? { kind: 'loading', skeletonRows: 3 }
-    : err ? { kind: 'error', message: tf('gitops.err', lang, { e: err.message }), onRetry }
+    : err ? { kind: 'error', error: err, onRetry }
     : !argo?.configured ? { kind: 'empty', message: serverText(argo?.note, argo?.noteMsg, lang) || t('gitops.notConfigured', lang), detail: <Link to="/settings/argocd">{t('gitops.settingsLink', lang)}</Link> }
     : (d?.workloads.length ?? 0) === 0 ? { kind: 'empty', message: t('gitops.noWorkloads', lang) }
     : { kind: 'empty', message: tf('gitops.noApps', lang, { other: other > 0 ? tf('gitops.noApps.other', lang, { n: other }) : '' }),
@@ -170,7 +170,7 @@ function RolloutsSection({ d, pending, err, onRetry, clusterName }: {
   const show = !pending && !err && rows.length > 0;
   const state: Omit<DataTableStateProps<WorkloadRollout>, 'dt'> =
     pending ? { kind: 'loading', skeletonRows: 4 }
-    : err ? { kind: 'error', message: tf('gitops.err', lang, { e: err.message }), onRetry }
+    : err ? { kind: 'error', error: err, onRetry }
     : !ro?.enabled ? { kind: 'empty', message: serverText(ro?.note, ro?.noteMsg, lang) || t('gitops.ro.off', lang), detail: <Link to="/rollouts">{t('gitops.ro.page', lang)}</Link> }
     : ro.note ? { kind: 'error', message: serverText(ro.note, ro.noteMsg, lang), onRetry }
     : { kind: 'empty', message: t('gitops.ro.empty', lang) };

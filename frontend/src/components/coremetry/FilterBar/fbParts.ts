@@ -29,6 +29,8 @@ export interface FieldOption { key: string; count?: number }
 export interface FilterFieldSource {
   /** Anahtar önerileri (sunucu keşfi + statik); sıralamayı bileşen yapar. */
   fields: FieldOption[];
+  /** Anahtar okuması düştü: liste eksik. */
+  fieldsFailed?: boolean;
   /** "Sık kullanılan" grubu. */
   commonKeys?: readonly string[];
   /** Alan seçicisi açılınca / kapanınca (anahtar keşfi yalnız açıkken). */

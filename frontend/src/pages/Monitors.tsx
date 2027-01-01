@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState, FormEvent } from 'react';
 import { Topbar } from '@/components/Topbar';
 import { Spinner, Empty } from '@/components/Spinner';
@@ -311,7 +312,7 @@ function MonitorModal({ initial, onClose, onSaved }: {
       else         await createMonitor.mutateAsync(m);
       onSaved();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : uiT('ui.m.saveFailed'));
+      setError(apiErrorText(err, uiT('ui.m.saveFailed')));
     }
   };
 

@@ -5,6 +5,7 @@
 // önerisi GÖSTERİLİR. "Sorgu kutusuna koy" yalnız TASLAĞI değiştirir; arama
 // kullanıcı Search / Enter'a basınca gider. Uç sorgu çalıştırmaz (ES isteği
 // yok); alan adları sayfanın zaten yüklediği listeden.
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
@@ -56,7 +57,7 @@ export function LogsNLQueryRow({ fields, onUse, onClose }: LogsNLQueryRowProps) 
     api.logsNLQuery(prompt, fields.slice(0, 80), ac.signal)
       .then(res => { if (!ac.signal.aborted) setSt({ status: 'done', res }); })
       .catch((e: unknown) => {
-        if (!ac.signal.aborted) setSt({ status: 'error', message: e instanceof Error ? e.message : 'CoSRE cevap veremedi.' });
+        if (!ac.signal.aborted) setSt({ status: 'error', message: apiErrorText(e, 'CoSRE cevap veremedi.') });
       });
   };
   const res = st.status === 'done' ? st.res : null;

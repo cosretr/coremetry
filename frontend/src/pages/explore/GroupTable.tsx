@@ -1,3 +1,4 @@
+import { queryErrorMessage } from '@/lib/readError';
 import './GroupTable.css';
 import { useMemo, useState } from 'react';
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableState, type DataTableStateProps } from '@/components/ui/DataTable';
@@ -285,7 +286,7 @@ export function groupTableState(panels: PanelData[], lang: Lang = currentLang())
     const letters = failed.filter(p => !p.isFormula);
     const msgs = (letters.length > 0 ? letters : failed).map(p => (p.isFormula
       ? p.errorMessage ?? tf('ui.g.formulaCouldNotBeComputed', lang, { d: p.desc })
-      : tf('ui.g.queryFailed', lang, { q: p.letter }) + (p.errorMessage ? `: ${p.errorMessage}` : '')));
+      : tf('ui.g.queryFailed', lang, { q: p.letter }) + (p.errorMessage ? `: ${queryErrorMessage(p.errorMessage, lang)}` : '')));
     return { kind: 'error', message: msgs.join(' · ') };
   }
   const reasons = panels.filter(p => p.state === 'ready' && p.emptyReason)
