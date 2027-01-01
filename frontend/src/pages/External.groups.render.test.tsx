@@ -104,7 +104,13 @@ describe('/external gruplu', () => {
     expect(a.querySelector('.ext-list-host .badge')!.textContent).toMatch(/Ödeme|Payments/);
     expect(b.querySelector('.badge')).toBeNull();
     expect(a.querySelector('.cell-warn, .cell-err')).toBeNull();
-    expect(b.querySelector('.cell-err')!.textContent).toMatch(/1[.,]?500/);
+    // Ortak süre ve yüzde biçimi; tam milisaniye ipucunda, başlıkta birim yok.
+    expect(b.querySelector('.cell-err')!.textContent).toMatch(/^1[.,]5 s$/);
+    expect(b.querySelector('.cell-err [title]')!.getAttribute('title')).toMatch(/^1[.,]500 ms$/);
+    expect(a.querySelector('[data-err-tone]')!.textContent).toMatch(/%/);
+    expect(el.querySelector('thead')!.textContent).not.toMatch(/ ms/);
+    const i = Array.from(el.querySelectorAll('thead th')).findIndex(x => x.textContent!.includes('Err %'));
+    expect(parseInt((el.querySelectorAll('colgroup col')[i] as HTMLElement).style.width)).toBeGreaterThanOrEqual(96); // "100.00%" sığar
   });
 
   it('Liste: sunucudan düz görünüm istenir', async () => {

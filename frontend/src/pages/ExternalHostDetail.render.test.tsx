@@ -58,6 +58,8 @@ vi.mock('@/pages/endpoints/MetricTile', () => ({
 
 import ExternalHostDetailPage from '@/pages/ExternalHostDetail';
 import ExternalPage from '@/pages/External';
+import { fitFloor } from '@/lib/dataTable';
+import { callerCols } from './external/callerCols';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 class NoopResizeObserver { observe() {} unobserve() {} disconnect() {} }
@@ -194,12 +196,27 @@ describe('/external/host — çekmece işlev eşliği', () => {
     expect(h.querySelectorAll('.dep-strip').length).toBe(2);
   });
 
+  it('çağıranlar: 768 px ekranda (606 px) hiçbir sütun menüye geçmez, süreler sığar', () => {
+    const min = Object.fromEntries(callerCols('tr').map(c => [c.id, fitFloor(c, 120)]));
+    expect(Object.values(min).reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(606);
+    for (const id of ['avgMs', 'p50Ms', 'p95Ms', 'p99Ms']) expect(min[id], id).toBeGreaterThanOrEqual(72); // "60,3 ms" (tarayıcı ölçümü)
+  });
+
   it('çağıran servisler tablosu: başlık sayısı, sütunlar, servis entity bağlantısı (pencere taşır)', async () => {
     const h = await mount(`/external/host?host=${HOST}&range=1h`);
     const sec = q(h, 'ext-callers')!;
     expect(sec.textContent).toContain('Calling services (2)');
     const heads = Array.from(sec.querySelectorAll('th')).map(th => th.textContent ?? '');
-    for (const c of ['Service', 'Calls', 'Err %', 'Avg ms', 'P99 ms']) expect(heads.some(x => x.includes(c))).toBe(true);
+    for (const c of ['Service', 'Calls', 'Err %', 'Avg', 'P99']) expect(heads.some(x => x.includes(c))).toBe(true);
+    // İki tablo aynı yazım: başlıkta "ms" yok, süre birimiyle, hata oranı yüzde işaretiyle.
+    for (const box of [sec, q(h, 'ext-paths')!]) {
+      expect(box.querySelector('thead')!.textContent).not.toMatch(/ ms/);
+      expect(box.querySelector('tbody [data-err-tone]')!.textContent).toMatch(/%$/);
+      expect(box.querySelector('tbody [title$=" ms"]')!.textContent).toMatch(/ (ms|s)$/);
+      // Hata % sütunu kırmızı haplı "%100,00"ı kırpmaz (tarayıcı ölçümü: 92 px kırpıyor).
+      const i = Array.from(box.querySelectorAll('thead th')).findIndex(x => x.textContent!.includes('Err %'));
+      expect(parseInt((box.querySelectorAll('colgroup col')[i] as HTMLElement).style.width)).toBeGreaterThanOrEqual(96);
+    }
     const links = Array.from(sec.querySelectorAll('a')).map(a => a.getAttribute('href'));
     expect(links).toContain('/service?name=svc-orders&range=1h');
     expect(links).toContain('/service?name=svc-pay&range=1h');
@@ -288,7 +305,7 @@ describe('/external — eski çekmece adresi ve satır bağlantısı', () => {
     m.list = { ...LIST, source: 'topology_edges_5m', bucketSec: 300 };
     const h = await mount('/external?range=1h');
     const heads = Array.from(h.querySelectorAll('th')).map(th => th.textContent ?? '');
-    for (const c of ['P50 ms', 'P95 ms', 'P99 ms', 'Trend']) expect(heads.some(x => x.includes(c))).toBe(true);
+    for (const c of ['P50', 'P95', 'P99', 'Trend']) expect(heads.some(x => x.includes(c))).toBe(true);
     expect(h.querySelector('svg')).not.toBeNull();
     expect(h.textContent).toContain('All');
     expect(h.querySelectorAll('.dep-strip').length).toBe(1);

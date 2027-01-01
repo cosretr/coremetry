@@ -24,6 +24,7 @@ import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState,
   type ColumnDef, type DataTableStateProps,
 } from '@/components/ui/DataTable';
+import { errorTone } from '@/lib/format/tone';
 import { dbTracesHref } from '@/lib/pivotHref';
 import { logsHref } from '@/lib/logsUrl';
 import { fmtNum } from '@/lib/utils';
@@ -263,7 +264,7 @@ export function DatabaseSignalStrip({ d, refObj, range }: {
           {errHref && <Link className="dep-tile-link" data-testid="db-err-traces" to={errHref}>{tKey('dbDetail.errTraces', lang)} →</Link>}
         </StatTile>
         <StatTile label={tKey('dbDetail.tile.errRate', lang)}
-          tone={d.errorRate > 5 ? 'err' : d.errorRate > 0 ? 'warn' : undefined}>
+          tone={errorTone(d.errorRate)}>
           {percent(d.errorRate, lang, { from: 'pct' })}
           {cmp && d.priorErrorRate !== undefined && <PpDelta cur={d.errorRate} prior={d.priorErrorRate} />}
         </StatTile>

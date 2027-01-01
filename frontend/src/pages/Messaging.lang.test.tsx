@@ -124,7 +124,7 @@ describe('Messaging / topic / servis Messaging sekmesi — İngilizce arayüz (v
       'Lag ≥ 1,000', 'behind', 'Last poll', 'VictoriaMetrics · end of window', 'The list could not be read.',
       'No topic in this link', 'The address does not carry ', 'Back to the Messaging list →', ' › topic detail', 'Trace side (span)',
       'Consumers · span · 1 row', 'Producers · span · 1 row', ' · other clients ', 'The series has a single bucket', '4 correlated pairs', 'slowest ',
-      'Operations · MV · 1 rows', '(not emitted)', 'Span names · 2 rows', '(empty)', 'threshold exceeded',
+      'Operations · MV · 1 rows', '(not emitted)', 'Span names · 2 rows', '(empty)', 'Lag 12K, limit 10,000',
       'Source: VictoriaMetrics, Kafka client metrics labelled ', 'No Kafka client metric for this topic', 'No Kafka client metric for this service',
       'Overview', 'Health', 'Highest consumer lag', 'Producer buffer usage %', 'Charts are per client (client_id)',
     ]) expect(r.text, en).toContain(en);
@@ -157,7 +157,7 @@ describe('Messaging / topic / servis Messaging sekmesi — Türkçe arayüzde me
       "Consumer'ları giriş-noktası görünümünde incelemek için", '⚠ Yalnız en yoğun 200 destination gösteriliyor', 'Lag ≥ 1.000', 'geride',
       'Son poll', 'VictoriaMetrics · pencere sonu', 'Liste okunamadı.', 'Bu linkte topic yok', 'Adres ', 'Messaging listesine dön →',
       ' › topic detayı', 'Trace tarafı (span)', 'Tüketiciler · span · 1 satır', ' · diğer istemci ', '◌ Seri tek kovada', '4 korele çift',
-      'Operasyonlar · MV · 1 satır', '(yaymıyor)', 'Span adları · 2 satır', '(boş)', 'eşik aşıldı',
+      'Operasyonlar · MV · 1 satır', '(yaymıyor)', 'Span adları · 2 satır', '(boş)', 'sınır 10.000',
       "etiketli Kafka istemci metrikleri. Bağlantı, broker gecikmesi ve rebalance topic'e değil istemciye aittir — servis satırından Service → Messaging sekmesinde.",
       'Bu topic için Kafka istemci metriği yok', 'Bu servis için Kafka istemci metriği yok', 'Genel bakış', 'Sağlık', 'En yüksek consumer lag',
       'Producer buffer doluluğu %', 'Grafikler istemci (client_id) başınadır',

@@ -1,4 +1,5 @@
 import { ErrRate } from '@/components/coremetry/ErrRate';
+import { MsCell } from '@/components/coremetry/MsCell';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
@@ -11,7 +12,7 @@ import { useUrlParams } from '@/lib/urlSchema';
 import { parseSortParam } from '@/lib/dataTable';
 import { entityTargetHref } from '@/lib/entityKinds';
 import { t, tf, useLang, useT, type Lang } from '@/lib/i18n';
-import { count, decimal } from '@/lib/format/number';
+import { count } from '@/lib/format/number';
 import { percent } from '@/lib/format/percent';
 import { errorTone } from '@/lib/format/tone';
 import { Topbar } from '@/components/Topbar';
@@ -39,15 +40,15 @@ import './external/ExternalHostDetail.css';
 const SORT_KEY = 's_external-group-paths';
 
 const hostCols = (lang: Lang, withCaller: boolean): ColumnDef<ExternalGroupHost>[] => [
-  { id: 'host', label: t('outb.col.host', lang), sortValue: h => h.host, naturalDir: 'asc', flex: true, minWidth: 200, mono: true, priority: 1 },
+  { id: 'host', label: t('outb.col.host', lang), sortValue: h => h.host, naturalDir: 'asc', flex: true, minWidth: 154, mono: true, priority: 1 },
   ...(withCaller ? [{ id: 'caller', label: t('outb.col.caller', lang), sortValue: (h: ExternalGroupHost) => h.caller, naturalDir: 'asc' as const, width: 200, minWidth: 120, priority: 2, ownLink: true }] : []),
-  { id: 'calls', label: t('extd.col.calls', lang), sortValue: h => h.calls, numeric: true, naturalDir: 'desc', width: 90, minWidth: 64, priority: 2 },
-  { id: 'errorRate', label: t('extd.col.errRate', lang), sortValue: h => h.errorRate, numeric: true, naturalDir: 'desc', width: 80, headPx: 88, minWidth: 60, priority: 2,
+  { id: 'calls', label: t('extd.col.calls', lang), sortValue: h => h.calls, numeric: true, naturalDir: 'desc', width: 90, minWidth: 68, priority: 2 },
+  { id: 'errorRate', label: t('extd.col.errRate', lang), sortValue: h => h.errorRate, numeric: true, naturalDir: 'desc', width: 80, headPx: 96, minWidth: 60, priority: 2,
     tone: h => errorTone(h.errorRate) },
-  { id: 'avgMs', label: t('extd.col.avg', lang), sortValue: h => h.avgMs, numeric: true, naturalDir: 'desc', width: 80, minWidth: 60, priority: 3 },
-  { id: 'p50Ms', label: 'P50 ms', sortValue: h => h.p50Ms, numeric: true, naturalDir: 'desc', width: 80, minWidth: 60, priority: 3 },
-  { id: 'p95Ms', label: 'P95 ms', sortValue: h => h.p95Ms, numeric: true, naturalDir: 'desc', width: 80, minWidth: 60, priority: 3 },
-  { id: 'p99Ms', label: t('extd.col.p99', lang), sortValue: h => h.p99Ms, numeric: true, naturalDir: 'desc', width: 80, minWidth: 60, priority: 2 },
+  { id: 'avgMs', label: t('extd.col.avg', lang), sortValue: h => h.avgMs, numeric: true, naturalDir: 'desc', width: 80, minWidth: 72, priority: 3 },
+  { id: 'p50Ms', label: 'P50', sortValue: h => h.p50Ms, numeric: true, naturalDir: 'desc', width: 80, minWidth: 72, priority: 3 },
+  { id: 'p95Ms', label: 'P95', sortValue: h => h.p95Ms, numeric: true, naturalDir: 'desc', width: 80, minWidth: 72, priority: 3 },
+  { id: 'p99Ms', label: t('extd.col.p99', lang), sortValue: h => h.p99Ms, numeric: true, naturalDir: 'desc', width: 80, minWidth: 72, priority: 2 },
 ];
 
 export default function ExternalGroupPathsPage() {
@@ -148,10 +149,10 @@ export default function ExternalGroupPathsPage() {
                             case 'caller': return <EntityLink to={{ kind: 'service', name: h.caller, opts: { range, env: env || undefined } }}>{h.caller}</EntityLink>;
                             case 'calls': return count(h.calls, lang);
                             case 'errorRate': return <ErrRate pct={h.errorRate}>{percent(h.errorRate, lang, { from: 'pct', digits: 2 })}</ErrRate>;
-                            case 'avgMs': return decimal(h.avgMs, lang);
-                            case 'p50Ms': return decimal(h.p50Ms, lang);
-                            case 'p95Ms': return decimal(h.p95Ms, lang);
-                            case 'p99Ms': return decimal(h.p99Ms, lang);
+                            case 'avgMs': return <MsCell ms={h.avgMs} />;
+                            case 'p50Ms': return <MsCell ms={h.p50Ms} />;
+                            case 'p95Ms': return <MsCell ms={h.p95Ms} />;
+                            case 'p99Ms': return <MsCell ms={h.p99Ms} />;
                           }
                           return null;
                         }} />
