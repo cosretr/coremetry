@@ -29,7 +29,7 @@ import { dbTrendPanelTitle } from '@/pages/databases/trendBucket';
 import { refName, TABS_BY_KIND, type Kind, type Ref, type TrioTab } from './model';
 import type { TrioNav } from './nav';
 import type { Health } from './health';
-import type { RedSeries } from './data';
+import { redEmptyText, type RedSeries } from './data';
 import type { RouteCardsCtx } from './PodRouteCards';
 import { INFO, type InfoRow, type InfoState } from './info';
 import { durText, pctText, rateText } from './tables';
@@ -250,12 +250,15 @@ function HeadExtras({ nav, head }: { nav: TrioNav; head: HeadInfo }) {
 }
 
 /** v0.10.2529 — başlık meta satırında çok değerli alan: ilk iki değer + "+N"; tam liste ipucunda. */
-export function CappedList({ items, href, max = 2 }: { items: string[]; href?: (v: string) => string; max?: number }) {
+export function CappedList({ items, href, hrefAt, max = 2 }: { items: string[]; href?: (v: string) => string; /** Sıraya göre adres; null → düz metin (aynı ad iki cluster'da olabilir). */ hrefAt?: (i: number) => string | null; max?: number }) {
   const shown = items.slice(0, max);
   const rest = items.length - shown.length;
   return (
     <span className="mono" title={items.length > 1 ? items.join(', ') : undefined}>
-      {shown.map((v, i) => <span key={v}>{i > 0 && ', '}{href ? <Link to={href(v)}>{v}</Link> : v}</span>)}
+      {shown.map((v, i) => {
+        const to = hrefAt ? hrefAt(i) : href?.(v);
+        return <span key={hrefAt ? i : v}>{i > 0 && ', '}{to ? <Link to={to}>{v}</Link> : v}</span>;
+      })}
       {rest > 0 && <span className="trio-faint">{` +${rest}`}</span>}
     </span>
   );
@@ -332,7 +335,7 @@ export function RedStrip({ nav, red, regions, syncKey, emptyText, xRange, onZoom
   const regs = useMemo(() => momentRegions(regions, t, t == null ? '' : s('chip.moment', { t: clock(t * 1000) })), [regions, t, s]);
   const pick = usePickMoment(nav);
   const loading = red.state === 'pending';
-  const empty = red.state === 'nometric' ? emptyText : red.state === 'error' ? s('e.error') : undefined;
+  const empty = redEmptyText(red, emptyText, s);
   const isPod = red.source === 'pod-seen';
   const noP95 = isPod || (red.win.p95Ms == null && red.win.avgMs != null && red.p95.length === 0);
   const panels: { key: string; title: string; unit: string; items: { series: typeof red.rps; name: string; role?: 'error' | 'muted' }[] }[] = [
@@ -370,7 +373,7 @@ export function RedMetricPanels({ nav, red, regions, syncKey, xRange, emptyText,
   const t = nav.state.t;
   const regs = useMemo(() => momentRegions(regions, t, t == null ? '' : s('chip.moment', { t: clock(t * 1000) })), [regions, t, s]);
   const pick = usePickMoment(nav);
-  const empty = red.state === 'nometric' ? emptyText : red.state === 'error' ? s('e.error') : undefined;
+  const empty = redEmptyText(red, emptyText, s);
   return (
     <>
       <div className="trio-curbar">
