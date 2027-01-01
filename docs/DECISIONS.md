@@ -20019,3 +20019,7 @@ Operatör örneği onayladı: "Evet, Pod'lar sekmesini önerideki gibi yap" (`do
 - **Varsayılan sıra önce sorunlular, sonra CPU;** kullanıcının kendi sırası ve genişlikleri kayıtlı kalır, tek tıkla dönülür.
 - **v0.10.2508 GEÇERSİZ:** Cluster sütunu yine "Tüm kolonlar"da; cluster satırı pod'ların grup başlığı oldu.
 - **Tek cluster baştan açık.** Runtime tespiti ilk pod satırı açılınca istenir, açılış yeni istek getirmez.
+- **Sayı ile grafik aynı pod'ları anlatmıyorsa kutu söyler** (2027-01-02): "grafik: c1, 1 / 2 pod". Grafik hiç sorulmadıysa nedeni yazılır,
+  "veri yok" yalnız boş dönen sorgu içindir. Pod anahtarı cluster + namespace + ad; cluster'ı eşlenmemiş aynı adlı pod "daha" diye sayılmaz.
+- **Operasyon süzgeci Metrik'te `?opkeep=`te bekler** (2027-01-02): `?tab=details&op=` eski derin bağlantıdır ve Operasyonlar'ı açar;
+  Metrik'in adresi yenilenince ya da kopyalanınca Metrik açılsın diye ad ayrıldı.

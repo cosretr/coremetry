@@ -41,6 +41,11 @@ describe('infraSentence', () => {
     expect(say([...many(2), ...many(1, {}, 'c2')], { traceOnly: 3, unreachable: ['c2', 'c9'] })).toBe(
       "2 cluster'daki 3 podun hepsi çalışıyor | 3 pod daha yalnız trace'lerde görülüyor | 1 cluster yanıt vermedi, oradaki pod'lar sayılmadı | 1 cluster yanıt vermedi, sayısı eksik olabilir");
   });
+  it('cluster\'ı eşlenmemiş aynı adlı pod ek pod gibi sayılmaz, ayrıca söylenir', () => {
+    const inp = { pods: many(1), traceOnly: 0, unmapped: 1, unreachable: [] };
+    expect(infraSentence(inp, 'tr')).toEqual({ head: '1 pod çalışıyor', notes: ["1 podun trace'teki cluster adı tanınmıyor, sayılan bir podla aynı olabilir"] });
+    expect(infraSentence(inp, 'en').notes[0]).toContain('1 pod with an unrecognized cluster name');
+  });
   it('sayımlar', () => {
     expect(infraCounts({ pods: [pod('c1', 'a'), pod('c2', 'b', { phase: 'Failed' }), pod('c2', 'd', { phase: 'Succeeded' })], traceOnly: 0, unreachable: ['c9', 'c1'] }))
       .toEqual({ pods: 3, clusters: 2, running: 1, failing: 1, allPending: false, succeeded: 1, unknown: 0, unreachable: 1, stale: 1 });

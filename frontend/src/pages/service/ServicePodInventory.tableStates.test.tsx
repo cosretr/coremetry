@@ -52,7 +52,7 @@ import { PodAllColumnsContext } from './podAllColumns';
 function thStub(over: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     podsUpdatedAt: 0, podsFetching: false, refetchPods: () => {},
-    metaQ: { isPending: false }, ns: '', deploy: '', matched: ['c1'], rows: [] as ClusterPodRow[],
+    metaPending: false, ns: '', deploy: '', matched: ['c1'], rows: [] as ClusterPodRow[],
     clustersWithPods: [], effNs: '', effDeploy: '', from: 0, to: 1, cFrom: 0, cTo: 1, clamped: false,
     sourcesPending: false, noClusters: false, podsPending: false, podsBlocking: false, podsSettled: 1, podsTotal: 1,
     sourcesError: '', podErrors: [] as string[], depErrors: [] as string[], truncatedClusters: [] as string[],
@@ -123,7 +123,7 @@ afterEach(() => {
 
 describe('ServicePodInventory — durumlar pod tablosunun içinde (v0.10.973)', () => {
   it('Thanos beklenirken ve satır yokken: başlık durur, tek loading satırı, dışarıda Spinner yok', async () => {
-    m.th = thStub({ metaQ: { isPending: true } });
+    m.th = thStub({ metaPending: true });
     const el = await mount();
     expect(podsTable(el)?.querySelector('thead')).not.toBeNull();
     expect(stateRow(el)?.dataset.dtState).toBe('loading');
@@ -338,6 +338,13 @@ describe('ServicePodInventory — sıra, limit payı, yalnız trace grubu', () =
     expect(grp.textContent).not.toMatch(/eski|kapan/);
     await act(async () => { grp.click(); });
     expect(ids(el)).toEqual(['b-busy', 'a-ok']);
+  });
+  it('iki namespace\'te aynı adlı pod: iki satır, ayrı kimlik, namespace yazılı; ?jpod=ns/ad doğrusunu açar', async () => {
+    m.th = thStub({ rows: [{ ...thanosPod('orders-0'), phase: 'Running' }, { ...thanosPod('orders-0'), namespace: 'ns2', phase: 'Pending' }] });
+    const el = await mount('/service?name=orders&tab=infra&jpod=ns2%2Forders-0');
+    expect(ids(el)).toEqual(['ns2-orders-0', 'ns1-orders-0']);
+    expect(el.querySelector('#pod-row-ns2-orders-0')?.textContent).toContain('ns2');
+    expect([...el.querySelectorAll('[id^="pod-row-"][aria-expanded="true"]')].map(r => r.id)).toEqual(['pod-row-ns2-orders-0']);
   });
   it('hepsi yalnız trace\'te: ayrı grup başlığı yok', async () => {
     m.entityEnabled = true;

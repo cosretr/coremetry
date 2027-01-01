@@ -355,7 +355,7 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
   // kapsamlı /traces'e gider (aynı pencere / ortam). Ham parametre: sekme codec'i onu tanımaz.
   const legacyTraces = rawSp.get('tab') === 'traces';
   // Klasik v0.10.2436: eski ?tab=details&op=X derin bağlantısı Operations sekmesine, o operasyona süzülü açılır.
-  // Yalnız DIŞARIDAN gelişte: sayfadayken ?op= süzgeci açıkken Metrik'e (ve alt görünümlerine) geçilebilir.
+  // Yalnız DIŞARIDAN gelişte: sayfadayken Metrik'e geçince süzgeç ?opkeep='te bekler (nav.ts), yenileme de Metrik'te kalır.
   const [arrivedOnOp] = useState(() => state.tab === 'metrik' && !!rawSp.get('op'));
   const opMoved = useRef(false);
   const opHref = nav.href({ tab: 'operasyon' });
@@ -447,10 +447,10 @@ function Relations({ nav, service, windowSec, dir }: { nav: TrioNav; service: st
   const rows: RelRow[] = [...(q.data?.upstream ?? []).map(x => ({ ...x, dir: 'in' as const })), ...(q.data?.downstream ?? []).map(x => ({ ...x, dir: 'out' as const }))]
     .filter(r => !dir || r.dir === dir);
   const allCols: ColumnDef<RelRow>[] = [
-    { id: 'name', label: s('col.entity'), width: 260, minWidth: 150, sortValue: r => r.name, naturalDir: 'asc' },
+    { id: 'name', label: s('col.entity'), width: 244, minWidth: 150, sortValue: r => r.name, naturalDir: 'asc' },
     { id: 'dir', label: s('col.dir'), width: 90, keepWidth: true, sortValue: r => r.dir },
     { id: 'kind', label: s('col.kind'), width: 68, keepWidth: true, priority: 3, sortValue: r => r.kind },
-    { id: 'req', label: s('col.req'), width: 84, numeric: true, sortValue: r => r.calls },
+    { id: 'req', label: s('col.req'), width: 100, numeric: true, sortValue: r => r.calls },
     { id: 'err', label: s('col.errPct'), width: 79, numeric: true, sortValue: r => r.errorRate, tone: r => errorTone(r.errorRate) },
     { id: 'avg', label: s('col.avg'), width: 120, numeric: true, sortValue: r => r.avgMs },
   ];

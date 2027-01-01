@@ -180,14 +180,22 @@ describe('Yedi sekme + alt görünümler', () => {
     const el = await mount(`/service?name=branch-web${tab ? `&tab=${tab}` : ''}`);
     expect([selected(el), view(el)]).toEqual([main, sub]);
   });
-  it('L1: ?op= süzgeci açıkken Metrik ve alt görünümleri açılır, süzgeç adreste kalır', async () => {
+  it('L1: ?op= süzgeci açıkken Metrik ve alt görünümleri açılır; yenilenen adres Metrik te kalır, dönüşte süzgeç geri gelir', async () => {
     const el = await mount('/service?name=branch-web&tab=operations&op=POST%20%2Forders');
     await clickTab(el, 'Metrik');
-    expect([selected(el), view(el), q().get('tab'), q().get('op')]).toEqual(['Metrik', 'Servis', 'details', 'POST /orders']);
+    expect([selected(el), view(el), q().get('tab'), q().get('op')]).toEqual(['Metrik', 'Servis', 'details', null]);
+    const copied = window.location.pathname + window.location.search;
     await clickView(el, 'HTTP/GRPC');
     expect([selected(el), q().get('tab')]).toEqual(['Metrik', 'http']);
     await clickView(el, 'Mesajlaşma');
-    expect([view(el), q().get('op')]).toEqual(['Mesajlaşma', 'POST /orders']);
+    expect(view(el)).toBe('Mesajlaşma');
+    await clickTab(el, 'Operasyonlar');
+    expect([selected(el), q().get('op'), q().get('opkeep')]).toEqual(['Operasyonlar', 'POST /orders', null]);
+    act(() => root?.unmount()); host?.remove();
+    const again = await mount(copied);
+    expect([selected(again), view(again)]).toEqual(['Metrik', 'Servis']);
+    await clickTab(again, 'Operasyonlar');
+    expect(q().get('op')).toBe('POST /orders');
   });
   it('L1: dışarıdan gelen eski ?tab=details&op= bağlantısı operasyona gider; sonra Metrik e geçilebilir', async () => {
     const el = await mount('/service?name=branch-web&tab=details&op=POST%20%2Forders');

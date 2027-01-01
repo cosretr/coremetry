@@ -6,7 +6,10 @@ import type { ClusterPodRow, ServicePodRow } from '@/lib/types';
 // TEK satır kümesi: aynı pod iki kaynakta da varsa alanlar birleşir, tek
 // kaynakta varsa kaynağı satırda ilan edilir. SAF; vitest'li.
 //
-// Anahtar: cluster ADI + pod. Entity satırı clusterId taşır → Remote
+// Anahtar: cluster ADI + namespace + pod (2027-01-02: aynı cluster'da iki
+// namespace'te aynı adlı StatefulSet pod'u tek satıra iniyordu). Namespace'i
+// boş satır yalnız o ad cluster'da TEK namespace'te görülüyorsa oraya sayılır
+// (sunucudaki matchThanosPod kuralı); birden çoksa ayrı kalır. Entity satırı clusterId taşır → Remote
 // Cluster adı (nameOf) Thanos'un cluster adıyla aynı kayıt defterinden gelir
 // (ClusterByRef); eşlenmemiş cluster'da span'in ham cluster değeri kullanılır
 // (o zaman Thanos ile birleşmez, satır "entity" olarak kalır — dürüst).
@@ -62,10 +65,34 @@ export function mergePods(
   nameOf: (clusterId: string) => string,
 ): MergedPodRow[] {
   const map = new Map<string, MergedPodRow>();
+  const clusterOf = (e: ServicePodRow) => (e.clusterId ? nameOf(e.clusterId) : e.cluster);
+  const nsSeen = new Map<string, Set<string>>();
+  const see = (cluster: string, p: { namespace: string; pod: string }) => {
+    if (!p.namespace) return;
+    const k = `${cluster}|${p.pod}`;
+    nsSeen.set(k, (nsSeen.get(k) ?? new Set()).add(p.namespace));
+  };
+  for (const e of entity) see(clusterOf(e), e);
+  for (const t of thanos) see(t.cluster, t);
+  const keyOf = (cluster: string, p: { namespace: string; pod: string }) => {
+    const seen = nsSeen.get(`${cluster}|${p.pod}`);
+    return `${cluster}|${p.namespace || (seen?.size === 1 ? [...seen][0] : '')}|${p.pod}`;
+  };
   for (const e of entity) {
-    const cluster = e.clusterId ? nameOf(e.clusterId) : e.cluster;
-    const key = `${cluster}|${e.pod}`;
+    const cluster = clusterOf(e);
+    const key = keyOf(cluster, e);
     const known = !!e.statusKnown;
+    const dup = map.get(key);
+    if (dup) { // namespace'li + namespace'siz kova: sayılar toplanır, durum bilinenden gelir
+      dup.spans = (dup.spans ?? 0) + e.spans; dup.errors = (dup.errors ?? 0) + e.errors;
+      dup.namespace ||= e.namespace; dup.clusterId ??= e.clusterId;
+      if (e.lastSeen > (dup.lastSeen ?? '')) dup.lastSeen = e.lastSeen;
+      if (known && !dup.statusKnown) {
+        Object.assign(dup, { phase: e.phase, statusKnown: true, restarts: e.restarts, restartsUnknown: !!e.restartsUnknown,
+          lastTermReason: e.lastTermReason, cpuCores: e.cpuCores, memBytes: e.memBytes });
+      }
+      continue;
+    }
     map.set(key, {
       key, pod: e.pod, cluster, clusterId: e.clusterId, namespace: e.namespace,
       node: e.node ?? e.entity?.labels?.node,
@@ -79,7 +106,7 @@ export function mergePods(
     });
   }
   for (const t of thanos) {
-    const key = `${t.cluster}|${t.pod}`;
+    const key = keyOf(t.cluster, t);
     const cur = map.get(key);
     if (cur) {
       cur.source = 'both';
@@ -108,6 +135,27 @@ export function mergePods(
 /** Yalnız trace'lerde görülen pod: Thanos listesinde yok ve sunucu adıyla sorunca da durum gelmedi. */
 export function isTraceOnly(p: Pick<MergedPodRow, 'statusKnown' | 'thanos'> | { statusKnown?: boolean; thanos?: ClusterPodRow }): boolean {
   return !p.thanos && !p.statusKnown;
+}
+
+/** `?jpod=` değeri: pod adı ya da `namespace/pod` (aynı adlı iki pod'u ayırır). */
+export function isPodRef(p: { namespace: string; pod: string }, ref: string): boolean {
+  return !!ref && (p.pod === ref || `${p.namespace}/${p.pod}` === ref);
+}
+
+/**
+ * Yalnız trace'lerde görülenler, ikiye ayrılır: `more` gerçekten ek pod; `unmapped` span'in
+ * cluster adı hiçbir kayıtlı cluster'a eşlenmemiş ve aynı adlı pod bilinenlerde de var.
+ * İkincisi büyük olasılıkla aynı pod'dur: "daha" diye ikinci kez sayılmaz.
+ */
+export function traceOnlyCounts(merged: readonly MergedPodRow[]): { more: number; unmapped: number } {
+  const known = merged.filter(p => !isTraceOnly(p));
+  const out = { more: 0, unmapped: 0 };
+  for (const p of merged) {
+    if (!isTraceOnly(p)) continue;
+    const twin = !p.clusterId && known.some(k => k.pod === p.pod && (!p.namespace || !k.namespace || k.namespace === p.namespace));
+    out[twin ? 'unmapped' : 'more']++;
+  }
+  return out;
 }
 
 /**

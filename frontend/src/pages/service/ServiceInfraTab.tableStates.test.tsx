@@ -31,6 +31,7 @@ const m = vi.hoisted(() => ({
   entityPods: [] as unknown[],
   trend: false,
   podCalls: 0,
+  trendCalls: [] as string[],
 }));
 vi.mock('@/lib/api', async (importOriginal) => {
   const mod = await importOriginal<Record<string, unknown>>();
@@ -54,7 +55,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
       clusters: async () => ({ clusters: [] }),
       entityClusters: async () => (m.entity ? { clusters: [] } : { disabled: true }),
       servicePods: async () => ({ service: 'orders', pods: m.entityPods }),
-      clusterDeployTrend: async () => ({ series: m.trend ? [{ name: '', points: [{ bucket: 1, value: 0.5 }] }] : [] }),
+      clusterDeployTrend: async (c: string) => (m.trendCalls.push(c), { series: m.trend ? [{ name: '', points: [{ bucket: 1, value: 0.5 }] }] : [] }),
       clusterHaproxyTrend: async () => ({ series: [] }),
     },
   };
@@ -125,7 +126,7 @@ const statGrid = (el: HTMLElement) => el.querySelector('.infra-sum');
 
 beforeEach(() => {
   m.clusters = ['c1']; m.pods = []; m.failPods = new Set(); m.holdPods = false; m.entity = false;
-  m.failSources = false; m.entityPods = []; m.trend = false; m.podCalls = 0;
+  m.failSources = false; m.entityPods = []; m.trend = false; m.podCalls = 0; m.trendCalls = [];
   try { localStorage.clear(); } catch { /* jsdom */ }
 });
 afterEach(() => {
@@ -465,6 +466,63 @@ it('okunamayan tek cluster: liste açık kalır, istek döngüsü yok', async ()
   for (let i = 0; i < 5; i++) await wait();
   expect(el.querySelector('[data-testid="inv"]')?.textContent).toBe('c1');
   expect(m.podCalls).toBeLessThan(5);
+});
+
+// 2027-01-02 — inceleme bulguları: sayı ve grafik farklı pod kümesini anlatıyorsa kutu bunu yazar.
+describe('sayı ile grafiğin kapsamı', () => {
+  const known = (cluster: string, name: string, cpuCores: number) => ({ ...entityPod(cluster, name), statusKnown: true, phase: 'Running', restarts: 0, cpuCores, memBytes: 10 }) as ServicePodRow;
+  const cpu = (el: HTMLElement) => el.querySelector('#infra-resources')!;
+  it('grafiği olmayan cluster sayıya giriyorsa rozet söyler; cluster seçilince sayı da daralır', async () => {
+    m.entity = true; m.trend = true; m.clusters = ['c1', 'c2'];
+    m.pods = [{ ...pod('c1', 'orders-a'), phase: 'Running', cpuCores: 1 }];
+    m.entityPods = [known('c2', 'odd-1', 5)];
+    const el = await mount();
+    await wait();
+    expect(cpu(el).querySelector('.infra-box__u')?.textContent).toContain('6,00 çekirdek');
+    expect(cpu(el).textContent).toContain('grafik: c1, 1 / 2 pod');
+    await act(async () => { rowOf(el, 'c2')!.click(); });
+    await wait();
+    expect(cpu(el).querySelector('.infra-box__u')?.textContent).toContain('5,00 çekirdek');
+    expect(cpu(el).querySelector('[data-testid="chart"]')).toBeNull();
+    expect(cpu(el).textContent).toContain('Grafik çizilemedi: pod adları servis adı kalıbıyla eşleşmedi');
+    await act(async () => { rowOf(el, 'c1')!.click(); });
+    await wait();
+    expect(cpu(el).querySelector('.infra-box__u')?.textContent).toContain('1,00 çekirdek');
+    expect(cpu(el).querySelector('[data-testid="chart"]')).not.toBeNull();
+    expect([...new Set(m.trendCalls)]).toEqual(['c1']);
+  });
+  it('hiçbir ad kalıba uymuyor: istek yok, "veri yok" denmez, denenen kalıp yazar', async () => {
+    m.entity = true;
+    m.entityPods = [known('c1', 'odd-1', 1)];
+    const el = await mount();
+    expect(m.trendCalls).toEqual([]);
+    expect(cpu(el).textContent).toContain('pod adları servis adı kalıbıyla eşleşmedi');
+    expect(el.textContent).not.toContain('Bu aralıkta grafik verisi yok');
+    expect(diagTip(el)).toContain('(orders)-.*');
+  });
+  it('sorgu yapılıp boş dönünce "veri yok"', async () => {
+    m.pods = [pod('c1', 'orders-a')];
+    const el = await mount();
+    await wait();
+    expect(cpu(el).textContent).toContain('Bu aralıkta grafik verisi yok');
+  });
+  it('Thanos tanımlı değil / yanıt vermedi: gerçek neden', async () => {
+    m.entity = true; m.clusters = [];
+    m.entityPods = [known('c1', 'odd-1', 1)];
+    let el = await mount();
+    expect(cpu(el).textContent).toContain("Grafik çizilemedi: Thanos cluster'ı tanımlı değil");
+    act(() => { root?.unmount(); }); host?.remove();
+    m.clusters = ['c1']; m.failPods = new Set(['c1']);
+    el = await mount();
+    expect(cpu(el).textContent).toContain('Grafik çizilemedi: cluster sorguya yanıt vermedi');
+  });
+  it('tarama sürerken bekleme simgesi', async () => {
+    m.entity = true; m.holdPods = true;
+    m.entityPods = [known('c1', 'odd-1', 1)];
+    const el = await mount();
+    for (let i = 0; i < 5; i++) await wait();
+    expect(cpu(el).textContent).not.toMatch(/Grafik çizilemedi|veri/);
+  });
 });
 
 describe('infraSourceSummary — kapalı satır okuma hatasını gizlemez', () => {

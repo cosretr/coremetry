@@ -23,8 +23,8 @@ import { rowActivation } from '@/lib/a11y';
 import { tracesPivotHref } from '@/lib/pivotHref';
 import { useServicePods } from '@/pages/service/useServicePods';
 import { useEntityEnabled, useClusters, useEntityServicePods } from '@/lib/queries';
-import { isTraceOnly, knownPods, mergePods } from './podsMerge';
-import { coresText, infraAttention, infraSentence, limitLineNeeded, podWord } from './infraSummary';
+import { isPodRef, knownPods, mergePods, traceOnlyCounts } from './podsMerge';
+import { coresText, infraAttention, infraSentence, limitLineNeeded, podWord, type AttentionItem } from './infraSummary';
 import { ChartSlot, InfraAttentionBox, InfraUsageBox } from './InfraTopBoxes';
 import { timeRangeToNs } from '@/lib/utils';
 import { summarizeInfraClusters, podTotals, mergeClusterSeries, limitThreshold, whereRows, whereNote, whereStatus, infraMode, dropHostInstances, type WhereRow, type ThanosState } from './infraClusters';
@@ -99,6 +99,7 @@ const SRC_TEXT: Record<WhereRow['source'], { text: string; key: string }> = {
 };
 
 type QLike = { isError: boolean; error: unknown; refetch: () => unknown };
+const NO_Q: QLike = { isError: false, error: null, refetch: () => undefined };
 // aggregate — v0.10.719: cluster başına sorguların ChartSlot görünümü. HEPSİ
 // hata → yerinde hata; kısmi hata → gelen seriler çizilir, başlık rozeti
 // "N cluster okunamadı" der (sessiz eksik seri yok).
@@ -127,7 +128,7 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset, footNote 
   // Metrics sekmesi (URL anahtarı `details`) — yabancı parametreler korunur.
   const runtimeSearch = (() => { const p = new URLSearchParams(params); p.set('tab', 'details'); return `?${p.toString()}`; })();
   const {
-    metaQ, ns, deploy, matched, rows, clustersWithPods, workloads = [],
+    metaPending, ns, deploy, matched, rows, clustersWithPods, workloads = [],
     effNs, effDeploy, from, to, cFrom, cTo, clamped,
     sourcesPending, noClusters, podsPending, podsBlocking, sourcesError,
     podsSettled, podsTotal, podErrors, truncatedClusters,
@@ -142,12 +143,11 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset, footNote 
   const topbarCluster = params.get('cluster') ?? '';
   // v0.10.1206 — ?jpod= (problem / etkilenen varlık bağlantısı) o pod'un cluster'ını açar.
   const jpod = params.get('jpod') ?? '';
-  const topbarMatch = clustersWithPods.includes(topbarCluster) ? topbarCluster : '';
   // v0.10.2145 (S6) — tabloda Thanos dışı cluster satırı da seçilebilir (pod'ları
   // açılır; effCluster, aşağıda birleşik kümeden); grafik / kullanım KAPSAMI ise
   // yalnız Thanos'un pod gördüğü cluster olabilir — aksi hâlde Thanos'a var
   // olmayan bir cluster sorulurdu.
-  const scopeWant = icluster || (jpod ? rows.find(p => p.pod === jpod)?.cluster ?? '' : '') || topbarMatch;
+  const scopeWant = icluster || (jpod ? rows.find(p => isPodRef(p, jpod))?.cluster ?? '' : '') || topbarCluster;
   const scopeCluster = clustersWithPods.includes(scopeWant) ? scopeWant : '';
   const setICluster = (c: string) => setParams(prev => {
     const next = new URLSearchParams(prev);
@@ -241,7 +241,7 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset, footNote 
   }, [entityEnabled, entityQ.data, entityClusters, rows.length, podsUpdatedAt, svcHosts.names]);
   // Üst cümle, kutular, cluster satırı ve pod tablosu AYNI kümeyi sayar (podsMerge.knownPods).
   const known = useMemo(() => knownPods(merged), [merged]);
-  const traceOnly = useMemo(() => merged.filter(isTraceOnly).length, [merged]);
+  const seenOnly = useMemo(() => traceOnlyCounts(merged), [merged]);
   const clusterRows = useMemo(() => summarizeInfraClusters(known, [...new Set(known.map(p => p.cluster))]), [known]);
   const podErrKey = podErrors.join('|');
   const where = useMemo(() => whereRows(clusterRows, merged, podErrors),
@@ -258,7 +258,7 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset, footNote 
     columnModel,
   });
   // ?jpod= span'lerin gördüğü (Thanos dışı) pod'un cluster satırını da açar.
-  const jpodCluster = jpod ? merged.find(p => p.pod === jpod)?.cluster ?? '' : '';
+  const jpodCluster = jpod ? merged.find(p => isPodRef(p, jpod))?.cluster ?? '' : '';
   // Açılacak tek cluster varsa pod'ları baştan açık (tarama bitince: gelen ikinci
   // cluster açık listeyi geri kapatmasın). Kullanıcının kapattığı kapalı kalır.
   const openable = where.filter(r => r.kind === 'thanos' || r.pods > 0);
@@ -269,23 +269,28 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset, footNote 
   const only = openable.length === 1 ? openable[0].cluster : '';
   if (only && !podsPending && autoOpened !== only) setAutoOpened(only);
   const soleCluster = only && (!podsPending || autoOpened === only) ? only : '';
-  const wantOpen = icluster || jpodCluster || topbarMatch || soleCluster;
+  const topbarKnown = known.some(p => p.cluster === topbarCluster) ? topbarCluster : '';
+  // Sayıların kapsamı: seçili cluster'ın durumu bilinen pod'u varsa o. Grafiğin kapsamı
+  // (scopeCluster) daha dar: yalnız pod'u servis adı kalıbıyla bulunan cluster.
+  const useWant = icluster || jpodCluster || topbarKnown;
+  const useCluster = known.some(p => p.cluster === useWant) ? useWant : '';
+  const wantOpen = icluster || jpodCluster || topbarKnown || soleCluster;
   const effCluster = wantOpen === closed ? '' : wantOpen;
-  const goToPod = (c: string, pod: string) => { setClosed(''); setParams(prev => {
+  const goToPod = ({ cluster: c, namespace, subject }: AttentionItem) => { setClosed(''); setParams(prev => {
     const next = new URLSearchParams(prev);
-    next.set('icluster', c); next.set('jpod', pod); // satırı ServicePodsTable açar ve kaydırır
+    next.set('icluster', c); next.set('jpod', namespace ? `${namespace}/${subject}` : subject); // satırı ServicePodsTable açar ve kaydırır
     return next;
   }, { replace: true }); };
   const thanosState: ThanosState = noClusters ? (sourcesError ? 'error' : 'none') : podsPending ? 'scanning' : 'ok';
   // CPU kutusu çizilince başlığındaki "Pod başına → Metrics" sayfa altındaki
   // "Runtime → Metrics" satırıyla aynı hedefe gider; alt satır o zaman çizilmez.
-  const resourcesShown = !metaQ.isPending && !sourcesPending && known.length > 0;
+  const resourcesShown = !metaPending && !sourcesPending && known.length > 0;
   // Yalnız host varsa pod tablosu, Thanos pod adı ipucu ve Kafka "Java agent"
   // satırı yerine Host görünümü; ikisi birden varsa ikisi (infraMode, saf).
   const mode = infraMode({
     k8sPods: Math.max(rows.length, merged.length),
     hosts: svcHosts.names.length,
-    podsPending: metaQ.isPending || sourcesPending || podsBlocking || podsPending || (entityEnabled && entityQ.isPending),
+    podsPending: metaPending || sourcesPending || podsBlocking || podsPending || (entityEnabled && entityQ.isPending),
   });
   const tracesFor = (c: string) => tracesPivotHref({
     window: { fromNs: from, toNs: to }, view: 'list', rootOnly: false, service, cluster: c,
@@ -298,7 +303,7 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset, footNote 
     // Kapı girdileri (servis metadata'sı + Thanos kaynak listesi) okunmadan
     // "Thanos tanımlı değil" kapısı bilinmez: bu bekleme kapının, tablonun
     // değil — dışarıda kalır (tarif §2).
-    if (metaQ.isPending || sourcesPending) return <Spinner />;
+    if (metaPending || sourcesPending) return <Spinner />;
     // v0.10.967 — Thanos kaynak listesi OKUNAMADIYSA liste boştur ama bu
     // "yapılandırılmamış" değildir: kapı eskiden okuma hatasını "Add a remote
     // cluster" diye gösteriyordu. `noClusters &&` şart: arka plan yenilemesi
@@ -350,11 +355,11 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset, footNote 
         message: t('svcinfra.empty', lang),
         detail: <>{diagText('infra.diag.scopeAll', matched.length)}{entityEnabled && <> {t('svcinfra.empty.spans', lang)}</>}</>,
       };
-    const noMatchNote = showRows && !hasThanos && !noClusters && !podsPending && answered > 0;
+    const noMatchNote = showRows && rows.length === 0 && !noClusters && !podsPending && answered > 0;
 
-    const kpi = podTotals(scopeCluster ? known.filter(p => p.cluster === scopeCluster) : known);
+    const kpi = podTotals(useCluster ? known.filter(p => p.cluster === useCluster) : known);
     const ago = podsUpdatedAt ? fmtAgoNs(podsUpdatedAt * 1e6) : '';
-    const sentence = infraSentence({ pods: known, traceOnly, unreachable: podErrors }, lang);
+    const sentence = infraSentence({ pods: known, traceOnly: seenOnly.more, unmapped: seenOnly.unmapped, unreachable: podErrors }, lang);
     const attn = infraAttention(known, lang);
     const cores = (v: number) => `${upTo(v, 2, lang)} ${t('clusters.cores', lang)}`;
     const inv = podTotals(visRows); // grafiğin saydığı küme: limit çizgisi yalnız hepsinin limiti biliniyorsa
@@ -362,10 +367,25 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset, footNote 
       (single && limited === inv.pods && limitLineNeeded(limit, now, series) ? limitThreshold(limit, text) : undefined);
     const chart = { pods: kpi.pods, syncKey: `infra:${service}`, xRange, lang, onZoom, onZoomReset };
     const by = single ? t('svcinfra.limitSum', lang) : uiT('ui.m.byCluster');
+    // Grafiğin sorulmadığı kapsam: seçili cluster'da (ya da hiçbirinde) adı kalıba uyan pod yok.
+    const undrawn = targets.length === 0 || (useCluster !== '' && useCluster !== scopeCluster);
+    const drawPending = undrawn && podsPending;
+    const blocked = !undrawn ? (trendOK ? undefined : t('svcinfra.chart.noNs', lang))
+      : drawPending ? undefined
+      : noClusters ? t(sourcesError ? 'svcinfra.chart.noSources' : 'svcinfra.chart.noThanos', lang)
+      : (useCluster ? podErrors.includes(useCluster) : answered === 0) ? t('svcinfra.chart.noAnswer', lang)
+      : t('svcinfra.chart.noMatch', lang);
+    const drawnTitle = tf('svcinfra.use.drawnTitle', lang, { n: inv.pods, total: kpi.pods });
+    const boxLabel = useCluster ? (clusterRows.length > 1 || clamped ? useCluster : '') : clusterRows.length > 1 || clamped ? scopeLabel : '';
     // Kapsam / kırpma / kısmi okuma hatası kutu başlığında; tek cluster'da kapsam adı tekrar yazılmaz.
     const scopeBadge = (failed: string[]) => <>
-      {(clustersWithPods.length > 1 || clamped) && <span className="badge b-gray mono">{scopeLabel}{clampSuffix(clamped)}</span>}
-      {failed.length > 0 && failed.length < targets.length && (
+      {boxLabel && !undrawn && inv.pods < kpi.pods
+        ? <span className="badge b-gray" title={drawnTitle}>{tf('svcinfra.use.drawnIn', lang, { c: `${boxLabel}${clampSuffix(clamped)}`, n: inv.pods, total: kpi.pods })}</span>
+        : <>
+          {boxLabel && <span className="badge b-gray mono">{boxLabel}{clampSuffix(clamped)}</span>}
+          {!undrawn && inv.pods < kpi.pods && <span className="badge b-gray" title={drawnTitle}>{tf('svcinfra.use.drawn', lang, { n: inv.pods, total: kpi.pods })}</span>}
+        </>}
+      {!undrawn && failed.length > 0 && failed.length < targets.length && (
         <span className="badge b-warn" title={tf('svcinfra.res.failedTitle', lang, { list: failed.join(', ') })}>
           {tf('svcinfra.res.failed', lang, { n: failed.length })}
         </span>
@@ -409,13 +429,13 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset, footNote 
                 <Link className="infra-box__l" to={{ search: runtimeSearch, hash: '#runtime-sec' }} title={t('svcinfra.res.podTitle', lang)}>{t('svcinfra.res.podLink', lang)}</Link></>}
               used={kpi.cpuCores} usedText={coresText(kpi.cpuCores, lang)} usedUnit={t('clusters.cores', lang)} limit={kpi.cpuLimitCores}
               limitText={cores(kpi.cpuLimitCores ?? 0)} limited={kpi.cpuLimited}
-              q={aggCpu} pending={cpuQs.some(q => q.isLoading)} series={cpuTrend}
+              q={undrawn ? NO_Q : aggCpu} pending={drawPending || cpuQs.some(q => q.isLoading)} blocked={blocked} series={undrawn ? [] : cpuTrend}
               thresholds={limitLine(inv.cpuLimitCores, inv.cpuLimited.pods, inv.cpuCores, cpuTrend, cores)} {...chart} />
             <InfraUsageBox id="infra-memory" title={t('svcinfra.mem', lang)} help={`sum(container_memory_working_set_bytes) · ${by}`}
               badges={scopeBadge(failedOf(targets, memQs))}
               used={kpi.memBytes} usedText={bytes(kpi.memBytes, lang)} limit={kpi.memLimitBytes}
               limitText={bytesShort(kpi.memLimitBytes, lang)} limited={kpi.memLimited}
-              q={aggMem} pending={memQs.some(q => q.isLoading)} series={memTrend} unit="bytes"
+              q={undrawn ? NO_Q : aggMem} pending={drawPending || memQs.some(q => q.isLoading)} blocked={blocked} series={undrawn ? [] : memTrend} unit="bytes"
               thresholds={limitLine(inv.memLimitBytes, inv.memLimited.pods, inv.memBytes, memTrend, n => bytes(n, lang))} {...chart} />
           </div>
         )}
@@ -522,7 +542,7 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset, footNote 
           </table>
         </div>
         {noMatchNote && (
-          <p className="infra-where-diag">{t('infra.diag.none', lang)} <HelpTip text={diagText('infra.diag.scopeAnswered', answered)} /></p>
+          <p className="infra-where-diag">{t(hasThanos ? 'infra.diag.noneByName' : 'infra.diag.none', lang)} <HelpTip text={diagText('infra.diag.scopeAnswered', answered)} /></p>
         )}
 
         {/* v0.9.534 — Router / HAProxy: namespace'in route'ları, router
@@ -596,7 +616,7 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset, footNote 
       <ServiceKafkaClientsPanel service={service} range={range} onZoom={onZoom} onZoomReset={onZoomReset} hostOnly={mode === 'host'} />
       {/* v0.10.2145 (S6) — eski başlık rozetleri (eşleşme kuralı, E / T, unmapped,
           topk kısmi, okuma hataları) sayfanın ALTINDA kapalı tek satır. */}
-      {!metaQ.isPending && !sourcesPending && mode !== 'host' && (
+      {!metaPending && !sourcesPending && mode !== 'host' && (
         <InfraSourceNote entityEnabled={entityEnabled}
           match={ns && deploy ? `k8s.namespace=${ns} · ${deploy}` : `${tf('svcinfra.match.pod', lang, { p: servicePodRegex(service, deploy, workloads.map(w => w.name)) })}${effNs ? ` · ns:${effNs}` : ''}`}
           counts={src}

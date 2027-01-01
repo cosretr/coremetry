@@ -20,19 +20,22 @@ export function InfraAttentionBox({ items, showCluster, onPod, lang }: {
   items: AttentionItem[];
   /** Birden çok cluster varken pod'un cluster'ı yazılır. */
   showCluster: boolean;
-  onPod: (cluster: string, pod: string) => void;
+  onPod: (item: AttentionItem) => void;
   lang: Lang;
 }) {
   const [all, setAll] = useState(false);
+  // Aynı cluster'da aynı adlı iki pod (iki namespace) namespace'iyle ayrılır.
+  const twin = (it: AttentionItem) => items.some(x => x !== it && x.cluster === it.cluster && x.subject === it.subject);
   return (
     <section className="infra-box" data-testid="infra-attn">
       <h3 className="infra-box__t">{t('svcinfra.attn', lang)}</h3>
       <ul className="infra-attn__list">
         {(all ? items : items.slice(0, ATTENTION_MAX)).map(it => (
-          <li key={`${it.cluster}:${it.subject}`}>
+          <li key={`${it.cluster}:${it.namespace}:${it.subject}`}>
             <span className={`badge b-${it.tone}`} title={it.text}>{it.badge}</span>
             {showCluster && <span className="cell-faint">{it.cluster}</span>}
-            <LinkButton onClick={() => onPod(it.cluster, it.subject)}
+            {twin(it) && <span className="cell-faint">{it.namespace}</span>}
+            <LinkButton onClick={() => onPod(it)}
               title={tf('svcinfra.attn.goTitle', lang, { text: it.text, p: it.subject })}>
               <MiddleEllipsis className="mono" text={it.subject} tail={16} title="" />
             </LinkButton>
@@ -70,7 +73,7 @@ export function ChartSlot({ q, children, lang }: { q: QLike; children: ReactNode
 const CHART_H = 120;
 
 /** "6,58 / 28 çekirdek · limitin %24'ü" + o büyüklüğün grafiği. */
-export function InfraUsageBox({ id, title, help, badges, used, usedText, usedUnit, limit, limitText, limited, pods, q, pending, series, thresholds, unit, lang, ...chart }: {
+export function InfraUsageBox({ id, title, help, badges, used, usedText, usedUnit, limit, limitText, limited, pods, q, pending, blocked, series, thresholds, unit, lang, ...chart }: {
   id: string;
   title: string;
   /** Grafiğin ham kaynağı (? balonu). */
@@ -87,6 +90,8 @@ export function InfraUsageBox({ id, title, help, badges, used, usedText, usedUni
   pods: number;
   q: QLike;
   pending: boolean;
+  /** Grafik hiç sorulmadıysa nedeni; "veri yok" yalnız sorgu boş dönünce yazılır. */
+  blocked?: string;
   series: ClusterNamedSeries[];
   thresholds?: Threshold[];
   unit?: string;
@@ -101,7 +106,7 @@ export function InfraUsageBox({ id, title, help, badges, used, usedText, usedUni
   const share = pct == null ? t('svcinfra.use.unknown', lang)
     : all ? limitShare(pct, lang)
     : tf('svcinfra.use.partial', lang, { n: limited.pods, podW: podWord(limited.pods, lang), share: limitShare(pct, lang) });
-  const none = pending ? <Spinner /> : <Empty compact icon="○" title={t('svcinfra.chart.none', lang)} />;
+  const none = pending ? <Spinner /> : <Empty compact icon="○" title={blocked || t('svcinfra.chart.none', lang)} />;
   return (
     <section id={id} className="infra-box">
       <h3 className="infra-box__t">{title}<HelpTip text={help} />{badges}</h3>
@@ -110,7 +115,7 @@ export function InfraUsageBox({ id, title, help, badges, used, usedText, usedUni
         {' · '}<span className={`cell-${usageTone(pct) ?? 'faint'}`}>{share}</span>
       </div>
       <ChartSlot q={q} lang={lang}>
-        {series.length > 0
+        {series.length > 0 && !blocked
           ? <MultiLineChart series={namedSeriesToSeries(series, title)} height={CHART_H} unit={unit} thresholds={thresholds} {...chart} />
           : none}
       </ChartSlot>

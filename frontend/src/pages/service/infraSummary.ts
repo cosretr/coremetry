@@ -49,6 +49,8 @@ export interface InfraSummaryInput {
   pods: ClusterPodRow[];
   /** Yalnız trace'lerde görülen pod sayısı (durumu bilinmiyor). */
   traceOnly: number;
+  /** Cluster adı eşlenmemiş, adı bilinen bir pod'la aynı olanlar (podsMerge.traceOnlyCounts). */
+  unmapped?: number;
   /** Sorguya yanıt vermeyen Thanos cluster'ları. */
   unreachable: string[];
 }
@@ -105,6 +107,7 @@ export function infraSentence(inp: InfraSummaryInput, lang: Lang = 'tr'): { head
     return inp.traceOnly > 0 ? { head: tf('svcinfra.sum.traceOnlyHead', lang, seen), notes } : { head: '', notes: [] };
   }
   if (inp.traceOnly > 0) notes.unshift(tf('svcinfra.sum.traceOnly', lang, seen));
+  if (inp.unmapped) notes.push(tf('svcinfra.sum.unmapped', lang, { n: num(inp.unmapped), podW: podWord(inp.unmapped, lang) }));
   const where = c.clusters > 1 ? tf('svcinfra.sum.where', lang, { n: num(c.clusters) }) : '';
   const vars = { pods: num(c.pods), podW: podWord(c.pods, lang), where };
   if (c.unknown === c.pods) return { head: tf('svcinfra.sum.allUnknown', lang, vars), notes };
@@ -125,6 +128,7 @@ export interface AttentionItem {
   tone: 'err' | 'warn';
   subject: string;
   cluster: string;
+  namespace: string;
   /** Rozet: "Pending", "OOMKilled", "4 restart", "CPU limitinin %95'i". */
   badge: string;
   /** Aynı nedenin düz cümlesi (rozetin balonu). */
@@ -136,7 +140,7 @@ export const ATTENTION_MAX = 6;
 /** Pod'un tek nedeni ve önem sırası (0 en ağır); sapma yoksa null. Dikkat listesi ve
  *  tablonun "önce sorunlular" sırası aynı kaynaktan. Limit payı hem CPU hem bellek
  *  eşiği geçtiyse, ya da pod restart da ettiyse ikisi de rozette yazar. */
-export function podIssue(p: ClusterPodRow, lang: Lang = 'tr'): (Omit<AttentionItem, 'subject' | 'cluster'> & { rank: number; n: number }) | null {
+export function podIssue(p: ClusterPodRow, lang: Lang = 'tr'): (Omit<AttentionItem, 'subject' | 'cluster' | 'namespace'> & { rank: number; n: number }) | null {
   if (isFailing(p)) {
     return { rank: 0, n: 0, kind: 'notRunning', tone: 'err', badge: p.phase!, text: tf('svcinfra.attn.notRunning', lang, { phase: p.phase! }) };
   }
@@ -162,8 +166,8 @@ export function podIssue(p: ClusterPodRow, lang: Lang = 'tr'): (Omit<AttentionIt
  * 2026-11-21 (operatör): yanıt vermeyen cluster ve "Thanos'ta yok" pod'u girmez.
  */
 export function infraAttention(pods: ClusterPodRow[], lang: Lang = 'tr'): AttentionItem[] {
-  return pods.flatMap(p => { const i = podIssue(p, lang); return i ? [{ ...i, subject: p.pod, cluster: p.cluster }] : []; })
-    .sort((a, b) => a.rank - b.rank || b.n - a.n || a.cluster.localeCompare(b.cluster) || a.subject.localeCompare(b.subject))
+  return pods.flatMap(p => { const i = podIssue(p, lang); return i ? [{ ...i, subject: p.pod, cluster: p.cluster, namespace: p.namespace }] : []; })
+    .sort((a, b) => a.rank - b.rank || b.n - a.n || a.cluster.localeCompare(b.cluster) || a.subject.localeCompare(b.subject) || a.namespace.localeCompare(b.namespace))
     .map(({ rank: _r, n: _n, ...it }) => it);
 }
 

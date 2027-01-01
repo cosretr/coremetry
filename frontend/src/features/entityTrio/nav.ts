@@ -5,7 +5,7 @@
 import { useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { writeUrlParams } from '@/lib/urlSchema';
-import { crumbTarget, effectiveScope, hop, idFromSearch, trioHref, trioPath, validId, type Kind, type TrioState } from './model';
+import { crumbTarget, effectiveScope, hop, idFromSearch, trioHref, trioPath, validId, type Kind, type TrioState, type TrioTab } from './model';
 import { readTrio, TRIO_SPECS, type TrioQuery } from './url';
 
 export interface TrioNav {
@@ -21,6 +21,17 @@ export interface TrioNav {
   keepQs: string;
 }
 
+/** Metrik'te `?op=` eski derin bağlantıdır (Operasyonlar'a götürür). Operasyon süzgeci açıkken
+ *  Metrik'e geçen adres onu `opkeep`'e taşır ki yenilenince ya da kopyalanınca Metrik açılsın;
+ *  başka sekmeye dönünce `op` geri gelir. */
+function keepOp(kind: Kind, tab: TrioTab, p: URLSearchParams): URLSearchParams {
+  if (kind !== 'service') return p;
+  const [from, to] = tab === 'metrik' ? ['op', 'opkeep'] : ['opkeep', 'op'];
+  const v = p.get(from);
+  if (v != null) { p.delete(from); if (!p.has(to) || tab === 'metrik') p.set(to, v); }
+  return p;
+}
+
 /** SAF: adres → gezinme durumu (kanca dışı; testler doğrudan çağırır). */
 export function trioNavFrom(kind: Kind, sp: URLSearchParams, go: TrioNav['go']): TrioNav | null {
   const id = idFromSearch(kind, sp);
@@ -34,7 +45,7 @@ export function trioNavFrom(kind: Kind, sp: URLSearchParams, go: TrioNav['go']):
   if (keep.env) kq.set('env', keep.env);
   return {
     state, keep,
-    href: patch => `${trioPath(kind)}?${writeUrlParams(sp, TRIO_SPECS[kind], patch).toString()}`,
+    href: patch => `${trioPath(kind)}?${keepOp(kind, patch.tab ?? q.tab, writeUrlParams(sp, TRIO_SPECS[kind], patch)).toString()}`,
     hopHref: (k, i, extra) => trioHref(hop(state, k, i, extra), keep),
     crumbHref: i => trioHref(crumbTarget(state, i), keep),
     go,

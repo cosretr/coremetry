@@ -15,7 +15,7 @@ import { termReasonTone } from '@/lib/podTerm';
 import { entityLiveness } from '@/lib/entityHref';
 import { logsHref } from '@/lib/logsUrl';
 import { podDetailPath } from './podDetailPath';
-import { isTraceOnly, type MergedPodRow } from './podsMerge';
+import { isPodRef, isTraceOnly, type MergedPodRow } from './podsMerge';
 import { coresText, limitShare, pctOfLimit, podWord, usageTone } from './infraSummary';
 import type { TimeRange } from '@/lib/types';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
@@ -89,18 +89,24 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
 
   // ?jpod= — derin link ve "Dikkat isteyenler"deki pod adı: satırı açar, kaydırır, parametreyi
   // siler. Tablo bağlıyken yeni bir ?jpod= gelebilir; aynı parametre iki kez işlenmez.
+  // Aynı adlı pod iki namespace'teyse satır kimliği namespace'i de taşır, adın yanında yazılır.
+  const nameCount = new Map<string, number>();
+  for (const r of dt.sortedRows) nameCount.set(r.pod, (nameCount.get(r.pod) ?? 0) + 1);
+  const twin = (r: MergedPodRow) => (nameCount.get(r.pod) ?? 0) > 1;
+  const rowId = (r: MergedPodRow) => `pod-row-${twin(r) ? `${r.namespace}-` : ''}${r.pod}`;
   const jpodSeen = useRef('');
   useEffect(() => {
     const jpod = (params.get('jpod') ?? '').trim();
     if (!jpod) { jpodSeen.current = ''; return; }
     if (jpodSeen.current === jpod || dt.sortedRows.length === 0) return; // envanter henüz yüklenmedi
     jpodSeen.current = jpod;
-    const r = dt.sortedRows.find(x => x.pod === jpod);
+    const r = dt.sortedRows.find(x => isPodRef(x, jpod));
     if (r) {
       if (r.thanos) setOpenKey(r.key);
       if (isTraceOnly(r)) setTraceOpen(true);
+      const id = rowId(r);
       setTimeout(() => {
-        document.getElementById(`pod-row-${jpod}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }, 80);
     }
     setParams(prev => {
@@ -153,6 +159,7 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
             {expandable && <span className="pods-caret" aria-hidden="true"
               title={open ? t('ui.g.hideMetrics', lang) : t('ui.g.showMetrics', lang)}>{open ? '▾' : '▸'}</span>}
             <Link to={podHref(r)} className="row-link"><MiddleEllipsis text={r.pod} tail={11} title={`${r.cluster} / ${r.namespace || '?'} / ${r.pod}`} /></Link>
+            {twin(r) && <span className="cell-faint">{r.namespace || '?'}</span>}
             {live === 'gone' && <Badge tone="danger" className="pods-live" title={tf('ui.g.noLongerExistsLastSeen', lang, { a: fmtDateTime(new Date(r.entity!.entity!.lastSeen)) })}>gone</Badge>}
             {live === 'stale' && <Badge tone="warning" className="pods-live" title={t('ui.t.notSeenLastSync', lang)}>stale</Badge>}
             </span>
@@ -238,7 +245,7 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
     const onRow = expandable ? () => setOpenKey(open ? null : r.key) : () => { window.location.assign(podHref(r)); };
     return (
       <Fragment key={r.key}>
-        <tr id={`pod-row-${r.pod}`} {...rowActivation(onRow)}
+        <tr id={rowId(r)} {...rowActivation(onRow)}
           aria-expanded={expandable ? open : undefined}
           className={many ? 'cv-row' : undefined}>
           {dt.visibleColumns.map(col => cell(r, col.id, open, expandable))}

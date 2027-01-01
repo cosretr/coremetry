@@ -118,7 +118,7 @@ export function ServicePodInventory({ service, range, cluster, onZoom, onZoomRes
   });
 
   const entityPending = entityEnabled && entityQ.isPending;
-  const thanosPending = th.metaQ.isPending || th.sourcesPending || (th.rows.length === 0 && th.podsPending);
+  const thanosPending = th.metaPending || th.sourcesPending || (th.rows.length === 0 && th.podsPending);
   const pending = rows.length === 0 && (entityPending || thanosPending);
 
   // v0.10.973 — tablo standardı T12 (tarif P6): yükleniyor / hata / boş
