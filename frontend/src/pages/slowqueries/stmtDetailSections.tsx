@@ -10,13 +10,14 @@ import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState,
   type ColumnDef, type DataTableStateProps,
 } from '@/components/ui/DataTable';
-import { fmtNum, fmtMs, fmtFixed } from '@/lib/utils';
+import { fmtNum, fmtMs } from '@/lib/utils';
 import type { TimeRange, DBStmtDetail, DBStmtCaller } from '@/lib/types';
 import { stmtBaselineSeries, stmtTrendGrid, stmtTrendSeries, DEFAULT_GRAIN_SEC } from './stmtTrend';
 import { dbTrendBucketLabel, dbTrendPanelTitle } from '@/pages/databases/trendBucket';
 import { dbTrendBridgeBuckets } from '@/pages/databases/trendGrid';
 import { repeatsExploreHref, stmtIdentityTracesHref } from '@/lib/pivotHref';
 import { traceHref } from '@/lib/traceHref';
+import { percent } from '@/lib/format/percent';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { t, tf, useLang, type Lang } from '@/lib/i18n';
 
@@ -100,21 +101,26 @@ export function StmtSummarySection({ detail, compare }: {
         {fmtNum(s.errors)}
         {compare && <TrendDelta cur={s.errors} prior={s.priorErrors} kind="lowerBetter" />}
       </StatTile>
-      {/* v0.10.1958 (operatör: Dynatrace gibi medyan) — tipik çağrı; ortalama uçlarla şişer. */}
-      {s.p50Ms != null && (
-        <StatTile label={t('stmtD.median', lang)}>
-          {fmtMs(s.p50Ms)}
-          {compare && <TrendDelta cur={s.p50Ms} prior={s.priorP50Ms} kind="lowerBetter" />}
-        </StatTile>
-      )}
+      <StatTile label={t('stmtD.errRate', lang)} tone={errTone}>
+        {percent(s.calls > 0 ? s.errors / s.calls : null, lang, { from: 'ratio' })}
+      </StatTile>
       <StatTile label={t('stmtD.avg', lang)}>
         {fmtMs(s.avgMs)}
         {compare && <TrendDelta cur={s.avgMs} prior={s.priorAvgMs} kind="lowerBetter" />}
       </StatTile>
-      <StatTile label="P95">
+      {/* v0.10.1958 (operatör: Dynatrace gibi medyan) — tipik çağrı; ortalama uçlarla şişer. */}
+      {s.p50Ms != null && (
+        <StatTile label="P50">{/* i18n-exempt: yüzdelik simgesi */}
+          <span title={t('stmtD.median', lang)}>{fmtMs(s.p50Ms)}</span>
+          {compare && <TrendDelta cur={s.p50Ms} prior={s.priorP50Ms} kind="lowerBetter" />}
+        </StatTile>
+      )}
+      <StatTile label="P95">{/* i18n-exempt: yüzdelik simgesi */}
         {fmtMs(s.p95Ms)}
         {compare && <TrendDelta cur={s.p95Ms} prior={s.priorP95Ms} kind="lowerBetter" />}
       </StatTile>
+      {/* 2027-01-02 — liste P99'a göre renklenir; açılan sayfada da yazar. Önceki dönem P99'u okunmuyor: fark yok. */}
+      <StatTile label="P99">{fmtMs(s.p99Ms)}</StatTile>{/* i18n-exempt: yüzdelik simgesi */}
       <StatTile label={t('stmtD.max', lang)}>
         {fmtMs(s.maxMs)}
       </StatTile>
@@ -208,7 +214,7 @@ export function StmtTrendSection({ detail, compare = false, onZoom, onZoomReset 
                 items={c.extra
                   ? [
                     { name: 'P95', role: c.role, series: c.series },
-                    { name: t('stmtD.median', lang), role: c.role, series: c.extra },
+                    { name: 'P50', role: c.role, series: c.extra },
                     // v0.10.1960 — normal aralık: son 7 günün aynı saatleri (kesikli, soluk).
                     ...(view?.baseline ? [
                       { name: t('stmtD.normalP95', lang), role: 'muted' as const, series: view.baseline.p95, dashed: true },
@@ -268,7 +274,7 @@ export function StmtCallersSection({ detail, compare, range }: {
       <div className="table-wrap">
         <table {...dt.tableProps}>
           <DataTableColgroup dt={dt} />
-          <DataTableHead dt={dt} />
+          <DataTableHead dt={dt} renderLabel={c => (c.id === 'calls' ? <span title={t('stmtD.callersCallsTip', lang)}>{c.label}</span> : c.label)} />
           <tbody>
             {dt.sortedRows.length === 0 ? <DataTableState dt={dt} {...tableState} /> : dt.sortedRows.map(c => (
               <tr key={c.service}>
@@ -284,10 +290,10 @@ export function StmtCallersSection({ detail, compare, range }: {
                 </DataTableCell>
                 <DataTableCell dt={dt} col="errors" row={c} value={fmtNum(c.errors)} />
                 <DataTableCell dt={dt} col="avgMs" row={c}>
-                  {fmtFixed(c.avgMs, 1)}
+                  {fmtMs(c.avgMs)}
                   {compare && <TrendDelta cur={c.avgMs} prior={c.priorAvgMs} kind="lowerBetter" />}
                 </DataTableCell>
-                <DataTableCell dt={dt} col="p95Ms" row={c} value={fmtFixed(c.p95Ms, 0)} />
+                <DataTableCell dt={dt} col="p95Ms" row={c} value={fmtMs(c.p95Ms)} />
                 <DataTableCell dt={dt} col="totalMs" row={c} value={fmtTotal(c.totalMs)} className="cell-strong" />
               </tr>
             ))}
@@ -350,7 +356,7 @@ export function StmtExemplarsSection({ detail, range }: {
           </Link>
         )}
         <Link to={repeatsHref}
-          style={{ color: 'var(--warn)' }}
+          style={{ color: 'var(--accent2)' }}
           title={callerServices.length
             ? tf('stmtD.repeatsTip', lang, { svcs: serviceList(callerServices) })
             : t('stmtD.repeatsTipAll', lang)}>
@@ -374,11 +380,13 @@ export function StmtExemplarsSection({ detail, range }: {
 // pivot artık başlık satırında, "Alarm oluştur"un solunda `a.sec` düğmesi
 // (gezinme yapan düğme = <Link className="sec">, DrillButton deseni). Hatalı
 // pivot yalnız yazı renginde ayrışır (renk yalnız sapan değerde).
-export function StmtTracesPivotRow({ hash, system, range, callers }: {
+export function StmtTracesPivotRow({ hash, system, range, callers, errors }: {
   hash: string;
   system?: string;
   range: TimeRange;
   callers?: DBStmtCaller[] | null;
+  /** Penceredeki hata sayısı. 0 iken kırmızı düşer; bilinmiyorsa (yükleniyor, okunamadı) kalır. */
+  errors?: number;
 }) {
   const lang = useLang();
   const allHref = stmtIdentityTracesHref({ window: range, hash, system });
@@ -390,7 +398,7 @@ export function StmtTracesPivotRow({ hash, system, range, callers }: {
   const scope = `db_stmt_hash = ${hash}${system ? `, db.system = ${system}` : ''}, ${t('stmtD.sameWindow', lang)}`;
   return (
     <div data-testid="stmt-traces-row" className="stmt-pivots">
-      <Link to={errHref} className="sec stmt-pivots__err"
+      <Link to={errHref} className={errors === 0 ? 'sec' : 'sec stmt-pivots__err'}
         title={tf('stmtD.errTracesTip', lang, { scope }) + callerNote}>
         {t('stmtD.errTraces', lang)}
       </Link>

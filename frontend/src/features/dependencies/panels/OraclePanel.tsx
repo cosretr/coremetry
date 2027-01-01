@@ -97,7 +97,10 @@ export function OraclePanel({ instance, range, onZoom, onZoomReset }: {
               sub={data.sessions.active > 0 || data.sessions.inactive > 0
                 ? `${fmtNum(data.sessions.active)} active · ${fmtNum(data.sessions.inactive)} idle`
                 : undefined}
-              onClick={() => setDrill({ metric: 'oracledb.sessions.usage', label: 'Sessions' })} />
+              onClick={() => setDrill({
+                metric: 'oracledb.sessions.usage', label: 'Sessions',
+                sumBy: 'session_type,session_status,status', limit: data.sessions.limit,
+              })} />
             <GaugeStat label="Processes"
               usage={data.processes.usage} limit={data.processes.limit} forecast={data.processes.forecast}
               onClick={() => setDrill({ metric: 'oracledb.processes.usage', label: 'Processes' })} />
@@ -142,7 +145,7 @@ export function OraclePanel({ instance, range, onZoom, onZoomReset }: {
           )}
 
           {data.topSQL.length > 0 && (
-            <TopSQLTable rows={data.topSQL} instance={instance} range={range} />
+            <TopSQLTable rows={data.topSQL} system="oracle" range={range} />
           )}
 
           {data.tablespaces.length > 0 && (
