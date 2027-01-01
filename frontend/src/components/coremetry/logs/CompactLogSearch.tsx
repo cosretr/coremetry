@@ -56,6 +56,8 @@ import { count } from '@/lib/format/number';
 const PAGE = 200;
 const NO_LOGS: LogRow[] = [];
 const FIELDS_KEY = 'svc.logs.fields';
+/** Tek servisin sekmesi: servis adı her satırda aynı, sütunu başlangıçta yok (alan çubuğundan eklenir). */
+export const COMPACT_LOG_COLUMNS = ['cluster', 'message', 'pod'];
 
 type TableState = ComponentProps<typeof LogTable>['state'];
 
@@ -84,7 +86,8 @@ export function compactLogsHref(p: {
   service: string; search: string; lvl: 'all' | LogLevelBand; rangeParam: string;
   env?: string; lucene: boolean; cols: readonly string[];
 }): string {
-  const cols = p.cols.join(',') === DEFAULT_LOG_COLUMNS.join(',') ? '' : p.cols.join(',');
+  const key = p.cols.join(',');
+  const cols = key === DEFAULT_LOG_COLUMNS.join(',') || key === COMPACT_LOG_COLUMNS.join(',') ? '' : key;
   return logsHref({
     service: p.service, q: p.search || undefined, window: p.rangeParam || null,
     severity: p.lvl === 'all' ? undefined : LOG_LEVEL_MIN_SEV[p.lvl] || undefined,
@@ -207,7 +210,7 @@ export function CompactLogSearch({ service, range, from, to, env, onZoom, onZoom
   }));
 
   // Kolonlar (yerel; "Logs'ta aç" taşır) + alan kenar çubuğu (kapalı başlar).
-  const [cols, setCols] = useState<string[]>(DEFAULT_LOG_COLUMNS);
+  const [cols, setCols] = useState<string[]>(COMPACT_LOG_COLUMNS);
   const toggleColumn = (id: string) => {
     if (!cols.includes(logColumnIdOf(id))) noteFieldUse(id);
     setCols(c => toggleLogColumn(c, id));

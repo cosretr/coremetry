@@ -9,6 +9,7 @@ import { useServiceBacktrace } from '@/lib/queries';
 import { fmtNum, tsLong, rangeToSince, timeRangeToNs, fmtMs, fmtPct } from '@/lib/utils';
 import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableState, type DataTableStateProps,
+  MiddleEllipsis,
 } from '@/components/ui/DataTable';
 import type { DataTableColumn } from '@/lib/dataTable';
 import type { CallerRow, TimeRange } from '@/lib/types';
@@ -32,18 +33,18 @@ import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 
 // Columns for the shared sortable + resizable DataTable.
 const BACKTRACE_COLS: DataTableColumn<CallerRow>[] = [
-  { id: 'callerService', label: 'Caller service', sortValue: r => r.callerService, naturalDir: 'asc', width: 200 },
-  { id: 'hostInstance',  label: 'Host / Instance', width: 180, priority: 3 },
+  { id: 'callerService', label: 'Caller service', sortValue: r => r.callerService, naturalDir: 'asc', width: 200, minWidth: 172 },
+  { id: 'hostInstance',  label: 'Host / Instance', width: 200, minWidth: 154, priority: 3 },
   // v0.10.2584 — çağıranın cluster'ı (operatör: Backtrace'te cluster kolonu)
-  { id: 'callerCluster', label: 'Cluster', sortValue: r => r.callerCluster ?? '', naturalDir: 'asc', width: 130, priority: 3 },
-  { id: 'clientUa',      label: 'Client IP / User-Agent', flex: true },
-  { id: 'calls',      label: 'Calls', sortValue: r => r.calls,      numeric: true, naturalDir: 'desc', width: 90 },
-  { id: 'errorRate',  label: 'Err %', sortValue: r => r.errorRate,  numeric: true, naturalDir: 'desc', width: 90 },
-  { id: 'p50Ms',      label: 'p50',   sortValue: r => r.p50Ms,      numeric: true, naturalDir: 'desc', width: 80, priority: 3 },
-  { id: 'p95Ms',      label: 'p95',   sortValue: r => r.p95Ms,      numeric: true, naturalDir: 'desc', width: 80 },
-  { id: 'p99Ms',      label: 'p99',   sortValue: r => r.p99Ms,      numeric: true, naturalDir: 'desc', width: 80 },
+  { id: 'callerCluster', label: 'Cluster', sortValue: r => r.callerCluster ?? '', naturalDir: 'asc', width: 180, minWidth: 120, priority: 3 },
+  { id: 'clientUa',      label: 'Client IP / User-Agent', flex: true, minWidth: 140 },
+  { id: 'calls',      label: 'Calls', sortValue: r => r.calls,      numeric: true, naturalDir: 'desc', width: 76 },
+  { id: 'errorRate',  label: 'Err %', sortValue: r => r.errorRate,  numeric: true, naturalDir: 'desc', width: 84 },
+  { id: 'p50Ms',      label: 'p50',   sortValue: r => r.p50Ms,      numeric: true, naturalDir: 'desc', width: 74, priority: 3 },
+  { id: 'p95Ms',      label: 'p95',   sortValue: r => r.p95Ms,      numeric: true, naturalDir: 'desc', width: 74 },
+  { id: 'p99Ms',      label: 'p99',   sortValue: r => r.p99Ms,      numeric: true, naturalDir: 'desc', width: 74 },
   { id: 'lastSeenNs', label: 'Last seen', sortValue: r => r.lastSeenNs, naturalDir: 'desc', width: 160, keepWidth: true, priority: 3 },
-  { id: 'actions',    label: '', width: 96, keepWidth: true, priority: 1 },
+  { id: 'actions',    label: '', width: 78, keepWidth: true, priority: 1 },
 ];
 
 function BacktraceInner() {
@@ -174,27 +175,25 @@ export function BacktraceBody({ svc, range, embedded = false }: { svc: string; r
                               { label: tn('ek.m.calls'), value: count(r.calls, lang) },
                               { label: tn('ek.m.errors'), value: percent(r.errorRate, lang, { from: 'pct', digits: 2 }) },
                             ] }}
-                            style={{ display: 'inline-flex', alignItems: 'center', gap: 8, color: 'var(--text)', textDecoration: 'none' }}>
-                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: color }} />
-                        {r.callerService}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 8, maxWidth: '100%', color: 'var(--text)', textDecoration: 'none' }}>
+                        <span style={{ flex: 'none', width: 8, height: 8, borderRadius: '50%', background: color }} />
+                        <span className="dt-trunc" title={r.callerService}>{r.callerService}</span>
                       </EntityLink>
                     </td>
                     {/* v0.10.943 — host/IP kimliği satırın birincil adının (caller) yanında ikincil: 11px → renk (S3). */}
                     <td className="mono cell-muted">
-                      <div>{r.callerHost || <em style={{ color: 'var(--text3)' }}>—</em>}</div>
-                      {r.callerInstance && (
-                        <div style={{ color: 'var(--text3)', fontSize: 10 }} title={r.callerInstance}>
-                          {r.callerInstance.length > 36 ? r.callerInstance.slice(0, 33) + '…' : r.callerInstance}
-                        </div>
+                      {r.callerHost ? <MiddleEllipsis text={r.callerHost} title={[r.callerHost, r.callerInstance].filter((v, j, a) => v && a.indexOf(v) === j).join(' · ')} />
+                        : <em style={{ color: 'var(--text3)' }}>—</em>}
+                      {/* Örnek kimliği host adının aynısıysa ikinci satır yok. */}
+                      {r.callerInstance && r.callerInstance !== r.callerHost && (
+                        <div style={{ color: 'var(--text3)', fontSize: 'var(--fs-2xs)' }}><MiddleEllipsis text={r.callerInstance} /></div>
                       )}
                     </td>
-                    <td className="mono cell-muted">{r.callerCluster || <em style={{ color: 'var(--text3)' }}>—</em>}</td>
+                    <td className="mono cell-muted">{r.callerCluster ? <MiddleEllipsis text={r.callerCluster} /> : <em style={{ color: 'var(--text3)' }}>—</em>}</td>
                     <td className="mono cell-muted">
                       <div>{r.clientAddress || <em style={{ color: 'var(--text3)' }}>—</em>}</div>
                       {r.userAgent && (
-                        <div style={{ color: 'var(--text3)', fontSize: 10 }} title={r.userAgent}>
-                          {r.userAgent.length > 40 ? r.userAgent.slice(0, 37) + '…' : r.userAgent}
-                        </div>
+                        <div className="dt-trunc" style={{ color: 'var(--text3)', fontSize: 'var(--fs-2xs)' }} title={r.userAgent}>{r.userAgent}</div>
                       )}
                     </td>
                     <td className="num">{fmtNum(r.calls)}</td>
@@ -207,7 +206,7 @@ export function BacktraceBody({ svc, range, embedded = false }: { svc: string; r
                     <td className="cell-muted" title={tsLong(r.lastSeenNs)}>
                       {tsLong(r.lastSeenNs)}
                     </td>
-                    <td>
+                    <td className="col-actions">
                       {/* Drill-in: open the trace list filtered to traces
                           where BOTH services co-occur. ?services=A,B
                           applies a HAVING-based fan-in check on the
@@ -226,7 +225,7 @@ export function BacktraceBody({ svc, range, embedded = false }: { svc: string; r
                           view: 'list',
                         })}
                         title={uiT('ui.m.tracesWhereCalled', { a: r.callerService, b: svc })}
-                        style={{
+                        style={embedded ? { fontSize: 'var(--fs-sm)', color: 'var(--accent2)' } : {
                           fontSize: 11, padding: '3px 10px',
                           background: 'var(--bg3)', border: '1px solid var(--border)',
                           borderRadius: 4, color: 'var(--accent2)', textDecoration: 'none',
@@ -250,7 +249,7 @@ function KPI({ label, value, cls }: { label: string; value: string; cls?: string
       padding: '4px 12px', border: '1px solid var(--border)',
       borderRadius: 6, background: 'var(--bg2)',
     }}>
-      <div style={{ fontSize: 10, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: 0.4 }}>{label}</div>
+      <div style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: 0.4 }}>{label}</div>
       <div className={cls} style={{ fontSize: 14, fontWeight: 600 }}>{value}</div>
     </div>
   );

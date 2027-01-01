@@ -75,12 +75,12 @@ import { serverTexts } from '@/lib/serverText';
 // YOK: trafik Details › Clusters'ta (plan §7 soru 6).
 // 2026-12-14 — kolon adları arayüz dilinde (whereCols(lang)); id / genişlik / sıralama aynı.
 const whereCols = (lang: Lang): ColumnDef<WhereRow>[] => [
-  { id: 'cluster',  label: 'Cluster',     sortValue: r => r.cluster, naturalDir: 'asc', flex: true, minWidth: 170 },
+  { id: 'cluster',  label: 'Cluster',     sortValue: r => r.cluster, naturalDir: 'asc', width: 320, minWidth: 170 },
   { id: 'pods',     label: 'Pod',         sortValue: r => r.pods, numeric: true, width: 110 },
   // 2026-12-14 — 104 px'te sıralama okuyla "CPU (cor…" diye kırpılıyordu.
   { id: 'cpu',      label: 'CPU (cores)', sortValue: r => r.cpuCores, numeric: true, width: 128 },
   { id: 'mem',      label: t('svcinfra.col.mem', lang),    sortValue: r => r.memBytes, numeric: true, width: 100 },
-  { id: 'status',   label: t('svcinfra.col.status', lang), sortValue: r => (r.kind !== 'thanos' ? -2 : r.phaseKnown ? r.failing : -1), width: 200, keepWidth: true },
+  { id: 'status',   label: t('svcinfra.col.status', lang), sortValue: r => (r.kind !== 'thanos' ? -2 : r.phaseKnown ? r.failing : -1), flex: true, minWidth: 200 },
   { id: 'ns',       label: 'Namespace',   sortValue: r => r.namespace, naturalDir: 'asc', width: 140 },
   { id: 'restarts', label: t('svcinfra.col.restarts', lang), sortValue: r => r.restarts ?? -1, numeric: true, width: 86 },
   { id: 'src',      label: t('svcinfra.col.src', lang),    sortValue: r => r.source, naturalDir: 'asc', width: 80 },
@@ -182,6 +182,7 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
   const trendOK = effNs !== '' && effDeploy !== '';
   // v0.10.287 — sunucu nokta bütçesi (iki sütunlu grid); anahtara girer.
   const trendMdp = thanosMaxDataPoints(2);
+  const xRange = useMemo(() => ({ from: cFrom / 1e9, to: cTo / 1e9 }), [cFrom, cTo]); // beş grafik aynı eksende
   const trendQueries = (metric: 'cpu' | 'mem') => targets.map(c => ({
     queryKey: ['deploy-trend', c, effNs, effDeploy, metric, false, cFrom, cTo, trendMdp],
     queryFn: () => api.clusterDeployTrend(c, effNs, effDeploy, metric, false, cFrom, cTo, trendMdp),
@@ -570,7 +571,7 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
                 <ChartSlot lang={lang} q={aggCpu}>
                   <MetricArea title={uiT('ui.m.cpuCores3', { a: scopeLabel, b: clampSuffix(clamped) })}
                     subtitle={`sum(rate(container_cpu_usage_seconds_total)) · ${single ? t('svcinfra.limitSum', lang) : uiT('ui.m.byCluster')}`}
-                    onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`} lang={lang}
+                    onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`} xRange={xRange} lang={lang}
                     series={cpuTrend} seriesName="CPU"
                     thresholds={single ? limitThreshold(kpi.cpuLimitCores, fmtCores) : undefined} />
                 </ChartSlot>
@@ -579,7 +580,7 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
                 <ChartSlot lang={lang} q={aggMem}>
                   <MetricArea title={`${t('svcinfra.mem', lang)} · ${scopeLabel}${clampSuffix(clamped)}`}
                     subtitle={`sum(container_memory_working_set_bytes) · ${single ? t('svcinfra.limitSum', lang) : uiT('ui.m.byCluster')}`}
-                    onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`} lang={lang}
+                    onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`} xRange={xRange} lang={lang}
                     series={memTrend} seriesName={t('svcinfra.mem', lang)} unit="bytes"
                     thresholds={single ? limitThreshold(kpi.memLimitBytes, fmtBytes) : undefined} />
                 </ChartSlot>
@@ -610,19 +611,19 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset }: {
                 <MetricArea title={uiT('ui.m.http2xxReqS', { a: clampSuffix(clamped) })}
                   subtitle={`haproxy_backend_http_responses_total{code=2xx} · ${uiT('ui.m.byRoute')}`}
                   series={hap2xx} seriesName="2xx" zeroBase
-                  onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`} lang={lang} />
+                  onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`} xRange={xRange} lang={lang} />
               </ChartSlot>
               <ChartSlot lang={lang} q={agg5xx}>
                 <MetricArea title={uiT('ui.m.http5xxReqS', { a: clampSuffix(clamped) })}
                   subtitle={`haproxy_backend_http_responses_total{code=5xx} · ${uiT('ui.m.byRoute')}`}
                   series={hap5xx} seriesName="5xx" zeroBase
-                  onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`} lang={lang} />
+                  onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`} xRange={xRange} lang={lang} />
               </ChartSlot>
               <ChartSlot lang={lang} q={aggLat}>
                 <MetricArea title={`${t('svcinfra.hap.lat', lang)}${clampSuffix(clamped)}`}
                   subtitle={`haproxy_backend_http_average_response_latency_milliseconds · ${uiT('ui.m.byRoute')}`}
                   series={hapLat} seriesName="latency" unit="ms" zeroBase
-                  onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`} lang={lang} />
+                  onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`infra:${service}`} xRange={xRange} lang={lang} />
               </ChartSlot>
             </div>
           </>
