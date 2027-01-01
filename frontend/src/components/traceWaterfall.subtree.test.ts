@@ -9,7 +9,7 @@
 //     "group:<parent>:<i>:<key>" row id, which is how Alt+expand clears
 //     group rows inside a subtree without a second index.
 import { describe, it, expect } from 'vitest';
-import { collectSubtreeIds, groupParentOf, clusterBadge, isServiceEntry } from './traceWaterfall.tree';
+import { collectSubtreeIds, groupParentOf, clusterMarks, isServiceEntry } from './traceWaterfall.tree';
 
 type Kid = { spanId: string; startTime: number };
 
@@ -92,45 +92,33 @@ describe('groupParentOf', () => {
   });
 });
 
-// v0.8.549 — the cluster chip marks SERVICE ENTRY. Operator's words:
-// "prod'ta trace'in en başında gözüküyor, sadece alt service çağrımlarının
-// ilk girişinde cluster badge olsun istiyorum."
-//
-// v0.8.539 shipped it on the root only. This widens it to every handoff
-// into a new service, while keeping the internal spans of a call clean —
-// a 200-span trace repeating one identical chip on every row would bury
-// the handoffs the chip exists to mark.
-describe('clusterBadge', () => {
-  it('shows on the root — it establishes the baseline', () => {
-    expect(clusterBadge('prod-eu-west', 'api-gateway', undefined, false)).toBe('prod-eu-west');
-  });
-
-  it('shows on the first span of a sub-service call — the reported ask', () => {
-    expect(clusterBadge('prod-us-east', 'payment-svc', 'api-gateway', true)).toBe('prod-us-east');
-  });
-
-  it('hides on internal spans of the same service', () => {
-    expect(clusterBadge('prod-us-east', 'payment-svc', 'payment-svc', true)).toBeUndefined();
-  });
-
-  it('shows on a service hop even when the cluster is unchanged', () => {
-    // The chip answers "which cluster is THIS service in?" — the answer is
-    // still worth stating at the boundary, same-cluster or not.
-    expect(clusterBadge('prod-eu-west', 'auth-svc', 'api-gateway', true)).toBe('prod-eu-west');
-  });
-
-  it('stays silent when the resource carries no cluster — never "unknown"', () => {
-    // v0.8.539's contract: old data / non-OpenShift installs render nothing.
-    for (const empty of [undefined, '']) {
-      expect(clusterBadge(empty, 'payment-svc', 'api-gateway', true)).toBeUndefined();
-      expect(clusterBadge(empty, 'api-gateway', undefined, false)).toBeUndefined();
+// Operatör, 2027-01-01: küme adı her serviste tekrar etmesin; geçiş noktası görünsün.
+describe('clusterMarks', () => {
+  // Ağaç: id → [ebeveyn, küme]. Ebeveyni ağaçta olmayan = kök ya da yetim.
+  const marks = (t: Record<string, [string, string?]>, inHeader = false) => {
+    const kids = new Map<string, { spanId: string }[]>();
+    const roots: { spanId: string }[] = [];
+    for (const [spanId, [p]] of Object.entries(t)) {
+      if (!t[p]) roots.push({ spanId });
+      else kids.set(p, [...(kids.get(p) ?? []), { spanId }]);
     }
+    return Object.fromEntries(clusterMarks(roots, kids, new Map(Object.entries(t).map(([k, v]) => [k, v[1]])), inHeader));
+  };
+  it('tek küme: yalnız ilk kökte; başlık yazıyorsa hiç', () => {
+    const t = { r: ['', 'a'], s1: ['r', 'a'], s2: ['r', 'a'], r2: ['', 'a'] } as Record<string, [string, string?]>;
+    expect(marks(t)).toEqual({ r: 'a' });
+    expect(marks(t, true)).toEqual({});
   });
-
-  it('shows on an orphan — its parent is not in the trace, so it IS an entry', () => {
-    // parentSpanId set but the parent span was never ingested (upstream not
-    // sampled). Treating it as "same service as parent" would be a guess.
-    expect(clusterBadge('prod-eu-west', 'payment-svc', undefined, true)).toBe('prod-eu-west');
+  it('birden çok küme: kökte ve değiştiği satırda; aynı kümede kalan yazmaz', () => {
+    expect(marks({ r: ['', 'a'], s1: ['r', 'a'], s2: ['s1', 'b'], s3: ['s2', 'b'], s4: ['s3', 'a'] }, true))
+      .toEqual({ r: 'a', s2: 'b', s4: 'a' });
+  });
+  it('kümesi bilinmeyen ara span geçiş sayılmaz', () => {
+    expect(marks({ r: ['', 'a'], x: ['r', ''], s1: ['x', 'a'], s2: ['x', 'b'] })).toEqual({ r: 'a', s2: 'b' });
+  });
+  it('yetim span kümesini yazar; hiç küme yoksa satır boş', () => {
+    expect(marks({ r: ['', 'a'], s: ['r', 'b'], o: ['yok', 'a'] })).toEqual({ r: 'a', s: 'b', o: 'a' });
+    expect(marks({ r: [''], s: ['r'] })).toEqual({});
   });
 });
 

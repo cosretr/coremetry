@@ -1,12 +1,13 @@
 import { MiddleEllipsis } from '@/components/coremetry/DataTable';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { Server } from 'lucide-react';
 import { useVirtualizer, observeElementRect, observeElementOffset, elementScroll, observeWindowRect, observeWindowOffset, windowScroll, type VirtualizerOptions } from '@tanstack/react-virtual';
 import { findScrollParent, offsetWithinScrollParent } from '@/lib/scrollParent';
 import { Chip } from './ui/Chip';
 import { DisclosureButton } from './ui/DisclosureButton';
 import type { LogRow, SpanRow, TraceAnalysis, TraceNode, TraceServiceSummary } from '@/lib/types';
-import { collectSubtreeIds, groupParentOf, clusterBadge, isServiceEntry, ancestorChain, expandForReveal, findRevealRow } from './traceWaterfall.tree';
+import { collectSubtreeIds, groupParentOf, clusterMarks, isServiceEntry, ancestorChain, expandForReveal, findRevealRow } from './traceWaterfall.tree';
 import { resolveResource } from '@/lib/otel/semconv';
 import { fmtNs, displaySpanName, sevClass, sevName, fmtMs, fmtFixed, fmtPct } from '@/lib/utils';
 import { inkOn } from '@/lib/chartFmt';
@@ -229,7 +230,7 @@ export function TraceWaterfall({
   spans, selectedId, onSelect, defaultCollapsed, groupSimilar = false,
   onGroupSimilarChange, serverGroups,
   criticalPathIds, matchIds, focusIds, evidenceIds, logSignals, onLogsClick, linkedSpanIds, analysis, revealSpanId,
-  renderDetail, logRows, criticalSegments, onlyIds, zoom, onZoom, hereIds, svcColors,
+  renderDetail, logRows, criticalSegments, onlyIds, zoom, onZoom, hereIds, svcColors, clusterInHeader = false,
 }: {
   spans: SpanRow[];
   /** Servis → renk (useTraceSvcColors); şeritle ya da karşı trace'le aynı olsun diye çağıran verir. */
@@ -282,6 +283,8 @@ export function TraceWaterfall({
   // v0.10.2530 — trace pod sayfasından açıldıysa (/trace?pod=) o pod'da koşan
   // span'ler: satır .wf-here (kaldırılan çekmecenin "bu pod" zemini). Yok = aynen.
   hereIds?: ReadonlySet<string>;
+  /** Sayfa başlığı tek kümeyi zaten yazıyor: satırda yinelenmez. */
+  clusterInHeader?: boolean;
   // v0.10.276 (Dilim 1c) — sunucu analizi (chstore.BuildTraceAnalysis):
   // bar içinde öz-süre payı, katlanmış satırda alt ağaç özeti. Yoksa eski görünüm.
   analysis?: TraceAnalysis;
@@ -392,9 +395,7 @@ export function TraceWaterfall({
     // every span to recompute a window that cannot have moved.
     const minT = Math.min(...spans.map(s => s.startTime));
     const maxT = Math.max(...spans.map(s => s.endTime));
-    // v0.8.549 — cluster per span, resolved ONCE. The chip needs a row's
-    // cluster and its parent's, so resolving at render time would run
-    // resolveResource twice per row; it keys on `spans` like the rest of
+    // v0.8.549 — cluster per span, resolved ONCE. It keys on `spans` like the rest of
     // this memo, so a collapse click never recomputes it.
     const clusterById = new Map<string, string | undefined>(
       spans.map(s => [s.spanId, resolveResource(s.resourceAttributes).cluster]),
@@ -402,6 +403,7 @@ export function TraceWaterfall({
     return { map, children, roots, clusterById, minT, totalNs: maxT - minT || 1 };
   }, [spans]);
 
+  const clusterAt = useMemo(() => clusterMarks(tree.roots, tree.children, tree.clusterById, clusterInHeader), [tree, clusterInHeader]);
   const { minT, totalNs } = tree;
   // Dalga 3 — görünür zaman penceresi (yakınlaştırma yoksa tam trace).
   const zoomC = useMemo(() => clampTraceZoom(zoom ?? null, totalNs), [zoom, totalNs]);
@@ -830,19 +832,13 @@ export function TraceWaterfall({
         const color = colorFor(s);
         const ink = inkOn(color); // v0.10.920 — etiket ve öz-süre gölgesi bu mürekkebe göre
         const cat = categoryOf(s);
-        // v0.8.549 — the cluster chip marks SERVICE ENTRY, not just the
-        // root: it rides the row where the trace hands off into a new
-        // service, which is where "which cluster is this running in?" is
-        // actually asked. Internal spans of the same service stay clean.
-        // Resolved off the tree's per-span cache — recomputing
-        // resolveResource() for a row AND its parent would run it twice per
-        // row on traces that can be thousands of spans deep.
         const parentSvc = s.parentSpanId ? tree.map.get(s.parentSpanId)?.serviceName : undefined;
-        const rootCluster = clusterBadge(tree.clusterById.get(s.spanId), s.serviceName, parentSvc, !!s.parentSpanId);
         // v0.10.2557 — servis adı yalnız servis girişinde (Tempo); iç span'de yalnız işlem adı.
         const svcEntry = isServiceEntry(s.serviceName, parentSvc, !!s.parentSpanId);
-        // Küme satırda yazılmaz (dar sütunda "OC…" diye kesiliyordu): servis adının ipucunda ve span ayrıntısında.
-        const svcTitle = `service.name: ${s.serviceName}${rootCluster ? `\nCluster: ${rootCluster}` : ''}`;
+        // Küme her girişte ipucunda; satırda yalnız clusterMarks'ın seçtiği yerde.
+        const cluster = tree.clusterById.get(s.spanId);
+        const clusterMark = clusterAt.get(s.spanId);
+        const svcTitle = `service.name: ${s.serviceName}${cluster ? `\nCluster: ${cluster}` : ''}`;
         // Dalga 3 — çubuk görünür pencereye kırpılır; pencere dışıysa çubuk yok.
         const clip = clipBar(s.startTime, s.endTime, viewMin, viewTotal);
         const clipped = !!clip && (clip.s > s.startTime || clip.e < s.endTime);
@@ -955,6 +951,11 @@ export function TraceWaterfall({
                 {svcEntry && (
                   <span className="wf-svc" title={svcTitle}>
                     <MiddleEllipsis className="svc-name__text" text={s.serviceName} title={svcTitle} />
+                  </span>
+                )}
+                {clusterMark && (
+                  <span lang="en" className="wf-cluster cluster-name" title={`Cluster: ${clusterMark}`}>
+                    <Server size={10} aria-hidden="true" /><span>{clusterMark}</span>
                   </span>
                 )}
                 {here && <span className="sr-only">{tt('trace.thisPod')}</span>}

@@ -47,6 +47,9 @@ import { traceBackHref } from '@/lib/traceBackHref';
 import { SvcBadge, svcColorIn, useTraceSvcColors } from '@/components/traces/shared';
 import type { ExternalLink, LogRow, SpanRow, TimeRange, TraceAnalysis, TraceDetailPartial, TraceHeaderCodes, TraceLinkCandidate } from '@/lib/types';
 import { TraceWaterfall, TraceServiceBreakdown } from '@/components/TraceWaterfall';
+import { singleCluster } from '@/components/traceWaterfall.tree';
+import { resolveResource } from '@/lib/otel/semconv';
+import { Server } from 'lucide-react';
 import { serviceFocus } from '@/lib/traceServiceFocus'; // v0.10.1556
 import { SpanDetail } from '@/components/SpanDetail';
 import { useThinnedNote } from '@/components/traces/thinnedNote';
@@ -99,6 +102,8 @@ function TraceDetailInner() {
   const [analysis, setAnalysis] = useState<TraceAnalysis | undefined>(undefined);
   // Servis → renk: başlık hapı, servis şeridi ve şelale aynı haritayı okur.
   const svcColors = useTraceSvcColors(spans, analysis?.services);
+  // Bütün span'ler tek kümedeyse adı başlıkta bir kez yazar; birden çoksa şelale geçişleri gösterir.
+  const hdrCluster = useMemo(() => singleCluster((spans ?? []).map(s => resolveResource(s.resourceAttributes).cluster)), [spans]);
   const [headerCodes, setHeaderCodes] = useState<TraceHeaderCodes | undefined>(undefined); // v0.10.2525
   // v0.5.208 — "clickhouse" when the trace lives in Coremetry's
   // store, "tempo" when getTrace fell back to the external Tempo
@@ -644,6 +649,7 @@ function TraceDetailInner() {
           </div>
           <div className="trace-hdr__trace" role="group" data-testid="trace-hdr-traceid" aria-label={tr('trace.hdr.traceStatus')}>
             {root && <span className="trace-hdr__svc"><SvcBadge name={root.serviceName} color={svcColorIn(svcColors, root.serviceName)} /></span>}
+            {hdrCluster && <span lang="en" className="wf-cluster cluster-name" title={`Cluster: ${hdrCluster}`}><Server size={10} aria-hidden="true" /><span>{hdrCluster}</span></span>}
             <span className="trace-split">
               <span className="trace-hdr__idlabel">{tr('trace.hdr.traceId')}</span>
               <code className="trace-hdr__id" title={id}>{id}</code>
@@ -844,7 +850,7 @@ function TraceDetailInner() {
                           onJump={(c, sid) => { setGroupSimilar(false); setCur({ id, c }); setSelectedId(sid); setJumpId(sid); }} />
                       </Suspense>
                     ) : (
-                    <TraceWaterfall spans={spans} selectedId={selectedId} svcColors={svcColors}
+                    <TraceWaterfall spans={spans} selectedId={selectedId} svcColors={svcColors} clusterInHeader
                       onSelect={id => setSelectedId(prev => toggleSpanSelection(prev, id))} // v0.10.693 — tekrar tık kapatır (kiosk 685)
                       evidenceIds={evidenceIds}
                       // v0.10.2549 — kısmi trace'te istemci ×N (yüklü dilim üzerinde) yanıltıcı:

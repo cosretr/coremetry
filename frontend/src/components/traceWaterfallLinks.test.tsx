@@ -89,7 +89,7 @@ describe('TraceWaterfall × zaman cetveli', () => {
 
 // Operatör (2026-12-17): küme adı çağrı tipiyle yan yana aynı gri yazıydı, ayırt edilmiyordu.
 describe('TraceWaterfall × küme ve servis çizgisi', () => {
-  it('küme servis adının ipucunda; renkli çizgi yalnız servis girişinde', () => {
+  it('tek küme bir kez yazar, başlık yazıyorsa yalnız ipucunda; renkli çizgi yalnız servis girişinde', () => {
     const res = { 'k8s.cluster.name': 'east-1' };
     const spans = [
       span({ spanId: 'root', name: 'GET /x', endTime: 100_000_000, attributes: { 'http.request.method': 'GET' }, resourceAttributes: res }),
@@ -97,8 +97,11 @@ describe('TraceWaterfall × küme ve servis çizgisi', () => {
     ];
     act(() => { root.render(<TraceWaterfall spans={spans} selectedId={null} onSelect={() => {}} />); });
     expect(host.querySelector('.wf-svc')?.getAttribute('title')).toContain('Cluster: east-1');
+    expect(host.querySelector('.wf-cluster')?.textContent).toBe('east-1');
     expect(host.querySelectorAll('.wf-row').length).toBe(2);
     expect(host.querySelectorAll('.wf-svc-line').length).toBe(1);
+    act(() => { root.render(<TraceWaterfall spans={spans} selectedId={null} onSelect={() => {}} clusterInHeader />); });
+    expect(host.querySelector('.wf-cluster')).toBeNull();
     expect(host.querySelector('.wf-cat')?.previousElementSibling?.className).toBe('wf-name');
   });
 });
