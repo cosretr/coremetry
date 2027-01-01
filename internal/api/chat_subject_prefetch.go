@@ -172,13 +172,25 @@ func serviceSlowAsk(q, service string) bool {
 		!hasLogSignal(toks) && extractTraceID(low) == "" && !tokenHasPrefix(toks, "trace", "span", "istek", "sorgu", "query") && !strings.Contains(low, "/")
 }
 
+// namesIdentifier — SAF: soruda tanımlayıcı biçimli ad var mı ("orders-api").
+func namesIdentifier(q string) bool {
+	for _, t := range guidedTokens(normalizeGuidedMsg(q)) {
+		if strings.ContainsAny(strings.Trim(t, ".-_"), ".-_") {
+			return true
+		}
+	}
+	return false
+}
+
 type subjectPrefetchIn struct {
 	Blocked  bool // errMsgPrefetchIn.Blocked ile aynı
 	Question string
 	Topic    string // operasyon eşleşmesinden çözülen kuyruk
 	Service  string // sorudaki ad ya da konuşmanın öznesi
-	RangeS   int64  // ekranın / konuşmanın penceresi (0 = bilinmiyor)
-	Offered  func(tool string) bool
+	// PageService — servis sayfasının servisi; soru ve konuşma servis vermediyse.
+	PageService string
+	RangeS      int64 // ekranın / konuşmanın penceresi (0 = bilinmiyor)
+	Offered     func(tool string) bool
 }
 
 // subjectPrefetchPlan — SAF: koşulacak tek çağrı (ok=false → koşmaz).
@@ -194,18 +206,22 @@ func subjectPrefetchPlan(in subjectPrefetchIn) (tool string, args json.RawMessag
 	if rangeS <= 0 {
 		rangeS = subjectPrefetchDefault
 	}
+	service := in.Service
+	if service == "" && !namesIdentifier(in.Question) { // tanınmayan bir ad yazıldıysa sayfanın servisi onun yerine geçmez
+		service = in.PageService
+	}
 	var v any
 	switch {
 	case in.Topic != "":
 		tool, v = mcptools.MessagingFlowName, map[string]any{"topic": in.Topic, "range_s": rangeS}
 	case externalHostsAsk(in.Question):
-		a := mcptools.LFDependenciesArgs{View: "outbound", RangeS: int(rangeS)}
+		a := map[string]any{"view": "outbound", "range_s": rangeS}
 		if in.Service != "" && dbNameInText(in.Question, in.Service) {
-			a.Service = in.Service // yalnız soruda yazılan servis daraltır
+			a["service"] = in.Service // yalnız soruda yazılan servis daraltır
 		}
 		tool, v = mcptools.LFDependenciesName, a
-	case in.Service != "" && serviceSlowAsk(in.Question, in.Service):
-		tool, v = mcptools.LFProblemsName, mcptools.LFProblemsArgs{Service: in.Service, View: "root_cause", RangeS: int(rangeS)}
+	case service != "" && serviceSlowAsk(in.Question, service):
+		tool, v = mcptools.LFProblemsName, mcptools.LFProblemsArgs{Service: service, View: "root_cause", RangeS: int(rangeS)}
 	default:
 		return "", nil, false
 	}

@@ -229,12 +229,14 @@ func buildLinkResultLink(tool, content string) (guidedAnswerLink, bool) {
 // (tek tık; sayfa kendiliğinden değişmez).
 func guideResultLink(content string) (guidedAnswerLink, bool) {
 	var r struct {
-		Links []mcptools.GuideLink `json:"links"`
+		Guide struct {
+			Links []mcptools.GuideLink `json:"links"`
+		} `json:"guide"`
 	}
 	if json.Unmarshal([]byte(content), &r) != nil {
 		return guidedAnswerLink{}, false
 	}
-	for _, l := range r.Links {
+	for _, l := range r.Guide.Links {
 		if l.Label != "" && strings.HasPrefix(l.Href, "/") && !strings.HasPrefix(l.Href, "//") && !strings.HasPrefix(l.Href, "/\\") && len(l.Href) <= 4096 {
 			return guidedAnswerLink{Label: l.Label, Href: l.Href}, true
 		}

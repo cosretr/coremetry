@@ -1771,7 +1771,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 				loopLinks = mergeToolLinks(loopLinks, dr.link)
 			}
 		} else if sr := s.runSubjectPrefetch(ctx, emit, exec, subjectPrefetchIn{Blocked: emIn.Blocked, Question: emIn.Question, Topic: stt.topicAsked(),
-			Service: emIn.Service, RangeS: toolScope.RangeS, Offered: func(n string) bool { return byName[n] != nil }}, conv); sr.ran { // 2027-01-01 — chat_subject_prefetch.go
+			Service: emIn.Service, PageService: toolScope.Service, RangeS: toolScope.RangeS, Offered: func(n string) bool { return byName[n] != nil }}, conv); sr.ran { // 2027-01-01 — chat_subject_prefetch.go
 			conv, calledTools, callsLeft = sr.conv, append(calledTools, sr.tools...), callsLeft-1
 			executedN, skippedN = executedN+sr.executed, skippedN+sr.skipped
 			if sr.hasLink {

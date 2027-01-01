@@ -70,6 +70,8 @@ func TestSubjectPrefetchPlan(t *testing.T) {
 		{"dış hedefler", subjectPrefetchIn{Question: "dis servislerden hata donen var mi", Service: "checkout", Offered: all}, mcptools.LFDependenciesName, `"view":"outbound"`},
 		{"servis yavaş", subjectPrefetchIn{Question: "neden yavaş peki", Service: "checkout", RangeS: 10800, Offered: all}, mcptools.LFProblemsName, `"range_s":10800`},
 		{"süre soruda", subjectPrefetchIn{Question: "checkout son 2 saatte neden yavaş", Service: "checkout", RangeS: 10800, Offered: all}, mcptools.LFProblemsName, `"range_s":7200`},
+		{"sayfanın servisi", subjectPrefetchIn{Question: "neden yavaş", PageService: "checkout", Offered: all}, mcptools.LFProblemsName, `"service":"checkout"`},
+		{"tanınmayan ad", subjectPrefetchIn{Question: "orders-api neden yavaş?", PageService: "checkout", Offered: all}, "", ""},
 		{"servis yok", subjectPrefetchIn{Question: "neden yavaş", Offered: all}, "", ""},
 		{"veritabanı", subjectPrefetchIn{Question: "veritabanı neden yavaş", Service: "checkout", Offered: all}, "", ""},
 		{"sağlık", subjectPrefetchIn{Question: "checkout nasıl", Service: "checkout", Offered: all}, "", ""},
@@ -160,7 +162,7 @@ func TestStateCarriesExceptionAndCriticalStep(t *testing.T) {
 }
 
 func TestGuideResultLinkAndOneProblem(t *testing.T) {
-	if l, ok := buildLinkResultLink("product_guide", `{"links":[{"label":"x","href":"//evil"},{"label":"Alarmlar","href":"/alerts"}]}`); !ok || l.Href != "/alerts" {
+	if l, ok := buildLinkResultLink("product_guide", `{"guide":{"links":[{"label":"x","href":"//evil"},{"label":"Alarmlar","href":"/alerts"}]}}`); !ok || l.Href != "/alerts" {
 		t.Errorf("%+v %v", l, ok)
 	}
 	for q, want := range map[string]bool{"bu problemin nedeni ne": true, "ilk sorunun kök nedeni": true, "açık problemlerin kök nedeni?": false, "bu problemlerin nedeni ne": false} {
