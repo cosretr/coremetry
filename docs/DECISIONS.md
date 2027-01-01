@@ -19982,3 +19982,12 @@ Operatör: "Çözüldü mailleri ekiplere de gitsin." Önceden ÇÖZÜLDÜ yaln�
 - **Ayrı kayıt adı** (`team-routing-resolved`): açılış adıyla yazılsaydı sonraki açılış "gönderilmiş" sayılır, ekip habersiz kalırdı. Şema
   değişmedi; eski sürüm bu satırları ekip maili saymaz.
 - **Düşen mail** 10 dakikada bir yalnız ekibe yeniden denenir; kanallar ikinci kez haber almaz.
+
+## 2027-01-01 — Giriş ekranı: ilk galaksi geri geldi, takımyıldızlar kalktı
+
+Operatör: "Takımyıldızları yerine de önerin olur mu, ilk galaksi sanki daha iyiydi"; üç görüntüden ilk galaksi seçildi.
+2026-12-31 kaydının takımyıldız maddeleri GEÇERSİZ.
+
+- **v0.10.2508'in sarmal galaksisi:** küçük noktalar, kol = gateway, boyut = trafik. 31.12'de beğenilmeyen iri düğümler yok.
+- **Korunan yenilikler:** seçili temayı izleyen zemin (açıkta açık gri), kartın ve durum satırının arkasında nokta yok,
+  Space × 3 kipi, log ve Kafka çekirdek konuları hiç gelmez. Üzerine gelince yalnız doğrudan bağlılar; dönüş o sırada yavaşlar.

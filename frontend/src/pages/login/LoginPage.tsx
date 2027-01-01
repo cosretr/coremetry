@@ -18,7 +18,7 @@ import { LOGIN_WIDE_QUERY, panelEnabled, shouldFetchSummary, summaryUsable } fro
 import { useLoginSummary } from '@/lib/queries/loginSummary';
 import { backdropMode, type GraphSource } from '@/lib/loginTopology/frame';
 import { syntheticGraph } from '@/lib/loginTopology/synthetic';
-import { paceFrom } from '@/lib/loginTopology/sky';
+import { paceFrom } from '@/lib/loginTopology/galaxy';
 import { selectedTheme } from '@/lib/theme';
 import { themeEntry } from '@/lib/themeRegistry';
 import { useLoginSky } from '@/lib/useLoginSky';

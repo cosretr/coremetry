@@ -6,7 +6,7 @@ import quotes from './sreQuotes.json';
 
 export type Egg = 'zen' | 'bigbang';
 
-/** Space × 3 bu süre içinde → yalnız gökyüzü. */
+/** Space × 3 bu süre içinde → yalnız galaksi. */
 export const ZEN_WINDOW_MS = 1200;
 /** S, R, E harfleri arası en çok bu kadar. */
 export const SRE_GAP_MS = 1500;

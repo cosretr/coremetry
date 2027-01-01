@@ -1,5 +1,5 @@
 // frame — v0.10.1909. SAF kare çekirdeği: kare hızı kapısı, çizim tavanları,
-// seyreltme ve arka plan KİP kararı. Yerleşim ve adlar sky.ts'te. Canvas çizimi
+// seyreltme ve arka plan KİP kararı. Yerleşim ve adlar galaxy.ts'te. Canvas çizimi
 // `pages/login/TopologyBackdrop.tsx`'te; burada DOM yok.
 
 /** 30 fps tavanı: önceki çizimden bu kadar ms geçmediyse kare atlanır. */
@@ -25,8 +25,9 @@ export function loopNeeded(animated: boolean, sparks: number, orbit: boolean, ba
 // daha iyiydi") — düğüm tavanı yeniden 180 (sunucunun gönderdiği tamamı);
 // sadeliği küçük düğüm ve derinlik sağlar, seyreltme değil.
 // v0.10.1934 (operatör: "360") — sunucu tavanıyla birlikte 360; kalabalığı
-// sönük yıldızlar dengeler (sky.ts).
+// galaxy.ts'teki küçültme (DENSE_SIZE_K) dengeler.
 export const MAX_DRAW_NODES = 360;
+export const MAX_LABELS = 24;
 
 const THIN_RANK: Record<string, number> = { gw: 0, bff: 1, db: 2, queue: 2, svc: 3 };
 /**
