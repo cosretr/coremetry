@@ -40,6 +40,15 @@ const FLEET_ERRORS = ['exception-storm', 'exception:shared-dependency'];
 
 const hasPrefix = (id: string, xs: readonly string[]) => xs.some(x => id.startsWith(x));
 
+// Dedektör, ML ve yeni motor satırı: threshold olağan (medyan) değerdir, sınır değil.
+// Alt sınır yapılırsa normal istekler de "yavaş" diye listelenir (mailSlow ikizi, problem_mail.go).
+const BASELINE_THRESHOLD = ['anomaly', 'pm:', 'svc-slowdown'];
+
+/** SAF: gerçek kural eşiği (ms); olağan değer taşıyan satırda undefined. */
+function ruleLimitMs(p: Pick<Problem, 'ruleId' | 'metric' | 'threshold'>): number | undefined {
+  return hasPrefix(p.ruleId ?? '', BASELINE_THRESHOLD) ? undefined : latencyThresholdMs(p) ?? undefined;
+}
+
 /** SAF: Problem penceresi; gelecek taşmaz (açık Problem şu ana kadar). */
 export function problemTracesWindow(p: Pick<Problem, 'status' | 'resolvedAt'>, win: Win, nowNs: number = Date.now() * 1e6): Win {
   return { fromNs: win.fromNs, toNs: isProblemLive(p) ? nowNs : Math.min(win.toNs, nowNs) };
@@ -71,7 +80,7 @@ function build(p: Parameters<typeof problemTraces>[0], window: Win, ctx: NonNull
   const db = dbHealthPivots(id, window);
   if (db) return { kind: 'db', href: db.tracesHref };
 
-  const thr = latencyThresholdMs(p) ?? undefined;
+  const thr = ruleLimitMs(p);
   const subject = subjectKind(p.service, p.kind);
   if (subject === 'db') {
     // Yavaş ifade ve DB ifadesi kuralı: özne db.name taşır (örnek adı değil).
