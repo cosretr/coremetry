@@ -13,6 +13,7 @@ import {
 import type { InsightKind, InsightResponse, InsightSignal } from '@/lib/types';
 import { AiGeneratedMark } from '@/components/ai/AiGeneratedMark'; // wave 3 — AI içeriği etiketi
 import { emitExplainTurn } from './aiEvents';
+import { explainAskFor } from './explainTurn';
 import { logsExplainIntent } from '@/lib/logsExplainScope';
 import { currentLang } from '@/lib/i18n';
 
@@ -173,8 +174,17 @@ export function InsightCard({ kind, id, windowSec, onClose }: {
       emitExplainTurn(x.userText, x.explainAsk);
       return;
     }
+    // Exception / problem: serbest soru yalnız kimliği taşıyordu ve sohbet
+    // özneyi bulamıyordu; "Açıkla" düğmesiyle aynı yapısal tur gider.
+    if (kind === 'exception' || kind === 'problem') {
+      const x = explainAskFor({ kind, id }, 'insight-card');
+      if (x?.explainAsk) {
+        emitExplainTurn(x.userText, x.explainAsk);
+        return;
+      }
+    }
     window.dispatchEvent(new CustomEvent('coremetry:ai-ask', {
-      detail: { question: insightQuestion(kind, id) },
+      detail: { question: insightQuestion(kind, id, base?.signals) },
     }));
   };
 
