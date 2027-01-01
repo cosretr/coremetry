@@ -68,15 +68,15 @@ const APP_COLS = (lang: Lang): ColumnDef<ArgoServiceApp>[] => [
 ];
 
 const RO_COLS = (lang: Lang): ColumnDef<WorkloadRollout>[] => [
-  { id: 'status', label: t('podpage.col.status', lang), width: 96, minWidth: 90, naturalDir: 'asc', sortValue: r => r.status },
-  { id: 'workload', label: 'Workload', width: 250, minWidth: 182, naturalDir: 'asc', sortValue: r => r.workload },
-  { id: 'cluster', label: 'Cluster', width: 150, minWidth: 96, naturalDir: 'asc', sortValue: r => r.clusterId },
-  { id: 'change', label: t('ro.col.change', lang), width: 130, minWidth: 111, naturalDir: 'asc', sortValue: r => rolloutChangeKind(r) },
+  { id: 'status', label: t('podpage.col.status', lang), width: 96, minWidth: 96, naturalDir: 'asc', sortValue: r => r.status },
+  { id: 'workload', label: 'Workload', width: 230, minWidth: 150, naturalDir: 'asc', sortValue: r => r.workload },
+  { id: 'cluster', label: 'Cluster', width: 130, minWidth: 96, naturalDir: 'asc', sortValue: r => r.clusterId },
+  { id: 'change', label: t('ro.col.change', lang), width: 120, minWidth: 110, naturalDir: 'asc', sortValue: r => rolloutChangeKind(r) },
   { id: 'image', label: t('ro.col.image', lang), width: 260, minWidth: 143, mono: true, sortValue: r => r.imageTag },
   { id: 'argo', label: t('gitops.col.argo', lang), width: 240, minWidth: 126 },
-  { id: 'started', label: t('aed.fact.started', lang), width: 142, keepWidth: true, numeric: true, sortValue: r => r.startedAt },
+  { id: 'started', label: t('aed.fact.started', lang), width: 150, keepWidth: true, numeric: true, sortValue: r => r.startedAt },
   { id: 'dur', label: t('podpage.col.dur', lang), width: 84, keepWidth: true, numeric: true, sortValue: r => rolloutDurationSec(r, Date.now()) },
-  { id: 'links', label: t('gitops.col.links', lang), kind: 'actions', width: 88, hiddenAffordPx: 0 },
+  { id: 'links', label: t('gitops.col.links', lang), kind: 'actions', width: 114, hiddenAffordPx: 0 },
 ];
 
 export function ServiceGitOpsTab({ service }: { service: string }) {
@@ -192,7 +192,8 @@ function RolloutsSection({ d, pending, err, onRetry, clusterName }: {
                     <Badge tone={statusTone(r.status)} title={statusTitle(r.status, isV2Rollout(r), lang) || undefined /* v0.10.984 — v2 satırı KSM anlamıyla */}>{statusLabel(r.status)}</Badge>
                   </DataTableCell>
                   <DataTableCell dt={dt} col="workload" row={r} title={`${cname} / ${r.namespace} / ${r.workload}`}>
-                    {r.workload}<span className="field-hint"> · {r.namespace}</span>
+                    <div className="dt-trunc">{r.workload}</div>
+                    <div className="dt-trunc field-hint">{r.namespace}</div>
                   </DataTableCell>
                   <DataTableCell dt={dt} col="cluster" row={r} value={cname} />
                   <DataTableCell dt={dt} col="change" row={r}><Badge tone={changeKindTone(k)} title={changeKindTitle(k, lang)}>{changeKindLabel(k)}</Badge>{(() => { const ob = originBadge(r, lang); return ob && <> <Badge tone={ob.tone} title={ob.title}>{ob.label}</Badge></>; })() /* v0.10.1445 */}</DataTableCell>
@@ -201,8 +202,8 @@ function RolloutsSection({ d, pending, err, onRetry, clusterName }: {
                     title={own.length ? own.map(a => `${a.name} · autosync ${autoSyncLabel(a.autoSync, lang)}`).join('\n') : t('gitops.noAppForWl', lang)}>
                     {own.length === 0 ? <span className="field-hint">—</span> : (
                       <>
-                        {own[0].name}
-                        <span className="field-hint"> · {own[0].autoSync === undefined ? '' : own[0].autoSync ? uiT('ui.m.autosync') : t('ro.or.manualSync', lang)}{own.length > 1 ? ` · +${own.length - 1}` : ''}</span>
+                        <div className="dt-trunc">{own[0].name}</div>
+                        <div className="dt-trunc field-hint">{[own[0].autoSync === undefined ? '' : own[0].autoSync ? uiT('ui.m.autosync') : t('ro.or.manualSync', lang), own.length > 1 ? `+${own.length - 1}` : ''].filter(Boolean).join(' · ')}</div>
                       </>
                     )}
                   </DataTableCell>
