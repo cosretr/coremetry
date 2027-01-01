@@ -1752,10 +1752,23 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	if lf.On { // 2026-12-20 — hata mesajı ön-getirmesi: "X var mı" / "ne zamandan beri" (chat_error_message_prefetch.go)
 		emIn := errMsgPrefetchIn{LoopFirst: true, Offered: byName[mcptools.LFTopErrorsName] != nil, Question: lastUserText(req.Messages),
 			Blocked: dm.On || ct.On || dm.problemScope || prRec != nil || isTraceFollowUp || req.Context.Explain != "" || req.Context.Subject != "" || req.Context.ExplainAsk != nil || opPre != nil || guidedEsc != nil}
-		if !emIn.Blocked && emIn.Offered {
-			emIn.Service = s.errMsgPrefetchService(ctx, emIn.Question, stt)
+		dbIn := dbHealthPrefetchIn{Offered: byName[dbHealthToolName] != nil, Blocked: emIn.Blocked, Question: emIn.Question, RangeS: req.Context.RangeS} // 2027-01-01 — tek veritabanının hatası (chat_db_health_prefetch.go)
+		if !emIn.Blocked {
+			dbIn.Service = extractServiceEntity(emIn.Question, s.guidedServiceNames(ctx), s.guidedEnvNames(ctx))
+			if pageCtx != nil {
+				dbIn.PageDB = pageCtx.Database
+			}
+			if emIn.Offered {
+				emIn.Service = s.errMsgPrefetchService(ctx, emIn.Question, stt)
+			}
 		}
-		if er := s.runErrMsgPrefetch(ctx, emit, exec, emIn, conv); er.ran {
+		if dr := s.runDBHealthPrefetch(ctx, emit, exec, dbIn, conv); dr.ran {
+			conv, calledTools, callsLeft = dr.conv, append(calledTools, dr.tools...), callsLeft-1
+			executedN, skippedN = executedN+dr.executed, skippedN+dr.skipped
+			if dr.hasLink {
+				loopLinks = mergeToolLinks(loopLinks, dr.link)
+			}
+		} else if er := s.runErrMsgPrefetch(ctx, emit, exec, emIn, conv); er.ran {
 			conv, calledTools, callsLeft = er.conv, append(calledTools, er.tools...), callsLeft-1
 			executedN, skippedN = executedN+er.executed, skippedN+er.skipped
 		}

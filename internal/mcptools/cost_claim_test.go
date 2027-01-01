@@ -65,7 +65,9 @@ var mvCostClaims = map[string]string{
 	"list_operations":  "ListOperationNames → FROM operation_summary_5m (doğrudan izlendi)",
 	"get_db_health": "ReadDBHealth → GetDatabases → FROM db_summary_5m; " +
 		"env süzgeci ham spans'e düşürüyor (list_services ile aynı koşullu şekil). " +
-		"Ayrıca TestReadDBHealthStaysOnLightMVPath ile zaten pinli",
+		"Ayrıca TestReadDBHealthStaysOnLightMVPath ile zaten pinli. " +
+		"database verilirse GetDatabaseErrorSummary → db_caller_summary_5m + hata türleri için ham spans " +
+		"(hatalı çağıranlar, en çok 1 saat); açıklama ham okumayı söylüyor",
 	"find_db_table_usage": "Store.DBTableUsage → FROM db_statement_summary_5m (koşulsuz; özet yoksa hata, ham yola DÜŞMEZ). " +
 		"Bağlantı bilgisi ham spans'ten, yalnız örnek trace kimlikleriyle — açıklama ikisini de söylüyor",
 	"get_team_services": "ReadTeamServicesRED → GetServicesAggFilteredIn (MV toplamı); " +

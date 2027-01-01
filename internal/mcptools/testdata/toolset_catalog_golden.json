@@ -1,7 +1,7 @@
 {
   "conditional/chat": {
     "count": 82,
-    "sha256": "ba735044baaa1dda2f28fab85db6e47a0119344bfe4014225cdc0b3ba6fb1f68",
+    "sha256": "f2a17b8f98ee994c5408ecc0fa8b4b4a21730c9d1bda0bb861917d156f1165c8",
     "names": [
       "list_services",
       "list_teams",
@@ -89,7 +89,7 @@
   },
   "conditional/chat_auto": {
     "count": 82,
-    "sha256": "ba735044baaa1dda2f28fab85db6e47a0119344bfe4014225cdc0b3ba6fb1f68",
+    "sha256": "f2a17b8f98ee994c5408ecc0fa8b4b4a21730c9d1bda0bb861917d156f1165c8",
     "names": [
       "list_services",
       "list_teams",
@@ -177,7 +177,7 @@
   },
   "conditional/chat_full": {
     "count": 82,
-    "sha256": "ba735044baaa1dda2f28fab85db6e47a0119344bfe4014225cdc0b3ba6fb1f68",
+    "sha256": "f2a17b8f98ee994c5408ecc0fa8b4b4a21730c9d1bda0bb861917d156f1165c8",
     "names": [
       "list_services",
       "list_teams",
@@ -265,7 +265,7 @@
   },
   "conditional/chat_simple": {
     "count": 78,
-    "sha256": "7db04f13b9b377b075b01bc56247a13608e66b06d11193768e0712ce64870029",
+    "sha256": "e19c23f5816906ec94f614741f68f4309ac4917ab328bbe20ee6238cc8853bb8",
     "names": [
       "list_services",
       "list_teams",
@@ -349,12 +349,12 @@
   },
   "conditional/mcp_tools_list": {
     "count": -1,
-    "sha256": "158afef3ac1915d1ca70a78892cc8f497e9423897cb9104fb42a6c3c70a4c2bf",
+    "sha256": "79e218aeb8cb14973043066f8f666a44a80808b0f362dd60f8317526c28cc4c1",
     "names": null
   },
   "conditional/tool_list": {
     "count": 84,
-    "sha256": "5538b651b34bc721e4ae83dfaa82cd2d4d4f8c009dcdb9e7a08e5c9125f0979b",
+    "sha256": "7e4c4310ea191c705e31ef5dd452eecd22f410ae389bd173ff95c815a3e1f594",
     "names": [
       "list_services",
       "list_teams",
@@ -444,7 +444,7 @@
   },
   "conditional/v2": {
     "count": 86,
-    "sha256": "085c7750ab5bea19c9255efebb180d486067ce537bc2d37e23d7785e38ccd6a0",
+    "sha256": "2d3a313cee36df25bf248c1f0ec8e9846a80534868f33fcbdf1aed2f7b8a7ec5",
     "names": [
       "list_services",
       "list_teams",
@@ -536,7 +536,7 @@
   },
   "zero/chat": {
     "count": 76,
-    "sha256": "359de66244fe67ab2e294b892231d35334a51377fc1ae8eb4ba1299d0daa95e2",
+    "sha256": "76534ed773c4d78ca6ff62acd7e6c0c4ca8ad95a65a9e53aabf79b58afad6abd",
     "names": [
       "list_services",
       "list_teams",
@@ -618,7 +618,7 @@
   },
   "zero/chat_auto": {
     "count": 76,
-    "sha256": "359de66244fe67ab2e294b892231d35334a51377fc1ae8eb4ba1299d0daa95e2",
+    "sha256": "76534ed773c4d78ca6ff62acd7e6c0c4ca8ad95a65a9e53aabf79b58afad6abd",
     "names": [
       "list_services",
       "list_teams",
@@ -700,7 +700,7 @@
   },
   "zero/chat_full": {
     "count": 76,
-    "sha256": "359de66244fe67ab2e294b892231d35334a51377fc1ae8eb4ba1299d0daa95e2",
+    "sha256": "76534ed773c4d78ca6ff62acd7e6c0c4ca8ad95a65a9e53aabf79b58afad6abd",
     "names": [
       "list_services",
       "list_teams",
@@ -782,7 +782,7 @@
   },
   "zero/chat_simple": {
     "count": 72,
-    "sha256": "1d760883f027316442bfa8648376c5f0761f1df201dde3fbba8c604b04a6ec0a",
+    "sha256": "a24460613edfaa89e894d996962a5a431d59dbfb3c9d8f6239e95024c17ba41e",
     "names": [
       "list_services",
       "list_teams",
@@ -860,12 +860,12 @@
   },
   "zero/mcp_tools_list": {
     "count": -1,
-    "sha256": "158afef3ac1915d1ca70a78892cc8f497e9423897cb9104fb42a6c3c70a4c2bf",
+    "sha256": "79e218aeb8cb14973043066f8f666a44a80808b0f362dd60f8317526c28cc4c1",
     "names": null
   },
   "zero/tool_list": {
     "count": 84,
-    "sha256": "5538b651b34bc721e4ae83dfaa82cd2d4d4f8c009dcdb9e7a08e5c9125f0979b",
+    "sha256": "7e4c4310ea191c705e31ef5dd452eecd22f410ae389bd173ff95c815a3e1f594",
     "names": [
       "list_services",
       "list_teams",
@@ -955,7 +955,7 @@
   },
   "zero/v2": {
     "count": 80,
-    "sha256": "ff97b054d3f3f67f7ac45d5f3fe5b31a3fe0cf9d5ae3f4992536ea05d8d41fae",
+    "sha256": "280d42504fd32c834a1b67ded2fd6e416166739f114fa80df5646b195baa58d5",
     "names": [
       "list_services",
       "list_teams",

@@ -265,25 +265,27 @@ func (r skillEvalRow) String() string {
 // QA 2026-12-20: get_log_histogram services[] (+237 B) ve "filo" → "tüm servisler"
 // metni (+11 B) — today 70.292 → 70.540;
 // logs içeren kümelerde avg_bytes küçük artış, ıska sayıları aynı.
+// 2027-01-01: get_db_health `database` argümanı (+118 B) ve loopfirst'e
+// lf-health-database-errors (2 tur, 65/65).
 var skillEvalPins = []string{
-	"agent_loop                   cases= 11 zero_miss=11/11 100%   avg_bytes= 33274 today= 70260 (47%)",
-	"agent_search                 cases=  1 zero_miss=1/1 100%     avg_bytes= 36965 today= 70260 (52%)",
-	"business_code                cases=  6 zero_miss=5/6  83%     avg_bytes= 39437 today= 70260 (56%)",
-	"conversation/abstain         cases= 10 zero_miss=8/8 100%     avg_bytes= 28756 today= 70260 (40%)",
-	"conversation/evidence        cases=  6 zero_miss=4/4 100%     avg_bytes= 29756 today= 70260 (42%)",
-	"conversation/evidence_rules  cases=  6 zero_miss=4/4 100%     avg_bytes= 26687 today= 70260 (37%)",
-	"conversation/fluency         cases= 55 zero_miss=41/41 100%   avg_bytes= 28537 today= 70260 (40%)",
-	"conversation/investigate     cases=  6 zero_miss=2/2 100%     avg_bytes= 36180 today= 70260 (51%)",
-	"conversation/learning        cases=  5 zero_miss=5/5 100%     avg_bytes= 31435 today= 70260 (44%)",
-	"conversation/loopfirst       cases= 86 zero_miss=64/64 100%   avg_bytes= 30268 today= 70260 (43%)",
-	"conversation/seam            cases=  4 zero_miss=4/4 100%     avg_bytes= 27082 today= 70260 (38%)",
-	"conversation/search          cases=  7 zero_miss=7/7 100%     avg_bytes= 40266 today= 70260 (57%)",
-	"conversation/style           cases=  5 zero_miss=4/4 100%     avg_bytes= 33647 today= 70260 (47%)",
-	"conversation/trace_followup  cases=  3 zero_miss=3/3 100%     avg_bytes= 55997 today= 70260 (79%)",
-	"exception_chat               cases=  5 zero_miss=-            avg_bytes= 31331 today= 70260 (44%)",
-	"intent                       cases= 33 zero_miss=-            avg_bytes= 27903 today= 70260 (39%)",
-	"real/seed                    cases= 27 zero_miss=13/13 100%   avg_bytes= 28783 today= 70260 (40%)",
-	"TOPLAM                       cases=276 zero_miss=176/177  99% avg_bytes= 30412 today= 70260 (43%)",
+	"agent_loop                   cases= 11 zero_miss=11/11 100%   avg_bytes= 33296 today= 70378 (47%)",
+	"agent_search                 cases=  1 zero_miss=1/1 100%     avg_bytes= 36965 today= 70378 (52%)",
+	"business_code                cases=  6 zero_miss=5/6  83%     avg_bytes= 39437 today= 70378 (56%)",
+	"conversation/abstain         cases= 10 zero_miss=8/8 100%     avg_bytes= 28756 today= 70378 (40%)",
+	"conversation/evidence        cases=  6 zero_miss=4/4 100%     avg_bytes= 29756 today= 70378 (42%)",
+	"conversation/evidence_rules  cases=  6 zero_miss=4/4 100%     avg_bytes= 26687 today= 70378 (37%)",
+	"conversation/fluency         cases= 55 zero_miss=41/41 100%   avg_bytes= 28537 today= 70378 (40%)",
+	"conversation/investigate     cases=  6 zero_miss=2/2 100%     avg_bytes= 36180 today= 70378 (51%)",
+	"conversation/learning        cases=  5 zero_miss=5/5 100%     avg_bytes= 31435 today= 70378 (44%)",
+	"conversation/loopfirst       cases= 88 zero_miss=65/65 100%   avg_bytes= 30267 today= 70378 (43%)",
+	"conversation/seam            cases=  4 zero_miss=4/4 100%     avg_bytes= 27082 today= 70378 (38%)",
+	"conversation/search          cases=  7 zero_miss=7/7 100%     avg_bytes= 40266 today= 70378 (57%)",
+	"conversation/style           cases=  5 zero_miss=4/4 100%     avg_bytes= 33647 today= 70378 (47%)",
+	"conversation/trace_followup  cases=  3 zero_miss=3/3 100%     avg_bytes= 55997 today= 70378 (79%)",
+	"exception_chat               cases=  5 zero_miss=-            avg_bytes= 31331 today= 70378 (44%)",
+	"intent                       cases= 33 zero_miss=-            avg_bytes= 27917 today= 70378 (39%)",
+	"real/seed                    cases= 27 zero_miss=13/13 100%   avg_bytes= 28804 today= 70378 (40%)",
+	"TOPLAM                       cases=278 zero_miss=177/178  99% avg_bytes= 30415 today= 70378 (43%)",
 }
 
 func TestSkillShadowOfflineMeasurement(t *testing.T) {

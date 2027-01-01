@@ -37,9 +37,12 @@ func TestToolCallLink(t *testing.T) {
 		{"list_exception_groups", `{"service":"x"}`, "/inbox?kind=exception&service=x", true},
 		{"get_topology", `{}`, "/service-map", true},
 		{"get_db_health", `{}`, "/databases", true},
-		{"render_chart", `{}`, "", false},             // grafik cevabın içinde — köprü yok
-		{"list_services", `{}`, "", false},            // hedef sayfa aramanın kendisi değil
-		{"get_service_health", `not-json`, "", false}, // bozuk args → servis boş → köprü yok
+		{"get_db_health", `{"database":"oracle://ora-1:1521/SEPET"}`, "/database?instance=ora-1%3A1521&name=SEPET&system=oracle", true},
+		{"get_db_health", `{"database":"redis://cache-1"}`, "/database?instance=cache-1&system=redis", true},
+		{"get_db_health", `{"database":"SEPET"}`, "/databases", true}, // kimlik eksik: liste
+		{"render_chart", `{}`, "", false},                             // grafik cevabın içinde — köprü yok
+		{"list_services", `{}`, "", false},                            // hedef sayfa aramanın kendisi değil
+		{"get_service_health", `not-json`, "", false},                 // bozuk args → servis boş → köprü yok
 	}
 	for _, c := range cases {
 		l, ok := toolCallLink(c.tool, json.RawMessage(c.args), linkTestNow)

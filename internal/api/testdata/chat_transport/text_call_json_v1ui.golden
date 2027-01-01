@@ -1,5 +1,5 @@
-request 0 f0cb5bf51f364dc8
-request 1 2ded71a8c0ecf767
+request 0 a61abc39ac3fe6e8
+request 1 a4aa722de66fa175
 --- stream
 event: step
 data: {"budget":{"maxCalls":8,"maxRounds":5,"slotsUsed":0,"executed":0,"skipped":0,"roundsUsed":0,"exhausted":false},"i":1,"label":"araştırma bütçesi: 8 araç · 5 tur"}

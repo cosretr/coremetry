@@ -305,29 +305,48 @@ func dbHealthPayload(data DBHealthData, windowS int) map[string]any {
 	return body
 }
 
-type getDBHealthArgs struct {
-	RangeS int `json:"range_s,omitempty"`
-	Limit  int `json:"limit,omitempty"`
+// GetDBHealthArgs — Database doluysa tek veritabanı hâli (db_target_health.go).
+type GetDBHealthArgs struct {
+	Database string `json:"database,omitempty"`
+	RangeS   int    `json:"range_s,omitempty"`
+	Limit    int    `json:"limit,omitempty"`
+}
+
+// withDBReadWindow — gerçekten okunan aralık (5 dk kovaları). Alanlar yokken
+// sohbet katmanı istenen saatleri (13:23–13:38) yazıyordu, oysa sayılar
+// 13:20'den başlıyordu.
+func withDBReadWindow(body map[string]any, from, to time.Time) map[string]any {
+	f, e := chstore.DBReadWindow(from, to)
+	body["from_iso"], body["to_iso"] = dbISO(f), dbISO(e)
+	return body
 }
 
 func getDBHealthTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "get_db_health",
-		ShortDescription: "Hangi VERİTABANI yavaş/hatalı — tüm servisler (db.system, instance, database) RED kırılımı. Servis filtresi YOK; gecikme İSTEMCİ tarafında ölçülür (havuz beklemesi dahil).",
-		WhenToUse:        "Finding which database instance is slow or erroring, fleet-wide.",
+		ShortDescription: "VERİTABANI sağlığı. database verilirse o DB'nin hataları (normale kıyas, hata kodu, servis, trace); yoksa tüm DB'lerin RED kırılımı. Servis filtresi YOK; gecikme istemci tarafında.",
+		WhenToUse:        "One database's health and errors (pass database), or which database is slow or erroring fleet-wide.",
 		WhenNot:          "One service's own DB calls; it has no service filter (use downstream_calls).",
 		Description: "Answer 'which DATABASE is slow / erroring' — the fleet-wide database breakdown from the 5-minute pre-aggregate: one row per " +
 			"(db.system, instance, database) with calls, errors, error rate, avg and p50/p95/p99 latency, busiest first, plus a slowest_by_p95 shortcut. " +
 			"This is the client-side view: latency is measured on the CALLING service's span, so it includes network and connection-pool wait, not just " +
 			"server execution time. " +
+			"PASS `database` FOR ONE DATABASE ('is X healthy', 'does X have errors'): calls, errors, rate against the previous window and the same hours " +
+			"yesterday, top error codes with a sample message and trace, and the services producing them. Do NOT search error messages for a database's " +
+			"name — the name is not in the message text. " +
 			"SCOPE IS ALWAYS FLEET-WIDE — there is no per-service filter here; a database is shared infrastructure and the question 'is the DB slow' is not " +
 			"per-caller. To attribute a slow database to one caller, pair it with get_service_health / get_topology. " +
-			"COST: one pre-aggregate read, cheap. BOUNDS: the window snaps DOWN to the 5-minute bucket boundary, so counts can include up to 5 minutes " +
+			"COST: one pre-aggregate read, cheap; with `database`, error types are also read from raw spans, limited to the erroring callers, error spans and " +
+			"at most the last hour. BOUNDS: the window snaps DOWN to the 5-minute bucket boundary, so counts can include up to 5 minutes " +
 			"before the requested start. Rows beyond `limit` are dropped and truncated=true says so. " +
 			"An empty list is NOT an error (no db.system spans = no DB instrumentation) and you get reasons. Never invent a database name.",
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
+				"database": map[string]any{
+					"type":        "string",
+					"description": "One database: page context identity (oracle://ora-1/SEPET) or name.",
+				},
 				"range_s": map[string]any{
 					"type":    "integer",
 					"minimum": 0,
@@ -348,7 +367,7 @@ func getDBHealthTool(d Deps) mcp.Tool {
 		// taraması) — dosya başlığındaki karar.
 		MinRole: "",
 		Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
-			var a getDBHealthArgs
+			var a GetDBHealthArgs
 			if len(raw) > 0 {
 				if err := json.Unmarshal(raw, &a); err != nil {
 					return nil, fmt.Errorf("decode args: %w", err)
@@ -356,11 +375,14 @@ func getDBHealthTool(d Deps) mcp.Tool {
 			}
 			windowS := dbHealthWindowS(a.RangeS)
 			from, to := rangeWindow(ctx, windowS)
+			if db := strings.TrimSpace(a.Database); db != "" {
+				return ReadDBTargetHealth(ctx, d, db, windowS, from, to)
+			}
 			data, err := ReadDBHealth(ctx, d, from, to, clampLimit(a.Limit, dbHealthDefaultRows, dbHealthMaxRows))
 			if err != nil {
 				return nil, err
 			}
-			return dbHealthPayload(data, windowS), nil
+			return withDBReadWindow(dbHealthPayload(data, windowS), from, to), nil
 		},
 	}
 }

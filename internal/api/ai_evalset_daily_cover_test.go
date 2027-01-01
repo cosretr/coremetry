@@ -149,7 +149,7 @@ func evalDetailPodKnown(p string) bool {
 	return ok
 }
 
-// Küme sayısı pini: döngü-önce 30 konuşma / 86 tur, gerçek tohum 27, detay
+// Küme sayısı pini: döngü-önce 31 konuşma / 88 tur, gerçek tohum 27, detay
 // 57 (yuva tablosunun 33 araç sorusu + 15 dilim 8 satırı + 9 argüman vakası,
 // gömülü kümede ChatDetail). Günlük koşuya eklenen toplam 114 vaka (86 + 27 +
 // 57 = 170 tur); v0.10.2553 + 10 çekimserlik konuşması (tek tur) → 124 vaka /
@@ -202,8 +202,8 @@ func TestEvalDailyCoverCountsPinned(t *testing.T) {
 			t.Errorf("%s: beklenmeyen vaka", c.ID)
 		}
 	}
-	// v0.10.2553 — + 10 çekimserlik konuşması (tek tur): 40 konuşma / 96 tur.
-	if conv != 40 || abstain != 10 || turns != 96 || real != 27 || len(cover) != 67 {
+	// v0.10.2553 — + 10 çekimserlik konuşması (tek tur); 2027-01-01 — + veritabanı hatası vakası: 41 konuşma / 98 tur.
+	if conv != 41 || abstain != 10 || turns != 98 || real != 27 || len(cover) != 68 {
 		t.Fatalf("küme sayısı pinden kaydı: konuşma %d (çekimserlik %d) / tur %d, gerçek %d, toplam %d", conv, abstain, turns, real, len(cover))
 	}
 }

@@ -87,7 +87,7 @@ func stepTitleTR(tool string) string {
 
 // stepScopeArgs — kapsamı anlatan argümanlar; ilk iki dolu alan yazılır
 // (dar olan önce: kimlik, pod, servis, operasyon, aranan sözcük).
-var stepScopeArgs = []string{"trace_id", "span_id", "problem_id", "request_id", "fingerprint", "pod", "service", "endpoint", "operation",
+var stepScopeArgs = []string{"trace_id", "span_id", "problem_id", "request_id", "fingerprint", "pod", "database", "service", "endpoint", "operation",
 	"workload", "namespace", "words", "query", "q", "code", "name", "text", "team"}
 
 // stepScopeTR — SAF: "`orders-api`, `timeout`, son 3 saat".

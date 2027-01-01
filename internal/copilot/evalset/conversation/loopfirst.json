@@ -2171,6 +2171,63 @@
       ]
     },
     {
+      "id": "lf-health-database-errors",
+      "surface": "ChatConversation",
+      "useCase": "servis_sagligi",
+      "why": "Veritabanı sayfasındaki \"CoSRE'ye sor\": hata sayısı, normale kıyas ve kırılım tek okumadan söylenir; veritabanının adı hata mesajlarında aranıp \"temiz\" denmez (operatör 2027-01-01).",
+      "stubs": {
+        "get_db_health": {
+          "database": "oracle://ora-1/SEPET",
+          "window_s": 3600,
+          "from_iso": "2026-12-31T12:35Z",
+          "to_iso": "2026-12-31T13:38Z",
+          "calls": 894000,
+          "errors": 1400,
+          "error_rate_pct": 0.157,
+          "p95_ms": 12,
+          "verdict": "errors_normal",
+          "evidence": "Veritabanı oracle://ora-1/SEPET, okunan aralık 2026-12-31T12:35Z – 2026-12-31T13:38Z (5 dakikalık kovalar).\nHATA VAR: 1.400 hatalı çağrı, 894.000 çağrının %0,157'i.\nSonuç: hata var ama her zamanki düzeyde.\nKıyas: önceki eşit pencerede %0,158; 24 saat önce aynı aralıkta %0,149.\nEn sık hatalar:\n1. ORA-00001: 900 kez, en çok sepet servisinden. Mesaj: \"ORA-00001: unique constraint violated\". Örnek trace: 4bf92f3577b34da6a3ce929d0e0e4736.\n2. ORA-12170: 500 kez, en çok odeme servisinden.\nEn çok hata veren servisler: sepet 1.100, odeme 300.\nGecikme (çağıran taraftan): ortalama 3,2 ms, p95 12,0 ms, p99 80,0 ms.\nCevap kuralı: hata sayısını, oranı, kıyası, en sık hatayı ve en çok hata veren servisi söyle. Hata olduğu için \"hata yok\" ya da \"temiz\" yazma.\n"
+        }
+      },
+      "turns": [
+        {
+          "user": "SEPET veritabanının durumu nedir, bir sorun var mı? (oracle, ora-1)",
+          "panel": {
+            "explain": "",
+            "subject": "",
+            "page": {
+              "page": "database",
+              "path": "/database",
+              "database": "oracle://ora-1/SEPET"
+            }
+          },
+          "expect": {
+            "class": "status",
+            "anyOfCalls": [
+              "get_db_health"
+            ],
+            "forbiddenCalls": [
+              "search_logs",
+              "log_errors"
+            ],
+            "maxCalls": 2,
+            "maxSentences": 5,
+            "verifier": "pass",
+            "clarify": "none"
+          }
+        },
+        {
+          "user": "en çok hangi servisten geliyor?",
+          "expect": {
+            "class": "followup",
+            "maxCalls": 2,
+            "maxSentences": 3,
+            "clarify": "none"
+          }
+        }
+      ]
+    },
+    {
       "id": "lf-rc-payments-slow",
       "surface": "ChatConversation",
       "useCase": "kok_neden",

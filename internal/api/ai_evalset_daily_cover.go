@@ -8,7 +8,7 @@ package api
 // beri saate bağlı 7 tarih satırı sabit saatle, evalCase.Clock) + v0.10.2531
 // argümanlarının 9 vakası; "Tümü"de ve tek başına seçilebilir). Gömülü kümenin ve kabul edilmiş adayların ARDINA iki küme:
 //
-//   - döngü-önce ölçüm seti (conversation/loopfirst.json, 30 konuşma);
+//   - döngü-önce ölçüm seti (conversation/loopfirst.json, 31 konuşma);
 //   - v0.10.2553: çekimserlik seti (conversation/abstain.json;
 //     ai_evalset_abstain.go);
 //   - gerçek soruların tohumu (real/seed.json, 27 vaka; terfi edilen turlar
