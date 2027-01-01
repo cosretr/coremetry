@@ -1572,11 +1572,10 @@ func main() {
 		entitySyncer.SetMetricSource(vmSvc)
 	}
 	if mode.worker {
-		// Problem motoru v2 (docs/anomaly/problem-motoru-v2.md). Varsayılan kip
-		// shadow: eski motorun olaylarını okur, yalnız problem_engine_shadow ve
-		// problem_engine_index ayarlarına yazar; problems ve bildirim değişmez.
-		// on: kendi satırını yazar ve bildirir (SetPublisher); yalnız yönetici açar
-		// (Ayarlar → Problem motoru, PUT /api/admin/problem-engine).
+		// Problem motoru v2 (docs/anomaly/problem-motoru-v2.md). Kayıt yokken
+		// kip on, bildirimi kapalı: kendi satırını yazar, kanala göndermez
+		// (Ayarlar → Problem motoru, PUT /api/admin/problem-engine). shadow: yalnız
+		// problem_engine_shadow ve problem_engine_index ayarlarına yazar.
 		// detect=own iken servis, bağımlılık, kuyruk ve havuzu VM'den, iş yükünü
 		// Thanos'tan kendisi ölçer (varsayılan; detect=legacy ikisine de hiç sormaz);
 		// bu yüzden vmSvc'nin kayıtlı ayarı yüklendikten sonra başlar.

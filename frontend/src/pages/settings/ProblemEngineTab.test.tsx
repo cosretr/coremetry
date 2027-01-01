@@ -90,23 +90,23 @@ describe('ProblemEngineTab', () => {
 
   it('geçiş cümleleri: süre, kaçırılan P1, günlük sayı', () => {
     expect(transitionSentences(TRANSITION)).toEqual([
-      'Yeni motor sorunları 3 gündür kesintisiz kendisi buluyor. Karar için en az 7 gün gerekir.',
-      'Bugünkü motorun P1 saydığı 1 kaydı yeni motor hiç açmadı. Aşağıdan tek tek bak.',
-      'Son günlerde bugünkü motor 20, yeni motor 7 Problem açtı.',
+      'Yeni motor sorunları 3 gündür kesintisiz kendisi buluyor.',
+      'Eski motorun P1 saydığı 1 kaydı yeni motor hiç açmadı. Aşağıdan tek tek bak.',
+      'Son günlerde eski motor 20, yeni motor 7 Problem açtı.',
     ]);
     const ready = { ...TRANSITION, ownSince: 1.79e18 - 8 * DAY, missed: [] };
     expect(transitionSentences(ready).slice(0, 2)).toEqual([
       'Yeni motor sorunları 8 gündür kesintisiz kendisi buluyor.',
-      'Bugünkü motorun P1 saydığı 3 kaydın hepsini yeni motor da açtı.',
+      'Eski motorun P1 saydığı 3 kaydın hepsini yeni motor da açtı.',
     ]);
-    expect(transitionSentences({ ...ready, days: [] })[1]).toBe('Bu sürede bugünkü motor hiç P1 açmadı.');
+    expect(transitionSentences({ ...ready, days: [] })[1]).toBe('Bu sürede eski motor hiç P1 açmadı.');
   });
 
   it('geçiş bölümü: kaçırılan P1 listelenir, süresi dolmayan listelenmez', async () => {
     m.mode.mockResolvedValue({ mode: 'shadow' });
     m.report.mockResolvedValue({ ...REPORT, detect: 'own', coverage: COVERAGE, transition: TRANSITION });
     const el = await mount();
-    await vi.waitFor(() => { expect(el.textContent).toMatch(/Geçiş kararı|Switch decision/); });
+    await vi.waitFor(() => { expect(el.textContent).toMatch(/Eski motorla karşılaştırma|Compared with the old engine/); });
     expect(el.textContent).toContain('anomaly-auto:svc:sepet');
     expect(el.textContent).toContain('dakikada 3 istek var');
     expect(el.textContent).toContain('iş yükü: hazır pod yok 4, servis: hata oranı 1');
@@ -157,8 +157,7 @@ describe('ProblemEngineTab', () => {
   it('devreye alma: eksik şart uyarısı; onaysız yazılmaz', async () => {
     expect(switchBlockers(undefined)).toHaveLength(1);
     expect(switchBlockers(TRANSITION)).toEqual([
-      'Yeni motor kesintisiz 3 gün koştu, en az 7 gün gerekir.',
-      'Bugünkü motorun P1 saydığı 1 kaydı yeni motor hiç açmadı. Bunlara tek tek bakılmalı.',
+      'Eski motorun P1 saydığı 1 kaydı yeni motor hiç açmadı. Bunlara tek tek bakılmalı.',
     ]);
     expect(switchBlockers({ ...TRANSITION, ownSince: 1.79e18 - 8 * DAY, missed: [] })).toEqual([]);
 

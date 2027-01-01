@@ -5,11 +5,9 @@ import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
 import type { ProblemEngineMissed, ProblemEngineTransition as Transition } from '@/lib/types';
 import { tsCompact, tsLong } from '@/lib/utils';
 
-// Yeni motora geçiş kararının verisi: kaç gündür kesintisiz ölçüyor, hangi
+// Yeni motorun eskisiyle karşılaştırması: kaç gündür kesintisiz ölçüyor, hangi
 // P1'leri kaçırdı, günde kaç Problem açıyor.
 
-/** chstore.EngineReadyDays ile aynı. */
-export const READY_DAYS = 7;
 const DAY_NS = 86_400e9;
 
 /** Kendi tespitiyle kesintisiz tam gün. */
@@ -21,19 +19,18 @@ export function missedCount(t: Transition): number {
   return t.missed.filter(m => !m.pending).length + (t.missedDropped ?? 0);
 }
 
-/** Kararın üç cümlesi. */
+/** Karşılaştırmanın üç cümlesi. */
 export function transitionSentences(t: Transition): string[] {
   const days = ownDays(t);
-  const since = days === 0 ? 'Yeni motor sorunları bir günden kısa süredir kendisi buluyor.'
-    : `Yeni motor sorunları ${days} gündür kesintisiz kendisi buluyor.`;
-  const out = [days >= READY_DAYS ? since : `${since} Karar için en az ${READY_DAYS} gün gerekir.`];
+  const out = [days === 0 ? 'Yeni motor sorunları bir günden kısa süredir kendisi buluyor.'
+    : `Yeni motor sorunları ${days} gündür kesintisiz kendisi buluyor.`];
   const p1 = t.days.reduce((n, d) => n + d.oldP1, 0);
   const missed = missedCount(t);
-  if (missed > 0) out.push(`Bugünkü motorun P1 saydığı ${missed} kaydı yeni motor hiç açmadı. Aşağıdan tek tek bak.`);
-  else if (p1 > 0) out.push(`Bugünkü motorun P1 saydığı ${p1} kaydın hepsini yeni motor da açtı.`);
-  else out.push('Bu sürede bugünkü motor hiç P1 açmadı.');
+  if (missed > 0) out.push(`Eski motorun P1 saydığı ${missed} kaydı yeni motor hiç açmadı. Aşağıdan tek tek bak.`);
+  else if (p1 > 0) out.push(`Eski motorun P1 saydığı ${p1} kaydın hepsini yeni motor da açtı.`);
+  else out.push('Bu sürede eski motor hiç P1 açmadı.');
   const sum = (k: 'old' | 'new') => t.days.reduce((n, d) => n + d[k], 0);
-  out.push(`Son günlerde bugünkü motor ${sum('old')}, yeni motor ${sum('new')} Problem açtı.`);
+  out.push(`Son günlerde eski motor ${sum('old')}, yeni motor ${sum('new')} Problem açtı.`);
   return out;
 }
 
@@ -46,15 +43,11 @@ export function wouldSentence(t: Transition | undefined, tr: ReturnType<typeof u
     .replace('{n}', String(sum('would'))).replace('{p1}', String(sum('wouldP1')));
 }
 
-/** Karar şartlarından eksik kalanlar; boşsa hepsi tamam. */
+/** Devreye almadan önce bakılacaklar; boşsa yok. */
 export function switchBlockers(t: Transition | undefined): string[] {
   if (!t) return ['Yeni motor sorunları henüz kendisi bulmuyor. Kaç gün koştuğu ve hangi P1\'leri kaçırdığı bilinmiyor.'];
-  const out: string[] = [];
-  const days = ownDays(t);
-  if (days < READY_DAYS) out.push(`Yeni motor kesintisiz ${days} gün koştu, en az ${READY_DAYS} gün gerekir.`);
   const missed = missedCount(t);
-  if (missed > 0) out.push(`Bugünkü motorun P1 saydığı ${missed} kaydı yeni motor hiç açmadı. Bunlara tek tek bakılmalı.`);
-  return out;
+  return missed > 0 ? [`Eski motorun P1 saydığı ${missed} kaydı yeni motor hiç açmadı. Bunlara tek tek bakılmalı.`] : [];
 }
 
 /** Sayıların neyi kapsamadığı ve karar 9'un ölçümü. */
@@ -85,7 +78,7 @@ export function kindsText(by: Record<string, number> | undefined): string {
 type Day = Transition['days'][number];
 const DAY_COLS: ColumnDef<Day>[] = [
   { id: 'day', label: 'Gün', sortValue: r => r.day, width: 120, minWidth: 100, mono: true },
-  { id: 'old', label: 'Bugünkü motor', sortValue: r => r.old, numeric: true, width: 124, minWidth: 110 },
+  { id: 'old', label: 'Eski motor', sortValue: r => r.old, numeric: true, width: 124, minWidth: 110 },
   { id: 'oldP1', label: 'Bunun P1 olanı', sortValue: r => r.oldP1, numeric: true, width: 128, minWidth: 110 },
   { id: 'new', label: 'Yeni motor', sortValue: r => r.new, numeric: true, width: 110, minWidth: 96 },
   { id: 'kinds', label: 'Yeni motor neleri açtı', sortValue: r => kindsText(r.newBy), flex: true, minWidth: 200, tone: () => 'muted' },

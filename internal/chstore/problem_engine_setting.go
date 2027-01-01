@@ -5,10 +5,10 @@ package chstore
 //
 //	problem_engine         {"mode":"off"|"shadow"|"on"}
 //	  off     motor hiç koşmaz, okuma da yapmaz
-//	  shadow  VARSAYILAN: motor koşar, yalnız kendi iki blob'una yazar; problems, bildirim
-//	          ve liste değişmez
-//	  on      motor `pm:` Problem satırlarını yazar, liste onları gösterir;
-//	          bildirimi ayrı anahtardır (notify). Yalnız yönetici değiştirir
+//	  shadow  motor koşar, yalnız kendi iki blob'una yazar; problems, bildirim ve
+//	          liste değişmez
+//	  on      VARSAYILAN (kayıt yokken): motor `pm:` Problem satırlarını yazar, liste
+//	          onları gösterir; bildirimi ayrı anahtardır (notify) ve kapalıdır
 //	               + "notify":true|false (yok = false, yalnız on iken anlamlı)
 //	  false   satır yazılır, hiçbir kanala bildirim gitmez; "gönderilirdi" kaydı
 //	          notification_log'a düşer; eski ailelerin bildirimi bugünkü gibi sürer
@@ -98,10 +98,10 @@ func (c ProblemEngineSetting) validate() error {
 	return nil
 }
 
-// DefaultProblemEngine — kayıt yokken gölge: Problem listesini ve bildirimi
-// değiştirmez, yalnız iki motorun karşılaştırmasını üretir.
+// DefaultProblemEngine — kayıt yokken motor devrededir, bildirimi kapalıdır. Kayıtlı
+// "off" ve "shadow" aynen geçerlidir.
 func DefaultProblemEngine() ProblemEngineSetting {
-	return ProblemEngineSetting{Mode: ProblemEngineShadowMode}
+	return ProblemEngineSetting{Mode: ProblemEngineOn}
 }
 
 // ValidProblemEngineMode — SAF.
