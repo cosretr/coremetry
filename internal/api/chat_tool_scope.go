@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"encoding/json"
 	"regexp"
 	"strconv"
@@ -100,7 +101,32 @@ type toolScreenScope struct {
 	// ScreenWindow — pencere ekranın; soru süre söylemedi. Modelin şema
 	// varsayılanını (3600) açıkça yazması ekranın aralığını ezmez.
 	ScreenWindow bool
+	// ServiceNamed — 2027-01-02 (v2): modelin yazdığı servis konuşmada, ekranda
+	// ya da araç sonuçlarında geçiyor mu. Hiçbir yerde geçmeyen ad modelin
+	// tahminidir; konuşmanın servisi varken onun yerine geçemez. nil = bakılmaz.
+	ServiceNamed func(svc string) bool
 }
+
+// serviceTraced — SAF: servis adının izi metinlerden birinde var mı. Kısaltma
+// ve yazım hatası da iz sayılır (ilk dört harfi ortak sözcük).
+func serviceTraced(svc string, texts ...string) bool {
+	svc = strings.ToLower(strings.TrimSpace(svc))
+	for _, text := range texts {
+		low := strings.ToLower(text)
+		if strings.Contains(low, svc) {
+			return true
+		}
+		for _, w := range strings.FieldsFunc(low, func(r rune) bool { return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9') }) {
+			if len(w) >= 4 && !serviceNoiseWords[w] && strings.Contains(svc, w[:4]) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// serviceNoiseWords — servis adının her yerde geçen parçaları.
+var serviceNoiseWords = setOf("service", "services", "servis", "servisi", "servisin", "server")
 
 // screenWindowHolds — SAF: soruda ya da konuşmada pencere yok → ekranınki.
 func screenWindowHolds(rangeS int64, stated bool, question string) bool {
@@ -261,6 +287,12 @@ func applyScreenContext(tool string, args json.RawMessage, schema map[string]any
 	if sc.StateService != "" && sc.StateAvoid != "" && !hasTrace && strings.EqualFold(argStr(m, "service"), sc.StateAvoid) {
 		m["service"] = sc.StateService // v0.10.2334 — aynı yanlış eşleme ikinci kez okunmaz
 		applied.Service = sc.StateService
+		changed = true
+	}
+	if want := cmp.Or(sc.StateService, sc.Service); want != "" && sc.ServiceNamed != nil && !hasTrace && modelSvc != "" &&
+		!strings.EqualFold(modelSvc, want) && !sc.ServiceNamed(modelSvc) {
+		m["service"] = want
+		applied.Service, applied.ServiceKept = want, ""
 		changed = true
 	}
 	if sc.StateService != "" && !hasTrace && has("service") && argStr(m, "service") == "" {

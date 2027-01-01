@@ -92,7 +92,7 @@ var slotDetailCases = []slotCase{
 	{q: "dün gece kasa-api'de hata var mıydı", win: "dün gece (22:00–06:00)"},
 	{q: "bu sabah sepet-svc yavaş mıydı", win: "bu sabah (06:00–12:00)"},
 	{q: "odeme-gw son 2 saatte ne oldu", win: "son 2 saat"},
-	{q: "saat 14 ile 16 arası kasa-api", win: "03/12 14:00–16:00"},
+	{q: "saat 14 ile 16 arası kasa-api", win: "03/12 perşembe 14:00–15:30"},
 	{q: "geçen hafta sepet-svc'de deploy var mıydı", win: "geçen hafta"},
 	{q: "geçen salı odeme-gw'de sorun var mıydı", win: "geçen salı (01.12)"},
 	{q: "3 gün önce kasa-api nasıldı", win: "3 gün önce (30.11)"},
@@ -316,11 +316,11 @@ func TestSlotOfflineMeasurement(t *testing.T) {
 		br = append(br, fmt.Sprintf("%s %d satır: önce %d → sonra %d", k, p[0], p[1], p[2]))
 	}
 	t.Logf("parça kırılımı (yuva isabeti): %s", strings.Join(br, " · "))
-	if got, want := strings.Join(br, " · "), "niyet 33 satır: önce 0 → sonra 33 · tarih 14 satır: önce 5 → sonra 14 · pod 8 satır: önce 0 → sonra 8 · öneri 9 satır: önce 1 → sonra 9"; got != want {
+	if got, want := strings.Join(br, " · "), "niyet 33 satır: önce 0 → sonra 33 · tarih 14 satır: önce 4 → sonra 14 · pod 8 satır: önce 0 → sonra 8 · öneri 9 satır: önce 1 → sonra 9"; got != want {
 		t.Errorf("parça kırılımı pinden kaydı:\n got %s\nwant %s", got, want)
 	}
 	// önce: 20 niyet satırının skill isabeti + dilim 8'in skill beklentisiz 31 satırı.
-	if want := (score{skills: 51, slots: 6, both: 6}); before != want {
+	if want := (score{skills: 51, slots: 5, both: 5}); before != want { // 2027-01-02: 6 → 5, saat etiketi gün adı taşır
 		t.Errorf("önce ölçümü pinden kaydı: %+v (pin %+v)", before, want)
 	}
 	if want := (score{skills: n, slots: n, both: n}); after != want {

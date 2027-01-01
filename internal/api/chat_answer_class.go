@@ -113,7 +113,8 @@ func answerClassOfIntent(intent guidedIntent) answerClass {
 
 // Soru biçimi sözcükleri (normalizeGuidedMsg küçük harf; önek eşleşmesi).
 var (
-	classChatWords    = []string{"merhaba", "selam", "teşekkür", "tesekkür", "sağol", "sağ", "eyvallah", "tamam", "günaydın", "iyi", "akşamlar", "kolay", "gelsin", "nasılsın", "ok", "okey", "süper", "harika", "ol"}
+	classChatWords = []string{"merhaba", "selam", "teşekkür", "tesekkür", "sağol", "sağ", "eyvallah", "tamam", "günaydın", "iyi", "akşamlar", "kolay", "gelsin", "nasılsın", "ok", "okey", "süper", "harika", "ol",
+		"tşk", "tsk", "teşk", "tesekk", "saol", "sagol", "eyw", "eyv"}
 	classWhyStems     = []string{"neden", "niye", "niçin", "sebep", "sebeb", "kök"}
 	classCompareStems = []string{"karşılaştır", "kıyas", "fark", "dünle", "öncekiyle", "versus", "vs"}
 	classErrorStems   = []string{"hata", "error", "exception", "istisna", "yavaş", "timeout", "patl", "çök", "crash", "başarısız", "fail"}

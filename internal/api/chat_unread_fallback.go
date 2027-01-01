@@ -13,13 +13,16 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"github.com/cilcenk/coremetry/internal/mcptools"
 )
 
 const (
-	unreadSeedCallID       = "server-read-id"
-	chatServerReadLabel    = "model veri okumadı, soruyu sunucu okuyor"
+	unreadSeedCallID    = "server-read-id"
+	chatServerReadLabel = "model veri okumadı, soruyu sunucu okuyor"
+	// Servis belliyse adı geçer; bilinen şey yeniden sorulmaz.
+	chatUnreadKnownTR      = "%s için bu sorunun verisini bu turda okuyamadım, o yüzden değer yazmıyorum. Aynı soruyu bir kez daha %s yeniden okurum."
 	chatUnreadAnswerTR     = "Bu sorunun verisini bu turda okuyamadım, o yüzden değer yazmıyorum. Servis adını ve zaman aralığını yazıp yeniden sorarsan okurum."
 	chatUnreadAnswerSizTR  = "Bu sorunun verisini bu turda okuyamadım, o yüzden değer yazmıyorum. Servis adını ve zaman aralığını yazıp yeniden sorarsanız okurum."
 	unreadHuntBreakdownDef = "operations"
@@ -73,7 +76,14 @@ func (u *ungroundedRetry) stillUnread(ctx context.Context, in ungroundedIn) bool
 // serve — sunucu okudu (ya da okuyamadı): taslaklar bir daha teslim edilmez.
 func (u *ungroundedRetry) serve() { u.served, u.draft = true, nil }
 
-func unreadAnswerTR(siz bool) string {
+func unreadAnswerTR(siz bool, service string) string {
+	if service != "" {
+		verb := "gönderirsen"
+		if siz {
+			verb = "gönderirseniz"
+		}
+		return fmt.Sprintf(chatUnreadKnownTR, service, verb)
+	}
 	if siz {
 		return chatUnreadAnswerSizTR
 	}

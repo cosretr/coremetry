@@ -60,6 +60,9 @@ type answerVerifyTurn struct {
 	loc     *time.Location
 	catalog []string
 	texts   []string
+	// said — önceki cevaplar ve konuşulan açıklama: kanıt değil, yalnız
+	// "yeniden oku" kapısında sayılır (ungroundedValues).
+	said []string
 	// quoteTexts — v0.10.2542: okunan kodun satırları (yalnız alıntı denetimi).
 	quoteTexts []string
 	size       int
@@ -190,6 +193,29 @@ func (v *answerVerifyTurn) addFacts(facts []chatFact) {
 	}
 }
 
+// noteSaid — kullanıcının kendi yazdığı değerler kanıt sayılır (onun sözüdür);
+// önceki cevaplar ve açıklama yalnız yinelenen değeri yeniden okutmaz.
+func (v *answerVerifyTurn) noteSaid(msgs []copilot.ChatMessage, explain string) {
+	if v == nil {
+		return
+	}
+	for _, m := range msgs {
+		if m.Role == "user" {
+			v.addText(m.Text)
+		}
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if explain != "" {
+		v.said = append(v.said, explain)
+	}
+	for _, m := range msgs {
+		if m.Role == "assistant" {
+			v.said = append(v.said, m.Text)
+		}
+	}
+}
+
 // addWindow — pencere sınırları (saat/tarih) ve uzunluğu (saniye; "son 15 dakika").
 func (v *answerVerifyTurn) addWindow(from, to time.Time, rangeS int64) {
 	if v == nil {
@@ -290,6 +316,8 @@ func (v *answerVerifyTurn) addConversation(conv []copilot.ChatMessage) {
 			if !tr.IsError {
 				v.addText(chatFollowUpEvidence(tr.Name, tr.Content))
 				v.addCodeEvidence(tr.Name, tr.Content) // v0.10.2542
+			} else {
+				v.addText(clipRunes(tr.Content, 800)) // hata metnindeki aday adlar ("şunu mu demek istedin") uydurma değildir
 			}
 			v.noteSources(negSourcesOf(tr.Name, tr.Content, tr.IsError)) // v0.10.2535 — hata sonucu da (kaynak erişilemedi)
 		}

@@ -234,6 +234,11 @@ type subjectPrefetchIn struct {
 	RangeS      int64 // ekranın / konuşmanın penceresi (0 = bilinmiyor)
 	// Baseline — sorudaki göreli kıyasın tabanı (chat_compare_ask.go; "" = yok).
 	Baseline string
+	// WindowStated — pencere bu turda yazıldı; RangeS onun uzunluğudur ve
+	// sorudaki "saat" sözcüğünden yeniden okunmaz.
+	WindowStated bool
+	// Explained — konuşulan açıklamanın öznesi (chat_explain_loop.go).
+	Explained *chatFocus
 	// Operation — konuşmanın operasyonu: devam kıyası servise genişletilmez.
 	Operation string
 	Focus     *chatFocus // taşınan özne (chat_focus.go)
@@ -247,7 +252,7 @@ func subjectPrefetchPlan(in subjectPrefetchIn) (tool string, args json.RawMessag
 		return "", nil, false
 	}
 	rangeS := in.RangeS
-	if rs, explicit := guidedRangeSExplicit(normalizeGuidedMsg(in.Question)); explicit {
+	if rs, explicit := guidedRangeSExplicit(normalizeGuidedMsg(in.Question)); explicit && !in.WindowStated {
 		rangeS = rs
 	}
 	if rangeS <= 0 {
@@ -267,6 +272,16 @@ func subjectPrefetchPlan(in subjectPrefetchIn) (tool string, args json.RawMessag
 			return "", nil, false
 		}
 		v = a
+	case in.Focus != nil && in.WindowStated && in.Baseline == "" && windowOnlyAsk(in.Question):
+		// "peki 16 17 arası?" — konu konuşmanın öznesi, yalnız pencere değişti.
+		var a map[string]any
+		if tool, a = focusCall(in.Focus, rangeS); a == nil {
+			return "", nil, false
+		}
+		a["range_s"] = rangeS
+		v = a
+	case in.Explained != nil && ongoingAsk(in.Question):
+		tool, v = focusCall(in.Explained, rangeS)
 	case in.Service == "" && messagingFleetAsk(in.Question):
 		tool, v = messagingHealthTool, map[string]any{"range_s": rangeS}
 	case externalHostsAsk(in.Question):
@@ -280,6 +295,18 @@ func subjectPrefetchPlan(in subjectPrefetchIn) (tool string, args json.RawMessag
 	case in.Baseline != "" && (in.Operation == "" || dbNameInText(in.Question, service)) && compareServiceAsk(in.Question, service):
 		// Pencereyi çözücü seçti (compareTurnWindow); "dün bu saatlerde"nin "saat"i süre değildir.
 		tool, v = mcptools.LFCompareWindowsName, mcptools.LFCompareWindowsArgs{Service: service, Baseline: in.Baseline, RangeS: int(compareWindowS(in.Baseline, in.RangeS))}
+	case in.WindowStated && in.Baseline == "" && (in.Operation == "" || dbNameInText(in.Question, service)) && compareServiceAsk(in.Question, service):
+		// Servis ve pencere belli: o pencereyi sunucu okur. Model aksi hâlde
+		// önceki pencerenin sayılarını yeni saatlerle yazıyordu.
+		toks := guidedTokens(normalizeGuidedMsg(in.Question))
+		switch {
+		case hasDeploySignal(toks), hasProblemSignal(toks), pastedErrorAsk(in.Question):
+			return "", nil, false
+		case hasErrorSignal(toks) && tokenHasPrefix(toks, "hangi", "ne", "neler", "nedir", "kim"):
+			tool, v = mcptools.LFTopErrorsName, map[string]any{"service": service, "breakdown": unreadHuntBreakdownDef, "range_s": rangeS}
+		default:
+			tool, v = mcptools.LFServiceHealthName, map[string]any{"service": service, "range_s": rangeS}
+		}
 	default:
 		return "", nil, false
 	}
@@ -288,6 +315,14 @@ func subjectPrefetchPlan(in subjectPrefetchIn) (tool string, args json.RawMessag
 	}
 	args, _ = json.Marshal(v)
 	return tool, args, true
+}
+
+// ongoingAsk — SAF: "hala oluyor mu", "ne zaman başladı", "kaç kere oldu".
+func ongoingAsk(q string) bool {
+	low := normalizeGuidedMsg(q)
+	toks := guidedTokens(low)
+	return clockNowRe.MatchString(low) && !clockAdviceRe.MatchString(low) || hasTok(toks, "devam", "düzelmiş", "düzeldi", "bitti", "kaç") ||
+		strings.Contains(low, "ne zaman") || tokenHasPrefix(toks, "başla", "basla")
 }
 
 // exceptionGroupsSeam — test dikişi (nil → gerçek okuma).

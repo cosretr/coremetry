@@ -314,14 +314,21 @@ func prepareVerifyEvidence(ev verifyEvidence) *verifyPrepared {
 	for _, sm := range verifyDayMonRe.FindAllStringSubmatch(masked, -1) { // "19 Aralık 23:14" (pencere etiketi)
 		if mo := verifyMonths[strings.ToLower(sm[2])]; mo > 0 {
 			d, _ := strconv.Atoi(sm[1])
-			p.addDate(time.Now().In(loc).Year(), mo, d)
+			p.addDate(verifyYearOf(mo, d, time.Now().In(loc)), mo, d)
 		}
 	}
 	for _, sm := range verifyDMClockRe.FindAllStringSubmatch(masked, -1) {
 		d, _ := strconv.Atoi(sm[1])
 		mo, _ := strconv.Atoi(sm[2])
 		if mo >= 1 && mo <= 12 && d >= 1 && d <= 31 {
-			p.addDate(time.Now().In(loc).Year(), mo, d)
+			p.addDate(verifyYearOf(mo, d, time.Now().In(loc)), mo, d)
+		}
+	}
+	for _, sm := range verifySlashDayRe.FindAllStringSubmatch(masked, -1) { // "01/01 cuma 18:00" (pencere etiketi)
+		d, _ := strconv.Atoi(sm[1])
+		mo, _ := strconv.Atoi(sm[2])
+		if mo >= 1 && mo <= 12 && d >= 1 && d <= 31 {
+			p.addDate(verifyYearOf(mo, d, time.Now().In(loc)), mo, d)
 		}
 	}
 	// Kanıt metnindeki yerel "HH:MM" (sunucunun kullanıcı diliminde yazdığı).
@@ -933,6 +940,18 @@ var (
 	verifyDMYRe     = regexp.MustCompile(`(\d{1,2})\.(\d{1,2})\.(\d{4})`)
 	verifyDayMonRe  = regexp.MustCompile(`(?i)(\d{1,2})\s+(ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık)(\s+\d{4})?`)
 )
+
+// verifySlashDayRe — "GG/AA" ve ardından gün adı ya da saat.
+var verifySlashDayRe = regexp.MustCompile(`\b(\d{1,2})/(\d{1,2})(\s+(?:\p{L}+\s+)?\d{1,2}:\d{2})\b`)
+
+// verifyYearOf — SAF: yılsız etiketin yılı; gelecekteki gün geçen yılındır
+// (2 Ocak'ta "31/12" → önceki yıl).
+func verifyYearOf(mo, d int, now time.Time) int {
+	if time.Date(now.Year(), time.Month(mo), d, 0, 0, 0, 0, now.Location()).After(now.AddDate(0, 0, 1)) {
+		return now.Year() - 1
+	}
+	return now.Year()
+}
 
 var verifyMonths = map[string]int{"ocak": 1, "şubat": 2, "mart": 3, "nisan": 4, "mayıs": 5, "haziran": 6,
 	"temmuz": 7, "ağustos": 8, "eylül": 9, "ekim": 10, "kasım": 11, "aralık": 12}

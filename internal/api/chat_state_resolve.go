@@ -133,6 +133,10 @@ type stateResolveOut struct {
 	// KAYDIRILMAZ, compare_windows'un baseline'ı buradan gelir
 	// (compareAskBaseline; "" = kıyas deyişi yok).
 	CompareBaseline string
+	// FutureWindow — 2027-01-02: istenen saat henüz gelmedi (etiketi); cevabı
+	// sunucu verir (chat_future_window.go). FutureBack dünün aynı saatleri.
+	FutureWindow string
+	FutureBack   stateWindow
 }
 
 // freshChatState — SAF: TTL'i geçmiş durumun kapsamı düşer (kalıcı işaretler
@@ -167,7 +171,10 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 		out.InheritPod = in.ArgFill && prev.Pod != ""
 		out.Follow = true
 		if in.ArgFill && acc.RangeS > 0 { // dilim 8 — önerinin penceresi ("son 24 saate bakayım mı")
-			out.Next.RangeS, out.Next.WinToMs, out.Next.WinLabel, out.Next.RangeExplicit = acc.RangeS, 0, fmtRangeTR(acc.RangeS), true
+			out.Next.RangeS, out.Next.WinToMs, out.Next.WinLabel, out.Next.RangeExplicit = acc.RangeS, acc.ToMs, fmtRangeTR(acc.RangeS), true
+			if acc.Label != "" {
+				out.Next.WinLabel = acc.Label
+			}
 			out.WindowSet, out.InheritWindow = true, false
 		}
 		return out
@@ -184,14 +191,34 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 	// kaydırıyor, model de üstüne compare_windows(baseline=last_week) çağırıyordu
 	// → 11/12–12/12 ile 18/12–19/12 kıyaslandı. Kıyas deyişi pencereyi
 	// kaydırmaz; bugünkü pencere kalır, kıyasın tabanı deyişten gelir.
-	out.CompareBaseline = compareAskBaseline(wNorm, wToks, in.Now, in.Loc)
-	if out.CompareBaseline != "" {
+	// 2027-01-02 — önce saat ifadesi: gün + gün dilimi + saat tek yerde birleşir
+	// (chat_clock_window.go); kıyas deyişi saatlerden arta kalan metinde aranır.
+	clock := turnClock{}
+	if in.ArgFill {
+		pinned := in.HasPrior && prev.RangeExplicit && prev.WinToMs > 0
+		clock = resolveTurnClock(wNorm, prev, in.HasPrior && inheritsScope(in.Question, norm, toks), pinned, in.Now, in.Loc)
+	}
+	switch {
+	case clock.Future != "":
+		out.FutureWindow, out.FutureBack = clock.Future, clock.Back
+	case clock.Set && clock.Base != "":
+		w, ok, out.CompareBaseline = clock.Win, true, clock.Base
+	case clock.Set:
+		w, ok = clock.Win, true
+		if clock.Rest != "" {
+			out.CompareBaseline = compareAskBaseline(clock.Rest, guidedTokens(clock.Rest), in.Now, in.Loc)
+		}
+	default:
+		out.CompareBaseline = compareAskBaseline(wNorm, wToks, in.Now, in.Loc)
+	}
+	known := ok || clock.Future != ""
+	if !known && out.CompareBaseline != "" {
 		w, ok = compareTurnWindow(out.CompareBaseline, wNorm, prev, in.Now, in.Loc)
 	}
-	if in.ArgFill && out.CompareBaseline == "" {
+	if !known && in.ArgFill && out.CompareBaseline == "" {
 		w, ok = relativeDayWindow(wToks, in.Now, in.Loc)
 	}
-	if !ok && out.CompareBaseline == "" {
+	if !known && !ok && out.CompareBaseline == "" {
 		w, ok = resolveTurnWindow(wNorm, wToks, prev, in.Now, in.Loc)
 	}
 	if ok {
@@ -621,7 +648,8 @@ func addressMarker(toks []string) string {
 // deploy aramasının tabanı guidedDeployMinLookback (24 sa) uygulanır. Canlı
 // örnek: servis ~2 saat önce deploy olmuştu, cevap "son 1 saatte deploy yok"
 // dedi. Dönüş = yeni pencere (s); 0 = dokunma (soruda pencere var, deploy
-// sorusu değil, geçmişte biten pencere ya da pencere zaten ≥ taban).
+// sorusu değil, geçmişte biten pencere ya da pencere zaten ≥ taban). Konuşmanın
+// penceresi yoksa ekranın kısa aralığı beginChatStateTurn'de aynı tabana çıkar.
 func deployWindowFloor(toks []string, windowSet bool, c ChatContext) int64 {
 	floor := int64(guidedDeployMinLookback / time.Second)
 	if windowSet || c.WinToMs != 0 || c.RangeS <= 0 || c.RangeS >= floor || !tokenHasPrefix(toks, "deploy", "rollout") {

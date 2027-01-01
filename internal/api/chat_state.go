@@ -59,6 +59,8 @@ type chatOffer struct {
 	// RangeS — dilim 8 (yalnız argFill açıkken): öneri cümlesindeki pencere
 	// ("son 24 saate bakayım mı"); kabulde turun penceresi olur.
 	RangeS int64 `json:"rangeS,omitempty"`
+	// ToMs — önerilen pencerenin bitişi (0 = şimdiye göreli).
+	ToMs int64 `json:"toMs,omitempty"`
 }
 
 // chatFact — kanıt defterinin bir satırı.
@@ -179,7 +181,9 @@ type chatStateTurn struct {
 	facts    []chatFact
 	read     []string // okunan ölçümler (chat_read_values.go)
 	offer    *chatOffer
-	answered bool
+	// fixedOffer — cevabı sunucu yazdıysa önerisi de ondan (metinden okunmaz).
+	fixedOffer *chatOffer
+	answered   bool
 	// otherSource — cevap konuşmanın dışında bir kaynağa dayandı (araç adımı ya
 	// da belge kaynağı): telemetri işareti biter. Araçsız cevap işareti korur.
 	otherSource bool
@@ -319,6 +323,12 @@ func (s *Server) beginChatStateTurn(ctx context.Context, req *chatRequest, st *c
 		}
 	}
 	res := resolveChatState(rin)
+	// 2027-01-02 — ekranın servisi konuşmanın servisidir: yazılmazsa ilk aracın
+	// argümanı (modelin tahmini) sonraki turların servisi olurdu.
+	if svc := strings.TrimSpace(req.Context.Service); stt.argFill && res.Next.Service == "" && !res.Next.FleetScope && !res.ServiceSet &&
+		containsFold(svcs, svc) && !scopeWiderThanPage(rin.Question) {
+		res.Next.Service = svc
+	}
 	stt.noteCorrection(&res, prevState, req.Messages, svcs, envs, hasPrior)
 	if label := stt.applyRowPick(&res, prevState, req, hasPrior); label != "" { // v0.10.2472 — "ikincisini aç"
 		emit("step", map[string]string{"label": label})
@@ -335,6 +345,9 @@ func (s *Server) beginChatStateTurn(ctx context.Context, req *chatRequest, st *c
 		} else if res.Offer.Kind == offerKindWindow && stt.argFill { // dilim 8 — önceki soru önerinin penceresiyle
 			if q := prevUserText(req.Messages); q != "" && !isOfferAccept(normalizeGuidedMsg(q)) && !isOfferAcceptExt(normalizeGuidedMsg(q)) {
 				req.Messages[last].Text = q
+				if res.Offer.ToMs > 0 {
+					req.Messages[last].Text = pastQuestion(q)
+				}
 			}
 			emit("step", map[string]string{"label": "öneri yürütülüyor: " + res.Offer.Label})
 		}
@@ -366,6 +379,13 @@ func (s *Server) beginChatStateTurn(ctx context.Context, req *chatRequest, st *c
 		if res.InheritWindow {
 			inherited = append(inherited, stateWindowLabel(c, loc))
 			stt.assumedWin = assumedWindowPhrase(c, loc) // v0.10.2332
+		}
+	}
+	// 2027-01-02 — "son deploy ne zaman" ekranın bir saatine bakıp "deploy yok" diyordu.
+	if rc := &req.Context; stt.argFill && !res.WindowSet && !res.InheritWindow && !rc.RangePicked && rc.ToMs == 0 && rc.RangeS > 0 {
+		if rs := deployWindowFloor(guidedTokens(normalizeGuidedMsg(rin.Question)), false, ChatContext{RangeS: int64(rc.RangeS)}); rs > 0 {
+			rc.RangeS = rs
+			emit("step", map[string]string{"label": "pencere: " + fmtRangeTR(rs)})
 		}
 	}
 	inherited = append(inherited, searchSlotLabels(res, c)...) // v0.10.2356 — S2 arama yuvaları
@@ -681,10 +701,14 @@ func (t *chatStateTurn) wrapEmit(emit func(string, any)) func(string, any) {
 			if text := stripEnforceNote(stateAnswerText(payload)); text != "" { // v0.10.2439 — sunucu notu modelin önerisini örtmez
 				text = t.modelText(text) // v0.10.2550 — sunucu eki öneri sanılmaz
 				t.offer = detectOffer(text, t.offerService(), chatStateNow(), t.argFill)
-				if t.offer != nil && t.offer.Service == "" { // v0.10.2550 — öneri cümlesindeki tek servis adı özne
-					if svc := offerNamedService(text, t.svcNames); svc != "" {
-						t.offer.Service, t.offer.Label = svc, svc+" "+t.offer.Label
+				if t.offer != nil { // v0.10.2550 — öneri cümlesindeki tek servis adı özne; 2027-01-02 — durumdaki servisi de yener
+					if svc := offerNamedService(text, t.svcNames); svc != "" && svc != t.offer.Service {
+						t.offer.Label = svc + " " + strings.TrimPrefix(t.offer.Label, t.offer.Service+" ")
+						t.offer.Service = svc
 					}
+				}
+				if t.fixedOffer != nil {
+					t.offer = t.fixedOffer
 				}
 				if m, ok := payload.(map[string]any); ok { // v0.10.2550 — tanınan öneri tıklanabilir çip (chat_offer_chip.go)
 					withOfferChip(m, t.offer)

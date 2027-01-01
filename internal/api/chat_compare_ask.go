@@ -30,7 +30,10 @@ var (
 	// compareEveRe — "evvelsi güne göre".
 	compareEveRe = regexp.MustCompile(`(?:^|\s)(evvelki|evvelsi)\s+gün\p{L}*\s+` + compareWordRe)
 	// compareDeployRe — "deploy öncesine göre", "deploydan sonra arttı mı".
-	compareDeployRe = regexp.MustCompile(`(?:^|\s)(deploy|sürüm)\p{L}*(\s+\p{L}+)?\s+(önce|sonra)\p{L}*(\s+\p{L}+){0,3}\s+(göre|kıyas|karşılaştır|art|düş|değiş|boz|yavaşla|fark)`)
+	compareDeployRe = regexp.MustCompile(`(?:^|\s)(deploy|sürüm)\p{L}*(\s+\p{L}+)?\s+(önce|sonra)\p{L}*(\s+\p{L}+){0,3}\s+(göre|kıyas|karşılaştır|art|düş|değiş|boz|yavaşla|fark)|(?:^|\s)(?:deploy|sürüm)\p{L}*(?:\s+\p{L}+)?\s+önce\p{L}*\s+(?:de\s+|da\s+)?(?:nasıl|böyle|öyle|iyi|var|durum|ne\s+durum)`)
+	// compareSameRe — "dün de böyle miydi", "dün de yavaş mıydı": bugünkü
+	// pencerenin dünküyle kıyası, dünün kendisi değil.
+	compareSameRe = regexp.MustCompile(`(?:^|\s)(dün|geçen hafta)\s+[dt][ae]\s+(?:.*m[ıiuü]yd|böyle|öyle|aynı)`)
 	// compareBaseWordsRe — tabanı adlandıran sözcükler; pencere bunlardan okunmaz.
 	compareBaseWordsRe = regexp.MustCompile(`(^|\s)(dün(kü\p{L}*|e|le)?(\s+(aynı|ayni|bu)\s+(saat|zaman)\p{L}*)?|(geçen|gecen|(bir\s+)?önceki|evvelki|evvelsi)\s+(hafta|gün)\p{L}*(\s+(aynı|ayni|bu)\s+(gün|saat|zaman)\p{L}*)?|(bir\s+)?önceki\s+(saat|pencere|dönem|periyo|aralı)\p{L}*|(aynı|ayni)\s+(saat|zaman|gün)\p{L}*)`)
 	compareShiftRe     = regexp.MustCompile(`^shift_(\d{1,5})m$`)
@@ -83,6 +86,12 @@ func compareAskBaseline(norm string, toks []string, now time.Time, loc *time.Loc
 				return compareShiftBase(d)
 			}
 		}
+	}
+	if m := compareSameRe.FindStringSubmatch(norm); m != nil {
+		if m[1] == "dün" {
+			return "yesterday"
+		}
+		return "last_week"
 	}
 	if compareEveRe.MatchString(norm) {
 		return compareShiftBase(48 * time.Hour)

@@ -36,7 +36,9 @@ type ChatContext struct {
 	Namespace string `json:"namespace,omitempty"`
 	Workload  string `json:"workload,omitempty"`
 	Service   string `json:"service,omitempty"`
-	Pod       string `json:"pod,omitempty"`
+	// Mark — v2: konuşmanın ilk sorusunun izi (chat_explain_loop.go checkBridge).
+	Mark string `json:"mark,omitempty"`
+	Pod  string `json:"pod,omitempty"`
 	// PodService — pod yuvasının bağlı olduğu servis ("" = bilinmiyor);
 	// yalnız cosre_conversation.argFill açıkken durum çözücüsü yazar
 	// (chat_slots.go resolvePodSlot) → kapalıyken JSON bayt bayt eski.

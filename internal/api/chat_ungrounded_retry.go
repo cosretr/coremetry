@@ -306,6 +306,7 @@ func (v *answerVerifyTurn) ungroundedValues(text string) []string {
 	}
 	v.mu.Lock()
 	ev := v.evidenceLocked()
+	ev.Texts = append(ev.Texts, v.said...) // önceki cevaplar ve açıklama: yinelenen değer yeniden okutmaz
 	catalog := v.catalog
 	v.mu.Unlock()
 	var out []string

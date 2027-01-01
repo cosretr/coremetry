@@ -457,7 +457,7 @@ func TestRankAnswerTeamScopedLoopFirst(t *testing.T) {
 	if c, _ := nar["context"].(string); c != "Servisler sayfasındasın, 03.12 18:37 → 03.12 22:37 aralığına bakıyorsun." {
 		t.Errorf("anlatım satırı yerel saat + 'sen' olmalı: %q", c)
 	}
-	if sys := raSystem(t, l); !strings.Contains(sys, "2026-12-03 22:37 (Europe/Istanbul)'de BİTİYOR") || strings.Contains(sys, "19:37 UTC") {
+	if sys := raSystem(t, l); !strings.Contains(sys, "03/12 perşembe 18:37–22:37 (Europe/Istanbul)") || strings.Contains(sys, "19:37 UTC") {
 		t.Errorf("modele giden ekran bağlamı yerel + dilim adlı olmalı:\n%s", sys)
 	}
 	if !strings.Contains(body, `"label":"pencere: 03.12 22:37'de bitiyor"`) {

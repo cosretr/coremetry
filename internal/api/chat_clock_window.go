@@ -1,0 +1,677 @@
+package api
+
+// chat_clock_window.go — sohbet sorusundaki SAAT ifadeleri (yalnız v2 konuşma
+// durumu; v1 yönlendirici extractAbsoluteWindows'u aynen kullanır).
+//
+// Soru turları 3 ve 4 (2027-01-02): saat çifti yalnız "-" ya da "ile" ile
+// tanınıyordu; gün, gün dilimi ve saat ayrı ayrı çözülüp ilki kazanıyordu
+// ("dün akşam 6 ile 8 arası" → bütün akşam), tanınmayan saatte önceki pencere
+// sessizce kalıyordu. Burada gün + gün dilimi + saat TEK yerde birleşir:
+//   - saat aralığı ("15 16 arasında", "10-11", "9'dan 12'ye kadar")
+//   - "<saat>'dan beri", "sabahtan beri", "dünden beri"
+//   - tek saat ("gece 3'te" → etrafındaki bir saat)
+//   - "N saat / gün önce", "son yarım saat"
+//   - iki pencere ("10-11 ile 11-12", "15:00'i 14:00'le karşılaştır")
+//   - "şimdi": geçmişe sabitlenmiş pencereyi bırakır
+// Gün yazılmadıysa konuşulan pencerenin günü, o da yoksa bugün; saat henüz
+// gelmediyse dün. Kullanıcı açıkça "bugün" dediyse kaydırılmaz: Future dolar.
+
+import (
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// turnClock — sorunun saat ifadesi. Set=false → saat ifadesi yok.
+type turnClock struct {
+	Win stateWindow
+	Set bool
+	// Base — iki pencere yazıldıysa kıyasın tabanı ("shift_60m"); Win yenisidir.
+	Base string
+	// Future — istenen pencere henüz gelmedi: etiketi. Back: dünün aynı saatleri.
+	Future string
+	Back   stateWindow
+	// Rest — saat ve günü çıkarılmış metin (kıyas deyişi ayrıca aranır).
+	Rest string
+}
+
+const clockHourPat = `(\d{1,2})(?:[:.](\d{2}))?`
+
+var (
+	clockGlueRe = regexp.MustCompile(`^(\d{1,2}(?:[:.]\d{2})?(?:[-–—]\d{1,2}(?:[:.]\d{2})?)?)(\p{L}+)([.,;!?]*)$`)
+	// clockRangeRe — 1:saat 2,3:başı 4:ayraç 5,6:sonu 7:arası sözcüğü.
+	clockRangeRe = regexp.MustCompile(`(?:^|\s)(saat\s+)?` + clockHourPat + `\s*(-|–|—|(?:ile|ila|ve|den|dan|ten|tan)\s)?\s*(?:saat\s+)?` + clockHourPat +
+		`(?:(?:\s+(?:y?[aeıiuü]|n[ıi]n|[dt][ae]))?\s+(aras\p{L}*|aralığ\p{L}*|kadar))?`)
+	clockSinceRe  = regexp.MustCompile(`(?:^|\s)(saat\s+)?` + clockHourPat + `\s*(?:den|dan|ten|tan)\s+(beri|bu\s+yana|itibaren|sonra\p{L}*)`)
+	clockSingleRe = regexp.MustCompile(`(?:^|\s)(saat\s+)?` + clockHourPat + `\s*(?:([dt][ae](?:ki)?|civar\p{L}*|gibi|sular\p{L}*|sıralar\p{L}*)(?:\s|[.,?!]|$)|$)`)
+	// clockPairRe — "15:00 i 14:00 le", "saat 15 ile 14 ü" (kıyas fiiliyle).
+	clockPairRe = regexp.MustCompile(`(?:^|\s)(?:saat\s+)?` + clockHourPat + `\s*(?:y?[ıiuü]\s|ile\s|y?l[ae]\s)\s*(?:saat\s+)?` + clockHourPat + `(?:\s|[.,?!]|$)`)
+	clockAgoRe  = regexp.MustCompile(`(?:^|\s)(?:(\d{1,3}|\p{L}+)\s*(?:-|–|ile|veya|ya da)\s*)?(\d{1,3}|\p{L}+)\s+(dakika|dk|saat|gün|gun|hafta|ay)\s+önce(\p{L}*)`)
+	clockLastRe = regexp.MustCompile(`(?:^|\s)son\s+(\p{L}+)\s+(dakika|dk|saat|gün|gun|hafta)`)
+	clockForRe  = regexp.MustCompile(`(?:^|\s)(\p{L}+)\s+(dakika|saat|gün|gun|hafta)(?:t[ıi]r|d[ıi]r|d[uü]r)(?:\s|[.,?!]|$)`)
+	clockNowRe  = regexp.MustCompile(`(?:^|\s)(şimdi|şimdiki|şimdilik|şu\s*an(da|daki|ki)?|su\s*an(da|daki|ki)?|hala|hâlâ|halen)(?:\s|[.,?!]|$)`)
+	// clockAdviceRe — "şimdi ne yapayım": zaman değil, tavsiye sorusu.
+	clockAdviceRe = regexp.MustCompile(`(?:^|\s)ne\s+(?:yap|de[mrys]|di[yr]|öner)`)
+	clockUnitRe   = regexp.MustCompile(`^\s*(saat|sa|dakika|dk|gün|gun|min|hour|day|sn|saniye|sec|ms|%|hata|istek|span|kez|kere|tane|adet)(\p{L}*)`)
+
+	clockMonthPat = `(ocak|şubat|subat|mart|nisan|mayıs|mayis|haziran|temmuz|ağustos|agustos|eylül|eylul|ekim|kasım|kasim|aralık|aralik)(?:\s?(?:[dt][ae]n?|[dt][ae]ki|[ıiuü]n?|y?[ae]))?`
+	clockDateRe   = regexp.MustCompile(`(?:^|\s)(\d{1,2})\s+` + clockMonthPat + `(?:\s+(20\d{2}))?(?:\s|[.,?!]|$)`)
+	clockYearRe   = regexp.MustCompile(`(?:^|\s)(20\d{2})\s+` + clockMonthPat + `\s+(\d{1,2})(?:\s|[.,?!]|$)`)
+	clockDashRe   = regexp.MustCompile(`\d\s*[-–]\s*$`)
+)
+
+// clockText — SAF: saat ayrıştırmasının okuduğu metin. Kesme işareti ve
+// bitişik ek ayrılır ("9'dan", "9dan" → "9 dan"); servis adı, sürüm ve ölçü adı
+// ("pay-15", "p95", "r2082") saat sanılmasın diye düşer.
+func clockText(norm string) string {
+	norm = strings.NewReplacer("'", " ", "’", " ", "`", " ", "(", " ", ")", " ").Replace(norm)
+	var out []string
+	for _, f := range strings.Fields(norm) {
+		if m := clockGlueRe.FindStringSubmatch(f); m != nil {
+			out = append(out, m[1], m[2]+m[3])
+			continue
+		}
+		letter := strings.IndexFunc(f, func(r rune) bool { return r >= 'a' && r <= 'z' || r > 127 && r != '–' && r != '—' })
+		if letter >= 0 && strings.ContainsAny(f, "0123456789_/") || letter >= 0 && strings.Contains(strings.Trim(f, "-"), "-") {
+			out = append(out, "~")
+			continue
+		}
+		out = append(out, f)
+	}
+	return strings.Join(out, " ")
+}
+
+// clockDay — metindeki bir gün anması.
+type clockDay struct {
+	at, end int // bayt aralığı
+	day     time.Time
+	today   bool // açıkça "bugün" / "bu akşam"
+}
+
+func blankSpan(s string, a, b int) string { return s[:a] + strings.Repeat(" ", b-a) + s[b:] }
+
+func clockYearDay(d, y int, mon string, now time.Time, loc *time.Location) (time.Time, bool) {
+	mo := absMonthsTR[mon]
+	if mo == 0 || d < 1 || d > 31 {
+		return time.Time{}, false
+	}
+	if y > 0 {
+		return time.Date(y, mo, d, 0, 0, 0, 0, loc), true
+	}
+	t := time.Date(now.In(loc).Year(), mo, d, 0, 0, 0, 0, loc)
+	if t.After(now) { // yıl yazılmadı: en son geçen o gün
+		t = time.Date(now.In(loc).Year()-1, mo, d, 0, 0, 0, 0, loc)
+	}
+	return t, true
+}
+
+// clockDays — SAF: gün anmaları (yazılış sırası) ve günleri silinmiş metin
+// (bayt konumları korunur).
+func clockDays(s string, now time.Time, loc *time.Location) ([]clockDay, string) {
+	var out []clockDay
+	add := func(a, b int, t time.Time, today bool) {
+		out = append(out, clockDay{at: a, end: b, day: t, today: today})
+		s = blankSpan(s, a, b)
+	}
+	for _, re := range []*regexp.Regexp{absDateSlashRe, absDateISORe} {
+		for _, m := range re.FindAllStringSubmatchIndex(s, -1) {
+			n := [3]int{atoiOr(s[m[2]:m[3]], 0), atoiOr(s[m[4]:m[5]], 0), atoiOr(s[m[6]:m[7]], 0)}
+			if re == absDateISORe {
+				n[0], n[2] = n[2], n[0]
+			}
+			if n[0] >= 1 && n[0] <= 31 && n[1] >= 1 && n[1] <= 12 {
+				add(m[0], m[1], time.Date(n[2], time.Month(n[1]), n[0], 0, 0, 0, 0, loc), false)
+			}
+		}
+	}
+	for _, m := range clockYearRe.FindAllStringSubmatchIndex(s, -1) {
+		if t, ok := clockYearDay(atoiOr(s[m[6]:m[7]], 0), atoiOr(s[m[2]:m[3]], 0), s[m[4]:m[5]], now, loc); ok {
+			add(m[2], m[7], t, false)
+		}
+	}
+	for _, m := range clockDateRe.FindAllStringSubmatchIndex(s, -1) {
+		if clockDashRe.MatchString(s[:m[2]]) && strings.HasPrefix(s[m[4]:m[5]], "aral") {
+			continue // "19-20 aralık": saat aralığı da olabilir
+		}
+		y, end := 0, m[5]
+		if m[6] >= 0 {
+			y, end = atoiOr(s[m[6]:m[7]], 0), m[7]
+		}
+		if t, ok := clockYearDay(atoiOr(s[m[2]:m[3]], 0), y, s[m[4]:m[5]], now, loc); ok {
+			add(m[2], end, t, false)
+		}
+	}
+	today := dayStart(now, loc)
+	type tok struct {
+		t    string
+		a, b int
+	}
+	var toks []tok
+	for i := 0; i < len(s); {
+		if s[i] == ' ' {
+			i++
+			continue
+		}
+		j := i
+		for j < len(s) && s[j] != ' ' {
+			j++
+		}
+		toks = append(toks, tok{strings.Trim(s[i:j], ".,;!?"), i, j})
+		i = j
+	}
+	for i, t := range toks {
+		next := ""
+		if i+1 < len(toks) {
+			next = toks[i+1].t
+		}
+		switch {
+		case t.t == "dün" || t.t == "dünkü":
+			add(t.a, t.b, today.AddDate(0, 0, -1), false)
+		case strings.HasPrefix(t.t, "bugün"):
+			add(t.a, t.b, today, true)
+		case strings.HasPrefix(next, "gün") && i+2 < len(toks) && strings.HasPrefix(toks[i+2].t, "önce") && !compareAgoRe.MatchString(s):
+			if n, ok := clockNumber(t.t); ok && n >= 1 {
+				add(t.a, toks[i+2].b, today.AddDate(0, 0, -int(n)), false)
+			}
+		case (t.t == "önceki" || t.t == "evvelki" || t.t == "evvelsi") && strings.HasPrefix(next, "gün") && (i == 0 || toks[i-1].t != "bir"):
+			add(t.a, toks[i+1].b, today.AddDate(0, 0, -2), false)
+		default:
+			wd, ok := weekdayOf(t.t)
+			if !ok {
+				continue
+			}
+			n, a := (int(today.Weekday())-int(wd)+7)%7, t.a
+			if i > 0 && isGecen(toks[i-1].t) {
+				a = toks[i-1].a
+				if n == 0 {
+					n = 7
+				}
+			}
+			add(a, t.b, today.AddDate(0, 0, -n), false)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].at < out[j].at })
+	return out, s
+}
+
+// clockPartOf — gün dilimi; "akşamüstü" ayrıca.
+func clockPartOf(s string) string {
+	if strings.Contains(s, "akşamüst") || strings.Contains(s, "aksamüst") || strings.Contains(s, "aksamust") || strings.Contains(s, "akşam üst") {
+		return "akşamüstü"
+	}
+	return dayPartOf(strings.Fields(s))
+}
+
+// clockTo24 — SAF: "akşam 6" → 18. Gün dilimi yoksa saat yazıldığı gibi.
+func clockTo24(h int, part string) int {
+	switch part {
+	case "akşam", "akşamüstü":
+		if h >= 1 && h <= 12 {
+			return h + 12
+		}
+	case "öğleden":
+		if h >= 1 && h <= 8 {
+			return h + 12
+		}
+	case "gece":
+		if h == 12 || h == 0 {
+			return 24
+		}
+		if h >= 8 && h < 12 {
+			return h + 12
+		}
+		if h < 8 {
+			return h + 24 // gecenin küçük saati ertesi gündür
+		}
+	}
+	return h
+}
+
+// clockRange — ham saat çifti.
+type clockRange struct {
+	at, end        int
+	h1, m1, h2, m2 int
+}
+
+func clockHM(s string, m []int, i int) (h, min int, ok bool) {
+	h = atoiOr(s[m[i]:m[i+1]], 99)
+	if m[i+2] >= 0 {
+		min = atoiOr(s[m[i+2]:m[i+3]], 99)
+	}
+	return h, min, h <= 24 && min <= 59
+}
+
+// clockRanges — SAF: kabul edilen saat çiftleri. dated: metinde gün ya da gün
+// dilimi var; pairOnly: konuşmada pencere var ve soru yalnız bir saat çifti.
+func clockRanges(s string, dated, pairOnly bool) []clockRange {
+	var out []clockRange
+	for pos := 0; pos < len(s) && len(out) < 2; {
+		m := clockRangeRe.FindStringSubmatchIndex(s[pos:])
+		if m == nil {
+			break
+		}
+		for i := range m {
+			if m[i] >= 0 {
+				m[i] += pos
+			}
+		}
+		next := m[11]
+		if next < 0 {
+			next = m[1]
+		}
+		h1, m1, ok1 := clockHM(s, m, 4)
+		h2, m2, ok2 := clockHM(s, m, 10)
+		sep := ""
+		if m[8] >= 0 {
+			sep = strings.TrimSpace(s[m[8]:m[9]])
+		}
+		cue, saat, mins := m[14] >= 0, m[2] >= 0, m[6] >= 0 || m[12] >= 0
+		colon := m[6] >= 0 && s[m[5]] == ':' || m[12] >= 0 && s[m[11]] == ':'
+		ok := ok1 && ok2 && (cue || !clockUnitRe.MatchString(s[m[1]:]))
+		if mins && !colon && !cue && !saat && !dated {
+			ok = false // "3.17 ile 3.59" ölçüdür
+		}
+		switch sep {
+		case "-", "–", "—", "ile", "ila":
+			two := m[5]-m[4] == 2 && m[11]-m[10] == 2
+			ok = ok && (cue || saat || mins || dated || two || pairOnly)
+		case "":
+			ok = ok && m[10] > m[5] && (cue || pairOnly || (colon && dated))
+		case "ve":
+			ok = ok && cue
+		default: // "9 dan 12 ye kadar"
+			ok = ok && cue
+		}
+		// Ön taraf: "son 1-2 saat" ve ondalık parçası saat değildir.
+		if ok && !cue && strings.HasSuffix(strings.TrimSpace(s[:m[0]]), "son") {
+			ok = false
+		}
+		if !ok {
+			pos = m[4] + 1
+			for pos < len(s) && s[pos] != ' ' {
+				pos++
+			}
+			continue
+		}
+		out = append(out, clockRange{at: m[0], end: m[1], h1: h1, m1: m1, h2: h2, m2: m2})
+		pos = next
+		if m[1] > pos {
+			pos = m[1]
+		}
+	}
+	return out
+}
+
+// clockFillers — saat çiftinin yanında anlam taşımayan sözcükler.
+var clockFillers = setOf("peki", "ya", "e", "ee", "bir", "de", "da", "saat", "arası", "arasi", "arasında", "arasinda", "nasıl", "nasil", "nasıldı", "nasildi", "nasılmış",
+	"ne", "oldu", "olmuş", "olmus", "durum", "durumu", "ise", "sadece", "yalnız", "sadece", "için", "ile", "o", "bu", "aralık", "aralığı", "aralığında",
+	"dün", "dünkü", "bugün", "sabah", "akşam", "aksam", "öğleden", "sonra", "önce", "gece", "geçen", "son", "dakika", "gün", "hafta", "yarım", "iki", "üç",
+	"beri", "den", "dan", "ten", "tan", "te", "ta", "şimdi", "şu", "an", "anda", "içinde", "a", "i", "ı", "u", "ü", "ye", "ya", "yi", "mi", "mı", "aynı", "bakar", "mısın", "bak", "bakarsan", "göster")
+
+// windowOnlyAsk — SAF: soru yalnız bir zaman söylüyor ("peki 16 17 arası?",
+// "dün 10-11 nasıldı"); konu konuşmanınkidir.
+func windowOnlyAsk(q string) bool {
+	s := clockText(normalizeGuidedMsg(q))
+	_, s = clockDays(s, time.Now(), time.UTC)
+	n := 0
+	for _, t := range strings.FieldsFunc(s, func(r rune) bool { return strings.ContainsRune(" .,:;?!-–—", r) }) {
+		if _, err := strconv.Atoi(t); err != nil && !clockFillers[t] {
+			return false
+		}
+		n++
+	}
+	return n > 0
+}
+
+func clockNumber(t string) (float64, bool) {
+	switch t {
+	case "yarım", "yarim":
+		return 0.5, true
+	case "çeyrek", "ceyrek":
+		return 0.25, true
+	}
+	if n, ok := trNumberWords[t]; ok {
+		return float64(n), true
+	}
+	n, err := strconv.Atoi(t)
+	return float64(n), err == nil && n > 0
+}
+
+var clockUnits = map[string]time.Duration{"dakika": time.Minute, "dk": time.Minute, "saat": time.Hour, "gün": 24 * time.Hour, "gun": 24 * time.Hour, "hafta": 7 * 24 * time.Hour, "ay": 30 * 24 * time.Hour}
+
+// clockLabel — "01/01 cuma 18:00–20:00": gün adı cevapta günü karıştırmaz.
+func clockLabel(from, to time.Time, loc *time.Location) string {
+	f, t := from.In(loc), to.In(loc)
+	day := func(x time.Time) string { return x.Format("02/01") + " " + trWeekdayName(x.Weekday()) }
+	if t.Sub(f) == 24*time.Hour && f.Hour() == 0 && f.Minute() == 0 {
+		return f.Format("02/01/2006") + " " + trWeekdayName(f.Weekday()) + " (tüm gün)"
+	}
+	if f.YearDay() == t.YearDay() && f.Year() == t.Year() || t.Equal(dayStart(f, loc).AddDate(0, 0, 1)) {
+		return day(f) + " " + f.Format("15:04") + "–" + t.Format("15:04")
+	}
+	return day(f) + " " + f.Format("15:04") + " – " + day(t) + " " + t.Format("15:04")
+}
+
+// resolveTurnClock — SAF. prev: konuşmanın penceresi (günü buradan gelir);
+// follow: önceki tur var; pinned: geçerli pencere geçmişte bitiyor.
+func resolveTurnClock(norm string, prev ChatContext, follow, pinned bool, now time.Time, loc *time.Location) turnClock {
+	if loc == nil {
+		loc = time.UTC
+	}
+	s := clockText(norm)
+	days, bare := clockDays(s, now, loc)
+	part := clockPartOf(bare)
+	today := dayStart(now, loc)
+	thisPart := strings.Contains(s, "bu akşam") || strings.Contains(s, "bu sabah") || strings.Contains(s, "bu aksam")
+	prevDay := time.Time{}
+	if follow && prev.WinToMs > 0 && prev.RangeExplicit && prev.RangeS > 0 {
+		prevDay = dayStart(time.UnixMilli(prev.WinToMs).Add(-time.Duration(prev.RangeS)*time.Second), loc)
+	}
+	compare := regexpCompareWord.MatchString(" " + strings.TrimSpace(bare))
+
+	// build — gün + saat → pencere. future: açıkça yazılan gün henüz gelmedi.
+	build := func(at, h1, m1, h2, m2 int) (from, to time.Time, future bool) {
+		base, explicit, isToday := prevDay, false, thisPart
+		if thisPart {
+			base, explicit = today, true
+		}
+		for i, d := range days { // saatten önceki son gün; yoksa ilk anma
+			if i == 0 || d.at <= at {
+				base, explicit, isToday = d.day, true, d.today
+			}
+		}
+		if base.IsZero() {
+			base = today
+			if part == "gece" { // içinde bulunulan ya da son gece
+				base = today.AddDate(0, 0, -1)
+			}
+		} else if part == "gece" && isToday {
+			base = base.AddDate(0, 0, -1)
+		}
+		a, b := clockTo24(h1, part), clockTo24(h2, part)
+		if b*60+m2 <= a*60+m1 {
+			if h2+24 > a && h2 < 12 {
+				b = h2 + 24
+			} else {
+				b += 24
+			}
+		}
+		from = time.Date(base.Year(), base.Month(), base.Day(), a, m1, 0, 0, loc)
+		to = time.Date(base.Year(), base.Month(), base.Day(), b, m2, 0, 0, loc)
+		if from.After(now.Add(-time.Minute)) {
+			if explicit && part != "gece" {
+				return from, to, true
+			}
+			from, to = from.AddDate(0, 0, -1), to.AddDate(0, 0, -1)
+		}
+		return from, to, false
+	}
+	rest := func(a, b int) string {
+		r := blankSpan(bare, a, b)
+		for _, d := range days { // kıyas tabanı olan gün geri konur
+			if d.at > b {
+				r = r[:d.at] + s[d.at:d.end] + r[d.end:]
+			}
+		}
+		return strings.Join(strings.Fields(r), " ")
+	}
+	win := func(from, to time.Time, relative bool, label string) stateWindow {
+		if to.After(now) {
+			to = now
+		}
+		if label == "" {
+			label = clockLabel(from, to, loc)
+		}
+		w, _ := windowFrom(from, to, now, label, relative)
+		return w
+	}
+	notYet := func(from, to time.Time) turnClock {
+		c := turnClock{Future: clockLabel(from, to, loc)}
+		if bf, bt := from.AddDate(0, 0, -1), to.AddDate(0, 0, -1); bf.Before(now) {
+			c.Back = win(bf, bt, false, "")
+		}
+		return c
+	}
+	pair := func(f1, t1, f2, t2 time.Time) turnClock {
+		if f2.Before(f1) { // kıyasta yeni pencere ikincidir
+			f1, f2, t2 = f2, f1, t1
+		}
+		base := compareShiftBase(f2.Sub(f1))
+		if base == "" {
+			return turnClock{}
+		}
+		return turnClock{Win: win(f2, t2, false, ""), Set: true, Base: base}
+	}
+
+	pairOnly := follow && prev.RangeExplicit && onlyClockPair(bare)
+	rs := clockRanges(bare, len(days) > 0 || part != "", pairOnly)
+	switch {
+	case len(rs) == 2:
+		f1, t1, fu1 := build(rs[0].at, rs[0].h1, rs[0].m1, rs[0].h2, rs[0].m2)
+		f2, t2, fu2 := build(rs[1].at, rs[1].h1, rs[1].m1, rs[1].h2, rs[1].m2)
+		if fu1 {
+			return notYet(f1, t1)
+		}
+		if fu2 {
+			return notYet(f2, t2)
+		}
+		if len(days) == 0 && prevDay.IsZero() && dayStart(f1, loc) != dayStart(f2, loc) { // biri düne kaydıysa ikisi de dündür
+			if f1.After(f2) {
+				f1, t1 = f1.AddDate(0, 0, -1), t1.AddDate(0, 0, -1)
+			} else {
+				f2, t2 = f2.AddDate(0, 0, -1), t2.AddDate(0, 0, -1)
+			}
+		}
+		if c := pair(f1, t1, f2, t2); c.Set {
+			return c
+		}
+	case len(rs) == 1 && len(days) == 2 && days[1].at > rs[0].at && compare && days[0].at < rs[0].at:
+		// "dün 15-16 ile bugün" — ikinci gün aynı saatler
+		f1, t1, _ := build(rs[0].at, rs[0].h1, rs[0].m1, rs[0].h2, rs[0].m2)
+		f2, t2, fu := build(days[1].at, rs[0].h1, rs[0].m1, rs[0].h2, rs[0].m2)
+		if fu {
+			return notYet(f2, t2)
+		}
+		if c := pair(f1, t1, f2, t2); c.Set {
+			return c
+		}
+	}
+	if compare && (len(rs) == 0 || len(rs) == 1 && !strings.Contains(bare[rs[0].at:rs[0].end], "ara")) {
+		if m := clockPairRe.FindStringSubmatchIndex(bare); m != nil {
+			h1, m1, ok1 := clockHM(bare, m, 2)
+			h2, m2, ok2 := clockHM(bare, m, 6)
+			if ok1 && ok2 && (h1 != h2 || m1 != m2) && !clockUnitRe.MatchString(bare[m[7]:]) {
+				f1, t1, fu1 := build(m[2], h1, m1, h1+1, m1)
+				f2, t2, fu2 := build(m[6], h2, m2, h2+1, m2)
+				if fu1 {
+					return notYet(f1, t1)
+				}
+				if fu2 {
+					return notYet(f2, t2)
+				}
+				if len(days) == 0 && dayStart(f1, loc) != dayStart(f2, loc) {
+					if f1.After(f2) {
+						f1, t1 = f1.AddDate(0, 0, -1), t1.AddDate(0, 0, -1)
+					} else {
+						f2, t2 = f2.AddDate(0, 0, -1), t2.AddDate(0, 0, -1)
+					}
+				}
+				if c := pair(f1, t1, f2, t2); c.Set {
+					return c
+				}
+			}
+		}
+	}
+	if len(rs) >= 1 {
+		r := rs[0]
+		from, to, fu := build(r.at, r.h1, r.m1, r.h2, r.m2)
+		if fu {
+			return notYet(from, to)
+		}
+		return turnClock{Win: win(from, to, false, ""), Set: true, Rest: rest(r.at, r.end)}
+	}
+	if m := clockSinceRe.FindStringSubmatchIndex(bare); m != nil {
+		if h, mi, ok := clockHM(bare, m, 4); ok {
+			from, _, fu := build(m[4], h, mi, h+1, mi)
+			if fu {
+				return notYet(from, from.Add(time.Hour))
+			}
+			if strings.HasPrefix(bare[m[8]:m[9]], "sonra") && dayStart(from, loc).Before(today) && len(days) > 0 {
+				return turnClock{Win: win(from, dayStart(from, loc).AddDate(0, 0, 1), false, ""), Set: true, Rest: rest(m[0], m[1])}
+			}
+			return turnClock{Win: win(from, now, true, clockSinceLabel(from, loc)), Set: true, Rest: rest(m[0], m[1])}
+		}
+	}
+	if from, ok := clockWordSince(s, now, loc); ok {
+		return turnClock{Win: win(from, now, true, clockSinceLabel(from, loc)), Set: true}
+	}
+	if m := clockSingleRe.FindStringSubmatchIndex(bare); m != nil && (m[2] >= 0 || m[8] >= 0) {
+		h, mi, ok := clockHM(bare, m, 4)
+		before := strings.TrimSpace(bare[:m[0]])
+		if ok && (m[2] >= 0 || m[6] >= 0 && bare[m[5]] == ':' || len(days) > 0 || part != "") &&
+			!strings.HasSuffix(before, "son") && !clockUnitRe.MatchString(bare[m[1]:]) {
+			from, to, fu := build(m[4], h, mi, h+1, mi)
+			if fu {
+				return notYet(from, to)
+			}
+			from, to = from.Add(-30*time.Minute), to.Add(-30*time.Minute) // o saatin etrafı
+			return turnClock{Win: win(from, to, false, ""), Set: true, Rest: rest(m[0], m[1])}
+		}
+	}
+	if m := clockAgoRe.FindStringSubmatch(s); m != nil && !compareAgoRe.MatchString(s) && !strings.Contains(s, "deploy") && !strings.Contains(s, "sürüm") {
+		if w, ok := clockAgoWindow(m, now, loc); ok {
+			return turnClock{Win: w, Set: true}
+		}
+	}
+	for _, re := range []*regexp.Regexp{clockLastRe, clockForRe} {
+		if m := re.FindStringSubmatch(s); m != nil {
+			if n, ok := clockNumber(m[1]); ok {
+				rs := int64(n * clockUnits[m[2]].Seconds())
+				return turnClock{Win: stateWindow{RangeS: rs, Label: fmtRangeTR(rs)}, Set: true}
+			}
+		}
+	}
+	if part == "akşamüstü" {
+		from, to, fu := build(len(s), 16, 0, 19, 0)
+		if clockTo24(16, part) == 16 && !fu {
+			return turnClock{Win: win(from, to, false, ""), Set: true}
+		}
+	}
+	if len(days) > 0 && part == "" { // ekli tarih ("20 kasımda"); göreli günler eski yolda
+		dated := clockDateRe.MatchString(s) || clockYearRe.MatchString(s) || absDateSlashRe.MatchString(s) || absDateISORe.MatchString(s)
+		switch {
+		case !dated:
+		case len(days) == 2 && compare:
+			if c := pair(days[0].day, days[0].day.AddDate(0, 0, 1), days[1].day, days[1].day.AddDate(0, 0, 1)); c.Set {
+				return c
+			}
+		case days[0].day.After(now):
+			return turnClock{Future: days[0].day.Format("02/01/2006")}
+		default:
+			d := days[0].day
+			return turnClock{Win: win(d, d.AddDate(0, 0, 1), false, ""), Set: true, Rest: rest(0, 0)}
+		}
+	}
+	if pinned && len(days) == 0 && part == "" && clockNowRe.MatchString(s) && !clockAdviceRe.MatchString(s) && !guidedRangeRe.MatchString(s) {
+		return turnClock{Win: stateWindow{RangeS: 3600, Label: fmtRangeTR(3600)}, Set: true}
+	}
+	return turnClock{}
+}
+
+func clockSinceLabel(from time.Time, loc *time.Location) string {
+	f := from.In(loc)
+	return f.Format("02/01") + " " + trWeekdayName(f.Weekday()) + " " + f.Format("15:04") + " – şimdi"
+}
+
+// onlyClockPair — SAF: metin yalnız iki saat ve dolgu sözcüğü.
+func onlyClockPair(s string) bool {
+	n := 0
+	for _, t := range strings.FieldsFunc(s, func(r rune) bool { return strings.ContainsRune(" ,;?!-–—", r) }) {
+		if t[0] >= '0' && t[0] <= '9' {
+			n++
+		} else if !clockFillers[t] || clockUnits[t] != 0 && t != "saat" {
+			return false
+		}
+	}
+	return n == 2
+}
+
+// clockWordSince — SAF: "sabahtan beri", "dünden beri", "cumadan bu yana".
+func clockWordSince(s string, now time.Time, loc *time.Location) (time.Time, bool) {
+	toks := strings.Fields(strings.NewReplacer("?", " ", ".", " ", ",", " ").Replace(s))
+	today := dayStart(now, loc)
+	for i := 1; i < len(toks); i++ {
+		if !(toks[i] == "beri" || toks[i] == "itibaren" || toks[i] == "bu" && i+1 < len(toks) && toks[i+1] == "yana") {
+			continue
+		}
+		w := toks[i-1]
+		if (w == "dan" || w == "den" || w == "tan" || w == "ten") && i > 1 {
+			w = toks[i-2] + w
+		}
+		var from time.Time
+		switch {
+		case strings.HasPrefix(w, "dün"):
+			from = today.AddDate(0, 0, -1)
+		case strings.HasPrefix(w, "bugün"), strings.HasPrefix(w, "yarısın"):
+			from = today
+		case strings.HasPrefix(w, "sabah"):
+			from = today.Add(6 * time.Hour)
+		case strings.HasPrefix(w, "öğle"):
+			from = today.Add(12 * time.Hour)
+		case strings.HasPrefix(w, "akşam"), strings.HasPrefix(w, "aksam"):
+			from = today.Add(18 * time.Hour)
+		default:
+			wd, ok := weekdayOf(w)
+			if !ok {
+				return time.Time{}, false
+			}
+			from = today.AddDate(0, 0, -((int(today.Weekday()) - int(wd) + 7) % 7))
+		}
+		if i > 1 && (toks[i-2] == "dün") && !strings.HasPrefix(w, "dün") || !from.Before(now) {
+			from = from.AddDate(0, 0, -1)
+		}
+		return from, true
+	}
+	return time.Time{}, false
+}
+
+// clockAgoWindow — SAF: "2 saat önce" → o anın etrafı; "3-4 saat önce" → aradaki
+// pencere; gün ve üstü → o günün tamamı.
+func clockAgoWindow(m []string, now time.Time, loc *time.Location) (stateWindow, bool) {
+	n, ok := clockNumber(m[2])
+	unit := clockUnits[m[3]]
+	if !ok || unit == 0 {
+		return stateWindow{}, false
+	}
+	far := n
+	if m[1] != "" {
+		if f, ok := clockNumber(m[1]); ok {
+			n, far = min(n, f), max(n, f)
+		}
+	}
+	var from, to time.Time
+	if unit == 24*time.Hour && far == n && n <= 31 {
+		return stateWindow{}, false // relativeDayWindow (gün dilimiyle birlikte)
+	}
+	if unit >= 24*time.Hour {
+		day := func(x float64) time.Time {
+			return dayStart(now, loc).AddDate(0, 0, -int(x*unit.Hours()/24))
+		}
+		from, to = day(far), day(n).AddDate(0, 0, 1)
+	} else {
+		pad := 30 * time.Minute
+		if unit == time.Minute {
+			pad = 15 * time.Minute
+		}
+		from, to = now.Add(-time.Duration(far*float64(unit))), now.Add(-time.Duration(n*float64(unit)))
+		if far == n {
+			from, to = from.Add(-pad), to.Add(pad)
+		}
+	}
+	if to.After(now) {
+		to = now
+	}
+	return windowFrom(from, to, now, clockLabel(from, to, loc), false)
+}

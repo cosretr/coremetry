@@ -66,6 +66,9 @@ type ChatScreenContext struct {
 	// modele bu dilimde ve dilim adıyla, çipe yerel saatle yazılır. nil =
 	// kurulumun gösterim dilimi (COREMETRY_TZ).
 	Loc *time.Location
+	// Clock — 2027-01-02 (v2): geçmiş pencere başı ve sonuyla yazılır. "son 1
+	// saat" + yalnız bitiş saati, modele hangi saatlere bakıldığını söylemiyordu.
+	Clock bool
 }
 
 // Empty — ilan edilecek hiçbir şey yok mu.
@@ -114,12 +117,18 @@ func screenContextPreambleTR(c ChatScreenContext) string {
 	if e := strings.TrimSpace(c.Env); e != "" {
 		fmt.Fprintf(&b, "- ortam: %s\n", e)
 	}
-	if c.RangeS > 0 {
+	clock := c.Clock && c.Anchored && c.RangeS > 0
+	if clock {
+		loc := chatLocOr(c.Loc)
+		fmt.Fprintf(&b, "- pencere: %s (%s), geçmişte. Sunucu her aracı bu pencereyle çağırır; cevapta bu saatleri yaz, \"şu an\" deme.\n",
+			clockLabel(c.AnchorTo.Add(-time.Duration(c.RangeS)*time.Second), c.AnchorTo, loc), loc.String())
+	}
+	if c.RangeS > 0 && !clock {
 		// ⚠ Prompt'taki "aksini söylemedikçe 1800" kuralını EZER (küçük model
 		// çelişkide ilk gördüğünü izler).
 		fmt.Fprintf(&b, "- zaman aralığı: %s (range_s=%d; 1800 YERİNE bu)\n", fmtRangeTR(c.RangeS), c.RangeS)
 	}
-	if c.Anchored {
+	if c.Anchored && !clock {
 		// ⚠ v0.10.33 — MUTLAK PENCERE: cevap "şimdi"yi değil o pencereyi anlatır.
 		// v0.10.2550 — saat kullanıcının diliminde, dilim adı açık (önceden UTC).
 		loc := chatLocOr(c.Loc)

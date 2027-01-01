@@ -271,6 +271,9 @@ const offerKindWindow = "window"
 // offerCueExtRe — öneri dili; offerCueRe + soru biçimli fiiller.
 var offerCueExtRe = regexp.MustCompile(`(?i)(istersen|isterseniz|ister misin|ister misiniz|bakayım mı|bakalım mı|bakabilirim|bakabiliriz|sonraki adım|bir sonraki adım|bakmamı ister|genişleteyim mi|açayım mı|göstereyim mi|getireyim mi|inceleyeyim mi|kontrol edeyim mi|karşılaştırayım mı)`)
 
+// offerAdviceRe — işi kullanıcıya bırakan cümle.
+var offerAdviceRe = regexp.MustCompile(`(bakabilirsin|bakabilirsiniz|inceleyebilirsin|inceleyebilirsiniz|edebilirsin|edebilirsiniz|görebilirsin|görebilirsiniz|açabilirsin|açabilirsiniz)`)
+
 // offerSentenceStopRe — cümle / yan cümle sınırı (ondalık "2.840" bölmez).
 var offerSentenceStopRe = regexp.MustCompile(`[.!?…;:](?:\s|$)|\n`)
 
@@ -337,11 +340,17 @@ func detectOfferExt(answer, service string, now time.Time) *chatOffer {
 	for _, m := range offerSentenceStopRe.FindAllStringIndex(t[:loc[0]], -1) {
 		start = m[1]
 	}
-	end := len(t)
-	if m := offerSentenceStopRe.FindStringIndex(t[loc[1]:]); m != nil {
-		end = loc[1] + m[1]
+	end, from := len(t), loc[1]
+	if from < len(t) && t[from] == ':' { // "Sonraki adım: …" cümlenin başıdır
+		from++
 	}
-	kinds := offerKindsIn(t[loc[0]:])
+	if m := offerSentenceStopRe.FindStringIndex(t[from:]); m != nil {
+		end = from + m[1]
+	}
+	if offerAdviceRe.MatchString(t[start:end]) {
+		return nil // "trace'lerden bakabilirsin" tavsiyedir, öneri değil
+	}
+	kinds := offerKindsIn(t[loc[0]:end])
 	if len(kinds) == 0 {
 		kinds = offerKindsIn(t[start:loc[0]])
 	}

@@ -113,7 +113,7 @@ func TestNoToolFollowUpIsReread(t *testing.T) {
 		name      string
 		obeys     bool
 		wantTools int
-	}{{"araç çağırır", true, 2}, {"yine araçsız: sunucu okur", false, 2}} {
+	}{{"araç çağırır", true, 3}, {"yine araçsız: sunucu okur", false, 3}} { // ilk turun penceresini sunucu okur (2027-01-02)
 		t.Run(c.name, func(t *testing.T) {
 			setLoopFirst(t, chstore.CosreLoopFirstAll)
 			setVerification(t, chstore.CosreVerifyEnforce)
