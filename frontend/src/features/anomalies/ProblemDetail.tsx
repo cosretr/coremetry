@@ -35,7 +35,7 @@ import { occBars, occMarks, occRawStep, occSpanText, occSummary } from './occBar
 import { StackTrace } from '@/components/StackTrace'; // v0.10.735
 import { useStackFrameLinks } from '@/lib/queries'; // v0.10.735
 import { useAlertRuleSeries } from '@/lib/queries'; // v0.10.1091
-import { useProblemEvents, useProblemGraph, useProblemLogTemplates, useProblemSourceEvent } from '@/lib/queries/problems';
+import { useProblemEvents, useProblemGraph, useProblemInsight, useProblemLogTemplates, useProblemSourceEvent } from '@/lib/queries/problems';
 import { representativeStack, frameLinksRef } from './stackSource'; // v0.10.1048
 import { ExternalEvidencePanel } from './ExternalEvidencePanel';
 import { ProblemInsightStrip } from './ProblemInsightStrip'; // v0.10.562
@@ -1098,8 +1098,10 @@ function ProblemUnread({ problem }: { problem: Problem }) {
   const templatesQ = useProblemLogTemplates(problem.id, { startedAt: problem.startedAt, open: isProblemLive(problem) });
   const sourceQ = useProblemSourceEvent(problem.id, (problem.ruleId ?? '').startsWith(PROMOTED_ANOMALY_RULE_PREFIX));
   const ownersQ = useServicesMetadata();
+  const insightQ = useProblemInsight(problem.id); // ProblemInsightStrip ile aynı sorgu
   const note = unreadParts([[tl('pev.title', lang), eventsQ], [tl('pg.title', lang), graphQ], [tl('pnt.title', lang), templatesQ],
-    [tl('pd.unread.source', lang), sourceQ], [tl('pd.unread.teams', lang), ownersQ]], lang);
+    [tl('pd.unread.source', lang), sourceQ], [tl('pd.unread.teams', lang), ownersQ],
+    [tl('ui.m.problemInsight', lang), insightQ]], lang);
   return note && <QueryErrorInline {...note} />;
 }
 

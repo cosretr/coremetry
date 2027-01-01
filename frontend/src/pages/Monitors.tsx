@@ -185,7 +185,8 @@ function MonitorCard({ m, isAdmin, deleting, onEdit, onDelete, onTimeline, showT
         <span style={{ color: 'var(--text3)', fontSize: 11 }} title={uiT('ui.m.lastChecked', { a: lastChecked })}>
           {uiT('ui.m.everyT', { a: fmtMs(m.intervalSec * 1000) })}
         </span>
-        <span className={`status-pill status-pill-${cls}`}>{status === 'unknown' ? (m.statsFailed ? uiT('unread.value') : uiT('ui.m.pending')) : stateText(status, true)}</span>
+        <span className={`status-pill status-pill-${cls}`}>{status === 'unknown' && m.statsFailed ? uiT('unread.value')
+          : <>{status === 'unknown' ? uiT('ui.m.pending') : stateText(status, true)}</>}</span>
         <Button variant="secondary" size="sm" onClick={onTimeline}>
           {showTimeline ? '▲' : uiT('ui.m.history')}
         </Button>
