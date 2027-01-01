@@ -20,6 +20,8 @@ const api = vi.hoisted(() => ({
   aiEvalsetStartRun: vi.fn(async (..._a: unknown[]) => ({})),
   aiEvalsetCancelRun: vi.fn(async (..._a: unknown[]) => ({ ok: true })),
   cosreRules: vi.fn(async (..._a: unknown[]) => ({ rules: [], rev: 0, limits: { maxRules: 200, maxPerScope: 20, minText: 8, maxText: 200 } })),
+  // Kurallar sekmesindeki TeamPicker 180 ms sonra arar; yüklü makinede test bitmeden tetiklenir.
+  copilotScopeNames: vi.fn(async (..._a: unknown[]) => ({ names: [], services: [] })),
   aiToolsets: vi.fn(async (..._a: unknown[]) => ({ toolsets: [], disabled: [], rev: 0 })), // v0.10.1434
 }));
 vi.mock('@/lib/api', () => ({ api }));
