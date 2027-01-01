@@ -86,7 +86,7 @@ func (s *Store) EnforceRetention(ctx context.Context) error {
 		if days <= 0 {
 			continue // retention disabled / unconfigured
 		}
-		if err := s.dropOldPartitions(ctx, t.tableName, days); err != nil {
+		if err := s.dropOldPartitions(ctx, t.tableName, days, t.settingsKey == "retention.spans"); err != nil {
 			log.Printf("[retention] %s: %v", t.tableName, err)
 			continue
 		}
@@ -106,8 +106,8 @@ func (s *Store) EnforceRetention(ctx context.Context) error {
 //  2. Partition DEĞERİ (`2026-08-16`) tırnaksız gömülüyordu → code 62.
 //
 // Şimdi MV yoluyla aynı parçalar: depo adı, bütün replikalar, DROP PARTITION ID.
-// execDDL kullanılmaz (adaptDDL adı yeniden yazardı; ad burada zaten çözülmüş).
-func (s *Store) dropOldPartitions(ctx context.Context, table string, days int) error {
+// anySize: 50 GB sınırı aşılır (dropExpiredSQL). execDDL kullanılmaz (adaptDDL adı yeniden yazardı; ad burada zaten çözülmüş).
+func (s *Store) dropOldPartitions(ctx context.Context, table string, days int, anySize bool) error {
 	storage, err := s.resolvedStorageName(ctx, table)
 	if err != nil {
 		return err // şekli okunamayan tabloda silme yapılmaz
@@ -118,7 +118,7 @@ func (s *Store) dropOldPartitions(ctx context.Context, table string, days int) e
 	}
 	dropped, rowsTotal, bytesTotal := 0, uint64(0), uint64(0)
 	for _, p := range parts {
-		if err := s.conn.Exec(ctx, mvDropPartitionSQL(storage, p.id, s.onCluster())); err != nil {
+		if err := s.conn.Exec(ctx, dropExpiredSQL(storage, p.id, s.onCluster(), anySize)); err != nil {
 			log.Printf("[retention] DROP PARTITION %s/%s: %v%s", storage, p.id, err, dropLimitHint(err))
 			continue
 		}
@@ -135,14 +135,25 @@ func (s *Store) dropOldPartitions(ctx context.Context, table string, days int) e
 }
 
 // dropLimitHint — SAF. ClickHouse tek seferde max_partition_size_to_drop'tan
-// (varsayılan 50 GB) büyük partition'ı düşürmez. Bu koruma bilerek aşılmaz:
-// veri satır TTL'iyle, merge sırasında silinir.
+// (varsayılan 50 GB) büyük partition'ı düşürmez. Trace verisi dışındaki
+// tablolarda bu koruma aşılmaz: veri satır TTL'iyle, merge sırasında silinir.
 func dropLimitHint(err error) string {
 	if err == nil || !strings.Contains(err.Error(), "max_partition_size_to_drop") &&
 		!strings.Contains(err.Error(), "TABLE_SIZE_EXCEEDS_MAX_DROP_SIZE_LIMIT") {
 		return ""
 	}
 	return " (partition is larger than ClickHouse max_partition_size_to_drop; it will go with the table TTL instead)"
+}
+
+// dropExpiredSQL — SAF. anySize: süresi dolmuş gün boyutuna bakılmadan silinir
+// (operatör onayı 2027-01-01: saklama 31 → 21 güne indi, 65–168 GiB'lık günler
+// sınır yüzünden kaldı, disk boşalmadı). Yalnız retention.spans'i izleyen depolar.
+func dropExpiredSQL(storage, partitionID, onCluster string, anySize bool) string {
+	stmt := mvDropPartitionSQL(storage, partitionID, onCluster)
+	if anySize {
+		stmt += " SETTINGS max_partition_size_to_drop = 0"
+	}
+	return stmt
 }
 
 // oldPartition — düşürülecek partition; satır/bayt bütün replikaların toplamı.

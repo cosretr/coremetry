@@ -265,6 +265,14 @@ partition ADI da ufuktan eski olmalı (part üst verisi 1970 kalabilir), tablonu
 ClickHouse'un 50 GB partition koruması (`max_partition_size_to_drop`) aşılmaz; o günler TTL ile gider.
 Ders: bir kusur düzelince aynı işi yapan ikinci yol da aranır; "liste boş" sessiz bir arızadır.
 
+### v1.0.56 — saklama 31 → 21 güne indi, disk boşalmadı
+
+Operator-reported. Süresi dolmuş 9 günün `spans_local` partition'ları 65–168 GiB'tı; ClickHouse
+`max_partition_size_to_drop` (50 GB) yüzünden düşürmeyi reddetti (code 359), eski part'lar da yazıldıkları
+andaki 31 günlük TTL'i taşıyordu. Artık `retention.spans`'i izleyen depolarda süresi dolan gün boyutuna
+bakılmadan düşer (operatör onayı). Diğer tablolarda koruma durur.
+Ders: "TTL ile gider" varsayımı, TTL kısaltıldığında eski TTL demektir.
+
 ### v0.10.357 — Traces yatay kaydırma: sığdırma sanal tabloya hiç ulaşmadı
 
 Operator-reported ("bir türlü düzeltemedik"): /traces tablosu yatayda

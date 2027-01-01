@@ -123,3 +123,20 @@ func TestMVRetentionTargets(t *testing.T) {
 		t.Error("backtick temizliği")
 	}
 }
+
+// 2027-01-01 (operatör-raporlu: saklama 21 güne indi, disk boşalmadı) — 50 GB
+// sınırı yalnız retention.spans'i izleyen depolarda aşılır.
+func TestDropExpiredSizeLimit(t *testing.T) {
+	base := "ALTER TABLE `spans_local` ON CLUSTER `c` DROP PARTITION ID '20261202'"
+	if got := dropExpiredSQL("spans_local", "20261202", " ON CLUSTER `c`", true); got != base+" SETTINGS max_partition_size_to_drop = 0" {
+		t.Errorf("trace verisi: %s", got)
+	}
+	if got := dropExpiredSQL("spans_local", "20261202", " ON CLUSTER `c`", false); got != base {
+		t.Errorf("diğer: %s", got)
+	}
+	for _, m := range mvRetentionTargets(21) {
+		if m.anySize != (m.days == 22) {
+			t.Errorf("%s: %d gün, anySize=%v", m.mv, m.days, m.anySize)
+		}
+	}
+}

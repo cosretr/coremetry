@@ -14,8 +14,7 @@ import { uiT } from '@/lib/i18n';
 // metrics / profiles / server logs / k8s events) takes a number + unit (hours / days). Save calls
 // PUT /api/settings/retention which runs ALTER TABLE ... MODIFY TTL on
 // the underlying ClickHouse tables. Süresi dolan günleri saatlik
-// temizlik düşürür (retention_enforce.go); ClickHouse'un partition boyut
-// sınırını aşan gün, yazıldığı andaki eski TTL tarihine kadar kalır.
+// temizlik düşürür (retention_enforce.go).
 //
 // Faz 2 dilim 1 R8 — shadcn Input/NativeSelect/Label + Button, inline stil
 // yerine Tailwind utility. Satır düzeni (etiket solda, sayı + birim yan
@@ -64,7 +63,7 @@ export function RetentionTab() {
         serverLogs: encode(serverLogs),
         k8sEvents: encode(k8sEvents),
       });
-      setMsg({ kind: 'ok', text: 'Saved. Expired days are removed within about an hour. If you shortened the period, very large days can stay until their old expiry date.' });
+      setMsg({ kind: 'ok', text: 'Saved. Expired days are removed within about an hour.' });
     } catch (err) {
       setMsg({ kind: 'err', text: humanize(err) });
     } finally {

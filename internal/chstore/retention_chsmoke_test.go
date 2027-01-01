@@ -24,7 +24,7 @@ func TestCHSmokeRetentionDrop(t *testing.T) {
 		}
 	}
 	t.Cleanup(func() { _ = st.conn.Exec(ctx, "DROP TABLE IF EXISTS "+tbl) })
-	if err := st.dropOldPartitions(ctx, tbl, 30); err != nil {
+	if err := st.dropOldPartitions(ctx, tbl, 30, false); err != nil {
 		t.Fatal(err)
 	}
 	var left []uint64

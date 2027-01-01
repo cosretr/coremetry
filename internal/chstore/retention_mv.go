@@ -34,6 +34,8 @@ import (
 type mvRetentionTarget struct {
 	mv   string
 	days int
+	// anySize — retention.spans'i izleyen depo: 50 GB sınırı aşılır (dropExpiredSQL).
+	anySize bool
 }
 
 // mvRetentionTargets — SAF; testli. spansDays ≤ 0 → trace ve outbound MV'leri
@@ -41,21 +43,21 @@ type mvRetentionTarget struct {
 // outbound_summary_10s ve db_statement_summary_10s sabit.
 func mvRetentionTargets(spansDays int) []mvRetentionTarget {
 	out := []mvRetentionTarget{
-		{"spanmetrics_1s", 1},
-		{"spanmetrics_10s", 2},
+		{"spanmetrics_1s", 1, false},
+		{"spanmetrics_10s", 2, false},
 		// v0.10.2672 — db_summary_10s: satır TTL'i sabit 2 gün (spanmetrics_10s
 		// emsali); günlük partition merge-tabanlı TTL'i beklemeden düşer.
-		{dbTrendTable10s, 2},
+		{dbTrendTable10s, 2, false},
 		// v0.10.2673 — outbound_summary_10s: aynı sabit 2 gün (host düzeyi ikiz).
-		{outboundTable10s, 2},
+		{outboundTable10s, 2, false},
 		// 2026-12-28 — db_statement_summary_10s: aynı sabit 2 gün.
-		{dbStmtTrendTable10s, 2},
+		{dbStmtTrendTable10s, 2, false},
 	}
 	if spansDays > 0 {
 		out = append(out,
-			mvRetentionTarget{"trace_summary_5m", spansDays + 1},
-			mvRetentionTarget{"trace_service_index_5m", spansDays + 1},
-			mvRetentionTarget{traceIDTsMV, spansDays + 1},
+			mvRetentionTarget{"trace_summary_5m", spansDays + 1, true},
+			mvRetentionTarget{"trace_service_index_5m", spansDays + 1, true},
+			mvRetentionTarget{traceIDTsMV, spansDays + 1, true},
 		)
 		// v0.10.2670 (External audit Dilim 2b, operatör kararı 2026-12-20) —
 		// outbound_summary_5m/1m: yüksek hacimli span MV'leri, satır TTL'i
@@ -63,7 +65,7 @@ func mvRetentionTargets(spansDays int) []mvRetentionTarget {
 		// merge-tabanlı TTL'i beklemeden spans + 1 gün eski günlük partition
 		// düşer.
 		for _, mv := range outboundRetentionMVs {
-			out = append(out, mvRetentionTarget{mv, spansDays + 1})
+			out = append(out, mvRetentionTarget{mv, spansDays + 1, true})
 		}
 	}
 	return out
@@ -105,7 +107,7 @@ func (s *Store) enforceMVRetention(ctx context.Context, spansDays int) {
 				continue
 			}
 			for _, p := range parts {
-				stmt := mvDropPartitionSQL(inner, p.id, s.onCluster())
+				stmt := dropExpiredSQL(inner, p.id, s.onCluster(), t.anySize)
 				if err := s.conn.Exec(ctx, stmt); err != nil {
 					// Ayrışmış uuid'de sahibi olmayan host code 60 verir — beklenen.
 					log.Printf("[retention] %s DROP PARTITION %s: %v%s", t.mv, p.id, err, dropLimitHint(err))

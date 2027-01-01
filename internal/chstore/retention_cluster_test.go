@@ -98,7 +98,7 @@ func TestDropOldPartitionsReachesTheStoredTable(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := &retentionConn{engine: tc.engine, parts: [][]any{{old, uint64(5), uint64(9)}}}
-			if err := retentionStore(c, tc.cluster).dropOldPartitions(context.Background(), "spans", 30); err != nil {
+			if err := retentionStore(c, tc.cluster).dropOldPartitions(context.Background(), "spans", 30, false); err != nil {
 				t.Fatal(err)
 			}
 			if len(c.partSQL) != 1 || !strings.Contains(c.partSQL[0], tc.src) || c.partArgs[0][0] != "apm" || c.partArgs[0][1] != tc.table {
@@ -115,7 +115,7 @@ func TestDropOldPartitionsKeepsOnDoubt(t *testing.T) {
 	t.Run("part üst verisi eski ama adı yeni", func(t *testing.T) {
 		c := &retentionConn{engine: "Distributed", parts: [][]any{
 			{dayID(0), uint64(1), uint64(1)}, {dayID(29), uint64(1), uint64(1)}, {"all", uint64(1), uint64(1)}}}
-		if err := retentionStore(c, "c1").dropOldPartitions(context.Background(), "spans", 30); err != nil {
+		if err := retentionStore(c, "c1").dropOldPartitions(context.Background(), "spans", 30, false); err != nil {
 			t.Fatal(err)
 		}
 		if len(c.exec) != 0 {
@@ -124,7 +124,7 @@ func TestDropOldPartitionsKeepsOnDoubt(t *testing.T) {
 	})
 	t.Run("tablonun şekli okunamadı", func(t *testing.T) {
 		c := &retentionConn{parts: [][]any{{dayID(40), uint64(1), uint64(1)}}}
-		if err := retentionStore(c, "c1").dropOldPartitions(context.Background(), "spans", 30); err == nil || len(c.exec) != 0 {
+		if err := retentionStore(c, "c1").dropOldPartitions(context.Background(), "spans", 30, false); err == nil || len(c.exec) != 0 {
 			t.Fatalf("err=%v exec=%q", err, c.exec)
 		}
 	})
