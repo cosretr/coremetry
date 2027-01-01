@@ -4262,13 +4262,6 @@ export const api = {
       `/api/alert-rules/${encodeURIComponent(p.ruleId)}/series?service=${encodeURIComponent(p.service)}` +
         `&metric=${encodeURIComponent(p.metric)}&from=${p.fromNs}${p.toNs ? `&to=${p.toNs}` : ''}`,
       signal),
-  // v0.10.1489 — kural taslağının önizleme dizisi: değerlendiricinin kaynağı
-  // (VM örneklenmemiş / span) ve taslağın penceresiyle; cevap `source` taşır.
-  alertPreviewSeries: (p: { service: string; metric: string; windowSec: number; fromNs: number; toNs: number }, signal?: AbortSignal) =>
-    get<import('./types').AlertRuleSeries>(
-      `/api/alert-rules/preview-series?service=${encodeURIComponent(p.service)}&metric=${encodeURIComponent(p.metric)}` +
-        `&windowSec=${p.windowSec}&from=${p.fromNs}&to=${p.toNs}`,
-      signal),
   alertBaseline: (params: { service?: string; metric: string; comparator?: string; windowSec?: number }) => {
     const qs = new URLSearchParams();
     if (params.service)    qs.set('service',    params.service);
@@ -4287,21 +4280,15 @@ export const api = {
       source?: import('./types').AlertSourceInfo;
     }>(`/api/alert-rules/baseline?${qs.toString()}`);
   },
-  // vm_metric kuralı: taslağın son 24 saatlik simülasyonu (yazmaz) + son değerlendirme durumu.
-  alertMetricPreview: (rule: Partial<AlertRule>, signal?: AbortSignal) =>
-    request<import('./types').MetricRulePreview>('/api/alert-rules/metric-preview', {
+  // Taslak kuralın son 7 günlük simülasyonu (yazmaz): kararı değerlendiricinin kendi işlevleri verir.
+  alertRuleWeek: (body: string, signal?: AbortSignal) =>
+    request<import('./types').RuleWeekPreview>('/api/alert-rules/week-preview', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(rule),
+      body,
       signal,
     }),
-  alertTracePreview: (rule: Partial<AlertRule>, signal?: AbortSignal) =>
-    request<import('./types').TraceRulePreview>('/api/alert-rules/trace-preview', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(rule),
-      signal,
-    }),
+  alertConditionStatus: () => get<import('./types').ConditionRuleStatuses>('/api/alert-rules/condition-status'),
   alertTraceStatus: () => get<import('./types').TraceRuleStatuses>('/api/alert-rules/trace-status'),
   alertMetricStatus: () => get<import('./types').MetricRuleStatuses>('/api/alert-rules/metric-status'),
   createAlertRule: (rule: Partial<AlertRule>) =>

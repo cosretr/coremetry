@@ -2,7 +2,7 @@
 // SAF çekirdek: taslak, doğrulama, okunur cümle, Traces / Explore süzgecinden
 // taslak ve kuraldan /traces bağlantısı. Sunucu sözleşmesi:
 // internal/chstore/alert_target_trace.go. React yok, istek yok.
-import type { AlertRule, FilterExpr, RuleTarget, SpanMetricSeries, TraceRulePreview } from '@/lib/types';
+import type { AlertRule, FilterExpr, RuleTarget } from '@/lib/types';
 import { duration, durationSec } from '@/lib/format/duration';
 import { localize } from '@/lib/format/number';
 import { t, tf, type Lang } from '@/lib/i18n';
@@ -118,20 +118,6 @@ export function traceRuleAutoName(d: Draft, lang: Lang): string {
   return `${[tg.service, tg.operation].filter(Boolean).join(' · ')}: ${metricText(d, lang)} ${d.comparator ?? '>'} ${thresholdText(d, lang)}`.slice(0, 200);
 }
 
-/** Kaydedilecek kural: ad boşsa otomatik ad; gerisi olduğu gibi. */
-export function traceRuleToSave(d: Draft, lang: Lang): Draft {
-  return { ...d, name: d.name?.trim() ? d.name : traceRuleAutoName(d, lang) };
-}
-
-/** Önizleme isteği: yalnız sonucu değiştiren alanlar (ad yazmak sonucu bayatlatmaz). */
-export function traceRulePreviewBody(d: Draft): Draft {
-  return {
-    metric: d.metric, service: '', comparator: d.comparator, threshold: d.threshold,
-    windowSec: d.windowSec, forSec: d.forSec ?? 0, cooldownSec: d.cooldownSec ?? 0, minSamples: d.minSamples ?? 0,
-    target: d.target,
-  };
-}
-
 /** Hangi istekler: "POST /pay · yalnız hatalı · 1 sn ve üstü · ortam prod · tenant = a". */
 export function traceRuleScope(tg: RuleTarget | undefined, lang: Lang): string[] {
   return [
@@ -162,11 +148,6 @@ const STATUS_CODES = new Set(['sampling', 'too_many', 'timeout', 'error', 'inval
 export function traceRuleStatusText(code: string | undefined, lang: Lang): string {
   if (!code || code === 'ok' || code === 'no_match' || code === 'few_samples') return '';
   return t(`alertsP.t.status.${STATUS_CODES.has(code) ? code : 'error'}`, lang);
-}
-
-export function tracePreviewSeries(p: TraceRulePreview, name: string): SpanMetricSeries[] {
-  const points = p.points.filter(x => x.v !== null).map(x => ({ time: x.t, value: x.v as number }));
-  return points.length > 1 ? [{ groupKey: [name], points }] : [];
 }
 
 /** Kuralın süzgeciyle /traces: aynı giriş kaydını arayan çipler. */

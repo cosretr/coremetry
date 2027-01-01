@@ -1,7 +1,7 @@
 // trSuffix.test.ts — Clusters S4 (v0.10.2169). Sözleşme: ek, sayının son
 // SÖYLENEN sözcüğüne göre seçilir; sabit "'i" yazan cümle "3'i", "6'i" üretir.
 import { describe, it, expect } from 'vitest';
-import { trPoss, trPossGen, trPossLoc } from './trSuffix';
+import { trAccSuffix, trGenSuffix, trPoss, trPossGen, trPossLoc } from './trSuffix';
 
 describe('trPoss — iyelik', () => {
   it.each([
@@ -50,5 +50,16 @@ describe('trPossGen — iyelik + tamlayan', () => {
     [1, "1'inin"], [2, "2'sinin"], [3, "3'ünün"], [6, "6'sının"], [9, "9'unun"], [10, "10'unun"], [40, "40'ının"], [100, "100'ünün"], [2000, "2000'inin"],
   ])('%i → %s', (n, want) => {
     expect(trPossGen(n)).toBe(want);
+  });
+});
+
+describe('belirtme ve tamlayan eki (kural cümlesi)', () => {
+  it.each([
+    [0, 'ı', 'ın'], [1, 'i', 'in'], [2, 'yi', 'nin'], [3, 'ü', 'ün'], [4, 'ü', 'ün'], [5, 'i', 'in'], [6, 'yı', 'nın'], [7, 'yi', 'nin'],
+    [9, 'u', 'un'], [10, 'u', 'un'], [20, 'yi', 'nin'], [40, 'ı', 'ın'], [50, 'yi', 'nin'], [90, 'ı', 'ın'], [100, 'ü', 'ün'], [1000, 'i', 'in'],
+    [2.5, 'i', 'in'], [0.2, 'yi', 'nin'], [1.25, 'i', 'in'], [0.06, 'yı', 'nın'],
+  ])('%s → \'%s / \'%s', (n, acc, gen) => {
+    expect(trAccSuffix(n)).toBe(acc);
+    expect(trGenSuffix(n)).toBe(gen);
   });
 });

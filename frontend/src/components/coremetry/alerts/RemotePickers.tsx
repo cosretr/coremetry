@@ -69,3 +69,13 @@ export function ClusterValuePicker(p: RemoteProps) {
     }} />
   );
 }
+
+/** Kafka istemcisinin etiket değerleri (topic, client_id), VictoriaMetrics'ten; en çok 50 satır. */
+export function KafkaLabelPicker({ labelKey, producer, ...p }: RemoteProps & { labelKey: 'topic' | 'client_id'; producer: boolean }) {
+  return (
+    <Remote {...p} scope={`alert-kafka-${labelKey}:${producer ? 'p' : 'c'}`} run={async q => {
+      const items = (await api.metricLabels(producer ? 'kafka.producer.record_error_rate' : 'kafka.consumer.records_lag_max', labelKey, '24h', q.trim(), 50, 'vm')) ?? [];
+      return { items, total: items.length };
+    }} />
+  );
+}

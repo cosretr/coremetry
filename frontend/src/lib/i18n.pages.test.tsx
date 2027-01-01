@@ -15,7 +15,7 @@ afterEach(() => { act(() => { root?.unmount(); setUserLang(null); }); root = nul
 
 describe('sayfa metinleri iki dilde', () => {
   it('her anahtar iki katalogda, aynı yer tutucularla', () => {
-    expect(keys.length).toBeGreaterThan(300);
+    expect(keys.length).toBeGreaterThan(250); // boş katalog bekçisi; kullanılmayan anahtar silinince sayı azalır
     const vars = (s: string) => [...s.matchAll(/(?<!\$)\{(\w+)\}/g)].map(m => m[1]).sort();
     expect(Object.keys(TR).filter(k => /^ui\.[tf]\./.test(k)).sort()).toEqual([...keys].sort());
     expect(keys.filter(k => vars(TR[k]).join() !== vars(EN[k]).join())).toEqual([]);

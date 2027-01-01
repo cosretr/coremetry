@@ -42,7 +42,7 @@ const users = vi.hoisted(() => ({
 vi.mock('@/components/AuthProvider', () => ({ useAuth: () => users.admin }));
 vi.mock('@/components/Topbar', () => ({ Topbar: () => null }));
 vi.mock('./alerts/NoisyRulesPanel', () => ({ NoisyRulesPanel: () => null }));
-vi.mock('./alerts/ConditionPreview', () => ({ ConditionPreview: () => null }));
+vi.mock('@/components/coremetry/alerts/RuleWeekPreview', () => ({ RuleWeekPreview: () => null }));
 
 import AlertsPage from './Alerts';
 

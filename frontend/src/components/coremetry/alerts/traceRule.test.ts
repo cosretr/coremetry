@@ -2,9 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { AlertRule, FilterExpr } from '@/lib/types';
 import { decodeFilters } from '@/lib/urlState';
 import { emptyDraft } from '@/pages/alerts/constants';
-import { ALERT_WHATS, toWhat, whatOf } from './alertWhat';
 import {
-  filterFits, needsWeight, seedToDraft, toTraceRuleDraft, traceRuleAutoName, traceRuleIssues, traceRulePreviewBody, traceRuleSeed,
+  filterFits, needsWeight, seedToDraft, toTraceRuleDraft, traceRuleAutoName, traceRuleIssues, traceRuleSeed,
   traceRuleSentence, traceRuleStatusText, traceRuleTracesHref, withTraceMetric,
 } from './traceRule';
 
@@ -102,9 +101,6 @@ describe('metinler', () => {
     expect(['ok', 'no_match', 'few_samples', undefined].map(c => traceRuleStatusText(c, 'tr'))).toEqual(['', '', '', '']);
     expect(traceRuleStatusText('yeni_kod', 'tr')).toBe(traceRuleStatusText('error', 'tr'));
   });
-  it('ad yazmak önizlemeyi değiştirmez', () => {
-    expect(traceRulePreviewBody({ ...draft(), name: 'x', severity: 'critical' })).toEqual(traceRulePreviewBody(draft()));
-  });
 });
 
 describe('kuraldan /traces', () => {
@@ -119,22 +115,5 @@ describe('kuraldan /traces', () => {
     expect(decodeFilters(q.get('filters'))).toEqual([
       f('kind', 'IN', 'server', 'consumer'), f('name', '=', 'POST /pay'), f('status_code', '=', 'error'), f('duration_ms', '>=', '800'), f('tenant', '=', 'a'),
     ]);
-  });
-});
-
-describe('neye alarm kurulsun', () => {
-  it('her tür kendine çevrilir; ad, önem, bildirim, runbook ve servis kalır', () => {
-    const base = { ...emptyDraft, name: 'n', severity: 'critical', service: 'checkout', runbookUrl: 'https://r', notify: { teams: ['t'] } } as Partial<AlertRule>;
-    for (const w of ALERT_WHATS) {
-      const d = toWhat(w === 'service' ? toWhat(base, 'trace') : base, w);
-      expect(whatOf(d)).toBe(w);
-      expect(d).toMatchObject({ name: 'n', severity: 'critical', runbookUrl: 'https://r', notify: { teams: ['t'] } });
-    }
-    expect(toWhat(base, 'trace').target?.service).toBe('checkout');
-    expect(toWhat(toWhat(base, 'endpoint'), 'service').service).toBe('checkout');
-  });
-  it('yerleşik, log, watcher ve Kafka kuralında tür seçilmez', () => {
-    expect([{ builtIn: true }, { metric: 'log_query' }, { metric: 'watcher' }, { target: { kind: 'kafka_client' as const } }].map(whatOf)).toEqual([null, null, null, null]);
-    expect(whatOf({ target: { kind: 'db_statement', stmtHash: '1' } })).toBe('sql');
   });
 });

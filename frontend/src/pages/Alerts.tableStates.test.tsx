@@ -124,9 +124,9 @@ describe('/alerts — durumlar tablonun içinde (v0.10.967)', () => {
     expect(row.textContent).toContain('Alarm kuralı yok');
     const cta = row.querySelector('[data-dt-state-detail] button') as HTMLButtonElement;
     expect(cta?.textContent).toContain('+ Yeni kural');
-    expect(button(el, 'Kuralı kaydet')).toBeUndefined();
+    expect(button(el, 'Alarmı kur')).toBeUndefined();
     await click(cta);
-    expect(button(el, 'Kuralı kaydet')).toBeDefined();
+    expect(button(el, 'Alarmı kur')).toBeDefined();
   });
 
   it('viewer: boş satırda CTA yok (yazma yetkisi yok)', async () => {

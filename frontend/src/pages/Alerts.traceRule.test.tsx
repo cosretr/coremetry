@@ -16,7 +16,6 @@ const m = vi.hoisted(() => ({
   statusCalls: 0,
   updates: [] as { id: string; body: unknown }[],
   creates: [] as Record<string, unknown>[],
-  previews: [] as Record<string, unknown>[],
   endpoints: [] as Record<string, unknown>[],
   auth: { user: { username: 'op', role: 'editor' }, loading: false },
 }));
@@ -36,10 +35,8 @@ vi.mock('@/lib/api', async (importOriginal) => {
       attributeKeys: () => Promise.resolve([]),
       endpoints: (p: Record<string, unknown>) => { m.endpoints.push(p); return Promise.resolve({ rows: [{ path: '/pay' }, { path: '/pay' }] }); },
       alertTraceStatus: () => { m.statusCalls++; return Promise.resolve(m.status); },
-      alertTracePreview: (b: Record<string, unknown>) => {
-        m.previews.push(b);
-        return Promise.resolve({ code: 'ok', from: 0, to: 1, opened: 2, openNow: true, openSec: 600, matched: 40, points: [{ t: 1, v: 1 }, { t: 2, v: 9 }] });
-      },
+      alertRuleWeek: () => new Promise(() => {}),
+      servicesMetadata: () => Promise.resolve({}),
       updateAlertRule: (id: string, body: unknown) => { m.updates.push({ id, body }); return Promise.resolve({}); },
       createAlertRule: (b: Record<string, unknown>) => { m.creates.push(b); return Promise.resolve({}); },
     },
@@ -48,8 +45,6 @@ vi.mock('@/lib/api', async (importOriginal) => {
 vi.mock('@/components/AuthProvider', () => ({ useAuth: () => m.auth }));
 vi.mock('@/components/Topbar', () => ({ Topbar: () => null }));
 vi.mock('./alerts/NoisyRulesPanel', () => ({ NoisyRulesPanel: () => null }));
-vi.mock('./alerts/ConditionPreview', () => ({ ConditionPreview: () => <div data-classic-preview /> }));
-vi.mock('./alerts/NotifyTeamsField', () => ({ NotifyTeamsField: () => null }));
 vi.mock('@/components/MultiLineChart', () => ({ MultiLineChart: () => <div data-chart /> }));
 
 import { TraceAlertButton } from '@/components/coremetry/alerts/TraceAlertButton';
@@ -104,10 +99,11 @@ const type = async (el: HTMLInputElement | HTMLSelectElement, v: string) => {
   });
 };
 const placeholder = (el: HTMLElement, p: string) => el.querySelector(`input[placeholder="${p}"]`) as HTMLInputElement;
-const measure = (el: HTMLElement) => [...el.querySelectorAll('select')].find(s => [...s.options].some(o => o.value === 'trace_count')) as HTMLSelectElement;
+const pick = (el: HTMLElement, label: string) => el.querySelector(`select[aria-label="${label}"]`) as HTMLSelectElement;
+const measure = (el: HTMLElement) => pick(el, 'Measure');
 
 beforeEach(() => {
-  Object.assign(m, { rules: [], status: { at: 0, rules: {}, weightReady: false }, statusCalls: 0, updates: [], creates: [], previews: [], endpoints: [], auth: { user: { username: 'op', role: 'editor' }, loading: false } });
+  Object.assign(m, { rules: [], status: { at: 0, rules: {}, weightReady: false }, statusCalls: 0, updates: [], creates: [], endpoints: [], auth: { user: { username: 'op', role: 'editor' }, loading: false } });
   localStorage.clear();
 });
 afterEach(() => {
@@ -116,21 +112,18 @@ afterEach(() => {
 });
 
 describe('/alerts — trace araması kuralı', () => {
-  it('editor: servis ister, varsayılanlarla ve otomatik adla kaydolur; önizleme düğmeyle', async () => {
+  it('editor: servis ister, varsayılanlarla ve otomatik adla kaydolur; durum ucu yalnız trace kuralında çağrılır', async () => {
     const el = await mount();
     expect(m.statusCalls).toBe(0);
     await click(button(el, '+ New'));
-    await click(button(el, 'Trace search'));
+    await type(pick(el, 'Kind'), 'trace');
+    await wait();
     expect(m.statusCalls).toBe(1);
-    await click(button(el, 'Save rule'));
+    await click(button(el, 'Create alarm'));
     expect(m.creates).toEqual([]);
     expect(el.textContent).toContain('Pick a service.');
     await type(placeholder(el, 'Service…'), 'checkout');
-    await click(button(el, 'Try on the last hour'));
-    expect(m.previews).toHaveLength(1);
-    expect(el.querySelector('[data-trace-preview]')!.textContent).toContain('Would have opened 2 times in the last hour · open for 10 min in total · open now');
-    expect(el.querySelector('[data-chart]')).not.toBeNull();
-    await click(button(el, 'Save rule'));
+    await click(button(el, 'Create alarm'));
     expect(m.creates).toHaveLength(1);
     expect(m.creates[0]).toMatchObject({
       name: 'checkout: failed requests > 5', service: '', metric: 'trace_error_count', comparator: '>', threshold: 5,
@@ -145,10 +138,10 @@ describe('/alerts — trace araması kuralı', () => {
     const off = [...measure(el).options].filter(o => o.disabled).map(o => o.value);
     expect(off).toEqual(['trace_error_rate', 'trace_p95_ms', 'trace_p99_ms']);
     expect(el.textContent).toContain('Successful traces may be sampled');
-    await click(button(el, 'Save rule'));
+    await click(button(el, 'Create alarm'));
     expect(m.creates).toEqual([]);
     await type(measure(el), 'trace_error_count');
-    await click(button(el, 'Save rule'));
+    await click(button(el, 'Create alarm'));
     expect(m.creates[0]).toMatchObject({ metric: 'trace_error_count', target: { minDurationMs: 3000 } });
   });
 
@@ -160,7 +153,7 @@ describe('/alerts — trace araması kuralı', () => {
     expect(placeholder(el, 'All operations').value).toBe('POST /pay');
     expect(el.querySelector('[data-seed-skipped]')!.textContent).toBe('Filters the rule cannot carry (it counts without them): search text: pay · AND / OR group');
     await click(button(el, 'Cancel'));
-    expect(el.querySelector('[data-trace-rule-form]')).toBeNull();
+    expect(el.querySelector('[data-rule-form]')).toBeNull();
   });
 
   it('açılıp kaydedilen kural değişmez; liste cümlesi, servis ve durum', async () => {
@@ -172,7 +165,7 @@ describe('/alerts — trace araması kuralı', () => {
     expect(row.textContent).toContain('failed requests at or above 7 in 10 min · for 1 min · POST /pay · tenant = a');
     expect(row.textContent).toContain('Cannot be evaluated: too many records to read.');
     await click(button(el, 'Edit'));
-    await click(button(el, 'Details'));
+    await click(button(el, 'Other settings'));
     await click(button(el, 'Update rule'));
     expect(m.updates).toEqual([{ id: 't1', body: { ...trace, openProblems: 0 } }]);
   });
@@ -190,21 +183,18 @@ describe('/alerts — trace araması kuralı', () => {
 });
 
 describe('/alerts — endpoint ve SQL', () => {
-  it('endpoint sunucuda aranır; servis ve endpoint seçilmeden kaydolmaz', async () => {
+  it('endpoint servisin yanında, sunucuda aranır; seçilince kural o endpoint\'i ölçer', async () => {
     const el = await mount();
     await click(button(el, '+ New'));
-    await click(button(el, 'Endpoint'));
-    await click(button(el, 'Save rule'));
-    expect(m.creates).toEqual([]);
-    expect(el.textContent).toContain('Pick an endpoint.');
-    await type(placeholder(el, 'Service…'), 'checkout');
-    await type(placeholder(el, 'Search endpoints…'), '/pa');
+    expect(placeholder(el, 'All endpoints')).toBeNull(); // servis seçilmeden sorulmaz
+    await type(placeholder(el, 'All services'), 'checkout');
+    await type(placeholder(el, 'All endpoints'), '/pa');
     await wait(260);
     expect(m.endpoints.at(-1)).toMatchObject({ service: 'checkout', search: '/pa', limit: 50 });
-    await type(placeholder(el, 'Search endpoints…'), '/pay');
-    await click(button(el, 'Save rule'));
+    await type(placeholder(el, 'All endpoints'), '/pay');
+    await click(button(el, 'Create alarm'));
     expect(m.creates[0]).toMatchObject({
-      name: 'Route p95: checkout /pay', service: '', metric: 'http_route_p95_ms', threshold: 1000, windowSec: 600, minSamples: 20, forSec: 300, cooldownSec: 900,
+      name: 'Route error rate: checkout /pay', service: '', metric: 'http_route_error_rate', threshold: 5, windowSec: 300, minSamples: 20, forSec: 300,
       target: { kind: 'http_route', service: 'checkout', route: '/pay' },
     });
   });
@@ -212,8 +202,8 @@ describe('/alerts — endpoint ve SQL', () => {
   it('SQL: ifade seçilmeden kaydolmaz', async () => {
     const el = await mount();
     await click(button(el, '+ New'));
-    await click(button(el, 'SQL'));
-    await click(button(el, 'Save rule'));
+    await type(pick(el, 'Kind'), 'sql');
+    await click(button(el, 'Create alarm'));
     expect(m.creates).toEqual([]);
     expect(el.textContent).toContain('Pick a SQL statement.');
   });

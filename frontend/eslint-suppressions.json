@@ -159,11 +159,6 @@
       "count": 7
     }
   },
-  "src/pages/Alerts.tsx": {
-    "ui/no-raw-element": {
-      "count": 10
-    }
-  },
   "src/pages/Dashboard.tsx": {
     "ui/no-raw-element": {
       "count": 3
@@ -290,11 +285,6 @@
     }
   },
   "src/pages/alerts/StatementPicker.tsx": {
-    "ui/no-raw-element": {
-      "count": 1
-    }
-  },
-  "src/pages/alerts/ThresholdField.tsx": {
     "ui/no-raw-element": {
       "count": 1
     }

@@ -41,3 +41,20 @@ export function trPossGen(n: number): string {
   const p = possSuffix(n);
   return `${Math.trunc(n)}'${p}n${p[p.length - 1]}n`;
 }
+
+/** Sayının okunan son sözcüğünün eki; ondalıkta virgülden sonrası okunur ("2,5" → beş). */
+function lastSpoken(n: number): string {
+  const [int, frac] = String(Math.abs(n)).split('.');
+  return possSuffix(Number(frac ?? int));
+}
+
+/** Belirtme eki: 5 → "i", 2 → "yi", 6 → "yı" ("%5'i aşarsa"). */
+export function trAccSuffix(n: number): string {
+  return lastSpoken(n).replace('s', 'y');
+}
+
+/** Tamlayan eki: 5 → "in", 2 → "nin", 6 → "nın" ("%5'in altına"). */
+export function trGenSuffix(n: number): string {
+  const p = lastSpoken(n);
+  return p.startsWith('s') ? `n${p.slice(1)}n` : `${p}n`;
+}

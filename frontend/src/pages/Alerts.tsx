@@ -1,6 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Topbar } from '@/components/Topbar';
-import { ServicePicker } from '@/components/ServicePicker';
 import { Button, Chip, SegmentedControl, useConfirm } from '@/components/ui';
 import { ActionRow } from '@/components/coremetry/ActionRow';
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableState, type DataTableStateProps } from '@/components/ui/DataTable';
@@ -9,33 +8,22 @@ import { useAuth } from '@/components/AuthProvider';
 import {
   useAlertRules, useAlertRuleProblemCounts,
   useCreateAlertRule, useUpdateAlertRule,
-  useDeleteAlertRule, useEnableAlertRule, useDisableAlertRule, useMetricRuleStatus, useTraceRuleStatus,
+  useDeleteAlertRule, useEnableAlertRule, useDisableAlertRule, useMetricRuleStatus, useTraceRuleStatus, useConditionRuleStatus,
 } from '@/lib/queries';
 import { api } from '@/lib/api';
 import type { AlertRule } from '@/lib/types';
 import { logsHref } from '@/lib/logsUrl';
-import {
-  METRICS, COMPARATORS, SEVERITIES, WINDOWS, emptyDraft, TEMPLATES,
-  type UserPreset, DB_STMT_METRICS, isDbStmtMetric, targetMetrics, httpRouteUnit } from './alerts/constants';
-import { ThresholdField } from './alerts/ThresholdField';
-import { StatementPicker } from './alerts/StatementPicker';
-import { NotifyTeamsField } from './alerts/NotifyTeamsField';
-import { RuleSaveError, RunbookUrlHint } from './alerts/RuleSaveError'; // v0.10.1341
+import { SEVERITIES, emptyDraft, TEMPLATES, type UserPreset, httpRouteUnit } from './alerts/constants';
+import { RuleSaveError } from './alerts/RuleSaveError'; // v0.10.1341
 import { useRuleSaveError } from './alerts/useRuleSaveError'; // v0.10.1341
 import { notifySummary } from './alerts/notifyTeams';
-import { MetricRuleFields } from '@/components/coremetry/alerts/MetricRuleFields';
+import { copyRuleDraft, isMetricRule, metricRuleSentence, metricRuleService, metricRuleStatusText } from '@/components/coremetry/alerts/metricRule';
+import { AlertRuleForm, SkippedFilters } from '@/components/coremetry/alerts/AlertRuleForm';
 import {
-  copyRuleDraft, isMetricRule, metricRuleIssues, metricRuleSentence, metricRuleService, metricRuleStatusText, metricRuleToSave,
-} from '@/components/coremetry/alerts/metricRule';
-import { AlertWhatPicker, SkippedFilters } from '@/components/coremetry/alerts/AlertWhatPicker';
-import { EndpointPicker } from '@/components/coremetry/alerts/RemotePickers';
-import { TraceRuleFields } from '@/components/coremetry/alerts/TraceRuleFields';
-import { whatOf } from '@/components/coremetry/alerts/alertWhat';
-import {
-  isTraceRule, seedToDraft, traceRuleIssues, traceRuleSentence, traceRuleStatusText, traceRuleToSave, type AlertsNavState,
-} from '@/components/coremetry/alerts/traceRule';
-import { defaultRouteRuleName, defaultRouteThreshold } from './alerts/routeAlert';
-import { ConditionPreview } from './alerts/ConditionPreview';
+  isConditionRule, newRuleDraft, priorityKey, ruleIssues, ruleServiceOf, ruleToSave, whatOf, type AlertWhat,
+} from '@/components/coremetry/alerts/ruleForm';
+import { conditionLogQuery, conditionPhrase, conditionStatusText } from '@/components/coremetry/alerts/ruleText';
+import { isTraceRule, seedToDraft, traceRuleSentence, traceRuleStatusText, type AlertsNavState } from '@/components/coremetry/alerts/traceRule';
 import { NoisyRulesPanel } from './alerts/NoisyRulesPanel';
 import { WatcherImportModal } from './alerts/WatcherImportModal';
 import { Link, useLocation, useNavigate } from 'react-router';
@@ -48,8 +36,12 @@ import { useMediaQuery, WIDE_QUERY } from '@/lib/useMediaQuery';
 // alertTypeLabel — Type hücresinin bastığı rozet metni. Sıralama accessor'ı
 // buradan okuyor ki kolon GÖRÜNENE göre sıralansın (ham `metric` alanı
 // 'log_query' / 'watcher' değerleriyle rozetlerden bambaşka bir düzen verir).
+const CONDITION_TYPE: Record<AlertWhat, string> = {
+  service: 'metric', endpoint: 'HTTP ROUTE', trace: 'TRACE', sql: 'DB STATEMENT', kafka: 'KAFKA CLIENT', metric: 'metric', log: 'WATCHER', watcher: 'ES WATCHER',
+};
 function alertTypeLabel(r: AlertRule): string {
-  return r.target?.kind === 'http_route' ? 'HTTP ROUTE' // v0.10.705
+  return isConditionRule(r) ? CONDITION_TYPE[whatOf(r)]
+    : r.target?.kind === 'http_route' ? 'HTTP ROUTE' // v0.10.705
     : r.target?.kind === 'kafka_client' ? 'KAFKA CLIENT' // v0.10.554
     : isMetricRule(r) ? 'metric'
     : isTraceRule(r) ? 'TRACE'
@@ -73,12 +65,12 @@ type AlertRuleRow = AlertRule & { openProblems: number };
 // inerse eşik değeri ("p99_ms > 2000") kesiliyor.
 const PHONE_FLOOR = { minWidth: 110 };
 // eslint-disable-next-line react-refresh/only-export-components -- sütun tabanı testi (Alerts.tableStates.test) okur
-export const alertRuleCols = (lang: Lang, narrow = false): DataTableColumn<AlertRuleRow>[] => [
+export const alertRuleCols = (lang: Lang, narrow = false, sentences = false): DataTableColumn<AlertRuleRow>[] => [
   { id: 'name',      label: t('alertsP.col.name', lang),      sortValue: r => r.name,                     naturalDir: 'asc', width: 220, ...(narrow ? PHONE_FLOOR : {}) },
-  { id: 'service',   label: t('alertsP.col.service', lang),   sortValue: r => r.service || (isTraceRule(r) ? r.target?.service : '') || metricRuleService(r),            naturalDir: 'asc', width: 160 },
+  { id: 'service',   label: t('alertsP.col.service', lang),   sortValue: r => r.service || (isTraceRule(r) || isConditionRule(r) ? r.target?.service : '') || metricRuleService(r),            naturalDir: 'asc', width: 160 },
   // Condition hücresi üç ayrı şekil basıyor (ES watcher / log watcher /
   // metrik); ortak eksen kuralın metriği, gruplamayı o veriyor.
-  { id: 'condition', label: t('alertsP.col.condition', lang), sortValue: r => r.metric,                   naturalDir: 'asc', flex: true, ...(narrow ? PHONE_FLOOR : {}) },
+  { id: 'condition', label: t('alertsP.col.condition', lang), sortValue: r => r.metric,                   naturalDir: 'asc', flex: true, ...(sentences && { minWidth: 240 }), ...(narrow ? PHONE_FLOOR : {}) },
   { id: 'window',    label: t('alertsP.col.window', lang),    sortValue: r => r.windowSec,                numeric: true, width: 95, priority: 3 },
   { id: 'severity',  label: t('alertsP.col.severity', lang),  sortValue: r => SEVERITIES.indexOf(r.severity), width: 105, keepWidth: true, priority: 1 },
   { id: 'problems',  label: t('alertsP.col.problems', lang), sortValue: r => r.openProblems,         numeric: true, width: 125, priority: 3 },
@@ -87,7 +79,7 @@ export const alertRuleCols = (lang: Lang, narrow = false): DataTableColumn<Alert
 ];
 
 // Koşul hücresinin ipucu: sütun daraldığında kesilen eşik burada tam okunur.
-function conditionTitle(r: AlertRule): string {
+function conditionTitle(r: AlertRule): string { // koşullu kuralın cümlesi hücrede tam yazılır
   const cmp = `${r.comparator} ${r.threshold}`;
   if (r.target?.kind === 'http_route') return `${r.target.service} ${r.target.route}\n${r.metric} ${cmp} ${httpRouteUnit(r.metric)}`;
   if (r.target) return `${r.target.sample || r.target.stmtHash}\n${r.metric} ${cmp} ms`;
@@ -100,7 +92,6 @@ export default function AlertsPage() {
   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
   const lang = useLang();
   const narrow = useIsNarrow();
-  const ruleCols = useMemo(() => alertRuleCols(lang, narrow), [lang, narrow]);
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
   // v0.8.424 — operator-reported: viewers saw + New rule / Edit /
@@ -112,7 +103,7 @@ export default function AlertsPage() {
   // ES Watcher import modal (Faz-1) — ephemeral by design, no URL
   // param: a transient paste-and-go flow, not a shareable view.
   const [showImport, setShowImport] = useState(false);
-  const [draft, setDraft] = useState<Partial<AlertRule>>(emptyDraft);
+  const [draft, setDraft] = useState<Partial<AlertRule>>(newRuleDraft);
   // User-saved presets (v0.5.157). Loaded once per mount; mutations
   // re-fetch eagerly so the strip stays accurate without polling.
   const [presets, setPresets] = useState<UserPreset[]>([]);
@@ -154,6 +145,8 @@ export default function AlertsPage() {
       // service after loading. Everything else (thresholds,
       // dampening, severity, runbook) carries through.
       const { service: _svc, id: _id, builtIn: _bi, enabled: _en, ...templateDraft } = draft;
+      // Servisi hedefte de taşıyan koşullu kural: preset servissizdir.
+      if (isConditionRule(templateDraft) && whatOf(templateDraft) === 'service') templateDraft.target = { ...templateDraft.target!, service: '' };
       void _svc; void _id; void _bi; void _en;
       await api.createSavedView({
         name,
@@ -277,13 +270,16 @@ export default function AlertsPage() {
   // /api/alert-rules düştüğünde sayfa "No alert rules" + "+ New rule"
   // basıyor, operatör kurallarının silindiğini sanıyordu. null = hata.
   const rulesAll = rulesQ.isLoading ? undefined : rulesQ.isError ? null : rulesQ.data ?? [];
+  // Koşulu cümleyle yazan satır (metrik, trace, koşullu kural) varsa o sütun geniş durur.
+  const sentences = !!rulesAll?.some(r => isMetricRule(r) || isTraceRule(r) || isConditionRule(r));
+  const ruleCols = useMemo(() => alertRuleCols(lang, narrow, sentences), [lang, narrow, sentences]);
   // v0.5.305 — filter chip strip: All / Metric / Watcher.
   // Watchers = saved-search log alerts (metric='log_query') PLUS
   // imported ES Watcher definitions (metric='watcher', Faz-1);
   // operators asked to see them on this page alongside metric
   // rules with a clear visual scope.
   const [ruleKind, setRuleKind] = useState<'all' | 'metric' | 'watcher'>('all');
-  const isWatcherRule = (r: AlertRule) => r.metric === 'log_query' || r.metric === 'watcher';
+  const isWatcherRule = (r: AlertRule) => r.metric === 'log_query' || r.metric === 'watcher'; // koşullu log kuralı da log_query ölçüsündedir
   const rules = rulesAll == null ? rulesAll : rulesAll.filter(r => {
     if (ruleKind === 'all') return true;
     return ruleKind === 'watcher' ? isWatcherRule(r) : !isWatcherRule(r);
@@ -308,13 +304,14 @@ export default function AlertsPage() {
   const hasMetricRules = !!rulesAll?.some(isMetricRule);
   const metricStatus = useMetricRuleStatus(hasMetricRules).data?.rules ?? {};
   const hasTraceRules = !!rulesAll?.some(isTraceRule);
-  const traceStatusQ = useTraceRuleStatus(hasTraceRules || (showForm && isTraceRule(draft)));
+  const traceStatusQ = useTraceRuleStatus(hasTraceRules || (showForm && whatOf(draft) === 'trace'));
   const traceStatus = traceStatusQ.data?.rules ?? {};
   const weightReady = traceStatusQ.data?.weightReady;
+  const condStatus = useConditionRuleStatus(!!rulesAll?.some(isConditionRule)).data?.rules ?? {};
   // Eylemler yalnız tek satırda sığmayınca iki satıra dizilir. Ölçü tablonun kendi kabı
   // (menü açılıp kapandığı için pencere genişliği yetmez): Ad, Koşul, Önem ve sütun
   // düğmesinin tabanı ~480 px. 1280 altında sütun sağda sabit: tablo kaysa da düğmeler görünür.
-  const wideActions = hasMetricRules || hasTraceRules ? 330 : 250; // Kopyala yalnız metrik ve trace kuralında
+  const wideActions = sentences ? 330 : 250; // Kopyala yalnız metrik, trace ve koşullu kuralda
   const listRef = useRef<HTMLDivElement>(null);
   const [listW, setListW] = useState(Infinity);
   useLayoutEffect(() => {
@@ -374,7 +371,7 @@ export default function AlertsPage() {
   // v0.10.1319 — formun kabı (odak hedefi) ve açıldığı andaki taslak
   // (kirlilik ölçüsü: `draft` bundan farklıysa kaydedilmemiş düzenleme var).
   const formRef = useRef<HTMLDivElement>(null);
-  const formBaseline = useRef<Partial<AlertRule>>(emptyDraft);
+  const formBaseline = useRef<Partial<AlertRule>>(newRuleDraft);
   const editFromSuggestion = (d: Partial<AlertRule>, ruleId: string) => {
     setDraft(d);
     formBaseline.current = d;
@@ -420,8 +417,8 @@ export default function AlertsPage() {
     setShowForm(false);
     setEditingId(null);
     setSkipped([]);
-    setDraft(emptyDraft);
-    formBaseline.current = emptyDraft;
+    setDraft(newRuleDraft);
+    formBaseline.current = newRuleDraft;
   };
   // v0.10.1319 K1 — "+ New alert rule" artık TEK YÖNLÜ: formu açar, asla
   // kapatmaz (eski Cancel/New etiket takası kalktı; iptal
@@ -440,37 +437,25 @@ export default function AlertsPage() {
     const dirty = showForm && JSON.stringify(draft) !== JSON.stringify(formBaseline.current);
     if (dirty) { focusForm(); return; }
     setSkipped([]);
-    setDraft(emptyDraft);
-    formBaseline.current = emptyDraft;
+    setDraft(newRuleDraft);
+    formBaseline.current = newRuleDraft;
     setEditingId(null);
     setShowForm(true);
   };
 
-  const what = whatOf(draft);
-  const isRouteDraft = draft.target?.kind === 'http_route';
-  // Kayıtlı endpoint kuralında hedef salt okunur (önceki gibi); yeni hedef seçiciyle yazılır.
-  const routeLocked = isRouteDraft && !!editingId && !!rulesAll?.some(r => r.target === draft.target);
-  const routeIncomplete = isRouteDraft && !(draft.target?.service && draft.target.route);
-  const routeAutoName = isRouteDraft && !routeIncomplete ? defaultRouteRuleName(draft.target!, draft.metric ?? '') : '';
-  const stmtMissing = what === 'sql' && !draft.target?.stmtHash;
-
   // ── v0.10.1341 — kaydetme reddi (400 runbookUrl …) formda satır içi; form açık kalır.
   const formKey = showForm ? (editingId ?? 'new') : null;
   const ruleSave = useRuleSaveError(formKey);
-  // Metrik kuralında kaydetme eksikle denendiyse eksikler alanlarında yazılır.
+  // Şablon ya da preset yüklendi: formun kendi durumu (metriğin birimi, açık bölüm) baştan kurulur.
+  const [loads, setLoads] = useState(0);
+  const loadDraft = (d: Partial<AlertRule>) => { setDraft(d); setLoads(n => n + 1); };
+  // Kaydetme eksikle denendiyse eksikler alanlarında yazılır.
   const [triedForm, setTriedForm] = useState<string | null>(null);
   if (triedForm !== null && triedForm !== formKey) setTriedForm(null);
   const tried = triedForm !== null;
   const save = async () => {
-    const isVm = isMetricRule(draft);
-    const isTrace = isTraceRule(draft);
-    const missing = isVm ? metricRuleIssues(draft).length > 0
-      : isTrace ? traceRuleIssues(draft, weightReady).length > 0
-      : routeIncomplete || stmtMissing;
-    const rule = isVm ? metricRuleToSave(draft)
-      : isTrace ? traceRuleToSave(draft, lang)
-      : isRouteDraft ? { ...draft, name: draft.name || routeAutoName } : draft;
-    if (missing || !rule.name) { setTriedForm(formKey); return; }
+    const rule = ruleToSave(draft, lang);
+    if (ruleIssues(draft, weightReady).length > 0 || !rule.name) { setTriedForm(formKey); return; }
     if (!rule.metric) return;
     const ok = await ruleSave.run(() => editingId
       ? updateRule.mutateAsync({ id: editingId, patch: rule })
@@ -500,31 +485,6 @@ export default function AlertsPage() {
   const enable = async (id: string) => {
     await enableRule.mutateAsync(id);
   };
-
-  // Bütün kuralların ortak alanları.
-  const commonFields = (
-    <>
-      {/* Runbook URL — optional. Surfaces on Problem
-          detail when the rule fires so the oncall lands
-          on the team's playbook in one click. */}
-      <div style={{ marginTop: 10 }}>
-        <Field label={tn('alertsP.f.runbook')}>
-          <input value={draft.runbookUrl ?? ''}
-            onChange={e => setDraft({ ...draft, runbookUrl: e.target.value })} /* i18n-exempt: örnek URL */
-            placeholder="https://wiki.internal/runbook/high-error-rate"
-            style={{ width: '100%' }} />
-          <RunbookUrlHint url={draft.runbookUrl} />{/* v0.10.1341 */}
-        </Field>
-      </div>
-      {/* v0.10.519 — kural bazında ekip bildirimi: bu kural açılınca hangi
-          ekip(ler) mail alır; boş = sahip + SRE (Settings → Team routing). */}
-      <div style={{ marginTop: 10 }}>
-        <Field label={tn('alertsP.f.notify')}>
-          <NotifyTeamsField value={draft.notify} onChange={n => setDraft(d => ({ ...d, notify: n }))} />
-        </Field>
-      </div>
-    </>
-  );
 
   return (
     <>
@@ -588,7 +548,7 @@ export default function AlertsPage() {
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   {TEMPLATES.map(t => (
                     <Button key={t.id} variant="secondary" size="sm"
-                      onClick={() => setDraft(t.draft)}
+                      onClick={() => loadDraft(t.draft)}
                       title={t.description}>
                       {t.label}
                     </Button>
@@ -633,7 +593,7 @@ export default function AlertsPage() {
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     {presets.map(p => (
                       <Chip key={p.id}
-                        onClick={() => setDraft({ ...emptyDraft, ...p.draft })}
+                        onClick={() => loadDraft({ ...emptyDraft, ...p.draft })}
                         title={tf('alertsP.preset.loadTitle', lang, { scope: p.shared ? tn('alertsP.preset.scopeShared') : tn('alertsP.preset.scopePersonal') })}
                         onRemove={() => void deletePreset(p.id, p.name)}
                         removeLabel={tf('alertsP.preset.deleteLabel', lang, { name: p.name })}>
@@ -648,154 +608,10 @@ export default function AlertsPage() {
                 )}
               </div>
             )}
-            {what && <AlertWhatPicker value={what} onChange={setDraft} />}
-            {isTraceRule(draft) && <SkippedFilters items={skipped} />}
-            {isMetricRule(draft) ? (
-              <MetricRuleFields key={formKey} draft={draft} setDraft={setDraft} showIssues={tried}>
-                {commonFields}
-              </MetricRuleFields>
-            ) : isTraceRule(draft) ? ( // i18n-exempt: JSX üçlüsü, metin değil
-              <TraceRuleFields key={formKey} draft={draft} setDraft={setDraft} showIssues={tried} weightReady={weightReady}>
-                {commonFields}
-              </TraceRuleFields>
-            ) : (
-            <>
-            <div className="grid-3" style={{ display: 'grid', gap: 10 }}>
-              <Field label={tn('alertsP.col.name')}>
-                <input value={draft.name ?? ''}
-                  onChange={e => setDraft({ ...draft, name: e.target.value })}
-                  placeholder={routeAutoName || tn('alertsP.f.namePh')} />
-                {tried && !draft.name && !routeAutoName && <span role="alert" className="field-error">{tn('alertsP.err.name')}</span>}
-              </Field>
-              <Field label={stmtMissing ? tn('alertsP.f.serviceNarrow') : draft.target ? tn('alertsP.col.service') : tn('alertsP.f.serviceAll')}>
-                {isRouteDraft && !routeLocked
-                  ? <>
-                      <ServicePicker value={draft.target?.service ?? ''} placeholder={tn('alertsP.f.servicePh')} width="100%"
-                        onChange={service => setDraft(d => ({ ...d, target: { ...d.target!, service, route: '' } }))} />
-                      {tried && !draft.target?.service && <span role="alert" className="field-error">{tn('alertsP.t.err.service')}</span>}
-                    </>
-                  : draft.target?.kind === 'http_route'
-                  ? <div className="mono" style={{ fontSize: 12, color: 'var(--text2)', padding: '6px 0' }}
-                      title={tn('alertsP.f.routeTitle')}>
-                      {draft.target.service} · {draft.target.route}
-                    </div>
-                  : draft.target?.kind === 'kafka_client'
-                  ? <div className="mono" style={{ fontSize: 12, color: 'var(--text2)', padding: '6px 0' }}
-                      title={tn('alertsP.f.kafkaTitle')}>
-                      {draft.target.service}{` · ${draft.target.topic ? tf('alertsP.f.kafkaTopic', lang, { topic: draft.target.topic }) : tn('alertsP.f.kafkaAllTopics')}`}{draft.target.clientId ? ` · ${tf('alertsP.f.kafkaClient', lang, { id: draft.target.clientId })}` : ''}
-                    </div>
-                  : draft.target && !stmtMissing
-                  ? <div style={{ fontSize: 12, color: 'var(--text3)', padding: '6px 0' }}>{tn('alertsP.f.allCallersStmt')}</div>
-                  : <ServicePicker value={draft.service ?? ''} onChange={v => setDraft({ ...draft, service: v })}
-                      placeholder={tn('alertsP.f.servicePh')} width="100%" />}
-              </Field>
-              <Field label={tn('alertsP.col.severity')}>
-                <select value={draft.severity}
-                  onChange={e => setDraft({ ...draft, severity: e.target.value })}>
-                  {SEVERITIES.map(s => <option key={s} value={s}>{s}</option>)}
-                </select>
-              </Field>
-              {isRouteDraft && !routeLocked && (
-              <Field label={tn('alertsP.what.endpoint')}>
-                <EndpointPicker service={draft.target?.service ?? ''} value={draft.target?.route ?? ''}
-                  label={tn('alertsP.what.endpoint')} placeholder={tn('alertsP.f.endpointPh')}
-                  onChange={route => setDraft(d => ({ ...d, target: { ...d.target!, route } }))} />
-                {tried && !draft.target?.route && <span role="alert" className="field-error">{tn('alertsP.err.endpoint')}</span>}
-              </Field>
-              )}
-              {/* v0.10.331 — hedef: belirli bir DB ifadesi (SQL arayıp seç). Seçilince
-                  metrik ailesi db_stmt_* (p95 varsayılan), servis = tüm çağıranlar.
-                  Türü üstteki seçim belirler; seçimi olmayan kuralda (yerleşik, log) alan yerinde durur. */}
-              {(what === 'sql' || (!what && !draft.target)) && (
-              <Field label={what === 'sql' ? tn('alertsP.f.statement') : tn('alertsP.f.target')}>
-                <StatementPicker value={stmtMissing ? undefined : draft.target} service={draft.service ?? ''} onChange={t => setDraft(d => ({
-                  ...d, target: t, service: t ? '' : d.service,
-                  metric: t ? (isDbStmtMetric(d.metric) ? d.metric : 'db_stmt_p95_ms') : (isDbStmtMetric(d.metric) ? 'error_rate' : d.metric),
-                  threshold: t && !isDbStmtMetric(d.metric) ? 1000 : d.threshold,
-                  windowSec: t && (d.windowSec ?? 0) < 300 ? 600 : d.windowSec,
-                  name: t && !d.name ? `Slow SQL: ${(t.sample || '').replace(/\s+/g, ' ').slice(0, 60)}` : d.name,
-                }))} />
-                {tried && stmtMissing && <span role="alert" className="field-error">{tn('alertsP.err.statement')}</span>}
-              </Field>
-              )}
-              <Field label={tn('alertsP.f.metric')}>
-                <select value={draft.metric}
-                  onChange={e => setDraft({
-                    ...draft, metric: e.target.value,
-                    ...(isRouteDraft && !routeLocked && { threshold: defaultRouteThreshold(e.target.value) }),
-                  })}>
-                  {targetMetrics(draft.target?.kind).map(m => <option key={m.v} value={m.v}>{m.label}</option>)}
-                </select>
-              </Field>
-              <Field label={tn('alertsP.f.comparator')}>
-                <select value={draft.comparator}
-                  onChange={e => setDraft({ ...draft, comparator: e.target.value })}>
-                  {COMPARATORS.map(c => <option key={c} value={c}>{c}</option>)}
-                </select>
-              </Field>
-              <Field label={draft.target?.kind === 'http_route' ? tf('alertsP.f.thresholdUnit', lang, { unit: httpRouteUnit(draft.metric) }) : draft.target?.kind === 'kafka_client' ? tn('alertsP.f.threshold') : draft.target ? tf('alertsP.f.thresholdUnit', lang, { unit: 'ms' }) : tn('alertsP.f.threshold')}>
-                {draft.target ? (
-                  <input type="number" min={1} step={50} value={draft.threshold ?? 1000}
-                    onChange={e => setDraft({ ...draft, threshold: Number(e.target.value) })} />
-                ) : (
-                <ThresholdField
-                  value={draft.threshold ?? 0}
-                  service={draft.service ?? ''}
-                  metric={draft.metric ?? 'error_rate'}
-                  comparator={draft.comparator ?? '>'}
-                  windowSec={draft.windowSec}
-                  onChange={v => setDraft({ ...draft, threshold: v })}
-                  onApplySeverity={sev => setDraft(d => ({ ...d, severity: sev }))}
-                />
-                )}
-              </Field>
-              <Field label={tn('alertsP.col.window')}>
-                <select value={draft.windowSec}
-                  onChange={e => setDraft({ ...draft, windowSec: Number(e.target.value) })}>
-                  {WINDOWS.map(w => <option key={w.v} value={w.v}>{w.label}</option>)}
-                </select>
-              </Field>
-            </div>
-            {/* Noise-dampening knobs (v0.5.127-129). All three
-                default to 0 = legacy "fire immediately" behaviour.
-                Operators tune per-rule when prod sends too many
-                alerts:
-                  • For — sustained breach gate (Prometheus `for:`)
-                  • Min samples — sample-count floor (kills 1/1 = 100%)
-                  • Cooldown — post-resolution silence (kills jitter) */}
-            <div className="grid-3" style={{ marginTop: 10,
-              display: 'grid', gap: 10 }}>
-              <Field label={tn('alertsP.f.sustain')}>
-                <input type="number" min={0} step={30}
-                  value={draft.forSec ?? 0}
-                  onChange={e => setDraft({ ...draft, forSec: Number(e.target.value) })}
-                  placeholder={tn('alertsP.f.sustainPh')}
-                  style={{ width: '100%' }} />
-              </Field>
-              <Field label={tn('alertsP.f.minSamples')}>
-                <input type="number" min={0} step={10}
-                  value={draft.minSamples ?? 0}
-                  onChange={e => setDraft({ ...draft, minSamples: Number(e.target.value) })}
-                  placeholder={tn('alertsP.f.minSamplesPh')}
-                  style={{ width: '100%' }} />
-              </Field>
-              <Field label={tn('alertsP.f.cooldown')}>
-                <input type="number" min={0} step={60}
-                  value={draft.cooldownSec ?? 0}
-                  onChange={e => setDraft({ ...draft, cooldownSec: Number(e.target.value) })}
-                  placeholder={tn('alertsP.f.cooldownPh')}
-                  style={{ width: '100%' }} />
-              </Field>
-            </div>
-            {commonFields}
-            {/* Live condition preview — the rule's metric over the last hour with
-                the threshold line + a "would have fired N×" count, so the
-                operator tunes the threshold against real data before saving. */}
-            <ConditionPreview draft={draft} />
-            </>
-            )}
+            {whatOf(draft) === 'trace' && <SkippedFilters items={skipped} />}
+            <AlertRuleForm key={`${formKey}:${loads}`} draft={draft} setDraft={setDraft} showIssues={tried} weightReady={weightReady}>
             {editingId && (
-              <div style={{ marginTop: 10, fontSize: 11, color: 'var(--text3)' }}>
+              <div style={{ fontSize: 11, color: 'var(--text3)' }}>
                 {tfNodes(tn('alertsP.editing'), { id: <code>{editingId}</code> })}
                 {draft.builtIn && (
                   <span style={{ marginLeft: 6, color: 'var(--text2)' }}>
@@ -819,9 +635,10 @@ export default function AlertsPage() {
                     {tn('alertsP.saveAsPreset')}
                   </Button>
                 )}
-                <Button variant="secondary" type="button" onClick={cancelForm}>{tn('alertsP.cancel')}</Button>
+                <Button variant="secondary" type="button" onClick={cancelForm}>{tn('alertsP.x.cancel')}</Button>
               </>}
-              confirm={<Button variant="primary" onClick={save}>{editingId ? tn('alertsP.updateRule') : tn('alertsP.saveRule')}</Button>} />
+              confirm={<Button variant="primary" onClick={save}>{editingId ? tn('alertsP.updateRule') : tn('alertsP.x.save')}</Button>} />
+            </AlertRuleForm>
           </div>
         )}
 
@@ -883,12 +700,14 @@ export default function AlertsPage() {
                 const isWatcher = r.metric === 'log_query';
                 const isEsWatcher = r.metric === 'watcher';
                 // v0.10.331 — hedefli kural (DB ifadesi): örnek SQL + ölçü.
+                const isCond = isConditionRule(r);
                 const isTarget = !!r.target;
                 const isRoute = r.target?.kind === 'http_route'; // v0.10.705
                 const isVm = isMetricRule(r);
                 const isTrace = isTraceRule(r);
-                const ruleStatus = !r.enabled ? undefined : isVm ? metricStatus[r.id] : isTrace ? traceStatus[r.id] : undefined;
-                const ruleStatusText = isTrace ? traceRuleStatusText(ruleStatus?.code, lang) : metricRuleStatusText(ruleStatus?.code, lang);
+                const condState = isCond && r.enabled ? conditionStatusText(condStatus[r.id], lang) : undefined;
+                const ruleStatus = !r.enabled ? undefined : isCond ? condStatus[r.id] : isVm ? metricStatus[r.id] : isTrace ? traceStatus[r.id] : undefined;
+                const ruleStatusText = condState ? condState.text : isTrace ? traceRuleStatusText(ruleStatus?.code, lang) : metricRuleStatusText(ruleStatus?.code, lang);
                 const toggle = r.enabled
                   ? <Button variant="secondary" size="sm" onClick={() => disable(r.id)}
                       title={tn('alertsP.disableTitle')}>
@@ -906,11 +725,11 @@ export default function AlertsPage() {
                       <div className="mono cell-ellipsis" style={{ display: 'block', maxWidth: '100%', fontSize: 10, color: 'var(--text3)' }} title={`${tn('alertsP.notifyTitle')}\n${notifySummary(r.notify)}`}>{notifySummary(r.notify)}</div>
                     ) : null}
                   </td>
-                  <td className="mono">{isRoute || isTrace ? r.target!.service : isVm ? (metricRuleService(r) || '—') : isTarget ? tn('alertsP.cell.allCallers') : (r.service || (isWatcher || isEsWatcher ? tn('alertsP.cell.logs') : tn('alertsP.cell.all')))}</td>
-                  {isVm || isTrace ? (
-                  <td className="cell-wrap">
-                    {isTrace ? traceRuleSentence(r, lang) : metricRuleSentence(r, lang)}
-                    {ruleStatusText && <div className="cell-warn" title={ruleStatus?.message}>{ruleStatusText}</div>}
+                  <td className="mono">{isCond ? (ruleServiceOf(r) || metricRuleService(r) || (whatOf(r) === 'log' ? tn('alertsP.cell.logs') : whatOf(r) === 'sql' ? tn('alertsP.cell.allCallers') : '—')) : isRoute || isTrace ? r.target!.service : isVm ? (metricRuleService(r) || '—') : isTarget ? tn('alertsP.cell.allCallers') : (r.service || (isWatcher || isEsWatcher ? tn('alertsP.cell.logs') : tn('alertsP.cell.all')))}</td>
+                  {isVm || isTrace || isCond ? (
+                  <td className="cell-wrap" title={isCond ? r.target?.sample || conditionLogQuery(r) || undefined : undefined}>
+                    {isCond ? conditionPhrase(r, lang) : isTrace ? traceRuleSentence(r, lang) : metricRuleSentence(r, lang)}
+                    {ruleStatusText && <div className={condState && !condState.warn ? 'muted' : 'cell-warn'} title={ruleStatus?.message}>{ruleStatusText}</div>}
                   </td>
                   ) : (
                   <td className="mono" style={{ maxWidth: 380 }} title={conditionTitle(r)}>
@@ -974,14 +793,14 @@ export default function AlertsPage() {
                       ? <span className="badge b-info" title={tn('alertsP.type.watcherTitle')}>{tn('alertsP.type.watcher')}</span>
                       : r.builtIn
                         ? <span className="badge b-info">{tn('alertsP.type.builtIn')}</span>
-                        : isTrace
+                        : isTrace || (isCond && whatOf(r) === 'trace')
                         ? <span className="badge b-gray">{tn('alertsP.type.trace')}</span>
                         : <span className="badge b-gray">{tn('alertsP.type.metric')}</span>}
                   </td>
                   <td className={actionCls}><div className={stackActions ? 'cell-actions end flex-wrap' : 'cell-actions end'}>
                     {isWatcher && (
                       <Link className="sec"
-                        to={logsHref({ window: null, q: r.logQuery || '' })}
+                        to={logsHref({ window: null, q: conditionLogQuery(r) || r.logQuery || '' })}
                         title={tn('alertsP.logsTitle')}
                         style={{ textDecoration: 'none' }}>
                         {tn('alertsP.logs')}
@@ -990,7 +809,7 @@ export default function AlertsPage() {
                     {canEdit && (
                       <>
                         <Button variant="secondary" size="sm" onClick={() => startEdit(r)}>{tn('alertsP.edit')}</Button>
-                        {(isVm || isTrace) && <Button variant="secondary" size="sm" onClick={() => startCopy(r)}>{tn('alertsP.m.copy')}</Button>}
+                        {(isVm || isTrace || isCond) && <Button variant="secondary" size="sm" onClick={() => startCopy(r)}>{tn('alertsP.m.copy')}</Button>}
                         {!stackActions && toggle}
                         <Button variant="ghost-danger" size="sm" loading={deleteRule.isPending}
                           onClick={() => void remove(r.id, r.name)}
@@ -1022,16 +841,8 @@ function tfNodes(tpl: string, vars: Record<string, React.ReactNode>): React.Reac
   });
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11, color: 'var(--text2)' }}>
-      {label}
-      {children}
-    </label>
-  );
-}
-
 function SeverityBadge({ s }: { s: string }) {
   const cls = s === 'critical' ? 'b-err' : s === 'warning' ? 'b-warn' : 'b-info';
-  return <span className={`badge ${cls}`}>{stateText(s, true)}</span>;
+  const lang = useLang();
+  return <span className={`badge ${cls}`} title={stateText(s)}>{t(priorityKey(s), lang)}</span>;
 }
