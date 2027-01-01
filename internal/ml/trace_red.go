@@ -22,7 +22,6 @@ package ml
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -34,7 +33,6 @@ import (
 
 	"github.com/cilcenk/coremetry/internal/anomaly"
 	"github.com/cilcenk/coremetry/internal/chstore"
-	"github.com/cilcenk/coremetry/internal/promapi"
 )
 
 const (
@@ -161,6 +159,10 @@ type TraceRED struct {
 	// → 5 dakikalık HAVUZ yüzdelikleri [p50, p90] (ms); yalnız son bitiş saklanır.
 	epPool    map[int]map[epKey][2]float64
 	epPoolEnd int64
+	// impact_gap.go — cover: dedektör → yargılanan son an ve bekleyen aralıklar;
+	// late: sonradan bulunan, bitmiş olaylar (recorder tik sonunda alır).
+	cover map[string]*impactCover
+	late  []chstore.MLEvent
 }
 
 // famEmptyBuckets — keşfedilmiş ailenin count sorgusu art arda bu kadar KOVA
@@ -545,10 +547,11 @@ func (d *TraceRED) tick(ctx context.Context, deps Deps, store traceStore, cfg ch
 	// yoklama aynı pencere bitişi için satırları aldıysa yeniden sorulmaz.
 	impAgg, impEnd := newSvcAgg(), svcImpactEnd(now, cfg.IngestLagSec)
 	var impErr error
+	impMissed := false
 	var impFams []impFam
 	miss, measured := map[string]famMiss{}, false
 	var famErr, svcBaseErr error
-	errTrusted, tooBig := true, false // svc_whole.go: eski hata tabanı güvenilir mi; bir ailenin route cevabı sığmadı mı
+	errTrusted := true // svc_whole.go: eski hata tabanı güvenilir mi
 	for fi, pin := range anomaly.REDFamilyPins() {
 		fl := d.familyLabels(ctx, deps.VM, pin, from, to)
 		if !fl.ok {
@@ -609,19 +612,19 @@ func (d *TraceRED) tick(ctx context.Context, deps Deps, store traceStore, cfg ch
 		}
 		d.setSvcNames(fi, agg.services(fi))
 		errTrusted = errTrusted && svcRead.errBaseTrusted()
-		tooBig = tooBig || errors.Is(svcRead["count"].err, promapi.ErrTooLarge)
 	}
 	d.setFamMiss(miss)
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("vm trace_red: %w", err)
 	}
-	// Route cevabı sığmadı ama VM ayakta: servis düzeyi alarmlar kendi
-	// sorgularıyla sürer (svc_whole.go holdRoutes).
-	svcOnly := !measured && tooBig && (cfg.DetectorOn(detSvcErrorRate) || cfg.DetectorOn(detSvcResponseTime))
+	// Route cevabı sığmadı, düştü ya da beklemede: servis düzeyi alarmlar kendi
+	// sorgularıyla sürer (svc_whole.go holdRoutes). Eskiden yalnız sığmayan cevapta
+	// sürüyordu; süre aşımında route sorgusunun bekleyişi onları da susturuyordu.
+	svcOnly := !measured && families > 0 && (cfg.DetectorOn(detSvcErrorRate) || cfg.DetectorOn(detSvcResponseTime))
+	if !measured && families > 0 && famErr == nil {
+		famErr = fmt.Errorf("VM RED aileleri: %w", errFamWaiting)
+	}
 	if !measured && families > 0 && !svcOnly { // hiçbir aile ölçülemedi: tik hatası (aile kör)
-		if famErr == nil {
-			famErr = fmt.Errorf("VM RED aileleri: %w", errFamWaiting)
-		}
 		return nil, famErr
 	}
 	seenFam := make(map[string]bool, len(impFams))
@@ -636,7 +639,8 @@ func (d *TraceRED) tick(ctx context.Context, deps Deps, store traceStore, cfg ch
 		idep := deps
 		idep.meter = newTickMeter() // atlama yalnız svc_error_rate'i kör yapar
 		impAgg, impErr = d.impactMinutes(ctx, idep, impFams, impEnd, now)
-		d.setImpBlind(impErr != nil || idep.meter.wasSkipped())
+		impMissed = impErr != nil || idep.meter.wasSkipped()
+		d.setImpBlind(impMissed)
 	}
 	quiet := deps
 	quiet.meter = nil // gölge sorguların atlaması aileyi kör işaretlemez
@@ -764,6 +768,7 @@ func (d *TraceRED) tick(ctx context.Context, deps Deps, store traceStore, cfg ch
 			impErr = fmt.Errorf("taban oluşuyor (hiçbir servisin yeterli taban örneği yok; en az %d gerekir)", cfg.MinBaselineSamples)
 			d.setImpBlind(true)
 		}
+		var errEvs []chstore.MLEvent
 		for _, ev := range d.svcImpactEvents(deps, minute, base, impEnd, cfg, class, now) {
 			fi, ok := svcFam[ev.Service]
 			if svcErrAltDriven(ev) { // spanmetrics kolu sürdü: seri ifadesi connector ailesinden
@@ -773,8 +778,15 @@ func (d *TraceRED) tick(ctx context.Context, deps Deps, store traceStore, cfg ch
 				ev.Evidence = mergeEvidence(ev.Evidence, famOf[fi]) // v0.10.2221 (H5)
 				ev.Evidence = mergeEvidence(ev.Evidence, map[string]any{errSourceKey: errSourceOf(fi)})
 			}
-			evs = append(evs, ev)
+			errEvs = append(errEvs, ev)
 		}
+		if !impMissed { // ölçülemeyen süre varsa şimdi yargılanır (impact_gap.go)
+			d.markJudged(detSvcErrorRate, impEnd.Unix())
+			errEvs = d.errReplay(ctx, deps, impFams, famOf, errEvs, cfg, class, now)
+		}
+		evs = append(evs, errEvs...)
+	} else {
+		d.clearCover(detSvcErrorRate)
 	}
 	if dsOn { // gölge: downstream (CLIENT span) hata oranı — Problem / bildirim yok (svc_downstream.go)
 		evs = append(evs, d.downstreamEvents(deps, dsMin, base, evs, impEnd, cfg, class, now)...)
@@ -866,6 +878,9 @@ func (d *TraceRED) tick(ctx context.Context, deps Deps, store traceStore, cfg ch
 		log.Printf("[ml] svc_error_rate ölçülemedi (dedektör bu tik sessiz): %v", impErr)
 	} else if svcBaseErr != nil && cfg.DetectorOn(detSvcErrorRate) {
 		d.setSvcBaseNote(svcBaseErr)
+	}
+	if !measured && impMissed && len(evs) == 0 { // servis düzeyi de okunamadı: aile bütünüyle kör
+		return nil, famErr
 	}
 	return evs, nil
 }

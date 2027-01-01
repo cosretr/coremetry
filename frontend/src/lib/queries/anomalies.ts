@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { keys } from './keys';
-import type {
+import type { MLMeasureGap,
   LogPatternAnomaly, AnomalyEvent, AnomalySilence, Problem, LogPatternSeries, UnifiedAnomaliesPage, AnomalyView,
 } from '@/lib/types';
 
@@ -66,6 +66,16 @@ export function useAnomalyEvents(enabled = true, scope?: { service: string; from
     // already-scheduled background poll. Pre-v0.4.79 we had
     // staleTime=50s < refetchInterval=60s which double-fetched
     // any time the operator switched tabs near the 50-60s mark.
+    staleTime: 60_000,
+  });
+}
+
+/** Servis alarmlarının ölçülemediği süreler: "anomali yok" ile "ölçülemedi" ayrılsın. */
+export function useMeasureGaps() {
+  return useQuery<MLMeasureGap[]>({
+    queryKey: keys.anomalies.measureGaps,
+    queryFn: async () => (await api.mlMeasureGaps())?.gaps ?? [],
+    refetchInterval: 60_000,
     staleTime: 60_000,
   });
 }

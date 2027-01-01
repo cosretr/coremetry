@@ -124,6 +124,7 @@ export const keys = {
     mlBackfill: ['anomalies', 'ml', 'baseline-backfill'] as const, // v0.10.1815
     mlProfiles: ['anomalies', 'ml', 'profiles'] as const, // v0.10.1816
     mlSvcShadow: ['anomalies', 'ml', 'svc-shadow'] as const, // v0.10.2089
+    measureGaps: ['anomalies', 'ml', 'measure-gaps'] as const,
     engineCompare: ['anomalies', 'ml', 'engine-compare'] as const, // v0.10.2310
     impactReplay: ['anomalies', 'ml', 'impact-replay'] as const, // v0.10.2392
     graphShadow: ['anomalies', 'ml', 'problem-graph-shadow'] as const, // v0.10.2274
