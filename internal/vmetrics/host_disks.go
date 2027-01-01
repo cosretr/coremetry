@@ -95,3 +95,44 @@ func foldWindowsDisks(rows []chstore.SpanMetricSeries) []HostDiskUsage {
 	})
 	return out
 }
+
+// HostDiskSeries — tek sürücünün doluluğu (yüzde), zaman içinde; WindowsDisks
+// ile aynı ölçü ve aynı oran (used / (used + free)).
+func (s *Service) HostDiskSeries(ctx context.Context, host, drive string, from, to time.Time, stepSec int) ([]chstore.SpanMetricPoint, error) {
+	rows, err := s.QueryMetric(ctx, chstore.MetricQueryFilter{
+		Name: hostDiskMetric, Aggregation: "max", From: from, To: to, StepSeconds: stepSec, GroupBy: []string{"state"}, PlainSeries: true,
+		Filters: []chstore.FilterExpr{
+			{Key: "host.name", Op: "=", Values: []string{host}},
+			{Key: "mountpoint", Op: "=", Values: []string{drive}},
+			{Key: "state", Op: "IN", Values: []string{"used", "free"}},
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
+	return diskUsedPct(rows), nil
+}
+
+// diskUsedPct — SAF: iki ölçüsü de olan anlar.
+func diskUsedPct(rows []chstore.SpanMetricSeries) []chstore.SpanMetricPoint {
+	free := map[int64]float64{}
+	var used []chstore.SpanMetricPoint
+	for _, r := range rows {
+		switch {
+		case len(r.GroupKey) != 1:
+		case r.GroupKey[0] == "used":
+			used = r.Points
+		case r.GroupKey[0] == "free":
+			for _, p := range r.Points {
+				free[p.Time] = p.Value
+			}
+		}
+	}
+	var out []chstore.SpanMetricPoint
+	for _, p := range used {
+		if f, ok := free[p.Time]; ok && p.Value >= 0 && f >= 0 && p.Value+f > 0 {
+			out = append(out, chstore.SpanMetricPoint{Time: p.Time, Value: p.Value / (p.Value + f) * 100})
+		}
+	}
+	return out
+}

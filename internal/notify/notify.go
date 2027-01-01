@@ -35,6 +35,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"text/template"
 	"time"
 
@@ -185,7 +186,8 @@ type EventPublisher interface {
 type Notifier struct {
 	actionSigner ActionSigner // v0.10.749 — "Sustur" bağlantısı imzalayıcısı (ignore_link.go)
 	store        *chstore.Store
-	mailSrc      mailStore // Problem e-postasının okuyucusu; nil = store (test kancası)
+	mailSrc      mailStore                       // Problem e-postasının okuyucusu; nil = store (test kancası)
+	mailChart    atomic.Pointer[MailChartReader] // main.go dedektörlerden sonra bağlar
 
 	mu       sync.RWMutex
 	smtp     SMTPSettings
@@ -1344,7 +1346,7 @@ func (n *Notifier) sendEmail(ctx context.Context, c chstore.NotificationChannel,
 	bodies := func(ignore string) (string, string) { return n.mailBodies(ctx, c.Name, p, rc, ex, ignore, q) }
 	if n.ignoreURL(p, ec.Recipients[0]) == "" {
 		plain, htm := bodies("")
-		msg, err := composeAltEmailH(fromHeader, ec.Recipients, subject, plain, htm, hdrs)
+		msg, err := composeMail(fromHeader, ec.Recipients, subject, plain, htm, hdrs, ex.Chart)
 		if err != nil {
 			return fmt.Errorf("compose email: %w", err)
 		}
@@ -1354,7 +1356,7 @@ func (n *Notifier) sendEmail(ctx context.Context, c chstore.NotificationChannel,
 	for _, rcpt := range ec.Recipients {
 		ignore := n.ignoreURL(p, rcpt)
 		plain, htm := bodies(ignore)
-		msg, err := composeAltEmailH(fromHeader, []string{rcpt}, subject, plain, htm, hdrs)
+		msg, err := composeMail(fromHeader, []string{rcpt}, subject, plain, htm, hdrs, ex.Chart)
 		if err != nil {
 			return fmt.Errorf("compose email: %w", err)
 		}
@@ -1391,6 +1393,12 @@ func composeAltEmail(fromHeader string, to []string, subject, plain, htmlBody st
 // başlıkları Message-ID / In-Reply-To / References / Thread-Topic /
 // Importance). Her satır "Ad: değer"; CR/LF ayıklanır (CWE-93).
 func composeAltEmailH(fromHeader string, to []string, subject, plain, htmlBody string, extra []string) ([]byte, error) {
+	return composeMail(fromHeader, to, subject, plain, htmlBody, extra, nil)
+}
+
+// composeMail — grafik varsa gövde multipart/related içine alınır ve PNG cid ile
+// gömülür (mail_chart.go); yoksa çıktı bugünkü multipart/alternative'dir.
+func composeMail(fromHeader string, to []string, subject, plain, htmlBody string, extra []string, chart *drawnChart) ([]byte, error) {
 	var alt bytes.Buffer
 	w := multipart.NewWriter(&alt)
 	// Her parça quoted-printable: (a) 8-bit UTF-8 gövde 7-bit-güvenli
@@ -1420,6 +1428,13 @@ func composeAltEmailH(fromHeader string, to []string, subject, plain, htmlBody s
 	if err := w.Close(); err != nil {
 		return nil, err
 	}
+	ctype, body := "multipart/alternative; boundary="+w.Boundary(), alt.Bytes()
+	if chart != nil {
+		var err error
+		if ctype, body, err = relatedWithImage(ctype, body, chart); err != nil {
+			return nil, err
+		}
+	}
 
 	sanTo := make([]string, len(to))
 	for i, t := range to {
@@ -1433,9 +1448,9 @@ func composeAltEmailH(fromHeader string, to []string, subject, plain, htmlBody s
 		msg.WriteString(sanitizeHeader(h) + "\r\n")
 	}
 	msg.WriteString("MIME-Version: 1.0\r\n")
-	msg.WriteString("Content-Type: multipart/alternative; boundary=" + w.Boundary() + "\r\n")
+	msg.WriteString("Content-Type: " + ctype + "\r\n")
 	msg.WriteString("\r\n")
-	msg.Write(alt.Bytes())
+	msg.Write(body)
 	return []byte(msg.String()), nil
 }
 

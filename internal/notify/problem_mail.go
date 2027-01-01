@@ -18,6 +18,7 @@ package notify
 // ve grid yok. Her dinamik alan mailSeg / esc üzerinden kaçışlı basılır.
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"html"
@@ -66,6 +67,7 @@ type problemMail struct {
 	Color, Tag, Title, URL string
 	Lead                   []mailSeg
 	Facts                  []mailFact
+	Chart                  *drawnChart
 	Rows                   []mailRow
 	AI                     string
 	Links                  []mailLink
@@ -107,6 +109,7 @@ type mailStory struct {
 	Normal   string // giriş cümlesinin sonu: "Normalde bu oran %0,3."
 	Fact     *mailFact
 	NormalIn string // kutunun altı: "normal %0,3"
+	NowIn    string // yalnız sürerken kutunun altı: "en yüksek, şimdi %12"
 	Extra    []mailFact
 	Rows     []mailRow
 	OpScoped bool // başlık zaten bir işlemi söylüyor
@@ -442,7 +445,7 @@ func (s *mailStory) fromML(m *chstore.StdMsg) {
 		s.errRate(sp, who, p, n)
 		if okV {
 			s.Title = strings.TrimSuffix(s.Title, "veriyor") + "verdi, şimdi " + chstore.TRPct(v)
-			s.NormalIn = "en yüksek, şimdi " + chstore.TRPct(v)
+			s.NowIn = "en yüksek, şimdi " + chstore.TRPct(v)
 		}
 	case strings.HasPrefix(k, "h.mlErr"), strings.HasPrefix(k, "h.mlEpErr"):
 		if okV {
@@ -835,7 +838,7 @@ func (n *Notifier) composeProblemMail(v *alertView, p chstore.Problem, rc *chsto
 	loc := tzdefault.Location()
 	st := storyOf(v, p)
 	m := problemMail{Color: mailColor(v, p), Tag: mailTag(v.Life, p), Title: st.Title, URL: n.subjectURL(p),
-		AI: strings.TrimSpace(p.AISummary), Links: n.mailLinks(v, p, ex), Mute: ignore, Quest: q}
+		AI: strings.TrimSpace(p.AISummary), Chart: ex.Chart, Links: n.mailLinks(v, p, ex), Mute: ignore, Quest: q}
 	ended := v.Life == LifeResolved || v.Life == LifeUnmeasured
 	fixed := recovered(p.Description)
 
@@ -846,11 +849,11 @@ func (n *Notifier) composeProblemMail(v *alertView, p chstore.Problem, rc *chsto
 	if st.Fact != nil {
 		f := *st.Fact
 		if f.Sub == "" {
-			f.Sub = st.NormalIn
+			f.Sub = cmp.Or(st.NowIn, st.NormalIn)
 		}
 		f.Color = m.Color
 		if ended {
-			f.Color, f.Sub = mailInk, ""
+			f.Color, f.Sub = mailInk, st.NormalIn
 			when := "Sorun sırasındaki"
 			if v.Life == LifeUnmeasured {
 				when = "Son ölçülen"
@@ -1102,6 +1105,7 @@ func (n *Notifier) problemMailHTML(m problemMail) string {
 		}
 		w(`</tr></table>`)
 	}
+	w(m.Chart.html())
 	if len(m.Rows) > 0 {
 		w(tbl + ` width="100%" style="margin:14px 0 0">`)
 		for _, r := range m.Rows {
@@ -1164,6 +1168,9 @@ func (n *Notifier) problemMailText(m problemMail) string {
 		} else {
 			fmt.Fprintf(&b, "%s: %s\n", f.Label, f.Value)
 		}
+	}
+	if m.Chart != nil {
+		b.WriteString(m.Chart.Alt + "\n")
 	}
 	for _, r := range m.Rows {
 		fmt.Fprintf(&b, "%s: %s\n", r.Label, segsText(r.Segs))

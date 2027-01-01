@@ -1853,6 +1853,7 @@ func main() {
 
 	srv := api.NewServer(cfg.Listen.HTTP, ing, store, logsStore, webFS, authSvc, oidcSvc, ldapSvc, cacheImpl, notifier, copilotSvc, bus)
 	srv.SetRAG(ragSvc)
+	notifier.SetMailChart(srv.ProblemMailChart)              // Problem e-postasının grafiği (sayfayla aynı okuyucular)
 	srv.SetAllowedOrigins(cfg.AllowedOrigins, cfg.PublicURL) // v0.10.804 — CORS allowlist (M4)
 	if mode.worker {
 		go srv.StartOperationCatalog(ctx, lockImpl)   // CoSRE operasyon tespiti Faz 1 — operasyon kataloğu

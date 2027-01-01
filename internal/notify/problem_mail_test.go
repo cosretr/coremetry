@@ -47,7 +47,7 @@ func problemMailCases() []mailCase {
 	disk := pr("host-disk:sunucu-1:C:", chstore.RuleHostDisk, "Sunucu diski doluyor", chstore.HostDiskMetric, 92, 80, "C: diski %92 dolu, 4.1 GB boş · sunucu sunucu-1")
 	oom := pr("o1", ml, chstore.MLPromotedRuleNamePrefix+"servis anomalisi", "oom_killed", 5, 3, chstore.MLPodOOMSentence("odeme", 3, 5, 512))
 	rt := pr("m1", ml, chstore.MLPromotedRuleNamePrefix+"servis anomalisi", "p90_ms", 2900, 1750, chstore.MLResponseTimeSentence("odeme-servisi", chstore.MLRespSlow, 2900, 750)+" "+chstore.REDEvidenceVM+".")
-	slow := pr("s1", chstore.RuleSvcSlowdownPrefix+"odeme-servisi", "yavaşlama", "svc_p99_ms", 18200, 700,
+	slow := pr("s1", chstore.RuleSvcSlowdownPrefix+"odeme-servisi", "yavaşlama", "p99_ms", 18200, 700,
 		"odeme-servisi servisinde yaygın yavaşlama: p99 18.2 s — 09:20 kovası. En yavaş: POST /odeme 18.2 s (taban 120 ms), GET /a 9.0 s (taban 90 ms).")
 	silent := pr("x1", "anomaly:odeme-servisi:service_silent", "sustu", "service_silent", 0, 0, "service went silent")
 	hs := pr(chstore.HostServiceProblemID("sunucu-1", "OrdersSvc"), chstore.RuleHostService, "Windows servisi hatayla durdu", chstore.HostServiceMetric, 1, 1,
@@ -181,7 +181,7 @@ func TestProblemMailLifecycle(t *testing.T) {
 	c := problemMailCases()[0]
 	text, htm := renderCase(n, c.p, c.ex, LifeResolved)
 	must(t, "çözüldü", text, []string{"Çözüldü\nodeme-servisi: hata oranı normale döndü\n09:27'de düzeldi. Sorun 26 dakika sürdü.\n",
-		"\nEn yüksek hata oranı: %15,4\n", "Süre: 26 dk (09:01 – 09:27)", "Sorun sırasındaki bir trace'i aç", "yönlendirmesiyle gönderildi."},
+		"\nEn yüksek hata oranı: %15,4 (normal %0,3)\n", "Süre: 26 dk (09:01 – 09:27)", "Sorun sırasındaki bir trace'i aç", "yönlendirmesiyle gönderildi."},
 		[]string{"Toplam", "Hatalı istek", "P1", "sürüyor"})
 	must(t, "çözüldü rengi", htm, []string{mailGreen}, []string{mailRed})
 
@@ -215,7 +215,7 @@ func TestProblemMailLifecycle(t *testing.T) {
 		p.Description += desc
 		text, htm = renderCase(n, p, c.ex, LifeResolved)
 		if fixed {
-			must(t, desc, text, []string{"Çözüldü\n", "hata oranı normale döndü", "\nEn yüksek hata oranı: %15,4\n", "düzeldi."}, []string{"doğrulanmadı", "bitti"})
+			must(t, desc, text, []string{"Çözüldü\n", "hata oranı normale döndü", "\nEn yüksek hata oranı: %15,4 (normal %0,3)\n", "düzeldi."}, []string{"doğrulanmadı", "bitti"})
 			continue
 		}
 		must(t, desc, text, []string{"Kapandı\n", "09:27'de kapandı. Sorun 26 dakika açık kaldı. Düzeldiği doğrulanmadı."}, []string{"Çözüldü", "normale döndü", "source silent"})
@@ -287,7 +287,7 @@ func TestProblemMailLinkWindowAndUnits(t *testing.T) {
 		{"rule.user", "duration_seconds", ">", 3, 0, false}, {"rule.user", "latency", ">", 300, 0, false}, {"rule.user", "p99_s", ">", 3, 0, false},
 		{"rule.user", "vm:app_ms", ">", 3, 0, false}, {"rule.user", "p99_ms", ">", 0, 0, true}, {"rule.user", "p99_ms", ">", math.Inf(1), 0, true},
 		{"rule.user", "error_rate", ">", 5, 0, false}, {"anomaly.p99_ms", "p99_ms", ">", 320, 0, true}, {"anomaly_auto", "p90_ms", ">=", 750, 0, true},
-		{"engine", "p50_ms", ">=", 90, 0, true}, {"svc_slowdown", "svc_p99_ms", ">", 700, 5000, true}, {"svc_slowdown.collapse", "p99_ms", ">", 700, 0, true},
+		{"engine", "p50_ms", ">=", 90, 0, true}, {"svc_slowdown", "p99_ms", ">", 700, 5000, true}, {"svc_slowdown.collapse", "p99_ms", ">", 700, 0, true},
 	} {
 		got, slow := mailSlow(chstore.ProblemStandard{Kind: c.kind}, chstore.Problem{Metric: c.metric, Comparator: c.cmp, Threshold: c.threshold})
 		if got != c.want || slow != c.slow {
@@ -346,15 +346,26 @@ func TestClosedValueIsNotReadAsCurrent(t *testing.T) {
 		for _, life := range []string{LifeResolved, LifeUnmeasured} {
 			text, _ := renderCase(n, c.p, mailExtras{}, life)
 			must(t, c.name+" / "+life, text, map[string][]string{
-				"hata oranı/" + LifeResolved: {"\nEn yüksek hata oranı: %15,4\n"}, "hata oranı/" + LifeUnmeasured: {"\nEn yüksek hata oranı: %15,4\n"},
-				"ml yanıt süresi/" + LifeResolved: {"\nEn yüksek yanıt süresi: 2,9 sn\n"},
-				"yanıt süresi/" + LifeResolved:    {"\nSorun sırasındaki yanıt süresi: 1,45 sn\n"},
-				"veritabanı/" + LifeResolved:      {"\nSorun sırasındaki hata oranı: %4,5\n"},
-				"disk/" + LifeUnmeasured:          {"\nSon ölçülen doluluk: %92\n"},
-				"kafka birikmesi/" + LifeResolved: {"\nSorun sırasındaki bekleyen mesaj: 12.400\n"},
+				"hata oranı/" + LifeResolved: {"\nEn yüksek hata oranı: %15,4 (normal %0,3)\n"}, "hata oranı/" + LifeUnmeasured: {"\nEn yüksek hata oranı: %15,4 (normal %0,3)\n"},
+				"ml yanıt süresi/" + LifeResolved: {"\nEn yüksek yanıt süresi: 2,9 sn (en yavaş %10, normal 750 ms)\n"},
+				"yanıt süresi/" + LifeResolved:    {"\nSorun sırasındaki yanıt süresi: 1,45 sn (en yavaş %1, normal 320 ms)\n"},
+				"veritabanı/" + LifeResolved:      {"\nSorun sırasındaki hata oranı: %4,5 (uyarı sınırı %2)\n"},
+				"disk/" + LifeUnmeasured:          {"\nSon ölçülen doluluk: %92 (uyarı sınırı %80)\n"},
+				"kafka birikmesi/" + LifeResolved: {"\nSorun sırasındaki bekleyen mesaj: 12.400 (normal 300)\n"},
 			}[c.name+"/"+life], []string{"\nHata oranı:", "\nYanıt süresi:", "\nDoluluk:", "\nBekleyen mesaj:", "\nDeğer:", "\nTrafik:"})
 		}
 	}
+}
+
+// "en yüksek, şimdi %X" yalnız sürerken doğrudur.
+func TestPeakSubOnlyWhileOpen(t *testing.T) {
+	n := pinNotifier()
+	p := problemMailCases()[0].p
+	p.Description = "odeme-servisi servisinde hata oranı %15,4 (tepe), şimdi %6,2; normalde %0,3."
+	text, _ := renderCase(n, p, mailExtras{}, LifeOpened)
+	must(t, "açık", text, []string{"Hata oranı: %15,4 (en yüksek, şimdi %6,2)"}, nil)
+	text, _ = renderCase(n, p, mailExtras{}, LifeResolved)
+	must(t, "kapandı", text, []string{"En yüksek hata oranı: %15,4 (normal %0,3)"}, []string{"(en yüksek, şimdi"})
 }
 
 func TestMailWords(t *testing.T) {
@@ -492,7 +503,7 @@ func TestProblemMailReadsScope(t *testing.T) {
 func TestProblemMailReadsFailSoft(t *testing.T) {
 	p := problemMailCases()[0].p
 	v := pinView(p, LifeOpened)
-	if x := readMailExtras(context.Background(), &fakeMailStore{err: errors.New("x")}, v, p); x != (mailExtras{}) {
+	if x := readMailExtras(context.Background(), &fakeMailStore{err: errors.New("x")}, nil, v, p); x != (mailExtras{}) {
 		t.Errorf("hata satır üretti: %+v", x)
 	}
 	stuck := &fakeMailStore{block: make(chan struct{})}
@@ -500,7 +511,7 @@ func TestProblemMailReadsFailSoft(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
 	defer cancel()
 	begin := time.Now()
-	if x := readMailExtras(ctx, stuck, v, p); x != (mailExtras{}) {
+	if x := readMailExtras(ctx, stuck, nil, v, p); x != (mailExtras{}) {
 		t.Errorf("takılan okuma satır üretti: %+v", x)
 	}
 	if d := time.Since(begin); d > 2*time.Second {

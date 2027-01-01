@@ -35,6 +35,7 @@ type mailExtras struct {
 	ErrMessage string
 	TraceID    string
 	Deploy     *chstore.RecentDeploy
+	Chart      *drawnChart // nil = grafik yok
 }
 
 // mailStore — okuyucular (chstore.Store; testte sahte).
@@ -74,27 +75,34 @@ func (n *Notifier) mailExtrasFor(ctx context.Context, v *alertView, p chstore.Pr
 		if src == nil && n.store != nil {
 			src = n.store
 		}
-		if src == nil || v.Life == LifeUpdate || v.Life == LifeUnmeasured || !serviceScoped(v.Std, p) {
+		if v.Life == LifeUpdate || v.Life == LifeUnmeasured {
 			return
 		}
 		// Çağıranın iptali öteki alıcıların satırlarını düşürmesin.
 		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), mailReadsMax)
 		defer cancel()
-		v.mailExtras = readMailExtras(rctx, src, v, p)
+		if !serviceScoped(v.Std, p) {
+			src = nil
+		}
+		var chart MailChartReader
+		if r := n.mailChart.Load(); r != nil {
+			chart = *r
+		}
+		v.mailExtras = readMailExtras(rctx, src, chart, v, p)
 	})
 	return v.mailExtras
 }
 
 // readMailExtras — paralel okuma. Süre dolunca gelmiş olanlarla döner; geç
 // kalan okuma ctx'iyle birlikte biter, sonucu kullanılmaz.
-func readMailExtras(ctx context.Context, src mailStore, v *alertView, p chstore.Problem) mailExtras {
+func readMailExtras(ctx context.Context, src mailStore, chart MailChartReader, v *alertView, p chstore.Problem) (x mailExtras) {
 	from, to, ok := mailReadWindow(p, v.Now)
-	if !ok {
+	if !ok || src == nil && chart == nil {
 		return mailExtras{}
 	}
-	isErr := errorProblem(v.Std, p)
+	isErr := src != nil && errorProblem(v.Std, p)
 	_, slow := mailSlow(v.Std, p)
-	slow = slow && !isErr
+	slow = slow && src != nil && !errorProblem(v.Std, p)
 	var reads []func() func(*mailExtras)
 	if isErr {
 		reads = append(reads, func() func(*mailExtras) {
@@ -141,7 +149,7 @@ func readMailExtras(ctx context.Context, src mailStore, v *alertView, p chstore.
 			return func(x *mailExtras) { x.TraceID = e.TraceID }
 		})
 	}
-	if p.RecentDeploy == nil {
+	if p.RecentDeploy == nil && src != nil {
 		reads = append(reads, func() func(*mailExtras) {
 			got := src.EnrichProblemsWithDeploys(ctx, []chstore.Problem{p}, mailDeployLook)
 			if len(got) != 1 || got[0].RecentDeploy == nil {
@@ -151,11 +159,30 @@ func readMailExtras(ctx context.Context, src mailStore, v *alertView, p chstore.
 		})
 	}
 
+	var c MailChart
+	cFrom, cTo, cOK := mailChartWindow(p, v.Now)
+	if chart != nil && cOK {
+		reads = append(reads, func() func(*mailExtras) {
+			got, ok := chart(ctx, p, cFrom, cTo)
+			if !ok {
+				return nil
+			}
+			return func(*mailExtras) { c = got }
+		})
+	}
+
 	done := make(chan func(*mailExtras), len(reads))
 	for _, r := range reads {
 		go func() { done <- r() }()
 	}
-	var x mailExtras
+	// Çizim okumalardan sonra: sürüm çizgisi de bu okumalardan gelir.
+	defer func() {
+		dep := x.Deploy
+		if p.RecentDeploy != nil {
+			dep = p.RecentDeploy
+		}
+		x.Chart = drawMailChart(c, p, dep, cFrom, cTo, v.Now)
+	}()
 	for range reads {
 		select {
 		case set := <-done:
