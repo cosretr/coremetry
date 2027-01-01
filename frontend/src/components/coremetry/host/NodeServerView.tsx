@@ -90,10 +90,11 @@ export function NodeServerView({ entity, clusterName, gone, range, from, to, svc
   const services = useMemo(() => (svc?.services ?? []).map(s => s.service), [svc]);
   const byPod = useMemo(() => podServices(svc?.rows ?? []), [svc]);
   const pods = useMemo(() => {
+    const service = new Map((topQ.data?.pods ?? []).map(p => [p.pod, p.service]));
     const seen = new Set([...byPod.keys()].map(k => k.slice(k.indexOf('/') + 1)));
     return [
       ...[...byPod].map(([k, services]) => ({ name: k.slice(k.indexOf('/') + 1), services })),
-      ...[...new Set([...(svc?.pods ?? []).map(p => p.name), ...(topQ.data?.pods ?? []).map(p => p.pod)])].filter(n => !seen.has(n)).map(name => ({ name })),
+      ...[...new Set([...(svc?.pods ?? []).map(p => p.name), ...(topQ.data?.pods ?? []).map(p => p.pod)])].filter(n => !seen.has(n)).map(name => { const s = service.get(name); return s ? { name, services: [s] } : { name }; }),
     ];
   }, [byPod, svc, topQ.data]);
   const word = row?.ready === 'true' ? 'hosts.st.ready' : row?.ready === 'false' ? 'hosts.node.notReady' : row?.ready === 'unknown' ? 'hosts.node.unknown' : row ? 'nodepg.word.unknown' : '';
@@ -198,14 +199,15 @@ function TopPods({ rows, limitsFailed, state, entity, clusterName, range, byPod,
   const lang = useLang();
   const columns = useMemo(() => podCols(lang), [lang]);
   const cell = (p: NodePodUsage, id: string): ReactNode => {
-    const services = byPod.get(`${p.namespace}/${p.pod}`) ?? [];
+    // Node'un span kaydı pod'u bilmiyorsa sunucunun cluster listesiyle aynı eşlemesi.
+    const services = byPod.get(`${p.namespace}/${p.pod}`) ?? (p.service ? [p.service] : []);
     switch (id) {
       case 'pod': return (
         <EntityLink to={{ kind: 'record', rec: { type: 'pod', id: `pod:${entity.clusterId}/${p.namespace}/${p.pod}`, name: p.pod, namespace: p.namespace, clusterId: entity.clusterId }, opts: { range, clusterName } }}
           className="mono cell-link" title={`${p.namespace} / ${p.pod}`}>{p.pod}</EntityLink>
       );
       case 'service': {
-        if (services.length === 0) return svcRead ? <span title={t('nodepg.noTrace', lang)}>{'—'}</span> : '';
+        if (services.length === 0) return svcRead ? <span title={t('nodepg.noService', lang)}>{'—'}</span> : '';
         const [first, ...more] = services;
         return (
           <span title={services.join(', ')}>

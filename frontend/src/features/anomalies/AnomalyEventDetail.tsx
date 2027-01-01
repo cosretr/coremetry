@@ -38,7 +38,7 @@ import { evidenceSource } from '@/components/coremetry/anomalies/mlGroupDetail';
 import { AnomalyLogVolume, AnomalySample, BehaviorDetailsBox, SpikeFacts } from './anomalyDetailParts';
 import { hasLogPatternSeries, logPatternSeriesArgs, patternLogsPivot } from './logPatternSeries';
 import { LogPatternCountSection } from './LogPatternCountSection';
-import { LegacyLogChart, ServiceRedChart } from '@/components/coremetry/anomalies/MLSourceChart';
+import { LegacyLogChart, ServiceRedChart, detectedRegion } from '@/components/coremetry/anomalies/MLSourceChart';
 import { serviceRedAggFor } from '@/components/coremetry/anomalies/mlSourcePanel';
 import { OrigLang } from './OrigLang'; // v0.10.2302
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
@@ -190,8 +190,8 @@ export function AnomalyEventDetail({ event, isAdmin, onBack, backLabel = uiT('ui
     () => anomalyChart({ kind: event.kind, service: event.service, pattern: event.pattern }, win, details, lang),
     [event.kind, event.service, event.pattern, win, details, lang]);
   const chartPresentation = useMemo(
-    () => (chart ? { title: chart.title, seriesName: chart.seriesName, emptyNote: anomalyChartEmpty(lang) } : undefined),
-    [chart, lang]);
+    () => (chart ? { title: chart.title, seriesName: chart.seriesName, emptyNote: anomalyChartEmpty(lang), regions: detectedRegion(event.startedAt, event.lastSeen, lang), wide: true } : undefined),
+    [chart, event.startedAt, event.lastSeen, lang]);
   const sampleTrace = sampleTraceHref({ kind: event.kind, sample: event.sample });
   const isLog = isLogAnomalyKind(event.kind);
   const patternSeries = hasLogPatternSeries(event);

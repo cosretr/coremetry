@@ -117,6 +117,13 @@ describe('Clusters — node bağlantıları (v0.10.2693)', () => {
     expect(new Set(hrefs)).toEqual(new Set(['/entity?id=node%3Ac-0001%2Fworker-1&range=6h']));
   });
 
+  it('pod bağlantısı adreste aralık yokken de sayfanın aralığını taşır', async () => {
+    m.pods = [pod('p1')];
+    const el = await mount('/clusters?cluster=c1&section=pods');
+    const href = el.querySelector('tbody a[href^="/pod?"]')?.getAttribute('href') ?? '';
+    expect(new URLSearchParams(href.split('?')[1]).get('range')).toBe('15m');
+  });
+
   it('namespace detayındaki Node hücresi node sayfasına', async () => {
     m.pods = [{ ...pod('p1'), node: 'worker-1' }];
     const el = await mount('/clusters?cluster=c1&section=namespaces&namespace=ns1&range=6h');

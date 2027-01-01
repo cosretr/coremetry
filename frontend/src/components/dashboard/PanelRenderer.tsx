@@ -78,6 +78,7 @@ function DashChart({ series, tail, totalSeries, exact, viz = 'line', unit, syncK
   // v0.10.1998 (Faz 3 dilim 3.4) — pano çerçevesinin eylemleri CorePanel'in
   // TEK ⋯'üne iner; çerçeve kendi menüsünü bu grafik yaşadıkça çizmez.
   const menuExtra = usePanelMenuHost();
+  const frameTitle = usePanelFrameTitle();
   const bandsKey = JSON.stringify(bands ?? []);
   const thresholds = useMemo(() => {
     const lines = bandThresholdLines(JSON.parse(bandsKey) as PanelThresholdBand[]);
@@ -111,6 +112,7 @@ function DashChart({ series, tail, totalSeries, exact, viz = 'line', unit, syncK
     <Suspense fallback={<div style={{ height: h, display: 'grid', placeItems: 'center' }}><Spinner /></div>}>
       <DashCorePanelLazy
         title=""
+        fullscreenTitle={frameTitle}
         storageKey={storageKey}
         height={h}
         unit={unit}
@@ -156,7 +158,7 @@ import { tracesPivotHref } from '@/lib/pivotHref';
 import { serviceHref } from '@/lib/serviceHref';
 import { encodeFilters } from '@/lib/urlState';
 import { Link } from 'react-router';
-import { usePanelMenuHost } from './panelMenuHost';
+import { usePanelFrameTitle, usePanelMenuHost } from './panelMenuHost';
 import { MULTI, plainVars } from '@/lib/dashboardVars';
 import { resolvePanelQuery } from '@/lib/metricsExplorer/panelQuery';
 import { PROMQL_TABLE_MAX, TOPLIST_DEFAULT, PromqlTableView, PromqlToplistView } from '@/components/coremetry/dashboard/PromqlTableViews';

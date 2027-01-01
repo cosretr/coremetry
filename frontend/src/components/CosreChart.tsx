@@ -4,6 +4,7 @@ import { api } from '@/lib/api';
 import { Spinner } from '@/components/Spinner';
 import type { CorePanelMultiItem } from '@/components/chart/corePanelEntry';
 import { cosreChartDSL, cosreChartItems, cosreEmptyNoteTR, COSRE_SERIES_CAP, compareLabelTR, metricRedSeries, metricRedUnit, shiftSeries } from './cosreChartSpec';
+import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import type { SpanMetricSeries } from '@/lib/types';
 
 // CosreChart — sohbete gömülen CANLI grafik (```chart``` çiti).
@@ -44,6 +45,10 @@ export interface CosreChartPresentation {
   seriesName?: string;
   /** Sıfır seri döndüğünde basılacak not (sohbetin çit-dili notu yerine). */
   emptyNote?: string;
+  /** İşaretli zaman aralıkları (olayın başlangıcı → bitişi). */
+  regions?: ChartTimeRegion[];
+  /** Kabın tamamını kaplar; sohbet balonunun 560 px sınırı uygulanmaz. */
+  wide?: boolean;
 }
 
 export function CosreChart({ spec, presentation }: { spec: CosreChartSpec; presentation?: CosreChartPresentation }) {
@@ -100,6 +105,7 @@ function CosreSpanChart({ spec, presentation }: { spec: CosreChartSpec; presenta
   const base = cosreChartItems(spec, q.data?.series ?? []);
   const unit = q.data?.unit || base.unit;
   const { truncated, total } = base;
+  const maxWidth = presentation?.wide ? undefined : 560;
   const items: CorePanelMultiItem[] = presentation?.seriesName && !groupBy
     ? base.items.map(it => ({ ...it, name: presentation.seriesName! }))
     : [...base.items];
@@ -120,7 +126,7 @@ function CosreSpanChart({ spec, presentation }: { spec: CosreChartSpec; presenta
 
   if (emptied) {
     return (
-      <div style={{ margin: '10px 0', maxWidth: 560 }}>
+      <div style={{ margin: '10px 0', maxWidth }}>
         <div style={{
           border: '1px solid var(--border)', borderRadius: 6,
           padding: '10px 12px', background: 'var(--bg2)',
@@ -138,7 +144,7 @@ function CosreSpanChart({ spec, presentation }: { spec: CosreChartSpec; presenta
   }
 
   return (
-    <div style={{ margin: '10px 0', maxWidth: 560 }}>
+    <div style={{ margin: '10px 0', maxWidth }}>
       <Suspense fallback={<Spinner />}>
         <CorePanelMulti
           // v0.10.43 — BAŞLIK SPEC'TEN DEĞİL, agg'DEN. Sunucunun
@@ -159,6 +165,7 @@ function CosreSpanChart({ spec, presentation }: { spec: CosreChartSpec; presenta
           loading={q.isLoading}
           error={q.isError ? 'Grafik verisi alınamadı' : undefined}
           items={items}
+          regions={presentation?.regions}
           // ⚠ BİRİM MODEL KONTROLÜNDE OLAMAZ. Eskiden spec.unit,
           // agg'den türetilen birimi EZİYORDU: model bir p99 grafiğine
           // "%" yazabiliyor ve grafik GERÇEK gecikme verisiyle

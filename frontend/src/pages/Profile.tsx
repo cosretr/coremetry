@@ -49,6 +49,9 @@ const BASELINE_COLS: ColumnDef<ProfileRow>[] = [
   { id: 'actions',  label: 'Actions',    kind: 'actions', width: 180, minWidth: 180 },
 ];
 
+/** Bu sayının altında yüzdeler rastlantıdır (1 örnekte her satır %100). */
+const FEW_SAMPLES = 20;
+
 function ProfileDetailInner() {
   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
   const navigate = useNavigate();
@@ -138,6 +141,9 @@ function ProfileDetailInner() {
     : recentProfiles === null ? { kind: 'error' }
     : { kind: 'empty', message: tn('ui.g.noOtherProfileToCompare') };
 
+  // Sayaç boş ama grafik doluysa (sayısı yazılmamış profil) "örnek yok" denmez.
+  const noSamples = !!data && data.meta.sampleCount === 0 && !((data.flame?.value ?? 0) > 0);
+
   function setBaseline(profileId: string) {
     const next = new URLSearchParams(searchParams);
     if (profileId) next.set('baseline', profileId);
@@ -166,6 +172,9 @@ function ProfileDetailInner() {
               <span style={{ fontSize: 12, color: 'var(--text3)', marginLeft: 'auto' }}>
                 {fmtNum(data.meta.sampleCount)} {uiT('ui.m.samples')}
               </span>
+              {data.meta.sampleCount > 0 && data.meta.sampleCount < FEW_SAMPLES && (
+                <span className="badge b-warn">{uiT('ui.m.fewSamples')}</span>
+              )}
             </>
           )}
         </div>
@@ -252,6 +261,8 @@ function ProfileDetailInner() {
         {!id && <Empty icon="⚠" title={uiT('ui.m.missingProfileId')} />}
         {id && data === undefined && <Spinner />}
         {id && data === null && <Empty icon="⚠" title={uiT('ui.m.profileNotFoundOrFailedTo')} />}
+
+        {data && noSamples && <p className="cell-warn" style={{ margin: '0 0 10px' }}>{uiT('ui.m.noSamplesInProfile')}</p>}
 
         {/* Render path:
               • baseline set + both fetched + diff built → FlameDiff

@@ -113,6 +113,15 @@ describe('node page', () => {
     expect(rows[2][1]).toBe('—');
   });
 
+  it('service unknown to the node span list comes from the server match; the dash stays when there is none', async () => {
+    m.top = { ...TOP, pods: TOP.pods.map(p => (p.pod === 'batch-0' ? { ...p, service: 'billing' } : p)).concat({ ...TOP.pods[2], pod: 'batch-1' }) };
+    const el = await mount();
+    const cells = [...el.querySelectorAll('table[aria-label="Pods using this node most"] tbody tr')].map(r => r.querySelectorAll('td')[1]);
+    expect(cells[2].querySelector('a')?.getAttribute('href')).toContain('billing');
+    expect(cells[3].textContent).toBe('—');
+    expect(cells[3].querySelector('span[title]')?.getAttribute('title')).toBe('Service could not be matched');
+  });
+
   it('a tiny value is not a row of decimals; only a value near its limit is coloured', async () => {
     m.top = { measured: 41, pods: [
       { namespace: 'shop', pod: 'orders-0', cpuCores: 0.000883, memBytes: 1.95 * G, cpuLimitCores: 2, memLimitBytes: 2 * G },

@@ -230,7 +230,7 @@ export function TraceWaterfall({
   spans, selectedId, onSelect, defaultCollapsed, groupSimilar = false,
   onGroupSimilarChange, serverGroups,
   criticalPathIds, matchIds, focusIds, evidenceIds, logSignals, onLogsClick, linkedSpanIds, analysis, revealSpanId,
-  renderDetail, logRows, criticalSegments, onlyIds, zoom, onZoom, hereIds, svcColors, clusterInHeader = false,
+  renderDetail, logRows, criticalSegments, onlyIds, zoom, onZoom, hereIds, svcColors, clusterInHeader = false, scaleNs = 0,
 }: {
   spans: SpanRow[];
   /** Servis → renk (useTraceSvcColors); şeritle ya da karşı trace'le aynı olsun diye çağıran verir. */
@@ -285,6 +285,8 @@ export function TraceWaterfall({
   hereIds?: ReadonlySet<string>;
   /** Sayfa başlığı tek kümeyi zaten yazıyor: satırda yinelenmez. */
   clusterInHeader?: boolean;
+  /** Zaman ekseninin en az uzunluğu (ns): karşılaştırmada iki trace aynı ölçekte. 0 = kendi süresi. */
+  scaleNs?: number;
   // v0.10.276 (Dilim 1c) — sunucu analizi (chstore.BuildTraceAnalysis):
   // bar içinde öz-süre payı, katlanmış satırda alt ağaç özeti. Yoksa eski görünüm.
   analysis?: TraceAnalysis;
@@ -404,7 +406,8 @@ export function TraceWaterfall({
   }, [spans]);
 
   const clusterAt = useMemo(() => clusterMarks(tree.roots, tree.children, tree.clusterById, clusterInHeader), [tree, clusterInHeader]);
-  const { minT, totalNs } = tree;
+  const { minT } = tree;
+  const totalNs = Math.max(tree.totalNs, scaleNs);
   // Dalga 3 — görünür zaman penceresi (yakınlaştırma yoksa tam trace).
   const zoomC = useMemo(() => clampTraceZoom(zoom ?? null, totalNs), [zoom, totalNs]);
   const viewMin = zoomC ? minT + zoomC[0] : minT;
@@ -878,7 +881,7 @@ export function TraceWaterfall({
 
         // Share of the trace's wall-clock total. Sub-1% spans keep one
         // decimal so a 0.4% hot path doesn't round to invisibility.
-        const durPct = (dur / totalNs) * 100;
+        const durPct = (dur / tree.totalNs) * 100;
         const durPctLabel = fmtPct(durPct, durPct < 1 ? 1 : 0);
 
         // Exception marker — first `exception` event on the span. With

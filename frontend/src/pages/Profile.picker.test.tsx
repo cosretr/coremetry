@@ -17,6 +17,7 @@ import type { ProfileDetail, ProfileRow } from '@/lib/types';
 
 const m = vi.hoisted(() => ({
   profilesCalls: 0,
+  samples: 10, flameValue: 1,
   // Sıradaki /profiles cevabı: dizi, 'fail' ya da elle çözülen söz.
   next: [] as Array<ProfileRow[] | 'fail' | Promise<ProfileRow[]>>,
 }));
@@ -24,9 +25,9 @@ const calls = vi.hoisted(() => ({
   profile: async (id: string): Promise<ProfileDetail> => ({
     meta: {
       profileId: id, serviceName: 'svc-a', hostName: 'h1', profileType: 'cpu',
-      startTime: 1, durationMs: 1000, sampleCount: 10,
+      startTime: 1, durationMs: 1000, sampleCount: m.samples,
     },
-    flame: { name: 'root', value: 1 },
+    flame: { name: 'root', value: m.flameValue },
   }),
   profiles: async (): Promise<ProfileRow[]> => {
     m.profilesCalls++;
@@ -41,7 +42,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
 });
 // Ağır görseller bu testin konusu değil.
 vi.mock('@/components/Topbar', () => ({ Topbar: () => null }));
-vi.mock('@/components/FlameGraph', () => ({ FlameGraph: () => null }));
+vi.mock('@/components/FlameGraph', () => ({ FlameGraph: () => <i data-flame /> }));
 vi.mock('@/components/FlameDiff', () => ({ FlameDiff: () => null }));
 vi.mock('@/components/MethodHotspots', () => ({ MethodHotspots: () => null }));
 
@@ -75,7 +76,7 @@ const stateOf = (el: HTMLElement) =>
   el.querySelector('tr[data-dt-state]')?.getAttribute('data-dt-state') ?? null;
 
 beforeEach(() => {
-  m.profilesCalls = 0;
+  m.profilesCalls = 0; m.samples = 10; m.flameValue = 1;
   m.next = [];
   try { localStorage.clear(); } catch { /* jsdom */ }
 });
@@ -125,5 +126,20 @@ describe('Profile baseline seçici — tek istek, bayat hata yok (v0.10.954)', (
     await act(async () => { resolve([]); await new Promise(r => setTimeout(r, 30)); });
     expect(stateOf(el)).toBe('empty');
     expect(m.profilesCalls).toBe(2);
+  });
+});
+
+describe('Az ya da sıfır örnek: uyarı yazılır, grafik durur', () => {
+  it.each([
+    [1, 10, 'Few samples', true],
+    [19, 10, 'Few samples', true],
+    [20, 10, 'Few samples', false],
+    [0, 0, 'This profile has no samples.', true],
+    [0, 10, 'This profile has no samples.', false],
+  ])('%i örnek, toplam %i: "%s" → %s', async (samples, flameValue, text, shown) => {
+    m.samples = samples; m.flameValue = flameValue;
+    const el = await mount();
+    expect(el.textContent?.includes(text)).toBe(shown);
+    expect(el.querySelector('[data-flame]')).not.toBeNull();
   });
 });

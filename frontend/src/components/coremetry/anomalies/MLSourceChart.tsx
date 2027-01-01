@@ -38,7 +38,7 @@ const marksText = (open: boolean, startNs: number, endNs: number, lang: Lang) =>
   (open ? tf('mlx.marks.open', lang, { d: hm(startNs) }) : tf('mlx.marks.closed', lang, { d: hm(startNs), e: hm(endNs) }));
 const stepText = (step: number, lang: Lang) =>
   (step < 60 ? tf('aed.unit.s', lang, { n: step }) : tf('aed.unit.m', lang, { n: Math.round(step / 60) }));
-const detectedRegion = (startNs: number, endNs: number, lang: Lang) =>
+export const detectedRegion = (startNs: number, endNs: number, lang: Lang) =>
   [{ fromSec: Math.floor(startNs / 1e9), toSec: Math.floor(endNs / 1e9), label: tf('mlx.region.detected', lang, { t: hm(startNs) }), color: 'var(--text3)', subtle: true }];
 
 export interface SourceChartProps {

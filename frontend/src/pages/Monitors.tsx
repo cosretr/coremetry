@@ -1,5 +1,5 @@
 import { apiErrorText } from '@/lib/apiErrorText';
-import { useState, FormEvent } from 'react';
+import { useEffect, useRef, useState, FormEvent } from 'react';
 import { Topbar } from '@/components/Topbar';
 import { Spinner, Empty } from '@/components/Spinner';
 import { useAuth } from '@/components/AuthProvider';
@@ -18,6 +18,10 @@ import { PageShell } from '@/components/coremetry/PageShell';
 import { tf, useT, t, useLang, uiT, stateText } from '@/lib/i18n';
 import { uiRich } from '@/lib/i18nRich';
 import { failedParts, isUnread } from '@/lib/unreadParts';
+import { urlSpec, useUrlParams, z, zParam } from '@/lib/urlSchema';
+
+// Geçmişi açık monitör adreste: Problem detayındaki "Monitörü aç" doğrudan buraya iner.
+const URL_SPEC = urlSpec<{ monitor: string }>({ monitor: zParam(z.string().check(z.maxLength(128)), '') });
 
 // /monitors — synthetic uptime + heartbeat dashboard.
 //
@@ -35,7 +39,8 @@ export default function MonitorsPage() {
   const isAdmin = user?.role === 'admin' || user?.role === 'editor';
   const [showNew, setShowNew] = useState(false);
   const [editing, setEditing] = useState<MonitorRow | null>(null);
-  const [openTimeline, setOpenTimeline] = useState<string | null>(null);
+  const [{ monitor: openTimeline }, setUrl] = useUrlParams(URL_SPEC);
+  const landed = useRef(openTimeline); // yalnız bağlantıyla gelinen monitöre kaydırılır
 
   // useMonitors polls every 30s (changed from the previous
   // 10s — the probe runner ticks on the order of minutes,
@@ -87,7 +92,8 @@ export default function MonitorsPage() {
                   })) return;
                   await deleteMonitor.mutateAsync(m.id);
                 }}
-                onTimeline={() => setOpenTimeline(openTimeline === m.id ? null : m.id)}
+                onTimeline={() => setUrl({ monitor: openTimeline === m.id ? '' : m.id })}
+                scrollTo={landed.current === m.id}
                 showTimeline={openTimeline === m.id} />
             ))}
           </div>
@@ -103,8 +109,9 @@ export default function MonitorsPage() {
   );
 }
 
-function MonitorCard({ m, isAdmin, deleting, onEdit, onDelete, onTimeline, showTimeline }: {
+function MonitorCard({ m, isAdmin, deleting, onEdit, onDelete, onTimeline, showTimeline, scrollTo }: {
   m: MonitorRow;
+  scrollTo: boolean;
   isAdmin: boolean;
   onEdit: () => void;
   onDelete: () => void;
@@ -118,12 +125,14 @@ function MonitorCard({ m, isAdmin, deleting, onEdit, onDelete, onTimeline, showT
   showTimeline: boolean;
 }) {
   const status = m.lastResult?.status ?? 'unknown';
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (scrollTo) ref.current?.scrollIntoView?.({ block: 'center' }); }, [scrollTo]);
   // v0.10.929 (K5) — henüz sonuç yok (PENDING) sapma değil: 'up' ile aynı nötr
   // sınıf (.status-*-operational artık nötr). Gerçek 'degraded' amber kalır.
   const cls = status === 'down' ? 'outage' : status === 'degraded' ? 'degraded' : 'operational';
   const lastChecked = m.lastResult?.time ? tsLong(m.lastResult.time) : '—';
   return (
-    <div className={`status-row status-row-${cls}`}>
+    <div ref={ref} className={`status-row status-row-${cls}`}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flexWrap: 'wrap' }}>
         <span className={`status-dot status-dot-${cls}`} />
         <span style={{ fontWeight: 600 }}>{m.name}</span>

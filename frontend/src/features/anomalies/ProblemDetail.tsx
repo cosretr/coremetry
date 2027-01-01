@@ -76,6 +76,7 @@ import { exceptionOpenForLine, problemWhenLine } from './detailSummary';
 import { ProblemMeasureSection } from './ProblemMeasureSection'; // v0.10.2510
 import { ProblemMainMeasure } from './ProblemMainMeasure';
 import { APP_OOM_RULE, DB_MISSING_RULE, withDeploy, type ChartFacts, type MainChartPlan } from './mainChartPlan';
+import { monitorCheck } from './monitorProblem';
 import { problemPlainInput, topCause, topEffect, topTodo, topWhen } from './problemTopText';
 import { plainProblem } from '@/lib/problemPlain';
 import { CardLink, FactList, ProblemFolds, ProblemTopCard, ReadFailed } from '@/components/coremetry/problems/ProblemTopCard';
@@ -1232,7 +1233,8 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
   const subject = subjectKind(problem.service, problem.kind);
   const lag = std?.lag && problem.service ? lagProblemLinks(problem.service, std.lag, probWindow) : null;
   const extPage = isExternal ? causeTarget(problem.service, probWindow)?.href : undefined;
-  const pages: { to: string; label: string }[] = hs ? [{ to: hs.href, label: hs.host ? 'pp.d.page.host' : 'pp.d.page.hosts' }]
+  const check = monitorCheck(problem, lang);
+  const pages: { to: string; label: string }[] = check ? [{ to: check.href, label: 'pp.d.page.monitor' }] : hs ? [{ to: hs.href, label: hs.host ? 'pp.d.page.host' : 'pp.d.page.hosts' }]
     : dbHealthLinks ? [{ to: dbHealthLinks.databaseHref, label: 'pp.d.page.db' }]
       : diskHost(problem) ? [{ to: `/entity?id=${encodeURIComponent(`host:${diskHost(problem)}`)}`, label: 'pp.d.page.host' }]
         : lag ? [{ to: lag.messagingHref, label: 'pp.d.page.queue' }, { to: serviceHref(problem.service, { range: probWindow }), label: 'pp.d.page.service' }]

@@ -257,6 +257,29 @@ describe('CorePanel render duman testi (UPlotChart vi.mock ile stub)', () => {
     expect(rows[0].textContent).toMatch(/ms/);
   });
 
+  it('tam ekran: grafik pencereyi doldurur, panel adı ve çıkış düğmesi yazılır, lejant açık; çıkınca eski boy', () => {
+    const el = render(
+      <CorePanel title="" fullscreenTitle="RPS by operation" height={200} storageKey="smoke-full"
+        data={{ state: 'ready', frames: TWO_SERIES }} />);
+    const h = () => Number(el.querySelector('[data-testid="uplot"]')!.getAttribute('data-h'));
+    const click = (sel: string, text?: string) => act(() => {
+      [...el.querySelectorAll<HTMLElement>(sel)].find(b => !text || b.textContent === text)!.click();
+    });
+    expect(h()).toBe(200);
+    expect(el.textContent).not.toContain('RPS by operation');
+
+    click('[aria-haspopup="menu"]');
+    click('[role="menuitem"]', 'Full screen');
+    expect(h()).toBeGreaterThan(window.innerHeight * 0.8);
+    expect(el.querySelector('h3')?.textContent).toBe('RPS by operation');
+    expect(el.querySelectorAll('tbody tr').length).toBe(2);
+
+    click('button', 'Exit full screen');
+    expect(h()).toBe(200);
+    expect(el.querySelector('h3')).toBeNull();
+    expect(el.querySelectorAll('tbody tr').length).toBe(0);
+  });
+
   it('loading: spinner çizilir, lejant ve grafik YOK', () => {
     const el = render(
       <CorePanel title="Latency" storageKey="smoke-loading" data={{ state: 'loading' }} />);
