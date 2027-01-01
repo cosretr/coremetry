@@ -16,7 +16,6 @@ import { HttpEnvScopeBand } from './httpMetricsViz';
 import { overviewWindowItems, overviewWindowKpi, overviewWindowOffsetSec, overviewWindowSec } from './overviewWindowKpi';
 import { metricsHref as sharedMetricsHref } from '@/lib/metricsLink';
 import { useEffect, useId, useMemo, type ReactNode } from 'react';
-import { downsampleBuckets } from '@/lib/sparkline';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import type { Service, TimeRange, SpanMetricSeries, OperationSummary, AnomalyEvent } from '@/lib/types';
@@ -988,8 +987,6 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   // Apdex karosu + grafiği kaldırıldı. Backend apdex agg'ı ve MV state'leri
   // yaşıyor; Explore'dan calls_total/apdex hâlâ sorgulanabilir.
 
-  // Yeni görünümün dar karosunda 64px'e en çok 32 nokta; tepe kaybolmaz (kova en büyüğü). Klasik aynen.
-  const calm = (v: number[] | undefined) => (goldenOnly && v && v.length > 32 ? downsampleBuckets(v, 32, 'max').map(x => x ?? 0) : v);
   const controls = (
       <>
         <select value={metricMode ? 'metric' : 'span'}
@@ -1072,7 +1069,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
             // v0.10.1360 — değer/delta/alt satır pencere değerinden (yukarıda
             // rtValMs/rtDelta/rtSub); sparkline adım serisinde kalır.
             val={rtNum} unit={rtUnitText && ` ${rtUnitText}`} accent="var(--orange)"
-            spark={rtState !== 'ok' ? undefined : calm(rtFromMetric ? rtAvgMsSeries : vals(kpiLat?.p99))}
+            spark={rtState !== 'ok' ? undefined : rtFromMetric ? rtAvgMsSeries : vals(kpiLat?.p99)}
             delta={rtState !== 'ok' ? null : rtDelta}
             note={rtTileNote}
             // v0.9.798 — İKİNCİL SATIR (tek commit'le geri alınabilir):
@@ -1085,7 +1082,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
         <MetricPanel compact menuOnly title={tputLabel} metricQuery={mkThroughput('stat')}>
           <KpiTile lab={tputLabel}
             val={shown(tputState, decimal(rps, lang))} unit={tputState === 'ok' ? ' req/s' : undefined} accent="var(--accent)"
-            spark={tputState !== 'ok' ? undefined : calm(tputSpark)}
+            spark={tputState !== 'ok' ? undefined : tputSpark}
             delta={tputState !== 'ok' ? null : tputDelta}
             note={tputTileNote} why={whyText(tputState)} />
         </MetricPanel>
@@ -1104,8 +1101,8 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
             // v0.10.1264 (operatör 2026-10-17: "Toplam istek yeşil olsun, mavi
             // olunca throughput ile karışıyor") — seri kimliği --ok.
             ? <KpiTile lab={tl('ov.totalReq', lang)} val={compact(totalReq, lang)}
-                accent="var(--ok)" spark={calm(metricRpsSeries)} note={tf('ov.totalReqNote', lang, { n: count(totalReq, lang) })} />
-            : <KpiTile lab={errTileLabel} val={shown(errState, pctText(errVal ?? 0))} accent="var(--err)" spark={errState !== 'ok' ? undefined : calm(vals(lat?.error_rate))} delta={errState !== 'ok' ? null : errDelta} note={errTileNote} why={whyText(errState)} />}
+                accent="var(--ok)" spark={metricRpsSeries} note={tf('ov.totalReqNote', lang, { n: count(totalReq, lang) })} />
+            : <KpiTile lab={errTileLabel} val={shown(errState, pctText(errVal ?? 0))} accent="var(--err)" spark={errState !== 'ok' ? undefined : vals(lat?.error_rate)} delta={errState !== 'ok' ? null : errDelta} note={errTileNote} why={whyText(errState)} />}
         </MetricPanel>
         {/* v0.9.483 (operatör: "bence response time mediana da gerek yok") —
             "Response time · median" karosu kaldırıldı; P99 karo olarak kalıyor.
@@ -1127,7 +1124,7 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
           erişilebilir kalıyor; KPI karoları gövde-tıklamasını koruyor. */}
       {/* v0.10.316 — Compare to: (?compare=, Details/Pod ile aynı). v0.10.2490 —
           metrik kipinde üç grafik de hayalet alır; span kipinde yalnız
-          Failure rate · trace. Not bunu söyler; veri yoksa ayrı rozet. */}
+          başarılı / hatalı istek grafiği. Not bunu söyler; veri yoksa ayrı rozet. */}
       {!goldenOnly && notes}
       {/* v0.10.2721 (D11) — aralıkta sürüm varsa tek cümle; yalnız metrik kaynağında
           (karolarla aynı sorgu). Sürüm listesi ortam / cluster bilmez: süzgeç seçiliyken
@@ -1147,15 +1144,15 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
           {(doorway) => (
             /* v0.9.739 (operatör netleştirmesi): GRAFİK 736'daki birleşik
                OK+Errors (req/s) — v0.9.738 grafiği değiştirerek yanlış
-               okumuştu; istenen yalnız BAŞLIKTI. "Failure rate · trace"
-               adı + span türevli OK/Errors gövdesi.
+               okumuştu; istenen yalnız BAŞLIKTI. 2027-01-01 —
+               başlık çizdiğini söyler: başarılı ve hatalı istek, req/s (oran karoda).
                v0.9.844 — BİLİNÇLİ KAYIP: % eksenli eski panel (errors %
                + SLO hata-bütçesi eşiği) eski motorla birlikte gitti. Eşik
                çizgisi % eksenine aitti ve bu panel req/s çiziyor; % + SLO
                eşiğini geri isteyen operatör için ayrı bir dilim. */
             <Suspense key="failure-rate-v2" fallback={<Spinner />}>
               <CorePanelMultiLazy
-                title={showHttpStatus ? tl('ov.httpStatusTitle', lang) : metricMode ? tl('ov.failTitleMetric', lang) : dbTrendPanelTitle(scopedChartTitle('Failure rate · trace', usingAllSpans, lang), sec ? 1 : undefined, lang)}
+                title={showHttpStatus ? tl('ov.httpStatusTitle', lang) : metricMode ? tl('ov.failTitleMetric', lang) : dbTrendPanelTitle(scopedChartTitle(tl('ov.failTitle', lang), usingAllSpans, lang), sec ? 1 : undefined, lang)}
                 menuExtra={doorway}
                 storageKey={showHttpStatus ? 'ov-http-status-v1' : 'ov-throughput-failure-v2'} height={RED_CHART_HEIGHT} unit="reqps" xRange={xRange}
                 loading={latStatus === 'loading' || (metricMode && httpStatusQ.isPending)}

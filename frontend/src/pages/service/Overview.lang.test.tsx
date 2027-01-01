@@ -159,7 +159,7 @@ describe('Servis genel bakış — İngilizce arayüz (v0.10.2315)', () => {
       'env narrowing (this environment is not in the metric)', 'Total requests', 'Total requests in the selected window: ',
       'metric RED could not be read', 'gRPC too → HTTP/GRPC', 'The service writes both an HTTP and a gRPC server histogram',
       'metric family unknown', 'Metric throughput could not be read.',
-      'No data for this filter', 'unit not recognized', 'Throughput · metric', 'Failure rate · metric',
+      'No data for this filter', 'unit not recognized', 'Throughput · metric', 'Successful and failed requests (req/s) · metric',
       '1 anomaly · bands on charts: off · ', 'turn on', ' · row → drawer', 'Anomalies · this window', 'Show/hide anomaly bands',
       'Time share', 'entry spans', 'total time in the window ≈ ', 'No database statements seen in this range.',
       'Throughput cannot be derived from this metric.', 'Rate is meaningful only for counters', 'searched in VictoriaMetrics',

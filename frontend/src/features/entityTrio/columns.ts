@@ -50,7 +50,7 @@ export function podColumns(s: L, of: InstanceKind = 'k8s'): ColumnDef<PodRowT>[]
     { id: 'err', label: s('col.errPct'), width: 90, numeric: true, sortValue: num<PodRowT>(r => r.errPct), tone: r => errTone(r.errPct) },
     { id: 'p95', label: s('col.p95'), width: 110, numeric: true, sortValue: num<PodRowT>(r => r.p95Ms) },
     { id: 'mem', label: s('col.mem'), width: 100, numeric: true, sortValue: num<PodRowT>(r => r.memBytes) },
-    { id: 'ratio', label: s('col.ratioHead') /* tam metin başlığın title'ında */, width: 132, numeric: true, sortValue: r => (typeof r.ratio === 'number' ? r.ratio : -1) },
+    { id: 'ratio', label: s(of === 'host' ? 'col.ratioHeadHost' : 'col.ratioHead') /* tam metin başlığın title'ında */, width: 168, numeric: true, sortValue: r => (typeof r.ratio === 'number' ? r.ratio : -1) },
   ];
 }
 

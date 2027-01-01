@@ -56,7 +56,7 @@ var productGuide = []GuideTopic{
 		Keywords: []string{"hata", "hatalı", "error", "hata oranı", "error rate", "trace", "operation", "operations", "endpoint", "sırala", "en çok", "ulaş", "bul"},
 		Steps: []string{
 			"Servisler sayfasından {svc} servisini seç.",
-			"Servis sayfasında Operations sekmesine geç ve tabloyu Hata oranı sütununa göre sırala; en çok hata veren operation en üstte olur.",
+			"Servis sayfasında Operasyonlar sekmesine geç ve tabloyu Hata oranı sütununa göre sırala; en çok hata veren operation en üstte olur.",
 			"Bir operation satırından Traces'e geç — liste o operation'ın hatalı trace'leriyle açılır; bir trace'e tıklayınca şelale ve loglar aynı sayfada.",
 			"Bana da sorabilirsin: \"{svc} hatalı trace'ler\" ya da \"{svc} en yavaş trace'ler\".",
 		},
@@ -97,7 +97,7 @@ var productGuide = []GuideTopic{
 		Keywords: []string{"yavaş", "slow", "gecikme", "latency", "p95", "p99", "süre", "duration", "en uzun"},
 		Steps: []string{
 			"Traces sayfasında {svc} süzgeciyle Süre'ye göre azalan sırala.",
-			"Servis sayfasının Operations sekmesindeki p95/p99 sütunları hangi operation'ın yavaşladığını gösterir.",
+			"Servis sayfasının Operasyonlar sekmesindeki p95/p99 sütunları hangi operation'ın yavaşladığını gösterir.",
 			"Bana \"{svc} en yavaş trace'ler\" ya da \"{svc} neden yavaş\" diyebilirsin.",
 		},
 		Links: func(svc, _ string) []GuideLink {
@@ -160,7 +160,7 @@ var productGuide = []GuideTopic{
 		Keywords: []string{"bağımlılık", "dependency", "topology", "topoloji", "service map", "servis haritası", "çağıran", "çağırıyor", "çağrılan", "upstream", "downstream", "komşu"},
 		Steps: []string{
 			"Service Map servisler arası çağrıları hata/gecikme ağırlığıyla çizer; bir düğüme tıklayınca servis sayfasına gidersin.",
-			"Servis sayfasının Topology sekmesi yalnız {svc} servisinin komşularını (kimi çağırıyor, kim çağırıyor) gösterir.",
+			"Servis sayfasında İlişkiler sekmesi {svc} servisinin komşularını (kimi çağırıyor, kim çağırıyor) listeler; sekmelerin altındaki Topoloji düğmesi aynı komşuları çizer, Backtrace çağıranları host ve cluster'ıyla gösterir.",
 			// v0.10.1388 — CoSRE topolojiyi sohbette çizer (LLM'siz): servis komşuluğu ya da örnek trace'in grafiği.
 			"Bana \"{svc} topolojisi\" (komşular, \"2 adım\" ile genişler) ya da \"{svc} örnek trace topolojisi\" / \"<OPERASYON> operasyonunun topolojisi\" dersen grafiği sohbette çizerim; \"{svc} ile X arasındaki istekler\" çift sorusu da olur.",
 		},
@@ -204,7 +204,7 @@ var productGuide = []GuideTopic{
 		Keywords: []string{"pod", "pods", "cluster", "kubernetes", "k8s", "restart", "cpu", "bellek", "memory", "namespace", "workload", "oom"},
 		Steps: []string{
 			"Clusters sayfası cluster → namespace → workload → pod ağacı; Pod sayfası restart, CPU ve bellek eğrilerini gösterir.",
-			"Servis sayfasının Infrastructure sekmesinde {svc} servisinin cluster'ları listelenir; bir cluster satırına tıklayınca pod'ları satırın altında açılır, runtime (heap/GC) grafikleri sayfanın altında.",
+			"Servis sayfasının Altyapı sekmesi {svc} servisinin pod'larını ve cluster'larını gösterir; sekmelerin altındaki GitOps düğmesi Argo CD uygulamalarını ve rollout'ları açar. Runtime (heap/GC) grafikleri Metrik sekmesinde.",
 			"Bana \"{svc} pod'ları nasıl\" ya da \"shop namespace'indeki servisler\" diyebilirsin.",
 		},
 		Links: func(svc, _ string) []GuideLink {

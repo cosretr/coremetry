@@ -19991,3 +19991,17 @@ Operatör: "Takımyıldızları yerine de önerin olur mu, ilk galaksi sanki dah
 - **v0.10.2508'in sarmal galaksisi:** küçük noktalar, kol = gateway, boyut = trafik. 31.12'de beğenilmeyen iri düğümler yok.
 - **Korunan yenilikler:** seçili temayı izleyen zemin (açıkta açık gri), kartın ve durum satırının arkasında nokta yok,
   Space × 3 kipi, log ve Kafka çekirdek konuları hiç gelmez. Üzerine gelince yalnız doğrudan bağlılar; dönüş o sırada yavaşlar.
+
+## 2027-01-01 — Servis sayfası: yedi sekme, görünümler sekmenin altında
+
+Operatör örneği onayladı: "servis sayfasını böyle uygula, veri kaybolmasın." v0.9.212'nin "Topoloji kendi sekmesi" kararı GEÇERSİZ.
+
+- **Sekmeler (sıra operatörün):** Genel, Operasyonlar, Metrik, Log, Problemler, İlişkiler, Altyapı.
+- **Görünümler:** Metrik (Servis, HTTP/GRPC, Mesajlaşma), İlişkiler (Liste, Topoloji, Backtrace), Altyapı (Pod'lar, GitOps, varsa
+  Sunucu). Düğmeler şeridin hemen altında, solda; sağ uçta fark edilmiyordu. Görünümü olmayan sekmede boş satır yok.
+- **Adresler değişmedi:** eski `?tab=` bağlantıları aynı gövdeyi açar (`SERVICE_GROUPS`, `entityTrio/model.ts`).
+- **Operasyonlar Genel'e katlanmaz**, kendi sekmesidir; Genel'de kısa tablosu ve "Tüm operasyonlar" bağlantısı kalır.
+- **Örnekten geri alınanlar (veri gizliyordu):** Log'un servis sütunu, tek cluster'da cluster kartı, 10 satırdan sonra katlama,
+  Backtrace'in ikinci satırı, rollout'ların Argo sütunu, sadeleştirilmiş karo çizgileri, anomali tablosunun kısa saati.
+- **Metrik'te üçüncü RED grafiği (İstek)** Kubernetes ve Linux servislerinde de çizilir; bütün grafikler tek imleçte.
+- **"Hata oranı" grafiğinin adı** "Başarılı ve hatalı istek (req/s)" oldu: grafik oran değil istek sayısı çizer, oran karodadır.

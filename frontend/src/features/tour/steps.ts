@@ -109,6 +109,9 @@ export const TOUR_ANCHORS: Record<string, string> = {
   'svc-pin': 'pages/Service.tsx',
   'svc-nav': 'pages/Service.tsx',
   'svc-tab-operations': 'pages/Service.tsx',
+  // 2027-01-01 — yeni servis sayfası (entityTrio); yukarıdaki svc-* klasik sayfanın
+  'trio-head': 'features/entityTrio/frame.tsx',
+  'trio-tab-operations': 'features/entityTrio/frame.tsx',
   'ops-impact-col': 'pages/service/OperationsTable.tsx',
   'ops-normalized': 'pages/service/OperationsTable.tsx',
   'ops-table': 'pages/service/OperationsTable.tsx',
@@ -182,9 +185,9 @@ export const TOUR_STEPS: readonly TourStep[] = [
     titleKey: 'tour.operations.title',
     bodyKey: 'tour.operations.body',
     frames: [
-      { key: 'operations.header', target: '[data-tour="svc-nav"]', fallbackTarget: '[data-tour="svc-crumbs"]',
+      { key: 'operations.header', target: '[data-tour="trio-head"], [data-tour="svc-nav"]', fallbackTarget: '[data-tour="svc-crumbs"]',
         placement: 'bottom', bodyKey: 'tour.operations.header' },
-      { key: 'operations.tab', target: '[data-tour="svc-tab-operations"]', placement: 'bottom', bodyKey: 'tour.operations.tab' },
+      { key: 'operations.tab', target: '[data-tour="trio-tab-operations"], [data-tour="svc-tab-operations"]', placement: 'bottom', bodyKey: 'tour.operations.tab' },
       // Impact sütunu dar ekranda öncelikle gizlenebilir → Raw/Normalized anahtarına düş.
       { key: 'operations.impact', target: '[data-tour="ops-impact-col"]', fallbackTarget: '[data-tour="ops-normalized"]',
         placement: 'bottom', bodyKey: 'tour.operations.impact' },

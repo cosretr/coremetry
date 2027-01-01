@@ -444,9 +444,9 @@ function Relations({ nav, service, windowSec, dir }: { nav: TrioNav; service: st
   const allCols: ColumnDef<RelRow>[] = [
     { id: 'name', label: s('col.entity'), width: 260, minWidth: 150, sortValue: r => r.name, naturalDir: 'asc' },
     { id: 'dir', label: s('col.dir'), width: 90, keepWidth: true, sortValue: r => r.dir },
-    { id: 'kind', label: s('col.kind'), width: 80, keepWidth: true, priority: 3, sortValue: r => r.kind },
-    { id: 'req', label: s('col.req'), width: 90, numeric: true, sortValue: r => r.calls },
-    { id: 'err', label: s('col.errPct'), width: 80, numeric: true, sortValue: r => r.errorRate, tone: r => errorTone(r.errorRate) },
+    { id: 'kind', label: s('col.kind'), width: 68, keepWidth: true, priority: 3, sortValue: r => r.kind },
+    { id: 'req', label: s('col.req'), width: 84, numeric: true, sortValue: r => r.calls },
+    { id: 'err', label: s('col.errPct'), width: 79, numeric: true, sortValue: r => r.errorRate, tone: r => errorTone(r.errorRate) },
     { id: 'avg', label: s('col.avg'), width: 120, numeric: true, sortValue: r => r.avgMs },
   ];
   const cols = dir ? allCols.filter(c => c.id !== 'dir') : allCols;

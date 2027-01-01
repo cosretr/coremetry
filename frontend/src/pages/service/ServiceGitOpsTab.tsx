@@ -69,11 +69,11 @@ const APP_COLS = (lang: Lang): ColumnDef<ArgoServiceApp>[] => [
 
 const RO_COLS = (lang: Lang): ColumnDef<WorkloadRollout>[] => [
   { id: 'status', label: t('podpage.col.status', lang), width: 110, minWidth: 96, naturalDir: 'asc', sortValue: r => r.status },
-  { id: 'workload', label: 'Workload', flex: true, minWidth: 190, naturalDir: 'asc', sortValue: r => r.workload },
+  { id: 'workload', label: 'Workload', flex: true, minWidth: 180, naturalDir: 'asc', sortValue: r => r.workload },
   { id: 'cluster', label: 'Cluster', width: 140, minWidth: 100, naturalDir: 'asc', sortValue: r => r.clusterId },
   { id: 'change', label: t('ro.col.change', lang), width: 150, minWidth: 104, naturalDir: 'asc', sortValue: r => rolloutChangeKind(r) },
   { id: 'image', label: t('ro.col.image', lang), width: 260, minWidth: 150, mono: true, sortValue: r => r.imageTag },
-  { id: 'argo', label: t('gitops.col.argo', lang), width: 180, minWidth: 112 },
+  { id: 'argo', label: t('gitops.col.argo', lang), width: 180, minWidth: 132 },
   { id: 'started', label: t('aed.fact.started', lang), width: 150, keepWidth: true, numeric: true, sortValue: r => r.startedAt },
   { id: 'dur', label: t('podpage.col.dur', lang), width: 80, keepWidth: true, numeric: true, sortValue: r => rolloutDurationSec(r, Date.now()) },
   { id: 'links', label: t('gitops.col.links', lang), kind: 'actions', width: 110 },

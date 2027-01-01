@@ -86,7 +86,7 @@ const hostBody = (el: HTMLElement) => vi.waitFor(async () => {
 const nameOf = (b: Element) => { const c = b.cloneNode(true) as Element; c.querySelectorAll('.tab-count').forEach(x => x.remove()); return c.textContent; };
 const tabs = (el: HTMLElement) => [...el.querySelectorAll('[role="tab"]')].map(nameOf);
 const selected = (el: HTMLElement) => { const t = el.querySelector('[role="tab"][aria-selected="true"]'); return t ? nameOf(t) : undefined; };
-const viewBtns = (el: HTMLElement) => [...el.querySelectorAll('.trio-tabrow [role="radio"]')] as HTMLElement[];
+const viewBtns = (el: HTMLElement) => [...el.querySelectorAll('.trio-views [role="radio"]')] as HTMLElement[];
 const views = (el: HTMLElement) => viewBtns(el).map(nameOf);
 const view = (el: HTMLElement) => viewBtns(el).filter(b => b.getAttribute('aria-checked') === 'true').map(nameOf)[0];
 const clickView = async (el: HTMLElement, name: string) => { await act(async () => { viewBtns(el).find(b => nameOf(b) === name)!.click(); }); await wait(); };
@@ -219,6 +219,15 @@ describe('Yedi sekme + alt görünümler', () => {
     await click(viewBtns(el)[1]);
     expect([view(el), window.history.length]).toEqual(['Topoloji', before + 1]);
     expect(el.querySelector('[data-testid="golden"]')).toBeNull();
+  });
+
+  // Operatör 2027-01-01: sağ uçtaki düğmeler fark edilmedi; şeridin hemen altında. Görünümsüz sekmede boş satır yok.
+  it('alt görünümler sekme şeridinin hemen altında; görünümü olmayan sekmede satır yok', async () => {
+    const el = await mount('/service?name=branch-web&tab=gitops');
+    expect(el.querySelector('.trio-tabs')!.nextElementSibling!.className).toBe('trio-views');
+    expect([selected(el), view(el)]).toEqual(['Altyapı', 'GitOps']);
+    await clickTab(el, 'Log');
+    expect(el.querySelector('.trio-views')).toBeNull();
   });
 });
 

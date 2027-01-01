@@ -77,7 +77,7 @@ describe('tour çapaları (v0.10.1334)', () => {
 
   it('her açık karenin hedef/yedek çapası TOUR_ANCHORS\'ta (R2 çapaları dahil)', () => {
     const used = new Set(FRAMES.flatMap(f => [...anchorsOf(f.target), ...anchorsOf(f.fallbackTarget)]));
-    for (const id of ['svc-nav', 'svc-crumbs', 'svc-tab-operations', 'ops-impact-col', 'ops-normalized', 'ops-table',
+    for (const id of ['trio-head', 'trio-tab-operations', 'svc-nav', 'svc-crumbs', 'svc-tab-operations', 'ops-impact-col', 'ops-normalized', 'ops-table',
       'traces-active-chips', 'traces-quick-chips', 'traces-min-ms', 'traces-service', 'traces-table',
       'cosre-fab', 'cosre-drawer', 'cosre-composer']) {
       expect(used.has(id), id).toBe(true);

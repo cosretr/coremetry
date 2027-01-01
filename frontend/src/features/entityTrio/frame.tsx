@@ -184,7 +184,7 @@ export function Header({ nav, head, env }: { nav: TrioNav; head: HeadInfo; env: 
     // 2026-12-30 — düğmelerin yeri addan bağımsız: ad tek başına ilk satırda, düğmeler hep
     // ikinci satırın sağında, durum hep ikinci satırın başında (operatör: "bazı servislerde
     // butonlar aynı hizada, bazılarında değil"). Eni değişken her şey üçüncü satırda.
-    <header className={k === 'pod' ? 'trio-eh trio-eh--pod' : 'trio-eh'}>
+    <header data-tour="trio-head" className={k === 'pod' ? 'trio-eh trio-eh--pod' : 'trio-eh'}>
       <div className="trio-eh__r1">
         <span className="trio-eh__ico">{head.icon ?? <KindIcon kind={k} />}</span>
         {k === 'pod' && <span className="trio-eh__kind">{s('kind.pod')}</span>}
@@ -548,28 +548,30 @@ export function TrioFrame(p: FrameProps) {
           {p.lead}
           {p.problemStrip ?? <ProblemStrip nav={nav} problems={p.head.health.state === 'open' ? p.head.health.problems : []} />}
           {p.aboveTabs}
-          <div className="trio-tabrow">
-            <div className="trio-tabs" ref={tabsRef}>
-              <Tabs value={views[0]} onValueChange={tab => openTab(tab as TrioTab)}>
-                <TabsList variant="line" aria-label={s('tabs.aria', { kind: s(`kind.${state.kind}` as TrioKey) })}>
-                  {groups.map(g => (
-                    // Radix seçili sekmeye tıkta olay üretmez: grubun ilk görünümüne dönüş buradan.
-                    <TabsTrigger key={g[0]} value={g[0]} onClick={() => { if (g === views && state.tab !== g[0]) openTab(g[0]); }}>
-                      {s(`tab.${g[0]}` as TrioKey)}
-                      {g[0] === 'problem' && p.problemCount > 0 && <span className="trio-cnt">{p.problemCount}</span>}
-                      {count(g[0])}
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
-              </Tabs>
-            </div>
-            {views.length > 1 && (
-              // manual: ok tuşu yalnız odağı taşır; her alt görünüm kendi okumalarını başlatır.
+          <div className="trio-tabs" ref={tabsRef}>
+            <Tabs value={views[0]} onValueChange={tab => openTab(tab as TrioTab)}>
+              <TabsList variant="line" aria-label={s('tabs.aria', { kind: s(`kind.${state.kind}` as TrioKey) })}>
+                {groups.map(g => (
+                  // Radix seçili sekmeye tıkta olay üretmez: grubun ilk görünümüne dönüş buradan.
+                  <TabsTrigger key={g[0]} value={g[0]} onClick={() => { if (g === views && state.tab !== g[0]) openTab(g[0]); }}
+                    {...(g[0] === 'operasyon' ? { 'data-tour': 'trio-tab-operations' } : {})}>
+                    {s(`tab.${g[0]}` as TrioKey)}
+                    {g[0] === 'problem' && p.problemCount > 0 && <span className="trio-cnt">{p.problemCount}</span>}
+                    {count(g[0])}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          </div>
+          {views.length > 1 && (
+            // Operatör 2027-01-01: alt görünümler sağ uçta fark edilmiyordu; şeridin hemen altında, solda.
+            // manual: ok tuşu yalnız odağı taşır; her alt görünüm kendi okumalarını başlatır.
+            <div className="trio-views">
               <SegmentedControl<TrioTab> aria-label={s('views.aria', { tab: s(`tab.${views[0]}` as TrioKey) })} activation="manual" value={state.tab}
                 options={views.map((k, i) => ({ value: k, label: s((i === 0 ? `view.${k}` : `tab.${k}`) as TrioKey) }))}
                 onChange={k => { if (k !== state.tab) openTab(k); }} />
-            )}
-          </div>
+            </div>
+          )}
           {p.belowTabs}
           {/* Klasik düzen (operatör 2026-11-28): başlık → sekmeler → gövde; RED şeridi yalnız Genel'in başında. */}
           <div className={SURFACE_TABS.has(state.tab) ? 'trio-tb trio-tb--surface' : 'trio-tb'} role="tabpanel">
