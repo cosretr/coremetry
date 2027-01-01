@@ -613,8 +613,7 @@ func (s *Server) getServicePods(w http.ResponseWriter, r *http.Request) {
 						ambiguous++
 					}
 					if res == thanosMatchExact || res == thanosMatchFilled {
-						out[i].Phase, out[i].Restarts, out[i].RestartsUnknown, out[i].LastTermReason = p.Phase, p.Restarts, p.RestartsUnknown, p.LastTermReason
-						out[i].CPUCores, out[i].MemBytes, out[i].StatusKnown = p.CPUCores, p.MemBytes, true
+						applyThanosStatus(&out[i], p)
 					}
 				}
 				if filled > 0 {

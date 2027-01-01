@@ -9,6 +9,7 @@ import { t, tf, useLang } from '@/lib/i18n';
 import { agoTime } from '@/lib/format/time';
 import { podLines, throttleState } from '@/pages/clusters/podCharts';
 import { usePodDetail, usePodResources, usePodThrottle, type PodChartArgs } from '@/pages/clusters/usePodCharts';
+import { restartsOf, termOf } from './podSentence';
 import {
   appLead, appTiles, containerUsage, lastThrottlePct, nearContainer, podHeadParts, podHostname, podLead, podSource, podTiles, podVerdict,
   requestTile, type AppGaps, type AppReadState, type PodLead, type PodStoryInput, type PodTile, type ReadState, type RequestInput,
@@ -146,9 +147,17 @@ export function usePodStory(a: PodStoryArgs) {
     return memNow || usage !== 'app' ? shown : [...own, ...shown.slice(2)];
   })();
 
+  // Yeniden başlama biliniyor ama anı yok: olay listesi bunu sessizce atlamaz. 'notSeen':
+  // işaretler okundu, aralıkta yok (daha eski ya da geniş adımda kaçmış).
+  const restartTotal = restartsOf(row, a.containers) ?? 0;
+  const restartsWait = a.rowPending || (placed && (detailQ.isPending || detailQ.isPlaceholderData));
+  const untimedRestarts = restartTotal > 0 && !restartsWait && !detailQ.data?.restarts?.length
+    ? { n: restartTotal, reason: termOf(row, a.containers), why: detailQ.isError || detailQ.data?.restartsFailed ? 'failed' as const
+      : (row?.restarts ?? 0) > 0 && detailQ.data ? 'notSeen' as const : 'unknown' as const } : undefined;
+
   return {
     source, usage, lead, word, headParts, tiles, nowMs, services, appState, appPending: appQ.isPending, appFailed: appQ.isError,
-    memNow, siblings: sibQ.data, restarts: detailQ.data?.restarts, restartsFailed: !!detailQ.data?.restartsFailed, refetchDetail: detailQ.refetch,
+    memNow, siblings: sibQ.data, restarts: detailQ.data?.restarts, untimedRestarts, restartsFailed: !!detailQ.data?.restartsFailed, refetchDetail: detailQ.refetch,
     chartFailed: detailQ.isError, appPlaces: appQ.data?.places ?? 1,
     containers: containerUsage({ res: resQ.data, resState: state(resQ), throttle: thrSeries, throttleState: thr }, lang),
   };

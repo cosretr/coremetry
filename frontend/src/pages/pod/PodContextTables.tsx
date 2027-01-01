@@ -127,13 +127,15 @@ const sibCols = (lang: Lang): ColumnDef<SiblingRow>[] => [
   { id: 'mem', label: t('podpage.col.mem', lang), width: 100, numeric: true, sortValue: r => r.memBytes ?? -1 },
 ];
 
-export function PodSiblingsTable({ rows, pageRange, at, clusterName, truncated }: {
+export function PodSiblingsTable({ rows, pageRange, at, clusterName, truncated, empty }: {
   rows: SiblingRow[];
   pageRange: TimeRange;
   at?: number;
   clusterName: string;
   /** /api/clusters/pods topk 500'e dayandı — «listede yok» kanıt değil */
   truncated: boolean;
+  /** Boş listenin nedeni; yoksa «kardeş pod yok». */
+  empty?: string;
 }) {
   const lang = useLang();
   const columns = useMemo(() => sibCols(lang), [lang]);
@@ -147,7 +149,7 @@ export function PodSiblingsTable({ rows, pageRange, at, clusterName, truncated }
           <DataTableColgroup dt={dt} />
           <DataTableHead dt={dt} />
           <tbody>
-            {dt.sortedRows.length === 0 ? <DataTableState dt={dt} kind="empty" message={t('podpage.sib.none', lang)} /> : dt.sortedRows.map(r => {
+            {dt.sortedRows.length === 0 ? <DataTableState dt={dt} kind="empty" message={empty ?? t('podpage.sib.none', lang)} /> : dt.sortedRows.map(r => {
               const live = entityLiveness(r.rec);
               return (
                 <tr key={r.rec.id}>

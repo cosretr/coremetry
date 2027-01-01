@@ -25,6 +25,7 @@ import { secondSeries, useSecondTrend } from '@/lib/secondTrend';
 import { useEntityEnabled } from '@/lib/queries';
 import { POD_METRIC_LABELS } from '@/lib/podIdentity';
 import { epId, podId, type EndpointKey, type PodKey } from './model';
+import type { TrioKey } from './i18n';
 
 // ── pencere ──
 export function useTrioWindow() {
@@ -122,6 +123,11 @@ export interface RedSeries {
   src?: { value: RedSrc; why: RedSrcWhy; forced: boolean; podSel?: string };
   /** Şeridin uygulayamadığı kapsam (ör. pod sayfasında endpoint çipi). */
   unapplied?: string[];
+}
+/** SAF — boş grafiğin cümlesi OKUNAN kaynağı söyler; okuma hatası "istek yok" değildir. */
+export function redEmptyText(red: Pick<RedSeries, 'state' | 'source'>, metricText: string, s: (k: TrioKey) => string): string | undefined {
+  if (red.state === 'error') return s('e.error');
+  return red.state === 'nometric' ? (red.source === 'span' ? s('e.noReqSpan') : metricText) : undefined;
 }
 const scale = (ss: SpanMetricSeries[] | null | undefined, k: number): SpanMetricSeries[] =>
   (ss ?? []).map(s => ({ ...s, points: s.points.map(p => ({ time: p.time, value: p.value * k })) }));

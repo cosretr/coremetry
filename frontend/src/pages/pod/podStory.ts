@@ -376,7 +376,7 @@ function restartTile(o: PodTilesInput['restarts'], lang: Lang): PodTile {
   if (o.total == null) return { ...base, value: NO_DATA, sub: t('podpage.tile.restartUnknown', lang) };
   if (o.total === 0) return { ...base, value: '0', sub: t('podpage.tile.restartNever', lang) };
   if (o.state === 'pending') return { ...base, value: '…', sub: '' };
-  if (o.state === 'failed' || o.inRange == null) return { ...base, value: count(o.total, lang), sub: t('podpage.tile.restartTotalOnly', lang) };
+  if (o.state === 'failed' || o.inRange == null) return { ...base, value: count(o.total, lang), sub: t(o.state === 'ok' ? 'podpage.tile.restartNotSeen' : 'podpage.tile.restartTotalOnly', lang) };
   return { ...base, value: count(o.inRange, lang), sub: tf('podpage.tile.restartSub', lang, { total: count(o.total, lang) }), tone: o.inRange > 0 ? 'warn' : undefined };
 }
 

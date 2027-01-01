@@ -32,12 +32,12 @@ function waitingOf(ctrs: readonly EntityContainerStatus[] | undefined): string {
   for (const c of ctrs ?? []) if (c.waitingReason) return c.waitingReason;
   return '';
 }
-function restartsOf(row: Row | undefined, ctrs: readonly EntityContainerStatus[] | undefined): number | null {
+export function restartsOf(row: Row | undefined, ctrs: readonly EntityContainerStatus[] | undefined): number | null {
   if (row && !row.restartsUnknown && row.restarts != null) return row.restarts;
   if (ctrs && ctrs.length > 0) return ctrs.reduce((a, c) => a + (c.restarts ?? 0), 0);
   return null;
 }
-function termOf(row: Row | undefined, ctrs: readonly EntityContainerStatus[] | undefined): string {
+export function termOf(row: Row | undefined, ctrs: readonly EntityContainerStatus[] | undefined): string {
   if (row?.lastTermReason) return row.lastTermReason;
   if ((ctrs ?? []).some(c => c.lastTermReason === 'OOMKilled')) return 'OOMKilled';
   return (ctrs ?? []).find(c => c.lastTermReason)?.lastTermReason ?? '';

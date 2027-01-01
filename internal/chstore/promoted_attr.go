@@ -44,6 +44,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 )
 
@@ -127,6 +128,18 @@ func promotedAttrArrays(a promotedAttr) (keysCol, valsCol string) {
 		return "res_keys", "res_values"
 	}
 	return "attr_keys", "attr_values"
+}
+
+// resourceScopedAttr — çıplak yazımı resource'ta yaşayan terfi anahtarı
+// (k8s.pod.name …). Kolon haritada yoksa dizi yolu bunu span
+// attribute'unda arardı ve hiç satır bulmazdı.
+func resourceScopedAttr(key string) (promotedAttr, bool) {
+	for _, a := range allPromotedAttrs() {
+		if a.res && slices.Contains(a.keys, key) {
+			return a, true
+		}
+	}
+	return promotedAttr{}, false
 }
 
 // promotedMapKeys — probe'un haritaya yazacağı yazımlar. Resource
