@@ -11814,6 +11814,7 @@ export const EN: Record<string, string> = {
   'ui.m.cacheTimeTtlseconds': "Cache time (ttlSeconds)",
   'ui.m.caller': "Caller",
   'ui.m.callerAlreadyCascading': "{a} caller{b}, {c} already cascading",
+  'ui.m.highest5mTip': "Highest {q} of any 5-minute slice in the range; not the {q} of the whole range.",
   'ui.m.callerInstances': "Caller instances",
   'ui.m.callerServices': "Caller services",
   'ui.m.calls': "Calls",

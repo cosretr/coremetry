@@ -602,7 +602,7 @@ export function useDataTable<T>({ storageKey, columns: givenColumns, rows, initi
     const col = columns.find(c => c.id === id);
     const min = col?.type ? dragFloorPx(col, metrics ?? FALLBACK_METRICS, !!col.sortValue, DEFAULT_MIN) : col?.minWidth ?? DEFAULT_MIN;
     dirtyRef.current = true;
-    setColWidths(prev => ({ ...prev, [id]: Math.max(min, (prev[id] ?? col?.width ?? DEFAULT_W) + deltaPx) }));
+    setColWidths(prev => ({ ...prev, [id]: Math.max(min, (prev[id] ?? Math.max(col?.width ?? DEFAULT_W, col?.headPx ?? 0)) + deltaPx) }));
   }, [columns, metrics, setColWidths]);
   // v0.10.1068 — sıfırlama geri açılan kolonları da otomatiğe bırakır.
   // FAZ 3 — türlü tabloda kullanıcı gizlemesi ve tüm sınıflar da temizlenir.

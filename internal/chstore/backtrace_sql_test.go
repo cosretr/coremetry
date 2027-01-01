@@ -1,6 +1,7 @@
 package chstore
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -34,6 +35,51 @@ func TestServiceCallersAggSQLNoAliasShadow(t *testing.T) {
 	} {
 		if !strings.Contains(sql, want) {
 			t.Errorf("query missing %q\n--- SQL ---\n%s", want, sql)
+		}
+	}
+}
+
+// Backtrace p50/p95/p99 sütunları 5 dakikalık kovaların en yüksek değerini
+// pencerenin yüzdeliği diye gösteriyordu (ortalama 1071 ms, p50 = p99 = 2663 ms).
+// Ortalama pencerenin tamamından gelir; en yüksek 5 dk değeri kendi adıyla döner;
+// p50 hiç okunmaz.
+func TestServiceCallersAggLatencyIsNamedForWhatItIs(t *testing.T) {
+	sql := serviceCallersAggSQL(50, true)
+	for _, want := range []string{"sum(sum_duration_ns) / nullIf(sum(calls), 0) / 1e6", "AS max_5m_p95_ms", "AS max_5m_p99_ms"} {
+		if !strings.Contains(sql, want) {
+			t.Errorf("sorguda %q yok:\n%s", want, sql)
+		}
+	}
+	for _, bad := range []string{"p50", "AS p95_ms", "AS p99_ms"} {
+		if strings.Contains(sql, bad) {
+			t.Errorf("sorgu kova değerini pencere yüzdeliği diye adlandırıyor (%q):\n%s", bad, sql)
+		}
+	}
+
+	keys := func(v any) map[string]any {
+		t.Helper()
+		b, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := map[string]any{}
+		if err := json.Unmarshal(b, &m); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	agg, raw := keys(CallerRow{}), keys(CallerSpanRow{})
+	for _, k := range []string{"callerService", "avgMs", "max5mP95Ms", "max5mP99Ms", "lastSeenNs"} {
+		if _, ok := agg[k]; !ok {
+			t.Errorf("yanıtta %q yok: %v", k, agg)
+		}
+	}
+	for _, k := range []string{"p50Ms", "p95Ms", "p99Ms"} {
+		if _, ok := agg[k]; ok {
+			t.Errorf("özet satırı %q alanını taşımamalı", k)
+		}
+		if _, ok := raw[k]; !ok {
+			t.Errorf("ham span satırı %q alanını taşımalı", k)
 		}
 	}
 }

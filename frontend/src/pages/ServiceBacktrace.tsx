@@ -40,12 +40,23 @@ const BACKTRACE_COLS: DataTableColumn<CallerRow>[] = [
   { id: 'clientUa',      label: 'Client IP / User-Agent', flex: true, minWidth: 166 },
   { id: 'calls',      label: 'Calls', sortValue: r => r.calls,      numeric: true, naturalDir: 'desc', width: 72 },
   { id: 'errorRate',  label: 'Err %', sortValue: r => r.errorRate,  numeric: true, naturalDir: 'desc', width: 80 },
-  { id: 'p50Ms',      label: 'p50',   sortValue: r => r.p50Ms,      numeric: true, naturalDir: 'desc', width: 72, priority: 3 },
-  { id: 'p95Ms',      label: 'p95',   sortValue: r => r.p95Ms,      numeric: true, naturalDir: 'desc', width: 72 },
-  { id: 'p99Ms',      label: 'p99',   sortValue: r => r.p99Ms,      numeric: true, naturalDir: 'desc', width: 72 },
+  // Kimlik ve `width` eski p50/p95/p99 sütunlarından kalır: ikisi de kayıtlı genişlik,
+  // sıralama ve bağlantıların anahtarı. Veri: gerçek ortalama + en yüksek 5 dk p95/p99.
+  { id: 'p50Ms',      label: 'Avg',            sortValue: r => r.avgMs,      numeric: true, naturalDir: 'desc', width: 72 },
+  { id: 'p95Ms',      label: 'Highest 5m p95', sortValue: r => r.max5mP95Ms, numeric: true, naturalDir: 'desc', width: 72, headPx: 104 },
+  { id: 'p99Ms',      label: 'Highest 5m p99', sortValue: r => r.max5mP99Ms, numeric: true, naturalDir: 'desc', width: 72, headPx: 104 },
   { id: 'lastSeenNs', label: 'Last seen', sortValue: r => r.lastSeenNs, naturalDir: 'desc', width: 160, keepWidth: true, priority: 3 },
   { id: 'actions',    label: '', width: 84, keepWidth: true, priority: 1, hiddenAffordPx: 0 },
 ];
+
+// Uzun başlık kesilmez, iki satıra iner; ipucu değerin ne olduğunu söyler.
+const PEAK_TIP: Record<string, string> = { p95Ms: 'p95', p99Ms: 'p99' };
+function peakHead(c: { id: string; label: string }) {
+  const q = PEAK_TIP[c.id];
+  if (!q) return c.label;
+  return <span title={uiT('ui.m.highest5mTip', { q })}
+    style={{ display: 'inline-block', maxWidth: 'calc(100% - 16px)', whiteSpace: 'normal', verticalAlign: 'bottom' }}>{c.label}</span>;
+}
 
 function BacktraceInner() {
   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
@@ -160,7 +171,7 @@ export function BacktraceBody({ svc, range, embedded = false }: { svc: string; r
         <div className="table-wrap">
           <table {...dt.tableProps}>
             <DataTableColgroup dt={dt} />
-            <DataTableHead dt={dt} />
+            <DataTableHead dt={dt} renderLabel={peakHead} />
             <tbody>
               {dt.sortedRows.length === 0 ? <DataTableState dt={dt} {...tableState} /> : dt.sortedRows.map((r, i) => {
                 const color = seriesColor(r.callerService);
@@ -199,9 +210,9 @@ export function BacktraceBody({ svc, range, embedded = false }: { svc: string; r
                     <td className={`num ${errBad ? 'cell-err' : errWarn ? 'cell-warn' : ''}`}>
                       {fmtPct(r.errorRate, 2)}
                     </td>
-                    <td className="num">{fmtMs(r.p50Ms)}</td>
-                    <td className="num">{fmtMs(r.p95Ms)}</td>
-                    <td className="num">{fmtMs(r.p99Ms)}</td>
+                    <td className="num">{fmtMs(r.avgMs)}</td>
+                    <td className="num">{fmtMs(r.max5mP95Ms)}</td>
+                    <td className="num">{fmtMs(r.max5mP99Ms)}</td>
                     <td className="cell-muted" title={tsLong(r.lastSeenNs)}>
                       {tsLong(r.lastSeenNs)}
                     </td>

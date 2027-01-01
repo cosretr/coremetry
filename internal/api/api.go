@@ -2499,7 +2499,7 @@ func (s *Server) getServiceBacktrace(w http.ResponseWriter, r *http.Request) {
 	}
 	limit := parseInt(q.Get("limit"), 100)
 
-	key := fmt.Sprintf("service-backtrace:svc=%s:since=%s:from=%s:to=%s:limit=%d",
+	key := fmt.Sprintf("service-backtrace:v2:svc=%s:since=%s:from=%s:to=%s:limit=%d",
 		name, q.Get("since"), q.Get("from"), q.Get("to"), limit)
 	s.serveCached(w, r, key, 60*time.Second, func(ctx context.Context) (any, error) {
 		// v0.5.368 — read from service_callers_5m MV. The
