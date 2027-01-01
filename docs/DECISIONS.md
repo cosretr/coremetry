@@ -19858,3 +19858,13 @@ cluster'ında bulunamadı, Collector ise her cluster'a ayrı bir kurulum isterdi
 - **Tek kapalı ClickHouse replikası okumayı durdurmaz:** "tablo hazır değil" ancak cevap veren bir replikada tablo yoksa söylenir.
 - **Pod sayfası dört durumu ayırır:** okuma kurulu değil, şu an okunamıyor (nedeniyle), şu andan beri dinleniyor, olay yok.
 - Token sözleşmesi Thanos token'ıyla aynı; saklı token yalnız girildiği adrese gider. Kurulum: `docs/operator/openshift-api.md`.
+
+## 2027-01-01 — Problemler: düz cümleli liste ve detay
+
+Operatör örneği onayladı ("Problemler listesini ve detayını örnekteki gibi yap"); örnek `docs/frontend/mockups/problemler-sade.html`.
+
+- **Liste beş sütun:** Öncelik, Ne oldu, Etki, Ne zamandır, İlgilenen. Servis, Ekip, Tür, Güven ve Kanıt varsayılan gizli, "Kolonlar"dan açılır;
+  kullanıcının kayıtlı seçimi aynen geçerli. Satırda kaynak rozeti, süzgeçle aynı durum çipi ve satır içi AI metni yok, bilgi detayda.
+- **Cümleyi önyüz kurar** (`lib/problemPlain.ts`, tablo testli): yeni motor başlığı, ML, kural, veritabanı, sunucu, dış kaynak, hata grubu.
+  Normal değer ya da neden bilinmiyorsa yazılmaz ya da "Nedeni henüz belli değil" denir.
+- **Problem olmamış anomaliler listede ve menü sayacında yok, Sinyaller'de.** Eski `?kind=anomaly` bağlantısı oraya gider.

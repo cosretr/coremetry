@@ -386,7 +386,7 @@ export function readClassWidths(stored: unknown, sig: string, cls: WidthClass): 
   return p.widths && typeof p.widths === 'object' ? p.widths : {};
 }
 
-function strList(stored: unknown, key: 'hidden' | 'unhidden'): string[] {
+function strList(stored: unknown, key: 'hidden' | 'unhidden' | 'shown'): string[] {
   if (!stored || typeof stored !== 'object') return [];
   const v = (stored as Partial<PersistedLayout>)[key];
   return Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : [];
@@ -400,9 +400,12 @@ export function readPersistedHidden(stored: unknown, sig: string): string[] {
   return strList(stored, 'hidden');
 }
 
-/** Varsayılan gizli olup operatörün açtığı kolonlar — imzadan bağımsız. */
-export function readPersistedUnhidden(stored: unknown): string[] {
-  return strList(stored, 'unhidden');
+/** Varsayılan gizli olup operatörün açtığı kolonlar — imzadan bağımsız. Tablo türsüzken
+ *  yazılmış kayıtta (byClass yok) "+N sütun"dan açılanlar `shown`dadır: o seçim de sayılır. */
+export function readPersistedUnhidden(stored: unknown, defaultHidden: readonly string[] = []): string[] {
+  const un = strList(stored, 'unhidden');
+  if (un.length || !stored || typeof stored !== 'object' || 'byClass' in stored) return un;
+  return strList(stored, 'shown').filter(id => defaultHidden.includes(id));
 }
 
 /** SAF: çizimde kullanıcı-gizli küme = kayıtlı gizliler ∪ (varsayılan gizli − açılanlar). */

@@ -7,8 +7,7 @@
 //
 // NE ÇİVİLİYOR: yinelenmemiş satırda HİÇBİR düğüm yok (sarmalayıcı da);
 // yinelenen satırda nötr (.b-gray) tek kelime "yinelenen", sayı + ilk tarih
-// ipucunda; iki tüketici (Problems kuyruğu, /anomalies geçmişi) işareti bu
-// bileşenden alıyor.
+// ipucunda; tüketici /anomalies geçmişi (Problemler listesi anomali taşımaz).
 import { describe, it, expect, afterEach, vi } from 'vitest';
 
 // v0.10.2290 — metinler arayüz dilinde; bu test bugünkü Türkçe metni pinler.
@@ -78,10 +77,8 @@ describe('RecurringMarker', () => {
       .toBe('Yinelenen anomali: bu 2. kez. Sayaç kaydın ömrüyle sınırlı (son tetiklenmeden 30 gün sonra kayıt düşer).');
   });
 
-  it('iki tüketici işareti bu bileşenden alıyor', () => {
+  it('anomali akışı işareti bu bileşenden alıyor', () => {
     const read = (rel: string) => readFileSync(resolve(__dirname, rel), 'utf8');
-    expect(read('../../pages/inbox/InboxCells.tsx')).toContain( // v0.10.2170 (S10) — hücreler ayrı dosyada
-      '<RecurringMarker episodeCount={it.anomaly.episodeCount} firstStartedAt={it.anomaly.firstStartedAt} />');
     expect(read('./streams.tsx')).toContain(
       '<RecurringMarker episodeCount={e.episodeCount} firstStartedAt={e.firstStartedAt} priorDeploy={e.priorDeploy} line />');
   });

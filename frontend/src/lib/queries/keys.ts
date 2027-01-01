@@ -77,7 +77,6 @@ export const keys = {
     graph:       (id: string) => ['problems', 'graph', id] as const, // v0.10.2275 — entity grafı gölge bağları
     breakdown:   (id: string) => ['problems', 'breakdown', id] as const, // v0.10.2388 — "Hata nerede" kırılımları
     sourceBreakdown: (since: string) => ['problems', 'source-breakdown', since] as const, // v0.10.2478 — kaynak dökümü
-    graphSummary: () => ['problems', 'graph-summary'] as const, // v0.10.2279 — liste alt satırı (gölge özet)
     sourceEvent: (id: string) => ['problems', 'source-event', id] as const, // v0.10.1106
     logTemplates: (id: string) => ['problems', 'log-templates', id] as const, // v0.10.1113
     // v0.10.1282 — AI SRE araştırma kaydı; SSE 'sre.investigation' tüm dalı düşürür.

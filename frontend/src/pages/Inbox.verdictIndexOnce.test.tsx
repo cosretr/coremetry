@@ -83,7 +83,7 @@ const item = (id: string): InboxItem => ({
   id: `exception:${id}`, kind: 'exception', source: 'Exception', priority: 'P1', priorityReason: 'burst',
   severity: 'error', service: 'checkout', title: `SocketTimeout ${id}`, description: '',
   startedAt: 1_700_000_000e9, lastSeen: 1_700_000_600e9, status: 'new',
-  exception: { fingerprint: id, type: 'SocketTimeout', message: 'Read timed out', occurrences: 42 },
+  exception: { fingerprint: id, type: `SocketTimeout ${id}`, message: 'Read timed out', occurrences: 42 },
 });
 
 let host: HTMLDivElement | null = null;

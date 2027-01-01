@@ -172,7 +172,6 @@ const CEIL_RAW: Record<string, number> = {
   'lib/fmtEta.ts': 3,
   'lib/httpMetrics.ts': 3,
   'lib/impactSummaryView.ts': 3,
-  'lib/inboxRowText.ts': 1,
   'lib/logFieldSample.ts': 1,
   'lib/logsGroup.ts': 1,
   'lib/logsScope.ts': 1,

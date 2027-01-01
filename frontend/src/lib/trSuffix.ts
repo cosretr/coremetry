@@ -41,3 +41,23 @@ export function trPossGen(n: number): string {
   const p = possSuffix(n);
   return `${Math.trunc(n)}'${p}n${p[p.length - 1]}n`;
 }
+
+/** Biçimli sayıya iyelik eki: "15,4" → "15,4'ü", "0,25" → "0,25'i". Kesirde son
+ *  söylenen sözcük virgülden sonraki sayıdır ("sıfır virgül yirmi beş"). */
+export function trPossNum(shown: string): string {
+  const [whole, frac] = shown.split(',');
+  const digits = (frac ?? '').replace(/\D/g, '');
+  return `${shown}'${possSuffix(Number(digits || whole.replace(/\D/g, '')))}`;
+}
+
+// -den'in ünsüzü düşünce bulunma eki kalır (altı'dan → altı'da, beş'ten → beş'te).
+const ONES_LOC = ['da', 'de', 'de', 'te', 'te', 'te', 'da', 'de', 'de', 'da'] as const;
+const TENS_LOC = ['', 'da', 'de', 'da', 'ta', 'de'] as const;
+
+/** Saatin bulunma hâli: "12:06" → "12:06'da", "17:45" → "17:45'te", "06:00" → "06:00'da". */
+export function trClockLoc(clock: string): string {
+  const m = /(\d{2}):(\d{2})$/.exec(clock);
+  if (!m) return clock;
+  const n = Number(m[2]) || Number(m[1]);
+  return `${clock}'${n % 10 || n === 0 ? ONES_LOC[n % 10] : TENS_LOC[n / 10]}`;
+}

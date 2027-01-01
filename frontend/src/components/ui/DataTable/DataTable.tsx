@@ -445,9 +445,9 @@ export function useDataTable<T>({ storageKey, columns: givenColumns, rows, initi
   const [userHiddenArr, setUserHiddenArr] = useState<string[]>(() =>
     (typedTable ? readPersistedHidden(getItem<unknown>(widthLSKey, null), layoutSig) : []));
   // 2026-12-18 — `defaultHidden` kolonlardan operatörün açtıkları (kalıcı).
-  const [unhiddenArr, setUnhiddenArr] = useState<string[]>(() =>
-    (typedTable ? readPersistedUnhidden(getItem<unknown>(widthLSKey, null)) : []));
   const defaultHiddenIds = useMemo(() => declaredColumns.filter(c => c.defaultHidden).map(c => c.id), [declaredColumns]);
+  const [unhiddenArr, setUnhiddenArr] = useState<string[]>(() =>
+    (typedTable ? readPersistedUnhidden(getItem<unknown>(widthLSKey, null), defaultHiddenIds) : []));
   // Türlü tablo yalnız OPERATÖR EYLEMİYLE yazar (sürükle, sıfırla, göster/gizle).
   const dirtyRef = useRef(false);
   const clearRef = useRef(false);

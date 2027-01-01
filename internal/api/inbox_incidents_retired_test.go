@@ -23,7 +23,7 @@ func TestInboxKindsForSwitch(t *testing.T) {
 		{"açık: incident tek başına", "incident", true, []string{"incident"}},
 		{"açık: varsayılan", "problem,exception,httperror,anomaly,incident", true, []string{"problem", "exception", "httperror", "anomaly", "incident"}},
 		{"emekli: boş = hepsi (incident yok)", "", false, []string{"problem", "exception", "httperror", "anomaly"}},
-		{"emekli: yalnız incident → varsayılan", "incident", false, []string{"problem", "exception", "anomaly"}}, // v0.10.2616
+		{"emekli: yalnız incident → varsayılan", "incident", false, []string{"problem", "exception"}}, // 2027-01-01
 		{"emekli: eski varsayılan linki", "problem,anomaly,incident", false, []string{"problem", "anomaly"}},
 		{"emekli: exception+incident", "exception,incident", false, []string{"exception"}},
 		{"emekli: anlamsız = hepsi", "garbage", false, []string{"problem", "exception", "httperror", "anomaly"}},
@@ -33,9 +33,9 @@ func TestInboxKindsForSwitch(t *testing.T) {
 			t.Errorf("%s: %v, istenen %v", c.name, got, c.want)
 		}
 	}
-	// v0.10.2598 — operatör: "tüm tipteki problemler görünsün" (2479 geri alındı).
-	if !reflect.DeepEqual(inboxKindsDefaultFor(true), []string{"problem", "exception", "anomaly", "incident"}) ||
-		!reflect.DeepEqual(inboxKindsDefaultFor(false), []string{"problem", "exception", "anomaly"}) {
+	// 2027-01-01 — anomali varsayılan değil: Sinyaller sekmesinde (açık istek çalışır).
+	if !reflect.DeepEqual(inboxKindsDefaultFor(true), []string{"problem", "exception", "incident"}) ||
+		!reflect.DeepEqual(inboxKindsDefaultFor(false), []string{"problem", "exception"}) {
 		t.Error("varsayılan tür kümesi anahtara göre değil")
 	}
 	for _, k := range inboxKindsAllFor(false) {
@@ -76,8 +76,9 @@ func TestInboxBadgeDefaultViewRetired(t *testing.T) {
 	// v0.10.2431 — exception yine varsayılanda kapalı.
 	// v0.10.2479 — yalnız Problem: P3 anomali satırı düşer (çipte sayılır).
 	// v0.10.2598 — tüm türler yine açık: anomali + exception satırları geri.
-	if total != 6 || len(rows) != 6 {
-		t.Fatalf("emekli varsayılan görünüm %d satır / %d toplam, istenen 6 (katlamasız)", len(rows), total)
+	// 2027-01-01 — anomali satırı Sinyaller sekmesine taşındı.
+	if total != 5 || len(rows) != 5 {
+		t.Fatalf("emekli varsayılan görünüm %d satır / %d toplam, istenen 5 (katlamasız)", len(rows), total)
 	}
 	got := map[string]bool{}
 	for _, r := range rows {
@@ -89,7 +90,7 @@ func TestInboxBadgeDefaultViewRetired(t *testing.T) {
 	if !got["problem:p-orders"] || !got["problem:p-carts"] {
 		t.Errorf("iki Problem kendi satırı olmalı: %v", got)
 	}
-	if q := inboxBadgeQuery(""); q.Get("kind") != "problem,exception,anomaly" { // v0.10.2616
+	if q := inboxBadgeQuery(""); q.Get("kind") != "problem,exception" {
 		t.Errorf("emekli rozet tür kümesi %q", q.Get("kind"))
 	}
 }

@@ -56,6 +56,7 @@ vi.mock('@/features/anomalies/ProblemsSection', () => ({
 }));
 
 import Inbox from './Inbox';
+import { showAllInboxColumns } from '@/test/inboxColumns';
 // v0.10.2258 — tablo durum metinleri / rozet arayüz dilinde; bu dosya Türkçe metni pinler.
 vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => 'tr' as const }));
 
@@ -226,6 +227,7 @@ describe('Inbox varsayılan şerit — dış kaynak satırı (v0.10.1026)', () =
       .find(r => r.textContent?.includes(text)) as HTMLElement | undefined;
 
   it('özne hücresi servis linki kurmaz; EXT rozeti + etiket + ipucu; takım çipi yok', async () => {
+    showAllInboxColumns();
     m.items = [extProblem(), item('a')];
     // v0.10.1081 — dış kaynak satırı P3; varsayılan artık yalnız P1, şerit
     // davranışı tüm önceliklerle ölçülür.
@@ -247,7 +249,7 @@ describe('Inbox varsayılan şerit — dış kaynak satırı (v0.10.1026)', () =
     expect(cells[7].textContent).toBe('sahipsiz');
 
     // Kontrol: aynı listedeki servis satırı linkini korur.
-    const svc = rowOf(el, 'SocketTimeout a');
+    const svc = rowOf(el, 'checkout hata veriyor');
     expect(svc!.querySelector('a[href^="/service?name=checkout"]')).not.toBeNull();
   });
 });

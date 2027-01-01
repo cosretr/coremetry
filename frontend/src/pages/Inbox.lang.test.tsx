@@ -48,6 +48,7 @@ vi.mock('@/components/Topbar', () => ({ Topbar: () => null }));
 vi.mock('@/components/SavedViewsBar', () => ({ SavedViewsBar: () => null }));
 
 import Inbox from './Inbox';
+import { showAllInboxColumns } from '@/test/inboxColumns';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 class NoopResizeObserver { observe() {} unobserve() {} disconnect() {} }
@@ -107,7 +108,7 @@ async function pickFirstRow(el: HTMLElement) {
 }
 const snap = (el: HTMLElement) => ({ text: document.body.textContent ?? el.textContent ?? '', html: document.body.innerHTML });
 
-beforeEach(() => { m.lang = 'en'; m.items = [STD_ROW, EXC, INC]; try { localStorage.clear(); } catch { /* jsdom */ } });
+beforeEach(() => { m.lang = 'en'; m.items = [STD_ROW, EXC, INC]; localStorage.clear(); showAllInboxColumns(); });
 afterEach(() => {
   act(() => { root?.unmount(); });
   host?.remove();
@@ -119,7 +120,7 @@ afterEach(() => {
 const TR_LABELS = [
   'Ekip', 'Öncelik', 'Tür', 'Durum', 'Öğrenilen', 'Özne', 'Kategori', 'Servisler', 'Veritabanları', 'Dış kaynak',
   'takım', 'Takım süzgeci', 'tüm öncelikler', 'Problem değil', 'Diğer süzgeçler', 'etkin', 'varsayılan', 'İlk görülme',
-  'Ne bozuk', 'Servis', 'Ne zamandan beri', 'İlgilenen', 'açık problem', 'En eskisi', 'gündür', 'kalemden', 'kırpıldı',
+  'Ne oldu', 'Servis', 'Ne zamandır', 'İlgilenen', 'hata veriyor', 'Kimse', 'saat', 'açık problem', 'En eskisi', 'gündür', 'kalemden', 'kırpıldı',
   'sırasına göre', 'taranan adaylar', 'Seç:', 'Görünen satırların', 'oluşum', 'servis', 'ekip', 'sahipsiz', 'Alarm',
   'beri', 'sürüyor', 'örneklenmemiş', 'Kaynak:', '. kez', 'Runbook aç', 'Aynı exception', 'Varsayılan kural', 'olay',
   'Güven', 'Kanıt', 'kanıt', 'YÜKSEK', // v0.10.2395
@@ -135,7 +136,7 @@ describe('Problems listesi — İngilizce arayüz (v0.10.2283)', () => {
     const strip = snap(el);
     expect(leaked(strip)).toEqual([]);
     for (const en of [
-      '3 open problems: 2 P1, 1 P2, 0 P3. The oldest has been open for 3 days.',
+      '43 problems',
       '⚠ The filter ran over the scanned candidates — the queue may be larger than this',
       '⚠ Showing the first 3 of 43 items — cut by priority order',
     ]) expect(strip.text, en).toContain(en);
@@ -144,18 +145,16 @@ describe('Problems listesi — İngilizce arayüz (v0.10.2283)', () => {
     expect(leaked(r), `Türkçe etiket İngilizce arayüzde: ${leaked(r).join(' | ')}`).toEqual([]);
     for (const en of [
       'Team: all', 'all priorities (3)', 'Status', 'Learned', 'Not a problem (0)', 'Subject', 'Services',
-      'Databases', 'External sources', 'More filters', ' active)', 'What is broken', 'Since', 'Assignee',
+      'Databases', 'External sources', 'More filters', ' active)', 'What happened', 'For how long', 'Assignee',
       'Impact', 'Confidence', 'Evidence', // v0.10.2395
-      'VM · not sampled', '5 h 40 min · ongoing · episode 3', '3 events', '42 occurrences', '3 services', '2 teams', 'unowned',
+      '3 services', '2 teams', 'unowned', 'Nobody', 'svc-b is failing: java.net.SocketTimeoutException', '3 hours',
       'Rule', '1 selected', '1 can be acknowledged', 'Acknowledge (1)', 'Real problem (0)', 'Not a problem (0)', 'Close (1)',
       'Delete permanently (1)', 'Clear selection', 'Closed', 'Ignored', 'Open', 'All', 'Manage alert rules', // K26: Closed / Ignored Durum süzgecinde
     ]) expect(r.text, en).toContain(en);
-    expect(r.text).toMatch(/since \d{2}[.:]\d{2}/);
     // Liste şablonu (2026-12-18): K26 team çipi ve sayfa altı "Other views" kalktı; K27 satır ⋯
     // menüsü erişilebilir adı; K29 açıklama ⓘ (HelpTip adı = metin).
-    for (const en of ['Select every visible row', 'Select: svc-a error rate', 'Source: VictoriaMetrics · not sampled',
-      'The same exception in 3 services at the same time', 'Open runbook', 'Status: open', 'Default rule: groups with 5+ occurrences',
-      'Row actions: java.net.SocketTimeoutException', 'Everything needing a human — Problems (alert rules)']) {
+    for (const en of ['Select every visible row', 'Select: svc-a error rate', 'Default rule: groups with 5+ occurrences',
+      'Row actions: java.net.SocketTimeoutException', 'Everything needing a human: Problems and open error groups']) {
       expect(r.html, en).toContain(en);
     }
   });
@@ -207,7 +206,7 @@ describe('Problems listesi — Türkçe arayüzde metin aynen (v0.10.2283)', () 
     const el = await mount(ALL);
     const strip = snap(el); // K24 — şerit metinleri seçimden önce
     for (const tr of [
-      '3 açık problem: 2 P1, 1 P2, 0 P3. En eskisi 3 gündür açık.',
+      '43 problem',
       '⚠ Filtre taranan adaylar üzerinde çalıştı — kuyruk bundan büyük olabilir',
       "⚠ 43 kalemden ilk 3'i gösteriliyor — öncelik sırasına göre kırpıldı",
     ]) expect(strip.text, tr).toContain(tr);
@@ -215,15 +214,13 @@ describe('Problems listesi — Türkçe arayüzde metin aynen (v0.10.2283)', () 
     const r = snap(el);
     for (const tr of [
       'Ekip: hepsi', 'tüm öncelikler (3)', 'Durum', 'Öğrenilen', 'Problem değil (0)', 'Özne', 'Servisler',
-      'Diğer süzgeçler', ' etkin)', 'Ne bozuk', 'Ne zamandan beri', 'İlgilenen', 'Etki', 'Güven', 'Kanıt', 'YÜKSEK', // v0.10.2395
-      'VM · örneklenmemiş', '5 sa 40 dk · sürüyor · 3. kez', '3 kanıt', // v0.10.2395: "N olay" Kanıt kolonunda
-      '42 oluşum', '3 servis', '2 ekip', 'sahipsiz', 'Alarm',
+      'Diğer süzgeçler', ' etkin)', 'Ne oldu', 'Ne zamandır', 'İlgilenen', 'Etki', 'Güven', 'Kanıt', 'YÜKSEK', // v0.10.2395
+      '3 kanıt', 'Kimse', 'svc-b hata veriyor: java.net.SocketTimeoutException', '3 saat', '3 servis', '2 ekip', 'sahipsiz', 'Alarm',
       '1 seçili', '1 onaylanabilir', 'Onayla (1)', 'Gerçek problem (0)', 'Problem değil (0)', 'Kapat (1)', 'Kalıcı sil (1)',
       'Seçimi temizle', 'Açık', 'Kapanan', 'Susturulan', 'Tümü', 'Alarm kurallarını yönet', // K26: sayfa altı Kapananlar / Susturulanlar kalktı
     ]) expect(r.text, tr).toContain(tr);
-    expect(r.text).toMatch(/\d{2}:\d{2}'(?:ten|den|tan|dan) beri/);
-    for (const tr of ['Görünen satırların hepsini seç', 'Seç: svc-a error rate', 'Kaynak: VictoriaMetrics · örneklenmemiş',
-      'Aynı exception aynı anda 3 serviste: svc-c (+1)', 'Runbook aç', 'Durum: open', 'Varsayılan kural: 5+ oluşumlu gruplar',
-      'Satır eylemleri: java.net.SocketTimeoutException', 'İnsan gerektiren her şey — Problemler (alarm kuralları)']) expect(r.html, tr).toContain(tr);
+    for (const tr of ['Görünen satırların hepsini seç', 'Seç: svc-a error rate', 
+      'Varsayılan kural: 5+ oluşumlu gruplar',
+      'Satır eylemleri: java.net.SocketTimeoutException', 'İnsan gerektiren her şey: Problemler ve açık hata grupları']) expect(r.html, tr).toContain(tr);
   });
 });

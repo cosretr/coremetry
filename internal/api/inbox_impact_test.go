@@ -145,7 +145,7 @@ func TestImpactCacheKeysBumped(t *testing.T) {
 	if k := problemStandardKey("problem:x"); !strings.HasPrefix(k, "pstd:v6:") {
 		t.Errorf("pstd anahtarı: %s", k)
 	}
-	if k := inboxListKey("open", "", "", "", "", "", "", 300, "priority", "desc", 0, nil, nil, "service"); !strings.HasPrefix(k, "inbox:v15:") {
+	if k := inboxListKey("open", "", "", "", "", "", "", 300, "priority", "desc", 0, nil, nil, "service"); !strings.HasPrefix(k, "inbox:v16:") {
 		t.Errorf("inbox anahtarı: %s", k)
 	}
 }

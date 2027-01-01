@@ -59,6 +59,7 @@ vi.mock('@/features/anomalies/ProblemsSection', () => ({
 }));
 
 import Inbox from './Inbox';
+import { showAllInboxColumns } from '@/test/inboxColumns';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 class NoopResizeObserver { observe() {} unobserve() {} disconnect() {} }
@@ -84,13 +85,6 @@ const EXC: InboxItem = {
   startedAt: T0 + 100e9, lastSeen: T0 + 700e9, status: 'new', ownerTeam: 'team-checkout',
   exception: { fingerprint: 'fp1', type: 'java.net.SocketTimeoutException', message: 'Read timed out', occurrences: 4321 },
 };
-const ANOM: InboxItem = {
-  id: 'anomaly:a1', kind: 'anomaly', source: 'Anomaly', priority: 'P2', priorityReason: 'x',
-  severity: 'warning', service: 'orders-api', title: 'orders-api log volume spike', description: 'd',
-  startedAt: T0 + 200e9, lastSeen: T0 + 800e9, status: 'active', sreTeam: 'team-sre-orders',
-  anomaly: { id: 'a1', kind: 'log_volume', pattern: 'x', peakRatio: 4, currentRatio: 3 },
-};
-
 let host: HTMLDivElement | null = null;
 let root: Root | null = null;
 const settle = () => act(async () => { await new Promise(r => setTimeout(r, 30)); });
@@ -125,7 +119,7 @@ function cellByHead(el: HTMLElement, r: HTMLTableRowElement, label: string): HTM
   return r.querySelectorAll('td')[i] as HTMLTableCellElement;
 }
 
-beforeEach(() => { m.items = [PROBLEM, EXC, ANOM]; try { localStorage.clear(); } catch { /* jsdom */ } });
+beforeEach(() => { m.items = [PROBLEM, EXC]; localStorage.clear(); showAllInboxColumns(); });
 afterEach(() => {
   act(() => { root?.unmount(); });
   host?.remove();
@@ -133,19 +127,17 @@ afterEach(() => {
 });
 
 describe('Problems sayfası — S0 karakterizasyon (v0.10.2120)', () => {
-  it('üç kaynak türü tek tabloda; "Ne bozuk" deterministik cümleyi taşır', async () => {
+  it('kaynak türleri tek tabloda; "Ne oldu" cümleyi taşır, anomali istenmez', async () => {
     const el = await mount();
-    expect(bodyRows(el)).toHaveLength(3);
-    expect(cellByHead(el, rowOf(el, 'hata oranı eşiği aştı'), 'Ne bozuk').textContent).toContain('hata oranı eşiği aştı');
-    expect(cellByHead(el, rowOf(el, 'SocketTimeoutException'), 'Ne bozuk').textContent).toContain('java.net.SocketTimeoutException');
-    expect(cellByHead(el, rowOf(el, 'orders-api'), 'Ne bozuk').textContent).toContain('orders-api');
+    expect(bodyRows(el)).toHaveLength(2);
+    expect(cellByHead(el, rowOf(el, 'hata oranı eşiği aştı'), 'Ne oldu').textContent).toContain('hata oranı eşiği aştı');
+    expect(cellByHead(el, rowOf(el, 'SocketTimeoutException'), 'Ne oldu').textContent).toBe('checkout hata veriyor: java.net.SocketTimeoutExceptionRead timed out');
   });
 
-  it('ekip bilgisi her türde satırda görünür (owner yoksa SRE)', async () => {
+  it('ekip bilgisi her türde satırda görünür', async () => {
     const el = await mount();
     expect(rowOf(el, 'hata oranı eşiği aştı').textContent).toContain('team-payments');
     expect(rowOf(el, 'SocketTimeoutException').textContent).toContain('team-checkout');
-    expect(rowOf(el, 'orders-api').textContent).toContain('team-sre-orders');
   });
 
   it('exception oluşum sayısı satırda görünür', async () => {

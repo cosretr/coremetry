@@ -1,7 +1,6 @@
 // inboxColumns — Problems (/inbox) tablosunun kolonları ve saf satır metinleri.
 // v0.10.2170 (Problems S10, docs/frontend/problems-page-plan.md) — Inbox.tsx'ten
 // taşındı; içerik aynen (davranış değişmez).
-import { inboxRowHeadline, inboxOccurrencesLabel } from '@/lib/inboxRowText';
 import type { ColumnDef } from '@/components/ui/DataTable';
 import { stdConfidenceRank } from '@/lib/problemStandardView';
 import { impactSortValue } from '@/lib/impactSummaryView';
@@ -51,24 +50,24 @@ const PRIO_RANK: Record<string, number> = { P1: 3, P2: 2, P3: 1 };
 // v0.10.2476 — closed: Kapanan görünümü; zaman kolonu kapanış + süreyi çizer.
 // Liste şablonu K27 (2026-12-18): İlgilenen'deki satır triyajı ve diğer satır eylemleri
 // son `actions` kolonundaki ⋯ menüsüne taşındı; İlgilenen ve Ekip yalnız gösterir.
+// 2027-01-01 (operatör, Problemler örneği) — varsayılan beş sütun; Servis, Güven, Kanıt,
+// Ekip ve Tür "Kolonlar"dan açılır, seçim kişiye kalıcı. Tek türlü kolon (detail) tabloyu
+// "türlü" yapar: gizle / göster yalnız orada çalışır.
 export const inboxCols = (lang: Lang, closed = false): ColumnDef<InboxItem>[] => [
-  { id: 'priority', label: t('inbox.col.priority', lang), sortValue: it => PRIO_RANK[it.priority] ?? 0, naturalDir: 'desc', width: 84, minWidth: 80, priority: 1 },
-  // v0.9.648 — ESNEK kolon: başlık serbest metin ve en geniş olan.
-  { id: 'detail',   label: t('inbox.col.detail', lang),  sortValue: it => it.std?.headline ?? inboxRowHeadline(it), naturalDir: 'asc', flex: true, minWidth: 326, priority: 1 },
-  // Servis özneyi adıyla taşır: "Ne bozuk"un hemen sağında, kendi önceliğinde en son
-  // gizlenen (eşitlikte sağdaki önce). Telefonda gizlenir, yoksa "Ne bozuk" okunmaz.
-  { id: 'service',  label: t('inbox.col.service', lang), sortValue: it => it.service, naturalDir: 'asc', width: 170, minWidth: 114, priority: 2 },
+  { id: 'priority', label: t('inbox.col.priority', lang), sortValue: it => PRIO_RANK[it.priority] ?? 0, naturalDir: 'desc', width: 84, minWidth: 76, priority: 1 },
+  { id: 'detail',   label: t('inbox.col.detail', lang), type: 'message', truncate: 'wrap', hideable: false, sortValue: it => it.title, naturalDir: 'asc', flex: true, width: 420, minWidth: 190, priority: 1 },
+  { id: 'service',  label: t('inbox.col.service', lang), sortValue: it => it.service, naturalDir: 'asc', width: 170, minWidth: 114, priority: 2, defaultHidden: true },
   // v0.10.2482 — Etki: etki özetinin büyüklüğü (sunucu sıralar; özetsiz −1 en altta).
-  { id: 'impact',   label: t('inbox.col.impact', lang), sortValue: it => impactSortValue(it.std), naturalDir: 'desc', width: 190, minWidth: 130, priority: 2 },
-  { id: 'confidence', label: t('inbox.col.confidence', lang), sortValue: it => stdConfidenceRank(it.std), naturalDir: 'desc', width: 92, minWidth: 80, priority: 3 },
-  { id: 'evidence', label: t('inbox.col.evidence', lang), sortValue: it => it.eventCount ?? 0, naturalDir: 'desc', numeric: true, width: 84, minWidth: 72, priority: 4 },
-  { id: 'team',     label: t('inbox.col.team', lang), width: 150, minWidth: 110, priority: 3 },
-  { id: 'kind',     label: t('inbox.col.kind', lang), width: 110, minWidth: 90, priority: 4 },
-  { id: 'firstSeen', label: t(closed ? 'inbox.col.closedAt' : 'inbox.col.firstSeen', lang), sortValue: it => it.startedAt, naturalDir: 'desc', width: 160, minWidth: 140, priority: 2 },
-  { id: 'assignee', label: t('inbox.col.assignee', lang), sortValue: it => it.assignee ?? '', naturalDir: 'asc', width: 236, minWidth: 150, priority: 2 },
+  { id: 'impact',   label: t('inbox.col.impact', lang), sortValue: it => impactSortValue(it.std), naturalDir: 'desc', width: 190, minWidth: 120, priority: 2 },
+  { id: 'confidence', label: t('inbox.col.confidence', lang), sortValue: it => stdConfidenceRank(it.std), naturalDir: 'desc', width: 92, minWidth: 80, priority: 3, defaultHidden: true },
+  { id: 'evidence', label: t('inbox.col.evidence', lang), sortValue: it => it.eventCount ?? 0, naturalDir: 'desc', numeric: true, width: 84, minWidth: 72, priority: 4, defaultHidden: true },
+  { id: 'team',     label: t('inbox.col.team', lang), width: 150, minWidth: 110, priority: 3, defaultHidden: true },
+  { id: 'kind',     label: t('inbox.col.kind', lang), width: 110, minWidth: 90, priority: 4, defaultHidden: true },
+  { id: 'firstSeen', label: t(closed ? 'inbox.col.closedAt' : 'inbox.col.firstSeen', lang), sortValue: it => it.startedAt, naturalDir: 'desc', width: closed ? 160 : 140, minWidth: closed ? 140 : 104, priority: 2 },
+  { id: 'assignee', label: t('inbox.col.assignee', lang), sortValue: it => it.assignee ?? '', naturalDir: 'asc', width: 170, minWidth: 110, priority: 2 },
   // Liste şablonu K27 (a), 2026-12-18 — satır eylemleri tek sağ sütunda ⋯ (tablo standardı;
   // mockup `act` 40 px). Başlıksız, sıralanmaz, gizlenmez (kind 'actions').
-  { id: 'actions', label: '', kind: 'actions', width: 44, minWidth: 44 },
+  { id: 'actions', label: '', kind: 'actions', width: 44, minWidth: 44, hiddenAffordPx: 0 },
 ];
 
 // capSortLabel — v0.10.1081: kırpma rozetinin "neye göre" yarısı. Sunucu
@@ -83,14 +82,4 @@ export function capSortLabel(id: string | null, dir: 'asc' | 'desc', lang: Lang 
     ? t(dir === 'desc' ? 'inbox.capSort.newest' : 'inbox.capSort.oldest', lang)
     : '';
   return tf('inbox.capSort', lang, { name, order });
-}
-
-// occLine — v0.10.2121: "Ne bozuk" alt satırındaki oluşum sayısı (exception →
-// "N oluşum", katlanmış incident → "N problem"); yoksa null.
-// v0.10.2395 — Problem'in "N olay"ı Kanıt kolonunda; burada ikinci kez yazılmaz.
-export function occLine(it: InboxItem, lang: Lang = 'tr'): string | null {
-  if (it.kind === 'problem') return null;
-  const l = inboxOccurrencesLabel(it, lang);
-  if (!l) return null;
-  return it.exception ? tf('inbox.occ', lang, { l }) : l;
 }

@@ -12,12 +12,13 @@ import { anomalyEventHref } from '@/lib/anomalyHref';
 import { useBackToList } from '@/lib/backToList'; // 2026-12-31 — tarayıcı Geri
 import { useStripNotifySrc } from '@/lib/notifySrc';
 import { Topbar } from '@/components/Topbar';
-import { useInbox, useServicesMetadata, useProblemGraphSummary } from '@/lib/queries';
-import { tsCompact, tsLong, fmtAgoNs, rowClickHandlers } from '@/lib/utils';
-// v0.10.1084 — Exceptions listesiyle ortak başlık hücresi + satır metni (saf).
-import { TriageTitleCell } from '@/features/anomalies/TriageTitleCell';
+import { useInbox, useServicesMetadata } from '@/lib/queries';
+import { rowClickHandlers } from '@/lib/utils';
+import { ProblemListHeading, ProblemRowTitle, rowSubText } from '@/components/coremetry/problems/ProblemRowTitle';
+import { inboxPlainInput, plainImpact, plainProblem, rowSince } from '@/lib/problemPlain'; // liste + detay tek cümle
+import { ColumnsMenu } from '@/components/coremetry/ColumnsMenu';
 import { count as countText } from '@/lib/format/number';
-import { inboxRowHeadline, inboxRowLabel, inboxKindLabel, inboxCountSentence, oldRowsSentence } from '@/lib/inboxRowText';
+import { inboxKindLabel, inboxCountSentence, inboxHeading, oldRowsSentence } from '@/lib/inboxRowText';
 import { teamOptionsCI } from '@/lib/teamOptions';
 import { parseSubjectLane } from '@/lib/problemSubject';
 import { decodeCsvSet, encodeCsvSet, readInboxTeam, INBOX_TEAM_PARAM, INBOX_CAT_PARAM, INBOX_CAT_ALL, INBOX_CAT_LABEL, inboxMoreFiltersActive } from '@/lib/inboxUrl';
@@ -43,9 +44,8 @@ import { AlertProblemHost } from '@/features/anomalies/ProblemsSection';
 import { askAssignee } from '@/features/anomalies/askAssignee'; // v0.10.2125 (S5); K27 — Take it / yeniden ata satır ⋯ menüsünde
 import { useAuth } from '@/components/AuthProvider';
 import type { InboxItem, InboxKind } from '@/lib/types';
-import { stripMarkdown } from '@/components/Markdown';
 import { inboxItemWindow } from '@/lib/serviceHref';
-import { spreadOf, spreadTitle, defaultFloorTitle, spreadOffFloorTitle } from '@/features/anomalies/spread'; // v0.10.949
+import { defaultFloorTitle, spreadOffFloorTitle } from '@/features/anomalies/spread'; // v0.10.949
 import { isOracleGroup, isSyntheticOracleService, oracleInboxDetail } from '@/features/anomalies/oracleGroup'; // v0.10.1109
 import { useBranding } from '@/lib/branding'; // v0.10.1109 — Oracle grubu görünen adı
 import type { SubjectLane } from '@/lib/types';
@@ -53,13 +53,8 @@ import { ProblemVerdictPolicyBar } from '@/components/ProblemVerdictPolicyBar';
 import { ProblemVerdictState } from '@/components/ProblemVerdictActions';
 import { useVerdictRowContext, verdictInput } from '@/components/useVerdictRowContext'; // v0.10.1529 — satır Karar hücresi (D1); v0.10.1626 tek dizin
 import type { NoiseReasonChoice } from '@/components/NoiseReasonButton'; // v0.10.1531 — toplu triyaj
-import {
-  stdSourceChip, stdSourceName, stdSamplingNote, stdSinceLine, stdDurationLine, prioReasonView, chronicLabel, stdContextView,
-} from '@/lib/problemStandardView'; // v0.10.1529 — Problem standardı R2; v0.10.2299 EN anahtardan
-import { OrigLang } from '@/features/anomalies/OrigLang'; // v0.10.2299 — çizilemeyen sunucu metni (EN)
-import { problemTitle, problemSummary } from '@/features/anomalies/problemTitle'; // v0.10.2487 — liste + detay tek çift
-import { ProblemTitleText } from '@/features/anomalies/ProblemTitleText';
-import { verdictOf, countNoise, filterByVerdictView, parseVerdictView, inboxVerdictSubject, type VerdictView } from '@/lib/problemVerdict';
+import { prioReasonView, chronicLabel } from '@/lib/problemStandardView'; // v0.10.2299 EN anahtardan
+import { countNoise, filterByVerdictView, parseVerdictView, inboxVerdictSubject, type VerdictView } from '@/lib/problemVerdict';
 import { rowPassesKindFacet } from '@/lib/inboxBuckets'; // v0.10.1803 — Oracle P1 problem kovasında
 import { useUrlParams } from '@/lib/urlSchema';
 import { INBOX_TAB_SPEC, resolveInboxTab, type InboxTab } from '@/lib/inboxTabs'; // v0.10.2481 — Problemler / Sinyaller
@@ -73,13 +68,12 @@ import { InboxBulkBar } from '@/components/coremetry/problems/InboxBulkBar'; // 
 // satır hücreleri kendi dosyalarında (davranış değişmez).
 import {
   PRIO_ALL, PRIO_DEFAULT, SORT_DEFAULT, INBOX_SORT_IDS, KIND_ALL, KIND_DEFAULT, KIND_ALL_RETIRED, KIND_DEFAULT_RETIRED, KIND_DEFAULT_ENGINE,
-  KIND_LABEL, KIND_LABEL_KEY, SUBJECT_LANES, SUBJECT_LABEL, SUBJECT_TITLE, STATUS_PIVOTS, STATUS_LABEL, INBOX_STATUS_CODEC, DEFAULT_MIN_OCC, type InboxStatus,
+  KIND_LABEL, KIND_LABEL_KEY, inboxKindRedirect, SUBJECT_LANES, SUBJECT_LABEL, SUBJECT_TITLE, STATUS_PIVOTS, STATUS_LABEL, INBOX_STATUS_CODEC, DEFAULT_MIN_OCC, type InboxStatus,
 } from './inbox/inboxFilters';
-import { inboxCols, capSortLabel, occLine } from './inbox/inboxColumns';
+import { inboxCols, capSortLabel } from './inbox/inboxColumns';
 import { t as tl, tf, useLang, useT, uiT } from '@/lib/i18n'; // v0.10.2283 — Türkçe metinler lib/i18n inbox.* (TR aynı)
 import { uiRich } from '@/lib/i18nRich';
-import { StdOriginLine } from '@/features/anomalies/StdOriginLine';
-import { TeamCell, AssigneePill, RowChips, DetailLine, GraphRowSub, GraphFrequentChip, GraphClusterMembers, ImpactCell, ConfidenceCell, EvidenceCell, ClosedWhen } from './inbox/InboxCells';
+import { TeamCell, AssigneePill, GraphClusterMembers, ImpactCell, SinceCell, ConfidenceCell, EvidenceCell, ClosedWhen } from './inbox/InboxCells';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 
 
@@ -118,6 +112,9 @@ export default function InboxPage() {
   // v0.10.2482 — ?problem= / ?anomaly= detayı iki sekmeden de açılır (detay
   // sahibi ProblemsTab); kapanınca param düşer, ?tab=signals Sinyaller'e döner.
   const detail = readInboxDetail(sp) != null;
+  // Henüz Problem olmayan olaylar Sinyaller'de: yalnız `?kind=anomaly` taşıyan eski bağlantı oraya.
+  const moved = detail ? null : inboxKindRedirect(sp.toString());
+  if (moved) return <Navigate to={moved} replace />;
   return tab === 'signals' && !detail ? <SignalsTab strip={strip} /> : <ProblemsTab tab={tab} />;
 }
 
@@ -551,12 +548,10 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
   // hücreleri (ProblemVerdictRow) aynı bağlamdan yalnız bakar.
   const verdictCtx = useVerdictRowContext();
   const verdicts = verdictCtx.index;
-  // v0.10.2279 (entity grafı S2) — "Ne bozuk" alt satırı (köken · varlık
-  // sayısı); gölge özet, satırlar katlanmaz / sıralanmaz / süzülmez.
-  const graphSum = useProblemGraphSummary();
   // Düz hesap (memo değil): satır başına bir harita bakışı; `data`ya bağlı bir
   // memo daha, bu dosyadaki "data conditional" lint sınıfını büyütürdü.
   const noiseCount = countNoise(Array.isArray(data) ? data : null, verdicts);
+  const otherNarrowed = !!(serviceFilter || searchFilter || ownerFilter || sreFilter || teamFilter || sinceFilter);
   const filtered = useMemo(() => {
     if (!data) return data;
     const facet = data.filter(it =>
@@ -576,6 +571,11 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
   // priority"; the server now ranks the whole candidate set before capping,
   // so re-ordering here would corrupt the order the cap was applied in.
   const inboxRows = filtered ?? [];
+  // Başlık ekrandaki satırları sayar; tavana takılan listede sunucunun (süzgeç sonrası) toplamı.
+  const narrowed = prioSet.size < PRIO_ALL.length || otherNarrowed || verdictView === 'noise' || catSet.size < INBOX_CAT_ALL.length;
+  const heading = !filtered || (filtered.length === 0 && narrowed) ? '' : inboxHeading(statusFilter,
+    capped ? capped.total : filtered.length,
+    capped ? (prioSet.has('P1') ? inboxQ.data?.counts?.P1 ?? 0 : 0) : filtered.filter(r => r.priority === 'P1').length, lang);
   const cols = useMemo(() => inboxCols(lang, closedView), [lang, closedView]); // v0.10.2283; v0.10.2476 Kapanan
   const dt = useDataTable<InboxItem>({
     // v0.10.2121 — 'inbox2': eski kolon genişlikleri yeni düzene taşınmasın;
@@ -633,10 +633,9 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
   // "hepsini temizle" eylemi yok → onClearFilters yok. Karşılaştırma sözlük
   // BOYUTUNA karşı (v0.9.323: tür listesi büyürken `< 3` literali kalmıştı).
   const facetNarrowed = prioSet.size < PRIO_ALL.length || kindSet.size < kindAll.length;
-  const otherNarrowed = !!(serviceFilter || searchFilter || ownerFilter || sreFilter || teamFilter || sinceFilter);
   const inboxState: Omit<DataTableStateProps<InboxItem>, 'dt'> =
     data === undefined ? { kind: 'loading' }
-    : data === null ? { kind: 'error' }
+    : data === null ? { kind: 'error', onRetry: () => { void inboxQ.refetch(); } }
     : verdictView === 'noise' ? { kind: 'no-match', message: tl('inbox.empty.noise', lang) } // v0.10.1015
     : chronicView && inboxQ.data?.chronicOn === false ? { kind: 'empty', message: tl('inbox.empty.chronicOff', lang) }
     : facetNarrowed ? { kind: 'no-match', message: tl('inbox.empty.facet', lang) }
@@ -1106,7 +1105,9 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
                 şeritleri operatör kararıyla kaldırıldı; sayılar facet
                 chip'lerinde yaşıyor. */}
             {/* v0.10.2122 (S2) — üst sayım cümlesi: tek satır, akışta (yapışkan değil). */}
-            {countSentence && <span className="ib-summary" data-testid="inbox-count-sentence">{countSentence}</span>}
+            {chronicView
+              ? countSentence && <span className="ib-summary" data-testid="inbox-count-sentence">{countSentence}</span>
+              : heading && <ProblemListHeading text={heading} hint={statusFilter === 'open' ? countSentence ?? undefined : undefined} />}
             {oldRowsText && (
               <span className="ib-summary" data-testid="inbox-old-rows">
                 {oldRowsText}{' '}
@@ -1136,6 +1137,7 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
             {showingStale && <span className="badge b-warn wait-late">{tl('inbox.stale', lang)}</span>}
           </>
         )}
+        viewOptions={<ColumnsMenu source={dt} />}
         // Liste şablonu K24 (a), 2026-12-18 — seçim varken toplu çubuk tablo üstü şeridinin
         // (sayım cümlesi + rozetler) YERİNE geçer; Onayla (N) tek dolu düğme, dar ekranda
         // Gerçek problem / Problem değil / Kalıcı sil "⋯" menüsünde (components/coremetry/problems/InboxBulkBar).
@@ -1187,7 +1189,7 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
               {dt.sortedRows.length === 0 ? <DataTableState dt={dt} leading={[34]} {...inboxState} /> : dt.sortedRows.map((it, i) => {
                 const rp = dt.rowProps(i);
                 const link = rowLinkOf(it); // v0.10.1414 — null: satır açılmaz (işaret yok)
-                const spread = spreadOf(it.exception); // v0.10.949
+                const plain = plainProblem(inboxPlainInput(it), lang);
                 // v0.10.1109 — Oracle hata tablosu grubu: Exceptions'taki etiket.
                 const ora = isExcFamily(it) && isOracleGroup(it.exception!.fingerprint);
                 const vSig = inboxVerdictSubject(it)?.signature ?? null; // K27 satır menüsü
@@ -1213,66 +1215,12 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
                     <PriorityBadge p={it.priority} reason={prioReasonView(it.priorityReason, it.priorityReasonMsg, lang).text} label={chronicLabel(it.priorityReasonMsg, lang)} />
                   </td>
                   <td>
-                    {/* v0.10.1084 — Exceptions listesiyle ORTAK başlık hücresi
-                        (TriageTitleCell). v0.10.1529 (Problem standardı R2) —
-                        std varsa: 1. satır özne (mono) · standart manşet, 2. satır
-                        kaynak çipi + kanıt cümlesi (exception ailesinde mesaj),
-                        3. satır bağlam + takım çipleri + yayılım. std yoksa
-                        v0.10.1084 biçimi aynen. */}
-                    {(() => {
-                      // v0.10.2487 (dilim 3) — başlık ve özet Problem detayıyla
-                      // AYNI saf çiftten (problemTitle / problemSummary).
-                      const pIn = { std: it.std, ruleName: it.title, service: it.service, description: it.description, ruleId: it.problem?.ruleId, metric: it.problem?.metric, value: it.problem?.value, threshold: it.problem?.threshold };
-                      const head = it.std || it.kind === 'problem' ? problemTitle(pIn, lang) : null;
-                      const evV = problemSummary(pIn, lang);
-                      const titleText = head ? head.text : inboxRowHeadline(it);
-                      const titleInner = head ? <ProblemTitleText title={head} /> : titleText;
-                      const detail = it.std
-                        ? <><span className="std-src" title={tf('inbox.srcTitle', lang, { name: stdSourceName(it.std.evidence.source, lang), note: stdSamplingNote(it.std, lang) })}>{stdSourceChip(it.std, lang)}</span>
-                            {ora ? oracleInboxDetail(it.exception!.message, oraLabel)
-                              : isExcFamily(it) ? <span className="mono">{it.exception?.message}</span>
-                                : evV?.orig ? <OrigLang>{evV.text}</OrigLang> : evV?.text}</>
-                        : ora ? oracleInboxDetail(it.exception!.message, oraLabel) : <DetailLine it={it} />;
-                      return (
-                        <TriageTitleCell
-                          title={titleText}
-                          titleNode={link
-                            ? <Link to={link.to} replace={link.replace} state={link.state} onClick={stopRowClick} className="cell-link">{titleInner}</Link>
-                            : (head ? titleInner : undefined)}
-                          code={!it.std && isExcFamily(it)}
-                          detail={detail}
-                          detailMono={!it.std && isExcFamily(it)}
-                          detailTitle={isExcFamily(it) ? it.exception?.message : (evV?.text ?? inboxRowLabel(it) ?? undefined)}
-                          ai={it.aiSummary ? stripMarkdown(it.aiSummary) : undefined}
-                          aiAge={it.aiSummaryAt ? fmtAgoNs(it.aiSummaryAt) : undefined} />
-                      );
-                    })()}
-                    {it.problem && <GraphRowSub row={graphSum.data?.rows?.[it.problem.id]} folded={!!it.cluster} />}
-                    {/* v0.10.2473 — "Köken: …" (görünüm kipi on; detay başlığıyla aynı çekirdek). */}
-                    {it.problem && <StdOriginLine std={it.std} />}
+                    <ProblemRowTitle plain={plain}
+                      sub={rowSubText(it, plain, statusFilter, lang, ora ? oracleInboxDetail(it.exception!.message, oraLabel) : undefined)}
+                      meta={[dt.fitHidden.has('firstSeen') && statusFilter !== 'closed' ? rowSince(it, lang) : '', dt.fitHidden.has('impact') ? plainImpact(it, lang) : ''].filter(Boolean).join(', ')}
+                      hover={[it.std?.headline || it.title, (it.clusters ?? []).join(', ')].filter(Boolean).join('\n')}
+                      wrap={link ? title => <Link to={link.to} replace={link.replace} state={link.state} onClick={stopRowClick} className="cell-link">{title}</Link> : undefined} />
                     {it.cluster && <GraphClusterMembers cluster={it.cluster} hrefOf={id => inboxRowLink({ to: 'detail', param: 'problem', id }, location.pathname, location.search)} />}
-                    <div className="std-ctx">
-                      {/* Rozetler alt satırda: başlık bütün genişliği kullanır (2026-12-29, S5). */}
-                      <RowChips it={it} real={verdictOf(it, verdicts) === 'real'} oraLabel={ora ? oraLabel : undefined} frequentEnforce={graphSum.data?.frequentEnforce} />
-                            {it.problem && <GraphFrequentChip row={graphSum.data?.rows?.[it.problem.id]} enforce={graphSum.data?.frequentEnforce} />}
-                      {/* v0.10.2121 — özne Servis, ekip Ekip kolonunda; oluşum sayısı burada. */}
-                      {occLine(it, lang) && <span className="ib-occ">{occLine(it, lang)}</span>}
-                      {/* v0.10.2395 — v0.10.2380'in istek bölümlü etki kısa biçimi buradan Etki kolonuna taşındı. */}
-                      {/* v0.10.2564 — sunucunun TR bağlam metni EN arayüzde anahtardan (detay sayfasıyla aynı stdContextView). */}
-                      {it.std && (() => {
-                        const cv = stdContextView(it.std, lang);
-                        return cv.text ? <span>{cv.orig ? <OrigLang>{cv.text}</OrigLang> : cv.text}</span> : null;
-                      })()}
-                      {/* v0.10.949 — aynı exception aynı anda N serviste. */}
-                      {spread && (
-                        <span title={spreadTitle(spread.n, spread.partners, spreadWin, lang)}
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
-                          <span className="dot" aria-hidden="true"
-                            style={{ width: 6, height: 6, borderRadius: '50%', background: 'currentColor', flex: 'none' }} />
-                          {tf('inbox.spread', lang, { n: spread.n })}
-                        </span>
-                      )}
-                    </div>
                   </td>
                   <td>
                     {ora && isSyntheticOracleService(it.service) ? (
@@ -1284,7 +1232,7 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
                     )}
                   </td>
                   {/* v0.10.2395 — Etki · Güven · Kanıt (triage mockup liste dilimi). */}
-                  <td><ImpactCell std={it.std} /></td>
+                  <td><ImpactCell it={it} spreadWin={spreadWin} /></td>
                   <td><ConfidenceCell std={it.std} /></td>
                   {/* v0.10.2481 — Problem satırı sinyallerini yerinde açar (kapalı başlar). */}
                   {/* K27 — sinyal aç / kapa satırın ⋯ menüsünde; hücre yalnız sayıyı gösterir. */}
@@ -1293,29 +1241,17 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
                     <TeamCell it={it} />
                   </td>
                   <td>{inboxKindLabel(it, lang)}</td>
-                  {/* v0.10.736 — 13 px mono damga sınıfta (ib-when). v0.10.1529 —
-                      "Ne zamandan beri": başlangıç + süre · sürüyor; tam damga title'da. */}
-                  <td className="ib-when" title={it.startedAt ? tsLong(it.startedAt) : undefined}>
+                  <td>
                     {closedView && it.resolvedAt
                       ? <ClosedWhen startedAt={it.startedAt} resolvedAt={it.resolvedAt} lang={lang} />
-                      : it.std && it.std.since.startedAt
-                      ? <>
-                          {stdSinceLine(it.std, Date.now(), lang)}
-                          <div className="ib-when__ago">{stdDurationLine(it.std, lang)}</div>
-                        </>
-                      : it.startedAt
-                        ? <>
-                            <span className="mono">{tsCompact(it.startedAt)}</span>
-                            <div className="ib-when__ago">{fmtAgoNs(it.startedAt)}</div>
-                          </>
-                        : <span style={{ color: 'var(--text3)' }}>—</span>}
+                      : <SinceCell it={it} />}
                   </td>
                   <td>
                     <div className="ib-owner">
                       {/* Liste şablonu K27 (a), 2026-12-18 — yalnız gösterir: atanan (yoksa soluk
-                          "—") + karar durumu. Üstlen / yeniden ata (v0.10.2125 S5, editor+) ve
+                          "Kimse") + karar durumu. Üstlen / yeniden ata (v0.10.2125 S5, editor+) ve
                           Gerçek problem / Problem değil (v0.10.1529 D1) satırın ⋯ menüsünde. */}
-                      {it.assignee ? <AssigneePill v={it.assignee} /> : <span className="cell-faint">—</span>}
+                      {it.assignee ? <AssigneePill v={it.assignee} /> : <span className="cell-faint">{tl('pp.nobody', lang)}</span>}
                       <ProblemVerdictState item={it} ctx={verdictCtx} />
                     </div>
                   </td>

@@ -1045,10 +1045,8 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 		// v0.10.2122 (S2) — üst sayım cümlesinin "en eskisi" — sayaçlarla AYNI
 		// küme (öncelik süzgecinden ve tavandan önce): istemci hesaplayamaz,
 		// liste tavanda kesiliyor.
-		oldestFirstSeen := inboxOldestFirstSeen(items)
-		if engineOn {
-			oldestFirstSeen = countShownKinds(counts, items, kinds)
-		}
+		// Yalnız seçili türlerden: okunan ama listede olmayan tür sayıma girmez.
+		oldestFirstSeen := countShownKinds(counts, items, kinds)
 		// v0.9.354 — chips for kinds we did not fetch still show what EXISTS
 		// (the v0.9.330 contract); the numbers come from the COUNT queries
 		// above. Priority chips now cover the FETCHED kinds only — the
@@ -1386,7 +1384,8 @@ func inboxListKey(status, service, search, ownerTeam, sreTeam, team, env string,
 	// :v14: — v0.10.2300 (S3) satır gövdesine priorityReasonMsg eklendi.
 	// :v15: — v0.10.2482 std gövdesine impactSummary eklendi ve öncelik
 	// sırasının içinde etki sırası (aynı öncelikte büyük etki önce).
-	return fmt.Sprintf("inbox:v15:status=%s:svc=%s:q=%s:owner=%s:sre=%s:team=%s:env=%s:limit=%d:sort=%s:dir=%s:minOcc=%d:kind=%s:prio=%s:subject=%s",
+	// :v16: — öncelik sayıları ve en eski kayıt yalnız seçili türlerden; anomali varsayılan değil.
+	return fmt.Sprintf("inbox:v16:status=%s:svc=%s:q=%s:owner=%s:sre=%s:team=%s:env=%s:limit=%d:sort=%s:dir=%s:minOcc=%d:kind=%s:prio=%s:subject=%s",
 		status, service, search, ownerTeam, sreTeam, chstore.NormTeamName(team), env, limit, sortID, sortDir, minOcc,
 		strings.Join(sortedCopyOf(kinds), "+"), strings.Join(sortedCopyOf(prios), "+"), subject)
 }
@@ -1447,7 +1446,9 @@ var inboxKindsAll = []string{"problem", "exception", "httperror", "anomaly", "in
 // yalnız gerçek problemler: problem + incident. Anomali ve HTTP hatası
 // grupları rozeti şişiriyordu (7 günde 291 Problem, 2 açık; rozet 974);
 // çipleri sayılarıyla kalır, `?kind=` bağlantıları aynen çalışır.
-var inboxKindsDefault = []string{"problem", "exception", "anomaly", "incident"} // v0.10.2616 — operatör 2026-12-07: HTTP hataları varsayılanda kapalı ("çok problem oluyor"); 2598 tüm türler
+// 2027-01-01 (operatör, Problemler örneği): anomali varsayılandan çıktı; henüz Problem
+// olmayan olaylar Sinyaller sekmesinde. Açık `?kind=anomaly` isteği çalışmaya devam eder.
+var inboxKindsDefault = []string{"problem", "exception", "incident"} // v0.10.2616 — operatör 2026-12-07: HTTP hataları varsayılanda kapalı ("çok problem oluyor"); 2598 tüm türler
 var inboxPriosAll = []string{"P1", "P2", "P3"}
 
 // v0.9.1342 — ÖZNE şeridi. `kind` (satırın kaynağı) ile KARIŞTIRILMAZ:

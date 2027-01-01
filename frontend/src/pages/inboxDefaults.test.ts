@@ -63,16 +63,16 @@ describe('Problems varsayılan görünümü', () => {
   // v0.10.2399 hepsi → v0.10.2431 exception kapalı). Varsayılan yalnız gerçek
   // problemler: Problem + incident. Anomali / HTTP hatası / exception çipleri
   // sayılarıyla kalır, tek tıkla açılır; ?kind= linkleri aynen.
-  it('tür varsayılanı: yalnız Problem + olay (anomali, HTTP hatası, exception çipte)', () => {
-    expect(arr('KIND_DEFAULT')).toEqual(['problem', 'exception', 'anomaly', 'incident']); // v0.10.2616 httperror kapalı
-    expect(arr('KIND_ALL')).toEqual(['problem', 'exception', 'httperror', 'anomaly', 'incident']);
+  it('tür varsayılanı: Problem + hata + olay (HTTP hatası çipte; anomali Sinyaller sekmesinde)', () => {
+    expect(arr('KIND_DEFAULT')).toEqual(['problem', 'exception', 'incident']);
+    expect(arr('KIND_ALL')).toEqual(['problem', 'exception', 'httperror', 'incident']);
   });
 
   // v0.10.1827 — Incidents emekliyken (operatör kararı 2026-11-05) incident
   // türü sözlükten ve varsayılandan çıkar; sayfa kabuk bayrağına göre seçer.
   it('Incidents emekliyken tür varsayılanı: yalnız Problem; incident çipi yok', () => {
-    expect(arr('KIND_DEFAULT_RETIRED')).toEqual(['problem', 'exception', 'anomaly']); // v0.10.2616
-    expect(arr('KIND_ALL_RETIRED')).toEqual(['problem', 'exception', 'httperror', 'anomaly']);
+    expect(arr('KIND_DEFAULT_RETIRED')).toEqual(['problem', 'exception']);
+    expect(arr('KIND_ALL_RETIRED')).toEqual(['problem', 'exception', 'httperror']);
     expect(src).toContain('const kindAll = incidentsOn ? KIND_ALL : KIND_ALL_RETIRED;');
     expect(src).toContain('incidentsOn ? KIND_DEFAULT : KIND_DEFAULT_RETIRED;');
     // Yeni Problem motoru devredeyken (sunucu ikizi inbox_engine_on.go) yalnız Problem.
