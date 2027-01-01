@@ -44,6 +44,7 @@ export function WikiPagesTable({ status, mode }: { status?: WikiSyncStatus; mode
   const [debounced, setDebounced] = useState('');
   const [page, setPage] = useState(0);
   const [data, setData] = useState<WikiPagesPage | null | undefined>(undefined);
+  const [readErr, setReadErr] = useState<unknown>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
 
@@ -57,7 +58,7 @@ export function WikiPagesTable({ status, mode }: { status?: WikiSyncStatus; mode
     setData(undefined);
     api.getWikiPages(debounced, page * WIKI_PAGE_SIZE, WIKI_PAGE_SIZE)
       .then(r => { if (live) setData(r); })
-      .catch(() => { if (live) setData(null); });
+      .catch(e => { if (live) { setReadErr(e); setData(null); } });
     return () => { live = false; };
   }, [debounced, page, reload]);
 
@@ -68,7 +69,7 @@ export function WikiPagesTable({ status, mode }: { status?: WikiSyncStatus; mode
   const key = (r: WikiPageRow) => `${r.wikiId}\u0000${r.path}`;
   const state: DataTableStateInput<WikiPageRow> =
     data === undefined ? { kind: 'loading' }
-    : data === null ? { kind: 'error', message: 'Wiki sayfaları okunamadı.', onRetry: () => setReload(n => n + 1) }
+    : data === null ? { kind: 'error', error: readErr, noRange: true, onRetry: () => setReload(n => n + 1) }
     : debounced ? { kind: 'no-match', onClearFilters: () => setQ('') }
     : { kind: 'empty', message: pagesEmptyText(status, mode) };
 

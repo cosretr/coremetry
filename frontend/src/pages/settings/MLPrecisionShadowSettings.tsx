@@ -9,6 +9,7 @@ import { Button } from '@/components/shadcn/button';
 import { Field, SelectField } from '@/components/coremetry/Field';
 import type { MLConfig, MLPrecisionMode, MLPrecisionShadow, MLPrecisionView } from '@/lib/types';
 import { count } from '@/lib/format/number';
+import { uiT } from '@/lib/i18n';
 import { percent } from '@/lib/format/percent';
 import { fedLine, precisionStatusOf } from '@/components/coremetry/anomalies/mlPrecisionShadow';
 
@@ -33,16 +34,17 @@ export function PrecisionOnConfirmBody({ view, labelOf }: { view: MLPrecisionVie
   return (
     <div data-testid="ml-precision-confirm">
       <p className="m-0">Kural açılınca listedeki dedektörlerin olayları yazılmaya devam eder ama Problem açmaz, Problem önceliğini yükseltmez ve bildirim göndermez.</p>
-      {list.length === 0
+      {!view ? null : list.length === 0
         ? <p className="mt-2 mb-0">Şu an “düşerdi” listesi boş; kural ilk değerlendirmede frenlere (günde 1, %25 tavanı) göre düşürür.</p>
         : (
           <ul className="mt-2 mb-0 pl-4">
             {list.map(d => <li key={d}>{fedLine(labelOf(d), view?.fed?.[d], 'tr')}</li>)}
           </ul>
         )}
-      <p className={`mt-2 mb-0 font-semibold ${real > 0 ? 'text-[color:var(--warn)]' : ''}`}>
+      {/* Okunamayan ölçüm "0 kesilir" demez. */}
+      {!view ? <p className="mt-2 mb-0 font-semibold text-[color:var(--warn)]">{uiT('ui.m.couldNotReadMlImpact')}</p> : <p className={`mt-2 mb-0 font-semibold ${real > 0 ? 'text-[color:var(--warn)]' : ''}`}>
         Kesilecek onaylı gerçek Problem: {count(real, 'tr')}{real > 0 ? ' — 0 değilken on önerilmez (belgenin “gölgede %100 recall” kuralı).' : ''}
-      </p>
+      </p>}
     </div>
   );
 }

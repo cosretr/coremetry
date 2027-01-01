@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ChangeEvent } from 'react';
+import { useState, type FormEvent, type ChangeEvent } from 'react';
 import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/shadcn/button';
 import { Field, SelectField, TextareaField, CheckboxField } from '@/components/coremetry/Field';
@@ -265,16 +265,14 @@ export function BrandingTab() {
 // şeridi. Metin + opsiyonel link + ton; kaydet revizyon damgasını
 // yeniler, kapatmış kullanıcılara şerit yeniden görünür.
 function AnnouncementSection() {
-  const [a, setA] = useState<import('@/lib/announcement').AnnouncementView | null | undefined>(undefined);
+  const [a, setA] = useState<import('@/lib/announcement').AnnouncementView | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
-  useEffect(() => {
-    api.getAnnouncement().then(setA).catch(() => setA(null));
-  }, []);
+  const { error: loadErr, retry } = useSettingsLoad(() => api.getAnnouncement(), setA);
 
-  if (a === undefined) return <div className="mt-6"><Spinner /></div>;
-  if (a === null) return null;
+  if (loadErr) return <div className="mt-6"><SettingsLoadError error={loadErr} onRetry={retry} /></div>;
+  if (!a) return <div className="mt-6"><Spinner /></div>;
 
   const save = async () => {
     setBusy(true); setMsg(null);

@@ -1093,7 +1093,7 @@ export const api = {
   // penceresi doldu. anomalyEvent(id): deep-link kurtarma ucu.
   // v0.10.2721 — service: sunucuda süzer (200 satırlık tavan o servisin satırlarına iner).
   anomalyEvents:       (since: GoDuration = '24h', limit = 200, service = '') =>
-    get<{ items: import('./types').AnomalyEvent[]; activeTotal: number; clearedTotal: number; truncated: boolean }>(`/api/anomalies/events?since=${since}&limit=${limit}${service ? `&service=${encodeURIComponent(service)}` : ''}`),
+    get<{ items: import('./types').AnomalyEvent[]; activeTotal: number; clearedTotal: number; truncated: boolean; /** Okunamayan: ml (ML olayları) | counts (sayılar 0 değil, bilinmiyor). */ failed?: string[] }>(`/api/anomalies/events?since=${since}&limit=${limit}${service ? `&service=${encodeURIComponent(service)}` : ''}`),
   // v0.9.471 — ?id= sorgu paramı: path-segment hali Go 1.22 ServeMux'ta
   // {id}/rootcause kalıbıyla çakışıp boot'u panic'letiyordu (v465-470).
   anomalyEvent:        (id: string) =>
@@ -3425,6 +3425,8 @@ export const api = {
       engineOn?: boolean; engineOldHidden?: number;
       chronicCount?: number; chronicOn?: boolean; // Kronik görünümünün satır sayısı; kural açık mı
       subject?: import('./types').SubjectLane;
+      /** Okunamayan bölümler: teams | counts | anomalies (liste eksik). */
+      failed?: string[];
     } | null>(`/api/inbox?${qs(params)}`),
   // v0.8.288 — the single triage badge total (not-resolved problems + open
   // exception groups + active anomalies). COUNT-only, 10s server cache.
