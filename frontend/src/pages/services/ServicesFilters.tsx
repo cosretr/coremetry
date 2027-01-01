@@ -23,7 +23,7 @@ import type { useServicesPage } from './useServicesPage';
 
 type FilterState = Pick<ReturnType<typeof useServicesPage>,
   'uf' | 'setUf' | 'serviceFilter' | 'setServiceFilter' | 'apply' | 'reset' | 'pickerMeta' | 'catalog' | 'runtimes'
-  | 'clusterOptions' | 'namespaceOptions' | 'compare' | 'setCompare' | 'sortBy' | 'dt' | 'source' | 'setSource'>;
+  | 'clusterOptions' | 'namespaceOptions' | 'compare' | 'setCompare' | 'sortBy' | 'dt' | 'source' | 'setSource' | 'sideMissing'>;
 
 type ServicesSlots = Pick<ListPageProps,
   'search' | 'filters' | 'filtersActive' | 'moreFilters' | 'saved' | 'actions' | 'primaryAction' | 'viewOptions'>;
@@ -33,6 +33,7 @@ type ServicesSlots = Pick<ListPageProps,
 export function useServicesFilters(p: FilterState): ServicesSlots {
   const tn = useT();
   const { uf, setUf, apply, reset } = p;
+  const scopeUnread = p.sideMissing.includes('unread.scopeFilters') ? uiT('readErr.short', { name: tn('unread.scopeFilters') }) : '';
   // Takım seçenekleri katalogdan, büyük/küçük harf duyarsız tekil.
   const ownerTeamOptions = useMemo(
     () => teamOptionsCI(Object.values(p.catalog).map(m => m.ownerTeam)), [p.catalog]);
@@ -142,7 +143,7 @@ export function useServicesFilters(p: FilterState): ServicesSlots {
             <NativeSelect size="sm" className={cn('svc-scope-select', FIELD_SURFACE)} value={uf.cluster}
               onChange={e => setUf({ cluster: e.target.value })}
               title={uf.cluster ? undefined : p.clusterOptions.length === 0
-                ? uiT('ui.m.noClustersDetectedSetK8sCluster')
+                ? scopeUnread || uiT('ui.m.noClustersDetectedSetK8sCluster')
                 : uiT('ui.m.clusterDetected', { a: p.clusterOptions.length, b: p.clusterOptions.length === 1 ? '' : 's' })}>
               <NativeSelectOption value="">{uiT('ui.m.allClusters')}{p.clusterOptions.length > 0 ? ` (${p.clusterOptions.length})` : ''}</NativeSelectOption>
               {p.clusterOptions.map(c => (
@@ -154,7 +155,7 @@ export function useServicesFilters(p: FilterState): ServicesSlots {
             <NativeSelect size="sm" className={cn('svc-scope-select', FIELD_SURFACE)} value={uf.namespace}
               onChange={e => setUf({ namespace: e.target.value })}
               title={uf.namespace ? undefined : p.namespaceOptions.length === 0
-                ? uiT('ui.m.noNamespacesDetectedSetServiceNamespace')
+                ? scopeUnread || uiT('ui.m.noNamespacesDetectedSetServiceNamespace')
                 : uiT('ui.m.namespaceDetected', { a: p.namespaceOptions.length, b: p.namespaceOptions.length === 1 ? '' : 's' })}>
               <NativeSelectOption value="">{uiT('ui.m.allNamespaces')}{p.namespaceOptions.length > 0 ? ` (${p.namespaceOptions.length})` : ''}</NativeSelectOption>
               {p.namespaceOptions.map(ns => (

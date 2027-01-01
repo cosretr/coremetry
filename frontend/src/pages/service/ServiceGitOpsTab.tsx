@@ -67,14 +67,13 @@ const APP_COLS = (lang: Lang): ColumnDef<ArgoServiceApp>[] => [
   { id: 'repo', label: 'Repo', width: 240, minWidth: 140, priority: 3, mono: true, truncate: 'middle', naturalDir: 'asc', sortValue: a => a.repo ?? '' },
 ];
 
-/** `argo` yok: Argo okundu ve bu servise bağlı uygulama yok (sütun yalnız "—" olurdu). */
-const RO_COLS = (lang: Lang, argo: boolean): ColumnDef<WorkloadRollout>[] => [
-  { id: 'status', label: t('podpage.col.status', lang), width: 110, keepWidth: true, naturalDir: 'asc', sortValue: r => r.status },
-  { id: 'workload', label: 'Workload', flex: true, minWidth: 200, naturalDir: 'asc', sortValue: r => r.workload },
+const RO_COLS = (lang: Lang): ColumnDef<WorkloadRollout>[] => [
+  { id: 'status', label: t('podpage.col.status', lang), width: 110, minWidth: 96, naturalDir: 'asc', sortValue: r => r.status },
+  { id: 'workload', label: 'Workload', flex: true, minWidth: 190, naturalDir: 'asc', sortValue: r => r.workload },
   { id: 'cluster', label: 'Cluster', width: 140, minWidth: 100, naturalDir: 'asc', sortValue: r => r.clusterId },
-  { id: 'change', label: t('ro.col.change', lang), width: 150, minWidth: 110, naturalDir: 'asc', sortValue: r => rolloutChangeKind(r) },
+  { id: 'change', label: t('ro.col.change', lang), width: 150, minWidth: 104, naturalDir: 'asc', sortValue: r => rolloutChangeKind(r) },
   { id: 'image', label: t('ro.col.image', lang), width: 260, minWidth: 150, mono: true, sortValue: r => r.imageTag },
-  ...(argo ? [{ id: 'argo', label: t('gitops.col.argo', lang), width: 180, minWidth: 130 }] : []),
+  { id: 'argo', label: t('gitops.col.argo', lang), width: 180, minWidth: 112 },
   { id: 'started', label: t('aed.fact.started', lang), width: 150, keepWidth: true, numeric: true, sortValue: r => r.startedAt },
   { id: 'dur', label: t('podpage.col.dur', lang), width: 80, keepWidth: true, numeric: true, sortValue: r => rolloutDurationSec(r, Date.now()) },
   { id: 'links', label: t('gitops.col.links', lang), kind: 'actions', width: 110 },
@@ -113,7 +112,7 @@ function ArgoSection({ d, pending, err, onRetry }: {
     : srcMeta || undefined;
   const state: Omit<DataTableStateProps<ArgoServiceApp>, 'dt'> =
     pending ? { kind: 'loading', skeletonRows: 3 }
-    : err ? { kind: 'error', message: tf('gitops.err', lang, { e: err.message }), onRetry }
+    : err ? { kind: 'error', error: err, onRetry }
     : !argo?.configured ? { kind: 'empty', message: serverText(argo?.note, argo?.noteMsg, lang) || t('gitops.notConfigured', lang), detail: <Link to="/settings/argocd">{t('gitops.settingsLink', lang)}</Link> }
     : (d?.workloads.length ?? 0) === 0 ? { kind: 'empty', message: t('gitops.noWorkloads', lang) }
     : { kind: 'empty', message: tf('gitops.noApps', lang, { other: other > 0 ? tf('gitops.noApps.other', lang, { n: other }) : '' }),
@@ -163,14 +162,13 @@ function RolloutsSection({ d, pending, err, onRetry, clusterName }: {
   const rows = useMemo(() => d?.rollouts.rows ?? [], [d]);
   const apps = useMemo(() => d?.argo.apps ?? [], [d]);
   const lang = useLang();
-  const showArgo = !d || apps.length > 0 || (d.argo.hubs ?? []).some(h => h.status !== 'ok');
-  const cols = useMemo(() => RO_COLS(lang, showArgo), [lang, showArgo]);
+  const cols = useMemo(() => RO_COLS(lang), [lang]);
   const dt = useDataTable<WorkloadRollout>({ storageKey: 'service-gitops-rollouts', columns: cols, rows });
   const ro = d?.rollouts;
   const show = !pending && !err && rows.length > 0;
   const state: Omit<DataTableStateProps<WorkloadRollout>, 'dt'> =
     pending ? { kind: 'loading', skeletonRows: 4 }
-    : err ? { kind: 'error', message: tf('gitops.err', lang, { e: err.message }), onRetry }
+    : err ? { kind: 'error', error: err, onRetry }
     : !ro?.enabled ? { kind: 'empty', message: serverText(ro?.note, ro?.noteMsg, lang) || t('gitops.ro.off', lang), detail: <Link to="/rollouts">{t('gitops.ro.page', lang)}</Link> }
     : ro.note ? { kind: 'error', message: serverText(ro.note, ro.noteMsg, lang), onRetry }
     : { kind: 'empty', message: t('gitops.ro.empty', lang) };
@@ -199,7 +197,7 @@ function RolloutsSection({ d, pending, err, onRetry, clusterName }: {
                   <DataTableCell dt={dt} col="cluster" row={r} value={cname} />
                   <DataTableCell dt={dt} col="change" row={r}><Badge tone={changeKindTone(k)} title={changeKindTitle(k, lang)}>{changeKindLabel(k)}</Badge>{(() => { const ob = originBadge(r, lang); return ob && <> <Badge tone={ob.tone} title={ob.title}>{ob.label}</Badge></>; })() /* v0.10.1445 */}</DataTableCell>
                   <DataTableCell dt={dt} col="image" row={r} title={r.image || undefined} value={imageDiff(r)} />
-                  {showArgo && <DataTableCell dt={dt} col="argo" row={r}
+                  <DataTableCell dt={dt} col="argo" row={r}
                     title={own.length ? own.map(a => `${a.name} · autosync ${autoSyncLabel(a.autoSync, lang)}`).join('\n') : t('gitops.noAppForWl', lang)}>
                     {own.length === 0 ? <span className="field-hint">—</span> : (
                       <>
@@ -207,7 +205,7 @@ function RolloutsSection({ d, pending, err, onRetry, clusterName }: {
                         <span className="field-hint"> · {own[0].autoSync === undefined ? '' : own[0].autoSync ? uiT('ui.m.autosync') : t('ro.or.manualSync', lang)}{own.length > 1 ? ` · +${own.length - 1}` : ''}</span>
                       </>
                     )}
-                  </DataTableCell>}
+                  </DataTableCell>
                   <DataTableCell dt={dt} col="started" row={r} value={fmtDateTime(new Date(r.startedAt))} />
                   <DataTableCell dt={dt} col="dur" row={r} value={fmtDurShort(rolloutDurationSec(r, Date.now()))} />
                   <DataTableCell dt={dt} col="links" row={r}>

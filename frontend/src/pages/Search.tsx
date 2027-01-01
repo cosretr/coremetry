@@ -14,6 +14,7 @@
 // süzgeçsiz cevaptan; ek istek yok) · kaynak şeridi ("Logs okunamadı
 // (timeout)" ≠ "sonuç yok"). Detay çekmecesi ?sel= ile; "Ask CoSRE" ?ai=
 // yazınca sel silinir ve çekmece çizilmez (iki odak tuzağı üst üste binmez).
+import { QueryError } from '@/components/QueryError';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -160,7 +161,7 @@ export default function SearchPage() {
   if (tooShort) {
     body = <Empty icon={<IconSearch size={28} />} title={t('search.minChars')}>{t('search.minCharsBody')}</Empty>;
   } else if (!data && query.isError) {
-    body = <Empty icon={<IconSearch size={28} />} title={t('search.error')}>{(query.error as Error)?.message ?? ''}</Empty>;
+    body = <QueryError error={query.error} noRange onRetry={() => { void query.refetch(); }} />;
   } else if (!data) {
     body = <Spinner label={t('search.loading')} />;
   } else if (data.results.length === 0 && chips.length > 0) {

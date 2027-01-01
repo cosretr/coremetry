@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState } from 'react';
 import { Button } from '@/components/shadcn/button';
 import {
@@ -22,7 +23,7 @@ export function ExportButton({ onExport, full }: {
     try {
       if (await onExport()) toast.info(tl('export.truncated', lang));
     } catch (e) {
-      toast.error(tf('export.failed', lang, { err: e instanceof Error ? e.message : String(e) }));
+      toast.error(tf('export.failed', lang, { err: apiErrorText(e) }));
     } finally { setBusy(false); }
   };
   const props = { variant: 'outline', size: 'sm', disabled: busy, 'aria-busy': busy } as const;

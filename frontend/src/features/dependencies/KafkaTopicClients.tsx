@@ -36,7 +36,7 @@ const svcLink = (service: string, clientId: string, side: 'kcons' | 'kprod', ran
 
 const vmState = <T,>(pending: boolean, err: Error | null, empty: string, lang: Lang = 'tr'): DataTableStateInput<T> =>
   pending ? { kind: 'loading' }
-  : err ? { kind: 'error', message: tf('kmsg.vmErr', lang, { e: err.message }) }
+  : err ? { kind: 'error', error: err }
   : { kind: 'empty', message: empty };
 
 const consCols = (pods: PodCounts, lang: Lang = 'tr'): ColumnDef<KafkaConsumerRow>[] => [

@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState, type FormEvent } from 'react';
 import { uiT } from '@/lib/i18n';
 import { Spinner } from '@/components/Spinner';
@@ -49,7 +50,7 @@ export function KibanaTab() {
         ? 'Saved — Kibana link is live on /logs.'
         : 'Saved — Kibana link disabled.' });
     } catch (err) {
-      setMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Save failed' });
+      setMsg({ kind: 'err', text: apiErrorText(err, 'Save failed') });
     } finally {
       setBusy(false);
     }

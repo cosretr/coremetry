@@ -47,6 +47,8 @@ export interface LogQueryInputProps {
   fields?: string[];
   /** Mapping'in gerçek alan sayısı — kırpık katalog uyarısı. */
   fieldsTotal?: number;
+  /** Alan listesi okunamadı: öneri yokluğu "alan yok" sanılmasın. */
+  fieldsFailed?: boolean;
   /** Yerel geçmiş, en yeni önde. */
   history?: string[];
   /** Rozet: aramanın çalıştığı dil (sunucu `queryLang` ya da zorla). */
@@ -70,7 +72,7 @@ const otherNone = (v: string) => (v === NONE[0] ? NONE[1] : NONE[0]);
 type Row = { kind: 'value' | 'field' | 'op' | 'history'; text: string; key: string };
 
 export function LogQueryInput({
-  value, onChange, onSubmit, since, fields, fieldsTotal, history, lang, forcedLucene, onToggleLang, onLint,
+  value, onChange, onSubmit, since, fields, fieldsTotal, fieldsFailed, history, lang, forcedLucene, onToggleLang, onLint,
   placeholder, className, 'data-pc-lead': pcLead,
 }: LogQueryInputProps) {
   const uiLang = useLang();
@@ -81,6 +83,7 @@ export function LogQueryInput({
   const [dismissed, setDismissed] = useState(false);
   const [values, setValues] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
+  const [valuesFailed, setValuesFailed] = useState(false);
   const [selected, setSelected] = useState<string>(NONE[0]);
   // Seçimi yalnız klavye değiştirir: cmdk'nin öğe eklenip çıkarken kendiliğinden
   // yaptığı seçim yok sayılır.
@@ -105,13 +108,14 @@ export function LogQueryInput({
 
   // Değer önerileri — sunucu araması, debounce + önceki isteği iptal.
   useEffect(() => {
+    setValuesFailed(false);
     if (!valueTok) { setValues([]); setLoading(false); return; }
     const ctl = new AbortController();
     setLoading(true);
     const t = window.setTimeout(() => {
       api.logsFieldValues(valueTok.field, valueTok.valuePrefix, 12, since, ctl.signal)
         .then(r => { if (!ctl.signal.aborted) setValues(r?.values ?? []); })
-        .catch(e => { if (!ctl.signal.aborted && !isCanceled(e)) setValues([]); })
+        .catch(e => { if (!ctl.signal.aborted && !isCanceled(e)) { setValues([]); setValuesFailed(true); } })
         .finally(() => { if (!ctl.signal.aborted) setLoading(false); });
     }, 180);
     return () => { ctl.abort(); clearTimeout(t); };
@@ -138,7 +142,8 @@ export function LogQueryInput({
   // operatörün beklemediği satırı yerleştirirdi.
   const signature = rows.map(g => g.items.map(i => i.key).join('\u0001')).join('\u0002');
   useEffect(() => { setSelected(prev => (isNone(prev) ? prev : NONE[0])); }, [signature]);
-  const open = focused && !dismissed && (itemCount > 0 || hint.kind === 'clipped-no-match' || (!!valueTok && loading));
+  const unread = valueTok ? valuesFailed : !!nameTok && !!fieldsFailed && !fields?.length;
+  const open = focused && !dismissed && (itemCount > 0 || hint.kind === 'clipped-no-match' || unread || (!!valueTok && loading));
   const close = () => setDismissed(true);
   useEscLayer(open, close);
 
@@ -244,7 +249,8 @@ export function LogQueryInput({
       <CommandList ref={listRef} hidden={!open} aria-label={t('logs.x.suggestions', uiLang)}
         onMouseDown={e => e.preventDefault()}
         className="absolute top-full left-0 z-50 mt-1 w-full min-w-64 rounded-md border bg-popover shadow-md">
-        {open && itemCount === 0 && (
+        {open && unread && <div role="alert" className="px-2 py-1.5 text-xs text-status-warn">{t('unread.suggest', uiLang)}</div>}
+        {open && itemCount === 0 && !unread && (
           <CommandItem disabled value="__state" className="text-muted-foreground">
             {loading ? t('logs.x.searching', uiLang) : t('logs.x.noPrefix', uiLang)}
           </CommandItem>

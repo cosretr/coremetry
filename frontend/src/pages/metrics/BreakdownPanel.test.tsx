@@ -85,6 +85,7 @@ describe('BreakdownPanel', () => {
     act(() => root.unmount()); root = createRoot(host);
     m.supported = true; m.fail = true;
     await mount();
-    expect(document.body.textContent).toContain('kaynak yok');
+    expect(document.body.textContent).toContain('The data could not be read.');
+    expect(document.body.textContent).not.toContain('HTTP 502');
   });
 });

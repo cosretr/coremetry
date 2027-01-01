@@ -101,9 +101,9 @@ export function CodePanel({
         metricsql={metricsql} metricsqlReason={mqlReason} cluster={cluster} />
       {tooLong && <p role="alert" className="text-xs text-status-critical">{t('mx.x.tooLong', lang)}</p>}
       {showErr && (
-        <div role="alert" className="rounded-md border border-status-critical-border bg-status-critical-bg px-3 py-2 text-sm">
+        <div role="alert" title={error!.status === 400 ? undefined : error!.detail} className="rounded-md border border-status-critical-border bg-status-critical-bg px-3 py-2 text-sm">
           <b className="text-status-critical">{error!.status === 400 ? t('mx.x.syntaxErr', lang) : t('mx.x.runFailed', lang)}</b>{' '}
-          {errLine}{error!.detail || error!.message}{error!.status === 400 ? ` ${t('mx.x.notRunKept', lang)}` : ''}
+          {errLine}{(error!.status === 400 && error!.detail) || error!.message}{error!.status === 400 ? ` ${t('mx.x.notRunKept', lang)}` : ''}
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">

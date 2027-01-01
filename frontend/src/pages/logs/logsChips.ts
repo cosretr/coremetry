@@ -69,9 +69,10 @@ export function pendingPills(draft: readonly LogFilter[], applied: readonly LogF
 
 /** Çip parçalarının ve "+ Filter ▾ → alan süzgeci"nin ortak alan / değer kaynağı.
  *  Değer önerisi bugünkü uç ve parametreler: `_terms_enum`, 20, pencere (since). */
-export function logsChipSource(fields: readonly string[], types: Record<string, string>, since: string | undefined, applyHint: string): FilterFieldSource {
+export function logsChipSource(fields: readonly string[], types: Record<string, string>, since: string | undefined, applyHint: string, fieldsFailed = false): FilterFieldSource {
   return {
     fields: fields.map(key => ({ key })),
+    fieldsFailed,
     opsFor: logsOpsFor,
     typeOf: key => logsFieldType(types, key),
     suggest: (key, q, signal) => api.logsFieldValues(key, q, 20, since, signal).then(r => (r?.values ?? []).map(value => ({ value }))),

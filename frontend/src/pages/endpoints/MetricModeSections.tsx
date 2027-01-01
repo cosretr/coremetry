@@ -16,6 +16,7 @@
 // staleTime), paneller httpMetricsViz HttpChartPanel / HttpDonutPanel
 // (sekmeyle aynı bileşen). Karolar sekmenin "Endpoint Detayları" tablosunun
 // pencere sorgularından (gerçek pencere yüzdeliği, anlık sorgu).
+import { readErrorMessage } from '@/lib/readError';
 import { StatTile, LinkButton, SegmentedControl, Card } from '@/components/ui';
 import { Empty } from '@/components/Spinner';
 import { TrendDelta } from '@/components/TrendDelta';
@@ -49,7 +50,7 @@ export function MetricREDStrip({ res, windowSec, compare, onToggleCompare, famil
     return (
       <Card style={{ marginBottom: 12 }}>
         <Empty icon="!" title={tf('hm.famErr', lang, { f: family.label })}>
-          {tf('hm.famErr.mode', lang, { e: err.message, m: family.names.count.replace(/_count$/, '_*') })}
+          {tf('hm.famErr.mode', lang, { e: readErrorMessage(err, lang, false, true), m: family.names.count.replace(/_count$/, '_*') })}
         </Empty>
       </Card>
     );

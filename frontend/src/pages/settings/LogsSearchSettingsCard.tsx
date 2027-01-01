@@ -14,6 +14,7 @@
 // v0.10.1896 (Log Search Faz 4 dilim 4.2) — "Desen eğilimi ve ilk görülme"
 // anahtarı (`logs_search.patternInsights`, varsayılan KAPALI): Desenler
 // sekmesine Elasticsearch'e iki ek sorgu ekler (1877 olayı: ölçülmeden açılmaz).
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useId, useState, type FormEvent } from 'react';
 import { uiT } from '@/lib/i18n';
 import { Checkbox } from '@/components/shadcn/checkbox';
@@ -64,7 +65,7 @@ export function LogsSearchSettingsCard() {
       setSnap(s); setMaxSample(String(s.maxSample)); setBiz(toDraft(s.businessFields)); setInsights(!!s.patternInsights);
       setMsg({ ok: true, text: 'Kaydedildi — /logs örnek boyu üst sınırı, iş alanları ve desen ayarı güncellendi.' });
     } catch (err) {
-      setMsg({ ok: false, text: err instanceof Error ? err.message : String(err) });
+      setMsg({ ok: false, text: apiErrorText(err) });
     } finally {
       setBusy(false);
     }

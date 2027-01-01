@@ -95,7 +95,7 @@ export function EnvPicker({ applies = false }: { applies?: boolean }) {
 
   // Installs without any deploy_env data get no extra chrome — but
   // never hide while a committed env or a search is active.
-  if (options.length === 0 && !env && !q) return null;
+  if (options.length === 0 && !env && !q && !listQ.isError) return null;
 
   const commit = (v: string) => {
     setEnv(v);
@@ -148,6 +148,7 @@ export function EnvPicker({ applies = false }: { applies?: boolean }) {
       onChange={handleChange}
       options={options}
       serverFiltered
+      status={listQ.isFetching && !listQ.data ? 'loading' : listQ.isError ? 'error' : undefined}
       disabled={!applies}
       placeholder={t(applies ? 'envPick.all' : 'envPick.off', lang)}
       ariaLabel={t('envPick.aria', lang)}

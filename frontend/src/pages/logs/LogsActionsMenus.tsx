@@ -58,6 +58,7 @@ export interface LogsAddFilterMenuProps {
   /** Alan seçici — /api/logs/fields durumu (ek istek yok). */
   fields: string[];
   types: Record<string, string>;
+  fieldsFailed?: boolean;
 }
 
 export function LogsAddFilterMenu(p: LogsAddFilterMenuProps) {
@@ -67,7 +68,7 @@ export function LogsAddFilterMenu(p: LogsAddFilterMenuProps) {
   const lang = useLang();
   const [adding, setAdding] = useState(false);
   const [add, setAdd] = useState<AddState>({ step: 'field' });
-  const source = logsChipSource(p.fields, p.types, p.since, tl('fb.value.hint', lang));
+  const source = logsChipSource(p.fields, p.types, p.since, tl('fb.value.hint', lang), p.fieldsFailed);
   const closeAdd = () => { setAdding(false); setAdd({ step: 'field' }); };
   // Değer adımında dışarı tık / Tab / Tamam uygular, Esc vazgeçer (PartPopover).
   const commitAdd = (key: string, d: ValueDraft) => {
@@ -126,7 +127,7 @@ export function LogsAddFilterMenu(p: LogsAddFilterMenuProps) {
     </span>
       }>
       {add.step === 'field' ? (
-        <FilterFieldPicker fields={source.fields} typeOf={source.typeOf}
+        <FilterFieldPicker fields={source.fields} failed={source.fieldsFailed} typeOf={source.typeOf}
           onPick={key => setAdd({ step: 'value', key, draft: { op: '=', values: [] } })} />
       ) : (
         <FilterValuePicker field={add.key} draft={add.draft} opGroups={source.opsFor(add.key, add.draft.op)}

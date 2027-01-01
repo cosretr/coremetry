@@ -47,30 +47,39 @@ export function operationChange(r: OperationSummary, secs: { cur: number; prior:
 export interface OperationChanges {
   of: (op: OperationRow) => OperationChange | null;
   /** Neden işaret yok: kıyas okunamadı ya da bu seçimde yapılmıyor. */
-  note?: 'unread' | 'env' | 'window';
+  note?: 'unread' | 'none' | 'env' | 'window';
 }
 
-/** Tablo satırları geldikten SONRA okur; tabloyu bekletmez. */
+/** `ready`: ekrandaki satırlar TAM bu pencerenin. Kıyas ancak o zaman okunur; tablo beklemez. */
 export function useOperationChanges({ service, from, to, env, normalized, ready }: {
   service: string; from: number; to: number; env: string; normalized: boolean; ready: boolean;
 }): OperationChanges {
   const windowS = (to - from) / 1e9;
   // Ortam seçiliyken özet tablo yoktur, kıyas ham kayıtları iki kez daha tarardı.
   const skip = env ? 'env' as const : windowS < MIN_WINDOW_S || windowS > MAX_WINDOW_S ? 'window' as const : undefined;
-  const q = useQuery({
+  // Canlı pencere yenilemede kayar: aynı uzunlukta, üst üste binen pencerede eski işaretler kalır, satırlar zıplamaz.
+  const keep = (prev: OperationSummary[] | null | undefined, prevQ?: { queryKey: readonly unknown[] }) => {
+    const [, , svc, range, norm, , e] = (prevQ?.queryKey ?? []) as [string, string, string, { from: number; to: number }, boolean, boolean, string];
+    return range && svc === service && norm === normalized && e === env
+      && Math.abs((range.to - range.from) - (to - from)) < 1e9 && Math.abs(range.to - to) < to - from ? prev : undefined;
+  };
+  const q = useQuery<OperationSummary[] | null>({
     queryKey: keys.services.operations(service, { from, to }, normalized, true, env),
-    queryFn: () => api.serviceOperations(service, { from, to }, normalized, true, env),
-    enabled: ready && !!service && !skip, staleTime: 60_000, retry: 1, placeholderData: undefined,
+    queryFn: ({ signal }) => api.serviceOperations(service, { from, to }, normalized, true, env, signal),
+    enabled: ready && !!service && !skip, staleTime: 60_000, retry: 1, placeholderData: keep,
   });
   const byName = useMemo(() => {
     const secs = comparedSeconds(from / 1e9, to / 1e9, q.dataUpdatedAt / 1000, env);
     return new Map((q.data ?? []).map(r => [r.name, operationChange(r, secs)] as const));
   }, [q.data, q.dataUpdatedAt, from, to, env]);
-  // Sunucu önceki dönemi okuyamazsa hiçbir satırda öncesi yoktur.
-  const unread = isUnread(q) || (!!q.data?.length && !q.data.some(r => r.hasPrior));
+  const unread = isUnread(q);
+  // Önceki dönem boş ya da sunucu onu okuyamadı: yanıt ikisini ayırmaz, metin de ayırmaz.
+  const none = !!q.data?.length && !q.data.some(r => r.hasPrior);
+  // Yeni pencerenin işareti eski satırın üstüne konmaz.
+  const mismatch = !ready && !q.isPlaceholderData;
   return useMemo(() => ({
     // Rotasına bölünmüş satırın öncesi bilinmez: bütün GET'lerin farkı ona yazılmaz.
-    of: op => (skip || op.route || op.splitResidual ? null : byName.get(op.name) ?? null),
-    note: !ready ? undefined : skip ?? (unread ? 'unread' : undefined),
-  }), [byName, skip, unread, ready]);
+    of: op => (skip || mismatch || op.route || op.splitResidual ? null : byName.get(op.name) ?? null),
+    note: !ready ? undefined : skip ?? (unread ? 'unread' : none ? 'none' : undefined),
+  }), [byName, skip, unread, none, mismatch, ready]);
 }

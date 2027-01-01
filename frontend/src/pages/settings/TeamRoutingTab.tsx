@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useId, useMemo, useState, type FormEvent } from 'react';
 import { uiT } from '@/lib/i18n';
 import { Spinner } from '@/components/Spinner';
@@ -281,7 +282,7 @@ export function TeamAliasesCard() {
       setTa(saved);
       setMsg({ kind: 'ok', text: 'Kaydedildi.' });
     } catch (e) {
-      setMsg({ kind: 'err', text: e instanceof Error ? e.message : String(e) });
+      setMsg({ kind: 'err', text: apiErrorText(e) });
     } finally {
       setBusy(false);
     }

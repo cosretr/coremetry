@@ -20,6 +20,8 @@ import { ENTER_KEY, opShort, typeName, type FieldOption } from './fbParts';
 
 export interface FilterFieldPickerProps {
   fields: FieldOption[];
+  /** Alan okuması düştü: liste eksik olabilir, "eşleşme yok" denmez. */
+  failed?: boolean;
   commonKeys?: readonly string[];
   typeOf(key: string): FieldType;
   limit?: number;
@@ -33,7 +35,7 @@ export interface FilterFieldPickerProps {
 type Group = 'common' | 'span' | 'resource';
 const GROUP_ORDER: Group[] = ['common', 'span', 'resource'];
 
-export function FilterFieldPicker({ fields, commonKeys = [], typeOf, limit = 12, parse, onPick, onExpression, onActive }: FilterFieldPickerProps) {
+export function FilterFieldPicker({ fields, failed, commonKeys = [], typeOf, limit = 12, parse, onPick, onExpression, onActive }: FilterFieldPickerProps) {
   const lang = useLang();
   const activeRef = useRef(onActive);
   activeRef.current = onActive;
@@ -72,6 +74,7 @@ export function FilterFieldPicker({ fields, commonKeys = [], typeOf, limit = 12,
         <CommandInput value={q} onValueChange={setQ}
           placeholder={tl('fb.field.ph', lang)} aria-label={tl('fb.field.aria', lang)} />
         <CommandList aria-label={tl('fb.field.list', lang)}>
+          {failed && <div role="alert" className="px-3 py-2 text-xs text-status-warn">{tl('unread.fields', lang)}</div>}
           {expr?.kind === 'error' && (
             <div role="alert" className="px-3 py-2 text-xs text-status-critical">
               {expr.reason === 'NOT_CONVERTIBLE_CMP'
@@ -109,7 +112,7 @@ export function FilterFieldPicker({ fields, commonKeys = [], typeOf, limit = 12,
             );
           })}
           {showTyped && (
-            <CommandGroup heading={ranked.length ? undefined : tl('fb.group.none', lang)}>
+            <CommandGroup heading={ranked.length || failed ? undefined : tl('fb.group.none', lang)}>
               <CommandItem value={`typed:${typed}`} onSelect={() => onPick(typed)}>
                 <span className="truncate">{tf('fb.field.typed', lang, { q: typed })}</span>
                 <span className="ml-auto text-xs text-muted-foreground">{typeName(typeOf(typed), lang)}</span>

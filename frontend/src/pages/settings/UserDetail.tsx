@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState, type ReactNode } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import { navHref } from '@/lib/navHref';
@@ -62,16 +63,6 @@ function Avatar({ u }: { u: UserDetailUser }) {
   );
 }
 
-function errText(e: unknown): string {
-  const msg = e instanceof Error ? e.message : String(e);
-  const body = msg.replace(/^HTTP \d+:\s*/, '');
-  try {
-    const j = JSON.parse(body) as { error?: unknown };
-    if (typeof j.error === 'string') return j.error;
-  } catch { /* düz metin */ }
-  return body || msg;
-}
-
 // v0.10.1733 — Dizin (AD) sekmesi: sekme açılınca (Radix içeriği yalnız etkin
 // sekmede bağlar) servis hesabıyla okunan ham öznitelikler.
 function DirectoryTab({ id }: { id: string }) {
@@ -81,7 +72,7 @@ function DirectoryTab({ id }: { id: string }) {
     return (
       <Empty icon="⚠" title={uiT('ui.m.couldNotReadDirectory')}
         action={<Button variant="outline" size="sm" onClick={() => void q.refetch()}>{uiT('ui.m.retry2')}</Button>}>
-        {errText(q.error)}
+        {apiErrorText(q.error)}
       </Empty>
     );
   }
@@ -113,7 +104,7 @@ function PermissionsTab({ id }: { id: string }) {
     return (
       <Empty icon="⚠" title={uiT('ui.m.couldNotReadPermissions')}
         action={<Button variant="outline" size="sm" onClick={() => void q.refetch()}>{uiT('ui.m.retry2')}</Button>}>
-        {errText(q.error)}
+        {apiErrorText(q.error)}
       </Empty>
     );
   }
@@ -158,7 +149,7 @@ function NotificationsTab({ id }: { id: string }) {
     return (
       <Empty icon="⚠" title={uiT('ui.m.couldNotReadNotificationRoutes')}
         action={<Button variant="outline" size="sm" onClick={() => void q.refetch()}>{uiT('ui.m.retry2')}</Button>}>
-        {errText(q.error)}
+        {apiErrorText(q.error)}
       </Empty>
     );
   }
@@ -219,7 +210,7 @@ function OrgCard({ id }: { id: string }) {
     body = (
       <Empty compact icon="⚠" title={uiT('ui.m.couldNotReadOrganization')}
         action={<Button variant="outline" size="sm" onClick={() => void q.refetch()}>{uiT('ui.m.retry2')}</Button>}>
-        {errText(q.error)}
+        {apiErrorText(q.error)}
       </Empty>
     );
   } else {
@@ -360,7 +351,7 @@ export default function UserDetailPage() {
       await api.clearUserRoleLock(u.id);
       refresh();
     } catch (e) {
-      setLockErr(e instanceof Error ? e.message : String(e));
+      setLockErr(apiErrorText(e));
     } finally {
       setLockBusy(false);
     }
@@ -376,7 +367,7 @@ export default function UserDetailPage() {
       qc.setQueryData<UserDetailT>(keys.users.detail(u.id), old => withDirectoryCheck(old, r));
       if (r.written) refresh();
     } catch (e) {
-      setCheckErr(errText(e));
+      setCheckErr(apiErrorText(e));
     } finally {
       setCheckBusy(false);
     }

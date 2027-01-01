@@ -52,9 +52,10 @@ describe('redFamilyView — çözüm → görünüm', () => {
     expect(redFamilyView({})).toMatchObject({ state: 'pending', ready: false });
   });
   it('uç hatası / unknown → HTTP sorguları koşar, not söyler (yok DEĞİL)', () => {
-    const e = redFamilyView({ error: new Error('HTTP 502') });
-    expect(e).toMatchObject({ state: 'error', ready: true, primary: 'http', reason: 'HTTP 502' });
-    expect(familyUnknownNote(e)).toContain('çözülemedi (HTTP 502)');
+    const e = redFamilyView({ error: new Error('HTTP 502: vm') });
+    expect(e).toMatchObject({ state: 'error', ready: true, primary: 'http' });
+    expect(familyUnknownNote(e)).toContain('çözülemedi (');
+    expect(familyUnknownNote(e)).not.toContain('HTTP 502');
     const u = redFamilyView({ data: res({ state: 'unknown', primary: 'http', reason: 'VictoriaMetrics okuması BAŞARISIZ' }) });
     expect(u).toMatchObject({ state: 'unknown', primary: 'http', http: { family: HTTP_FAMILY } });
     expect(familyUnknownNote(u)).toContain('gRPC yok DEĞİL');

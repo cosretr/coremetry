@@ -96,7 +96,7 @@ describe('opsState zinciri Service → ServiceOverview → OpsCard (v0.10.973)',
     expect(service).toContain("opsUnread ? { kind: 'error' } : { kind: 'empty', message: tr('ops.empty') }");
     expect(service).toMatch(/<ServiceOverview[^>]*opsState=\{opsState\}/);
     // Sayfa düzeyindeki QueryError ve ↻'si yerinde.
-    expect(service).toContain('<QueryError message={bundleErr} onRetry={() => setRetryNonce(n => n + 1)}>');
+    expect(service).toContain('<QueryError error={bundleErr} data onRetry={() => setRetryNonce(n => n + 1)}>');
     const overview = read('Overview.tsx');
     expect(overview).toContain('<OpsCard service={service} range={range} operations={operations} state={opsState} />');
   });

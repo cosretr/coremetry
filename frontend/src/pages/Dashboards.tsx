@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useMemo, useRef, useState, FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
@@ -103,7 +104,7 @@ export default function DashboardsPage() {
       toast.success(tf('dashL.imported', lang, { name: payload.name }));
       navigate(`/dashboard?id=${d.id}&edit=1`);
     } catch (err) {
-      toast.error(tf('dashL.importFailed', lang, { msg: err instanceof Error ? err.message : String(err) }));
+      toast.error(tf('dashL.importFailed', lang, { msg: apiErrorText(err) }));
     } finally {
       setImporting(false);
       if (fileRef.current) fileRef.current.value = ''; // allow re-import of same file
@@ -171,7 +172,7 @@ export default function DashboardsPage() {
       }
       await starsQ.refetch();
     } catch (err) {
-      toast.error(tf('dashL.starFailed', lang, { msg: err instanceof Error ? err.message : String(err) }));
+      toast.error(tf('dashL.starFailed', lang, { msg: apiErrorText(err) }));
     } finally {
       setStarBusy(null);
     }
@@ -382,7 +383,7 @@ function NewDashboardModal({ onClose, onCreated }: {
       const d = await api.createDashboard({ name, description, panels: [] });
       onCreated(d.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(apiErrorText(err));
     } finally {
       setBusy(false);
     }

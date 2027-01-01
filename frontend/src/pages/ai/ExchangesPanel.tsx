@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
@@ -175,7 +176,7 @@ export function ExchangesPanel({ range, onOpenCall }: { range: TimeRange; onOpen
     setCsvBusy(true);
     setCsvErr(null);
     api.aiExchangesCSV(aiExchangesCSVParams(params))
-      .catch((e: unknown) => setCsvErr(e instanceof Error ? e.message : String(e)))
+      .catch((e: unknown) => setCsvErr(apiErrorText(e)))
       .finally(() => setCsvBusy(false));
   };
 

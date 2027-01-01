@@ -189,7 +189,7 @@ describe('yanıt', () => {
     const e = new Error('HTTP 413: {"code":"memory","error":"Memory limit exceeded","errorTr":"Bellek sınırı aşıldı"}');
     expect(compareErrorText(e, 'tr')).toBe('Bellek sınırı aşıldı');
     expect(compareErrorText(e, 'en')).toBe('Memory limit exceeded');
-    expect(compareErrorText(new Error('HTTP 502: bad gateway'), 'tr')).toBe('HTTP 502: bad gateway');
+    expect(compareErrorText(new Error('HTTP 502: bad gateway'), 'tr')).toContain('Sunucuya ulaşılamadı');
   });
 
   it('🔴 satırlar + "Diğer" = genel toplam (CSV\'den okunur)', () => {

@@ -365,7 +365,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
   // ham pencere geçirmek ise sunucunun 60 sn'lik cache'ini hiç ısıtmazdı
   // (v0.8.270).
   const attrWindow = useMemo(() => attrKeyWindowParams(range), [range]);
-  const { keys: attrKeys } = useAttributeKeys(undefined, attrWindow);
+  const { keys: attrKeys, failed: attrKeysFailed } = useAttributeKeys(undefined, attrWindow);
   const [aggSort, setAggSort] = useState<AggSort>(() => (searchParams.get('aggSort') as AggSort) || 'count');
   const [aggOrder, setAggOrder] = useState<SortOrder>(() => (searchParams.get('aggOrder') === 'asc' ? 'asc' : 'desc'));
   // v0.8.453 (B2-c) — genel HAVING koşulları. URL-first (?having=,
@@ -1729,7 +1729,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
                       Liste sunucuda 500'e kapalı — eager katalog değil. */}
                   {groupBy === 'attr' && (
                     <Combobox value={groupAttr} onChange={setGroupAttr}
-                      options={attrKeys}
+                      options={attrKeys} status={attrKeysFailed ? 'error' : undefined}
                       placeholder={tl('tracesP.attrKeyPh', lang)} width={200} />
                   )}
                   {/* v0.8.453 (B2-c) — genel HAVING: grup metriği eşiği.

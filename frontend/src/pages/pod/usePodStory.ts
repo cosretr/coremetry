@@ -138,7 +138,7 @@ export function usePodStory(a: PodStoryArgs) {
       memBytes: memNow, cpuCores: cpuNow, memLimit: lines.memLimit, cpuLimit: lines.cpuLimit,
       limits: row?.memLimitBytes ? 'ok' : limitsRead,
       throttle: { state: thr, lastPct: lastThrottlePct(thrSeries, resQ.data?.running) },
-      restarts: { total: row && !row.restartsUnknown ? row.restarts ?? 0 : undefined, inRange: detailQ.data?.restarts?.length, state: detailQ.isPlaceholderData ? 'pending' : state(detailQ) },
+      restarts: { total: row && !row.restartsUnknown ? row.restarts ?? 0 : undefined, inRange: detailQ.data?.restarts?.length, state: detailQ.isPlaceholderData ? 'pending' : detailQ.data?.restartsFailed ? 'failed' : state(detailQ) },
       request: a.request ?? { rps: null, errPct: null, p95Ms: null, avgMs: null, pending: false, none: true, failed: false },
     }, lang);
     const shown = a.request ? all : all.filter(x => x.id !== 'req');
@@ -148,7 +148,7 @@ export function usePodStory(a: PodStoryArgs) {
 
   return {
     source, usage, lead, word, headParts, tiles, nowMs, services, appState, appPending: appQ.isPending, appFailed: appQ.isError,
-    memNow, siblings: sibQ.data, restarts: detailQ.data?.restarts,
+    memNow, siblings: sibQ.data, restarts: detailQ.data?.restarts, restartsFailed: !!detailQ.data?.restartsFailed, refetchDetail: detailQ.refetch,
     chartFailed: detailQ.isError, appPlaces: appQ.data?.places ?? 1,
     containers: containerUsage({ res: resQ.data, resState: state(resQ), throttle: thrSeries, throttleState: thr }, lang),
   };

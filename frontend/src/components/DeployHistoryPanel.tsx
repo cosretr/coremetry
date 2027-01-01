@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { Button } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -88,7 +89,7 @@ export function DeployHistoryPanel({ service, onZoomWindow, cluster = '', range 
       });
       setExplains(s => ({ ...s, [key]: { kind: 'ok', text: r.explanation } }));
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
+      const msg = apiErrorText(e);
       setExplains(s => ({ ...s, [key]: { kind: 'err', msg } }));
     }
   };

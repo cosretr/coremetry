@@ -33,16 +33,16 @@ import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 
 // Columns for the shared sortable + resizable DataTable.
 const BACKTRACE_COLS: DataTableColumn<CallerRow>[] = [
-  { id: 'callerService', label: 'Caller service', sortValue: r => r.callerService, naturalDir: 'asc', width: 200, minWidth: 172 },
+  { id: 'callerService', label: 'Caller service', sortValue: r => r.callerService, naturalDir: 'asc', width: 200, minWidth: 160 },
   { id: 'hostInstance',  label: 'Host / Instance', width: 200, minWidth: 154, priority: 3 },
   // v0.10.2584 — çağıranın cluster'ı (operatör: Backtrace'te cluster kolonu)
   { id: 'callerCluster', label: 'Cluster', sortValue: r => r.callerCluster ?? '', naturalDir: 'asc', width: 180, minWidth: 120, priority: 3 },
-  { id: 'clientUa',      label: 'Client IP / User-Agent', flex: true, minWidth: 140 },
-  { id: 'calls',      label: 'Calls', sortValue: r => r.calls,      numeric: true, naturalDir: 'desc', width: 76 },
-  { id: 'errorRate',  label: 'Err %', sortValue: r => r.errorRate,  numeric: true, naturalDir: 'desc', width: 84 },
-  { id: 'p50Ms',      label: 'p50',   sortValue: r => r.p50Ms,      numeric: true, naturalDir: 'desc', width: 74, priority: 3 },
-  { id: 'p95Ms',      label: 'p95',   sortValue: r => r.p95Ms,      numeric: true, naturalDir: 'desc', width: 74 },
-  { id: 'p99Ms',      label: 'p99',   sortValue: r => r.p99Ms,      numeric: true, naturalDir: 'desc', width: 74 },
+  { id: 'clientUa',      label: 'Client IP / User-Agent', flex: true, minWidth: 174 },
+  { id: 'calls',      label: 'Calls', sortValue: r => r.calls,      numeric: true, naturalDir: 'desc', width: 72 },
+  { id: 'errorRate',  label: 'Err %', sortValue: r => r.errorRate,  numeric: true, naturalDir: 'desc', width: 80 },
+  { id: 'p50Ms',      label: 'p50',   sortValue: r => r.p50Ms,      numeric: true, naturalDir: 'desc', width: 72, priority: 3 },
+  { id: 'p95Ms',      label: 'p95',   sortValue: r => r.p95Ms,      numeric: true, naturalDir: 'desc', width: 72 },
+  { id: 'p99Ms',      label: 'p99',   sortValue: r => r.p99Ms,      numeric: true, naturalDir: 'desc', width: 72 },
   { id: 'lastSeenNs', label: 'Last seen', sortValue: r => r.lastSeenNs, naturalDir: 'desc', width: 160, keepWidth: true, priority: 3 },
   { id: 'actions',    label: '', width: 78, keepWidth: true, priority: 1 },
 ];
@@ -184,8 +184,7 @@ export function BacktraceBody({ svc, range, embedded = false }: { svc: string; r
                     <td className="mono cell-muted">
                       {r.callerHost ? <MiddleEllipsis text={r.callerHost} title={[r.callerHost, r.callerInstance].filter((v, j, a) => v && a.indexOf(v) === j).join(' · ')} />
                         : <em style={{ color: 'var(--text3)' }}>—</em>}
-                      {/* Örnek kimliği host adının aynısıysa ikinci satır yok. */}
-                      {r.callerInstance && r.callerInstance !== r.callerHost && (
+                      {r.callerInstance && (
                         <div style={{ color: 'var(--text3)', fontSize: 'var(--fs-2xs)' }}><MiddleEllipsis text={r.callerInstance} /></div>
                       )}
                     </td>
@@ -193,7 +192,7 @@ export function BacktraceBody({ svc, range, embedded = false }: { svc: string; r
                     <td className="mono cell-muted">
                       <div>{r.clientAddress || <em style={{ color: 'var(--text3)' }}>—</em>}</div>
                       {r.userAgent && (
-                        <div className="dt-trunc" style={{ color: 'var(--text3)', fontSize: 'var(--fs-2xs)' }} title={r.userAgent}>{r.userAgent}</div>
+                        <div className="line-clamp-2" style={{ color: 'var(--text3)', fontSize: 'var(--fs-2xs)', whiteSpace: 'normal', overflowWrap: 'anywhere' }} title={r.userAgent}>{r.userAgent}</div>
                       )}
                     </td>
                     <td className="num">{fmtNum(r.calls)}</td>

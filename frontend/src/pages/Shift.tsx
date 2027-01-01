@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { enTerms } from '@/lib/enTerms';
 import { windowText } from '@/lib/format/duration';
 import { useMemo, useState } from 'react';
@@ -83,7 +84,7 @@ export default function ShiftPage() {
       const r = await api.explainShift(w);
       setAi({ busy: false, text: r.explanation, err: null });
     } catch (e) {
-      setAi({ busy: false, text: null, err: e instanceof Error ? e.message : t('ui.g.theNarrativeCouldNotBe', lang) });
+      setAi({ busy: false, text: null, err: apiErrorText(e, t('ui.g.theNarrativeCouldNotBe', lang)) });
     }
   };
 

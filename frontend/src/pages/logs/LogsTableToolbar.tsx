@@ -13,6 +13,7 @@ import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
 import { Toggle } from '@/components/shadcn/toggle';
 import { LogsColumnPicker } from './LogsColumnPicker';
+import type { LogFieldsStatus } from '@/lib/queries/logs';
 import { LogsExportMenu } from './LogsActionsMenus';
 import { count } from '@/lib/format/number';
 import { t, tf, useLang } from '@/lib/i18n';
@@ -24,6 +25,7 @@ export interface LogsTableToolsProps {
   fields: string[];
   fieldsTotal?: number;
   onColumns: (next: string[]) => void;
+  fieldsStatus?: LogFieldsStatus;
   /** Görünüm ▾ (coremetry/logs/DisplayOptions). */
   display: ReactNode;
   /** Dışa aktarılacak (yüklü + daraltılmış) satır sayısı. */
@@ -37,7 +39,7 @@ export function LogsTableTools(p: LogsTableToolsProps) {
     // data-lp-slot: liste sayfalarının düğme boyu (32 px hap, styles/sadeControls.css).
     <div className="ld-tools" data-lp-slot="viewOptions" role="toolbar" aria-label={t('logs.tb.aria', lang)}>
       {p.explain}
-      <LogsColumnPicker columns={p.columns} fields={p.fields} fieldsTotal={p.fieldsTotal} onChange={p.onColumns} />
+      <LogsColumnPicker columns={p.columns} fields={p.fields} fieldsTotal={p.fieldsTotal} fieldsStatus={p.fieldsStatus} onChange={p.onColumns} />
       {p.display}
       <LogsExportMenu exportCount={p.exportCount} onExport={p.onExport} />
     </div>

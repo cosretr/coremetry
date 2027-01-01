@@ -12,6 +12,7 @@
 // Response time sorgusu GİTMEZ (süzgeçsiz sorgu servis geneli olurdu).
 // Kapsamsız (servis) çağrıda sorgu anahtarları, istekler ve çizim v0.10.2529
 // ile bayt bayt aynı (RouteMetricCards.parity.test.tsx).
+import { readErrorMessage, readErrorRaw } from '@/lib/readError';
 import { lazy, Suspense, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -158,9 +159,9 @@ export function useRouteMetrics(scope: RouteScope, o: RouteMetricsOpts) {
   const rtNote = [
     scopeNote,
     // v0.9.799 — not SADE: "10 seri · +N daha".
-    rtView.note,
+    rtAvgQ.data ? rtView.note : null,
     // Tanınmayan birimde eksen ham sayı çizer ve bunu SÖYLER.
-    rtUnit ? null : tl('ov.rt.unitUnknown', lang),
+    rtUnit || !metricTputQ.data || !rtAvgQ.data ? null : tl('ov.rt.unitUnknown', lang),
   ].filter(Boolean).join(' · ') || null;
   return { scope, metricTputQ, routeDim, metricName, rtStep, rtFilters, rtAvgQ, rtView, rtUnit, rtNote, podLabel, scopeNote, split, rtGroupBy };
 }
@@ -223,14 +224,14 @@ export function RouteMetricCards(p: RouteMetricCardsProps) {
               // Hata ve boşluk AYRI: biri sorgu patladı, öteki bu süzgeçte veri yok.
               // Metrik adı üst okumadan gelir: o düştüyse "metrik yok" değil "okunamadı".
               error={rtAvgQ.isError || isUnread(metricTputQ)
-                ? ((rtAvgQ.error ?? metricTputQ.error) instanceof Error ? (rtAvgQ.error ?? metricTputQ.error)!.message : tl('ov.metricQueryFail', lang))
+                ? readErrorMessage(rtAvgQ.error ?? metricTputQ.error, lang, false, true)
                 : undefined}
               emptyReason={!rtAvgQ.isError && !isUnread(metricTputQ) && !rtAvgQ.isLoading && rtView.items.length === 0
                 ? tl(metricName ? 'ov.noData' : 'ov.noSvcMetric', lang)
                 : undefined}
               emptyHint={metricName ? `${metricName} · service.name = ${service}${podPart}` : undefined}
               queryText={`avg(${metricName || '?'}) by (${rtGroupBy}), service.name="${service}"${pod ? `, ${podLabel || '?'}="${pod}"` : ''}, step=${rtStep}s`
-                + (rtAvgQ.isError ? tf('ov.qErr', lang, { e: String(rtAvgQ.error) }) : '')}
+                + (rtAvgQ.isError ? tf('ov.qErr', lang, { e: readErrorRaw(rtAvgQ.error) }) : '')}
               regions={p.regions} onRegionClick={p.onRegionClick}
               onZoom={p.onZoom} onZoomReset={p.onZoomReset} syncKey={p.syncKey}
             />
@@ -247,7 +248,7 @@ export function RouteMetricCards(p: RouteMetricCardsProps) {
               storageKey={`ov-throughput-metric-v2${sfx}`}
               loading={metricTputQ.isLoading}
               note={m.scopeNote}
-              error={isUnread(metricTputQ) ? `${tl('ov.tputErr', lang)} ${metricTputQ.error instanceof Error ? metricTputQ.error.message : ''}`.trim() : undefined}
+              error={isUnread(metricTputQ) ? `${tl('ov.tputErr', lang)} ${readErrorMessage(metricTputQ.error, lang, false, true)}` : undefined}
               emptyReason={metricTputQ.data?.scopeEmpty ? tl('ov.noData', lang) : undefined}
               height={RED_CHART_HEIGHT} xRange={p.xRange} onExpandClick={p.onTputExpand}
               ghostItems={p.ghosts?.tput}
@@ -274,8 +275,7 @@ export function RouteMetricCards(p: RouteMetricCardsProps) {
             }}>
               <b>{tl('ov.tputErr', lang)}</b>
               <div style={{ color: 'var(--text3)', marginTop: 4 }}>
-                {metricTputQ.error instanceof Error
-                  ? metricTputQ.error.message : tl('ov.unknownErr', lang)}
+                {readErrorMessage(metricTputQ.error, lang, false, true)}
               </div>
             </div>
           )}

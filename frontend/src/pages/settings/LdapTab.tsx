@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState, type FormEvent } from 'react';
 import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/shadcn/button';
@@ -91,7 +92,7 @@ export function LDAPTab() {
       setPwTouched(false);
       setMsg({ kind: 'ok', text: 'Saved.' });
     } catch (err) {
-      setMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Save failed' });
+      setMsg({ kind: 'err', text: apiErrorText(err, 'Save failed') });
     } finally {
       setBusy(false);
     }
@@ -424,7 +425,7 @@ function GroupSyncStatus() {
       setSum(s);
       setMsg({ kind: 'ok', text: uiT('ui.m.syncFinishedGroupsMembersMatched', { a: s.stats.groups, b: s.stats.users, c: (s.stats.matchRatio * 100).toFixed(0) }) });
     } catch (e) {
-      setMsg({ kind: 'err', text: e instanceof Error ? e.message : String(e) });
+      setMsg({ kind: 'err', text: apiErrorText(e) });
     } finally { setBusy(false); }
   };
   const preview = async () => {
@@ -432,7 +433,7 @@ function GroupSyncStatus() {
     try {
       setPrev(await api.previewLdapGroupSync());
     } catch (e) {
-      setMsg({ kind: 'err', text: e instanceof Error ? e.message : String(e) });
+      setMsg({ kind: 'err', text: apiErrorText(e) });
     } finally { setBusy(false); }
   };
 
@@ -560,7 +561,7 @@ function InspectPanel({ onPick }: { onPick: (attr: string, pattern: string) => v
     try {
       setRes(await api.ldapInspect(u.trim()));
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setErr(apiErrorText(e));
     } finally {
       setBusy(false);
     }

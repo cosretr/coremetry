@@ -3,6 +3,7 @@
 // metrik ailesi http_route_*. Kimlik service + http.route; ölçü spanmetrics_1m
 // (env-agnostik — Endpoints satırı env altında okunduysa modal bunu söyler).
 // "En az N çağrı" = MinSamples (penceredeki çağrı sayısı).
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -41,7 +42,7 @@ export function RouteAlertModal({ open, onClose, target, env, defaultMetric = 'h
       await create.mutateAsync({ name, service: '', metric, comparator, threshold, windowSec, severity, enabled: true, minSamples, forSec, cooldownSec: 900, target: t });
       onClose();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : uiT('ui.m.saveFailed2'));
+      setErr(apiErrorText(e, uiT('ui.m.saveFailed2')));
     }
   };
   const unit = httpRouteUnit(metric);

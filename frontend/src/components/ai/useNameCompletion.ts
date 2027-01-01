@@ -1,3 +1,4 @@
+import { isUnread } from '@/lib/unreadParts';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -18,6 +19,8 @@ export interface NameCompletion {
   items: CompletionItem[];
   highlight: number;
   cq: CompletionQuery | null;
+  /** Ad araması okunamadı: liste boşsa "böyle ad yok" demek değil. */
+  failed: boolean;
   setHighlight: (i: number) => void;
   move: (delta: number) => void;
   dismiss: () => void;
@@ -64,9 +67,10 @@ export function useNameCompletion(text: string, caret: number): NameCompletion {
   useEffect(() => { setHighlight(0); }, [dq, kind]);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const sig = cq ? `${kind}:${cq.query}` : null;
-  const open = !!cq && items.length > 0 && dismissed !== sig;
+  const failed = !!cq && dq === live && (kind === 'service' ? isUnread(q) : kind === 'env' ? isUnread(envQ) : kind === 'team' && isUnread(teamQ));
+  const open = !!cq && (items.length > 0 || failed) && dismissed !== sig;
   return {
-    open, items, highlight, cq, setHighlight,
+    open, items, failed, highlight, cq, setHighlight,
     move: d => setHighlight(h => moveHighlight(h, d, items.length)),
     dismiss: () => setDismissed(sig),
   };

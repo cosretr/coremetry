@@ -11,6 +11,7 @@
 // referansları) → bağlam (aynı servisin ±2 sa kayıtları, yayınlar) → katlı
 // "Teknik detay". Yalnız replay ucu okunur (ES/VM yok); kayıt yoksa kart
 // yine çizilir, grafik yerine dürüst not.
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { LABEL_QUEUE_PARAM } from './labelQueue';
@@ -94,7 +95,7 @@ function WhatIf({ snap }: { snap: MLSnapshot }) {
       const [cur, alt] = await Promise.all([api.mlBacktest(base), api.mlBacktest({ ...base, overrides })]);
       setRes({ cur, alt });
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
+      setMsg(apiErrorText(e));
     } finally {
       setBusy(false);
     }
@@ -106,7 +107,7 @@ function WhatIf({ snap }: { snap: MLSnapshot }) {
       await api.putMl({ ...cfg, criticalZ: overrides.criticalZ, dwellBuckets: overrides.dwellBuckets, quality: { ...cfg.quality, impactMinRel: overrides.impactMinRel } });
       setMsg(tl('mlx.wi.applied', lang));
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
+      setMsg(apiErrorText(e));
     } finally {
       setBusy(false);
     }

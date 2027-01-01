@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { savedViewTooLarge, SAVED_VIEW_QUERY_MAX } from '@/lib/savedViewLimits';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -169,7 +170,7 @@ export function SavedViewsBar({ page, right, variant = 'bar', size, viewQuery, l
       api.savedViews(page).then(v => setViews(v ?? []));
       toast.success(tf('savedV.savedOk', lang, { name: trimmed }));
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
+      const msg = apiErrorText(e);
       toast.error(tf('savedV.saveFailed', lang, { msg }));
     }
   };
@@ -186,7 +187,7 @@ export function SavedViewsBar({ page, right, variant = 'bar', size, viewQuery, l
       api.savedViews(page).then(v => setViews(v ?? []));
       toast.success(tf('savedV.deletedOk', lang, { name: v.name }));
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
+      const msg = apiErrorText(e);
       toast.error(tf('savedV.deleteFailed', lang, { msg }));
     }
   };

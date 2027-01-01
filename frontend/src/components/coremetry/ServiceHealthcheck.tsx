@@ -15,6 +15,7 @@
 // Yük: istek YALNIZ panel açıkken (useServiceHealthcheck enabled); sayfa
 // açılışına eklenmez. "Yeniden çalıştır" sunucunun 60 sn önbelleğini AŞMAZ —
 // art arda tıklama kaynakları yeniden dövmez; ölçüm saati yazılır.
+import { readErrorMessage } from '@/lib/readError';
 import { Link } from 'react-router';
 import { Button } from '@/components/shadcn/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/shadcn/table';
@@ -112,7 +113,7 @@ export function ServiceHealthcheckPanel({ service, env = '', window = '15m', act
     return (
       <Empty icon="!" title={t('ui.t.healthCheckCouldNot', lang)}
         action={<Button variant="secondary" size="sm" onClick={() => void q.refetch()}>{t('mxTile.retry', lang)}</Button>}>
-        {q.error instanceof Error ? q.error.message : t('ov.unknownErr', lang)}
+        {readErrorMessage(q.error, lang, true, true)}
       </Empty>
     );
   }

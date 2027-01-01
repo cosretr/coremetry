@@ -9,9 +9,7 @@
 // AnomalyDetailDrawer (?anomaly=). Yalnız pencerede anomali varsa çizilir.
 import { Badge, LinkButton } from '@/components/ui';
 import { useDataTable, DataTableHead, DataTableColgroup, type ColumnDef } from '@/components/ui/DataTable';
-import { HelpTip } from '@/components/coremetry/HelpTip';
 import { fmtDateTime } from '@/lib/utils';
-import { tsCompact } from '@/lib/format/time';
 import { ANOMALY_KIND_COLOR, anomalyKindLabel, silenceKey } from '@/lib/anomalyRegions';
 import { isMLAnomaly } from '@/lib/anomalyHref';
 import { anomalyRatioLabel } from '@/lib/anomalyBaseline'; // v0.10.1792
@@ -20,8 +18,6 @@ import { t as tr, tf, useLang, type Lang, uiT } from '@/lib/i18n';
 import type { AnomalyEvent, AnomalySilence } from '@/lib/types';
 
 interface Row { e: AnomalyEvent; silence?: AnomalySilence }
-/** "dd.mm HH:mm" (tam değer hücrenin title'ında). */
-const shortTime = (ns: number) => tsCompact(ns).replace(/:\d\d$/, '');
 
 // v0.10.2272 — metinler arayüz dilinde (lib/i18n anomalyWindow.*; TR metin aynı).
 const colsFor = (lang: Lang): ColumnDef<Row>[] => {
@@ -29,8 +25,8 @@ const colsFor = (lang: Lang): ColumnDef<Row>[] => {
   return [
     { id: 'kind', label: t('kind'), width: 130, keepWidth: true, sortValue: r => r.e.kind, naturalDir: 'asc' },
     { id: 'pattern', label: t('pattern'), width: 300, sortValue: r => r.e.pattern, naturalDir: 'asc' },
-    { id: 'started', label: t('started'), width: 110, keepWidth: true, sortValue: r => r.e.startedAt },
-    { id: 'last', label: t('last'), width: 110, keepWidth: true, sortValue: r => r.e.lastSeen },
+    { id: 'started', label: t('started'), width: 150, keepWidth: true, sortValue: r => r.e.startedAt },
+    { id: 'last', label: t('last'), width: 150, keepWidth: true, sortValue: r => r.e.lastSeen },
     { id: 'peak', label: t('peak'), width: 80, numeric: true, sortValue: r => r.e.peakRatio },
     { id: 'status', label: t('status'), width: 90, keepWidth: true, sortValue: r => r.e.status },
     { id: 'fb', label: t('feedback'), width: 210, keepWidth: true, sortValue: r => (r.e.verdict === 'anomaly' ? 2 : r.e.verdict === 'not_anomaly' || r.silence ? 1 : 0) },
@@ -76,8 +72,8 @@ export function AnomalyWindowTable({ events, silences, canEdit, onOpen, onMute, 
                   {anomalyKindLabel(e.kind, lang)}
                 </td>
                 <td className="mono" title={e.pattern}>{e.pattern}</td>
-                <td className="mono" title={fmtDateTime(new Date(e.startedAt / 1e6))}>{shortTime(e.startedAt)}</td>
-                <td className="mono" title={fmtDateTime(new Date(e.lastSeen / 1e6))}>{shortTime(e.lastSeen)}</td>
+                <td className="mono">{fmtDateTime(new Date(e.startedAt / 1e6))}</td>
+                <td className="mono">{fmtDateTime(new Date(e.lastSeen / 1e6))}</td>
                 <td className="num">{anomalyRatioLabel(e, e.peakRatio, lang)}</td>
                 {/* v0.10.929 (K5) — active normal durum → nötr; cleared geçiş → yeşil (streams/çekmece ile tek kural). */}
                 <td>{e.status === 'active' ? <Badge tone="neutral">{uiT('ui.m.active2')}</Badge> : <Badge tone="success">{uiT('ui.m.cleared2')}</Badge>}</td>
@@ -118,10 +114,8 @@ export function AnomalyWindowTable({ events, silences, canEdit, onOpen, onMute, 
           </tbody>
         </table>
       </div>
-      {/* Kapsam açıklaması (?) balonunda; listenin kesildiği her zaman yazılı. */}
       <div className="pod-cap">
-        {truncated && t('captionTruncated').replace(/^ — /, '')}
-        <HelpTip text={`GET /api/anomalies/events ${tf('anomalyWindow.caption', lang, { trunc: '' })}`} />
+        <code className="mono">GET /api/anomalies/events</code> {tf('anomalyWindow.caption', lang, { trunc: truncated ? t('captionTruncated') : '' })}
       </div>
     </>
   );

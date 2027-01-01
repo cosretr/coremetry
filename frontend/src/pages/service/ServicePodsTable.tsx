@@ -1,8 +1,6 @@
 import { usePivotCtx, withPivotCtx } from '@/lib/pivotContext';
 import { MiddleEllipsis } from '@/components/coremetry/DataTable';
-import { TableViewBar } from '@/components/coremetry/TableViewBar';
-import { foldPods } from './podFold';
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { DataTableHead, DataTableColgroup, DataTableState, type DataTable, type DataTableStateProps } from '@/components/ui/DataTable';
 import { Badge } from '@/components/ui/Badge';
@@ -85,11 +83,6 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
   const [params, setParams] = useSearchParams();
   const [openKey, setOpenKey] = useState<string | null>(null);
   const colCount = dt.visibleColumns.length;
-  // "N daha, hepsi normal": oturumluk. Açık satır ve ?jpod= satırı her zaman görünür.
-  const [allPods, setAllPods] = useState(false);
-  const [jpodKey, setJpodKey] = useState<string | null>(null);
-  const short = useMemo(() => foldPods(dt.sortedRows, [openKey, jpodKey]), [dt.sortedRows, openKey, jpodKey]);
-  const shown = allPods ? dt.sortedRows : short;
 
   // ?jpod= — tek seferlik derin link (ServiceClusterPods'tan taşındı).
   const jpodConsumed = useRef(false);
@@ -101,7 +94,6 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
     jpodConsumed.current = true;
     const r = dt.sortedRows.find(x => x.pod === jpod);
     if (r) {
-      setJpodKey(r.key); // kaydırmadan önce satır çizilmiş olmalı
       if (r.thanos) setOpenKey(r.key);
       setTimeout(() => {
         document.getElementById(`pod-row-${jpod}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -114,7 +106,7 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
     }, { replace: true });
   }, [params, dt.sortedRows, setParams]);
 
-  const many = shown.length > 100;
+  const many = dt.sortedRows.length > 100;
 
   const podHref = (r: MergedPodRow) => podDetailPath({
     pod: r.pod, cluster: r.cluster, namespace: r.namespace || undefined, service, deploy: effDeploy, range: rangeParam, from: 'pods',
@@ -215,7 +207,6 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
   };
 
   return (
-    <>
     <div className="table-wrap">
       <table {...dt.tableProps}>
         <DataTableColgroup dt={dt} />
@@ -224,7 +215,7 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
           : c.label)} />
         <tbody>
           {dt.sortedRows.length === 0 && <DataTableState dt={dt} {...(state ?? { kind: 'empty' })} />}
-          {shown.map(r => {
+          {dt.sortedRows.map(r => {
             const open = openKey === r.key;
             const expandable = !!r.thanos;
             const onRow = expandable ? () => setOpenKey(open ? null : r.key) : () => { window.location.assign(podHref(r)); };
@@ -251,7 +242,5 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
         </tbody>
       </table>
     </div>
-    <TableViewBar foldable={dt.sortedRows.length - short.length} expanded={allPods} onExpandedChange={setAllPods} lang={lang} />
-    </>
   );
 }

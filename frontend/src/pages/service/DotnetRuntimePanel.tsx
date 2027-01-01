@@ -20,11 +20,13 @@
 // başına pod medyanı, seçici o pod'un nesilleri, "Tüm pod'lar" hepsi
 // (runtimeGenReduce). (4) GC payı eşiği operatörün runtime_alerts ayarından
 // (/runtime-signals runtimeAlerts; yoksa varsayılan).
+import { QueryErrorInline } from '@/components/QueryError';
+import { unreadParts } from '@/lib/unreadParts';
 import { useMemo } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { dslService } from '@/lib/entrySpans';
 import { api } from '@/lib/api';
-import { useT } from '@/lib/i18n';
+import { useT, useLang } from '@/lib/i18n';
 import { panelMaxDataPoints } from '@/lib/chartStep';
 import { useServiceDeploys } from '@/lib/queries';
 import { Spinner } from '@/components/Spinner';
@@ -210,6 +212,7 @@ export default function DotnetRuntimePanel({ service, from, to, onZoom, onZoomRe
   const planned = useMemo(() => plannedCards(resolved, runtime), [resolved, runtime]);
   const specs = useMemo(() => planned.flatMap(p => p.lines.map(l => ({ card: p.card.key, ...l }))), [planned]);
   // Follow-up 2026-11-21 — sunucunun çözdüğü ortam / küme kapsamı (aynen eklenir).
+  const lang = useLang();
   const scope = profQ.data?.scopeFilters;
   const filtersOf = (res: RuntimeResolvedSignal) => scopedFilters(res, scope);
 
@@ -322,6 +325,7 @@ export default function DotnetRuntimePanel({ service, from, to, onZoom, onZoomRe
     return { card, pods, gens: genCard ? gens : undefined, extra, podless, src, unit, status, threshold, right };
   }), [planned, specs, queries, countBySpec, tr, thresholds, latLine]);
 
+  const deploysUnread = unreadParts([[tr('svc.unread.deploys'), deploysQ]], lang);
   if (profQ.isPending) return <div className="rt-slot"><Spinner /></div>;
   if (profQ.isError || !profQ.data) return <div className="kc-line">{tr('rt.err')}</div>;
   if (planned.length === 0) return <div className="kc-line">{tr(runtime === 'python' ? 'rt.python.none' : 'rt.dotnet.none')}</div>;
@@ -330,6 +334,7 @@ export default function DotnetRuntimePanel({ service, from, to, onZoom, onZoomRe
     <div className="rt-cards" data-testid={`${runtime}-runtime`}>
       <RuntimeSignalList signals={profQ.data.signals ?? []} mode={profQ.data.mode} />
       <RuntimePodLinks service={service} entities={profQ.data.podEntities} />
+      {deploysUnread && <QueryErrorInline {...deploysUnread} />}
       <div className="rt-grid">{cards.map(({ card, pods, gens, extra, podless, src, unit, status, threshold, right }) => (
         <RuntimePodChart key={card.key} testId={`rt-card-${card.key}`}
           title={tr(card.titleKey)} storageKey={`rt-${runtime}-${card.key}`} unit={unit}

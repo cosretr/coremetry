@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { absoluteShareHref } from '@/lib/shareUrl';
 import { appLinkKind } from '@/lib/safeAppPath';
 import { rememberTraceStart } from '@/lib/traceStartHint';
@@ -1261,7 +1262,7 @@ function SharePopover({ traceId, onExport, onKiosk }: {
       }
       void reloadShares();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('traceD.share.mintFailed'));
+      setError(apiErrorText(e, t('traceD.share.mintFailed')));
     } finally {
       setBusy(false);
     }
@@ -1296,7 +1297,7 @@ function SharePopover({ traceId, onExport, onKiosk }: {
       }
       void reloadShares();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('traceD.share.revokeFailed'));
+      setError(apiErrorText(e, t('traceD.share.revokeFailed')));
     }
   };
 

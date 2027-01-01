@@ -140,7 +140,7 @@ describe('Exceptions listesi — İngilizce arayüz (v0.10.2289)', () => {
       'No groups in the "ignored" tab — groups land here when you press Ignore',
       'No groups in the "acknowledged" tab — groups land here when you Acknowledge',
       'No groups in the "regressed" tab — click a row',
-      'No groups in the "inbox" tab match the filter', 'Could not read the exception list: CH 500',
+      'No groups in the "inbox" tab match the filter', 'This does not mean there are no records',
     ]) expect(r.text, en).toContain(en);
     for (const en of ['aria-label="Anomaly tabs"', 'Every state except ignored', 'aria-label="Oracle error groups"',
       'Groups built from Oracle error table rows (code × operation)', 'Span exceptions + Oracle groups (default)',
@@ -178,7 +178,7 @@ describe('Exceptions listesi — Türkçe arayüzde metin aynen (v0.10.2289)', (
       '"resolved" sekmesinde grup yok — bir grubun detayında Resolve\'a basınca ya da 14 gün yeni oluşum gelmeyince gruplar buraya düşer',
       '"ignored" sekmesinde grup yok — bir grubun detayında Ignore\'a basınca gruplar buraya düşer; ignored grup yeniden tetiklense de sessiz kalır',
       '"acknowledged" sekmesinde grup yok — bir grubu detayında Acknowledge\'layınca (gördün ama henüz düzeltmedin) gruplar buraya düşer; ack\'ten çıkarmak için Resolve\'a bas',
-      '"inbox" sekmesinde süzgeçle eşleşen grup yok', 'Exception listesi okunamadı: CH 500',
+      '"inbox" sekmesinde süzgeçle eşleşen grup yok', 'Bu, kayıt yok demek değil',
     ]) expect(r.text, tr).toContain(tr);
     for (const tr of ['aria-label="Anomali sekmeleri"', 'Ignored hariç her durum: new + acknowledged + regressed + resolved',
       'aria-label="Oracle hata grupları"', 'Oracle hata tablosu satırlarından oluşan gruplar (kod × operasyon)',

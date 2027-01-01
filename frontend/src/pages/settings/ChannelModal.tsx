@@ -1,3 +1,4 @@
+import { isUnread } from '@/lib/unreadParts';
 import { useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Button } from '@/components/shadcn/button';
 import { Combobox } from '@/components/Combobox';
@@ -383,12 +384,12 @@ export function ChannelModal({ initial, onClose, onSaved }: {
                   eşleşme yoksa yazılan değer olduğu gibi kalır. */}
               <LabeledCombobox label="Match SRE teams (comma-separated)">
                 <Combobox value={matchSREs} onChange={setMatchSREs}
-                  options={teamOptions}
+                  options={teamOptions} status={isUnread(mdQ) ? 'error' : undefined}
                   placeholder="platform, sre-storefront" width="100%" />
               </LabeledCombobox>
               <LabeledCombobox label="Match owner teams (comma-separated)">
                 <Combobox value={matchOwners} onChange={setMatchOwners}
-                  options={teamOptions}
+                  options={teamOptions} status={isUnread(mdQ) ? 'error' : undefined}
                   placeholder="payments, ml" width="100%" />
               </LabeledCombobox>
               <Field className="mb-3" label="Match k8s/openshift clusters (comma-separated)" value={matchClusters}

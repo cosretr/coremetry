@@ -1,6 +1,8 @@
+import { readErrorMessage } from '@/lib/readError';
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Spinner } from '@/components/Spinner';
-import { useCatalogs } from '@/lib/i18n';
+import { useCatalogs, currentLang } from '@/lib/i18n';
 import { CheckboxField } from '@/components/coremetry/Field';
 import { useAuthRole } from '@/components/AuthProvider';
 import { api } from '@/lib/api';
@@ -47,7 +49,7 @@ export function CosreBriefingLine() {
   if (q.isError) {
     return (
       <div className="mb-2" data-testid="cosre-briefing-line">
-        <span className="field-hint" title={q.error instanceof Error ? q.error.message : ''}>Giriş özeti: ayar okunamadı</span>
+        <span className="field-hint" title={readErrorMessage(q.error, currentLang(), true, true)}>Giriş özeti: ayar okunamadı</span>
       </div>
     );
   }
@@ -70,7 +72,7 @@ export function CosreBriefingLine() {
       {m.isPending && <Spinner label="Kaydediliyor…" />}
       {m.isError && (
         <span role="alert" className="text-[length:var(--fs-sm)] text-(--err)">
-          Kaydedilemedi{m.error instanceof Error && m.error.message ? `: ${m.error.message}` : ''}
+          Kaydedilemedi{m.error instanceof Error && m.error.message ? `: ${apiErrorText(m.error)}` : ''}
         </span>
       )}
     </div>

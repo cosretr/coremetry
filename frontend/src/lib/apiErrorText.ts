@@ -15,5 +15,7 @@ export function apiErrorText(e: unknown, fallback = 'Request failed'): string {
       if (typeof msg === 'string' && msg.trim()) return msg.trim();
     } catch { /* JSON değil — düz metin olarak göster */ }
   }
+  // Aradaki vekil sunucunun hata sayfası: etiketler kullanıcıya gitmez.
+  if (/^<(?:!doctype|html)/i.test(body)) return body.replace(/<(style|script)[\s\S]*?<\/\1>|<[^>]*>/gi, ' ').replace(/\s+/g, ' ').trim() || fallback;
   return body || fallback;
 }

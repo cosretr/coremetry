@@ -1,3 +1,4 @@
+import { readErrorRaw } from '@/lib/readError';
 import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import type { LogsParams, LogsTemplatesParams } from '@/lib/api';
@@ -227,7 +228,7 @@ export interface LogFieldsStatus { loading: boolean; error: LogFieldsError | nul
 export function logFieldsStatus(q: ReturnType<typeof useLogsFields>): LogFieldsStatus {
   return {
     loading: q.isFetching && !q.data?.fields.length,
-    error: q.isError ? { kind: 'error', message: q.error instanceof Error ? q.error.message : '' } : (q.data?.error ?? null),
+    error: q.isError ? { kind: 'error', message: readErrorRaw(q.error) } : (q.data?.error ?? null),
     onRetry: () => { void q.refetch(); },
   };
 }

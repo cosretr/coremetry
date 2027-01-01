@@ -1,5 +1,6 @@
 // useServicesPage — /services liste durumu: URL süzgeçleri, sunucu sıralaması,
 // sayfa isteği + satır istekleri, sabitleme. Görünüm Services.tsx.
+import { isUnread } from '@/lib/unreadParts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { sparkMaxSlotsForWidth, SPARK_DEFAULT_WIDTH } from '@/lib/sparkline';
@@ -338,7 +339,8 @@ export function useServicesPage(
   };
 
   return {
-    data, refreshing, loadErr, sideMissing, retry: () => setRetryNonce(n => n + 1),
+    data, refreshing, loadErr, sideMissing: isUnread(catalogQ) ? [...sideMissing, 'unread.teams'] : sideMissing,
+    retry: () => { setRetryNonce(n => n + 1); if (isUnread(catalogQ)) void catalogQ.refetch(); },
     sparklines, redMetric, redSpark, lastDeploy, lastDeployRangeNs, runtimes, pickerMeta, catalog,
     pinned, togglePin, hasMore, total, rank,
     uf, setUf, clusterOptions, namespaceOptions,

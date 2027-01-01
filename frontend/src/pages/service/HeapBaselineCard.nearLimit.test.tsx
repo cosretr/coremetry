@@ -169,6 +169,6 @@ describe('HeapBaselineCard — sınıra en yakın 5 pod (S9)', () => {
     act(() => { root?.unmount(); }); qc.clear(); host?.remove();
     m.fail = true;
     el = await mount('/service?name=orders&tab=infra&rtview=summary');
-    expect(el.querySelector('tr[data-dt-state="error"]')?.textContent).toContain('the heap band could not be read: 503 heap');
+    expect(el.querySelector('tr[data-dt-state="error"]')?.textContent).toContain('This does not mean there are no records');
   });
 });

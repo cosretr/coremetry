@@ -60,7 +60,7 @@ describe('parseRunError', () => {
     ['400 konumlu', new Error('HTTP 400: {"error":"cannot parse","pos":8,"line":1,"col":9,"detail":"unparsed data left"}'),
       { status: 400, message: 'cannot parse', pos: 8, line: 1, col: 9, detail: 'unparsed data left' }, 'Sorgu hatası'],
     ['502 düz', new Error('HTTP 502: {"error":"upstream metrics backend: dial tcp"}'),
-      { status: 502, message: 'upstream metrics backend: dial tcp' }, 'VictoriaMetrics cevap vermedi'],
+      { status: 502, message: 'Veri okunamadı. Bu, veri yok demek değil; tekrar deneyin.', detail: 'HTTP 502: upstream metrics backend: dial tcp' }, 'VictoriaMetrics cevap vermedi'],
     ['metin', new Error('network down'), { message: 'network down' }, 'Sorgu çalıştırılamadı'],
   ])('%s', (_n, e, want, title) => {
     const r = parseRunError(e);

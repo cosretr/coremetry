@@ -265,7 +265,8 @@ describe('InsightCard — hata', () => {
     await f.call(0).fail(new Error('HTTP 404: exception group not found'));
 
     expect(text()).toContain('Insight üretilemedi');
-    expect(text()).toContain('404');
+    expect(text()).toContain('exception group not found');
+    expect(text()).not.toContain('404');
     const retry = button('Yeniden dene');
     expect(retry).toBeDefined();
     await act(async () => { retry!.click(); });

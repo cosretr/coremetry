@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '@/lib/api';
@@ -120,7 +121,7 @@ export function InsightCard({ kind, id, windowSec, onClose }: {
         // da akışı keser. Kullanıcının kendi eylemini kırmızı kutu olarak
         // göstermek yanlış (api.ts CanceledError disiplini, v0.9.603).
         if (ac.signal.aborted) return;
-        setErr(e instanceof Error ? e.message : 'Insight üretilemedi');
+        setErr(apiErrorText(e, 'Insight üretilemedi'));
         // Biriken YARIM anlatı silinir. Yarım bir kök-neden cümlesini tam
         // sanan operatör yanlış yere koşar; sinyaller zaten yerinde.
         setProse(null);

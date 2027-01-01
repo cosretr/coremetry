@@ -30,6 +30,7 @@ import { othersOf, type OthersInfo } from './others';
 import type { SpanMetricSeries, MetricExemplar, ChartAnnotation, OtlpExemplar } from '@/lib/types';
 import { annotationsInWindow } from '@/lib/chartAnnotations';
 import { resolveStepSec } from './stepAlign';
+import type { ReadState } from '@/lib/unreadParts';
 import {
   type BuilderState, type BuilderQuery, produces, effectiveFilters, querySignature,
   exemplarDescriptor, pinnedService, pinnedOperation, queryUnit, hasGroupedFilter,
@@ -82,6 +83,8 @@ export interface ExploreQueriesResult {
   // Kaydırma miktarı (ns). 0 = karşılaştırma kapalı. Hayalet noktaları
   // bugünün eksenine bununla bindirilir, o yüzden tüketiciye de lazım.
   compareOffsetNs: number;
+  /** OTLP örnek okumaları: yalnız sayfanın tek satırlık notu için, paneli etkilemez. */
+  exemplarReads: readonly ReadState[];
 }
 
 // QueryData — one producing query's fetched payload. Eligible span queries
@@ -354,7 +357,7 @@ export function useExploreQueries(
     // memo yeniden hesaplanmaz ve hayaletler ilk boyamada HİÇ çizilmezdi.
     + '👻' + cmpResults.map(r => (r.data ? r.dataUpdatedAt : r.isError ? -1 : 0)).join('|')
     + '@' + offsetNs;
-  return useMemo(() => {
+  const result = useMemo(() => {
     const byLetter: Record<string, SpanMetricSeries[] | undefined> = {};
     const compareByLetter: Record<string, SpanMetricSeries[] | undefined> = {};
     const compareStepByLetter: Record<string, number> = {};
@@ -408,6 +411,7 @@ export function useExploreQueries(
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataSig, state]);
+  return { ...result, exemplarReads: otlpResults };
 }
 
 // (useExploreExemplars retired in D5 — its per-query resolver fetch folded into
@@ -431,7 +435,7 @@ export function useExploreOverlays(
   state: BuilderState,
   from: number,
   to: number,
-): Record<string, ExploreOverlay> {
+): { byLetter: Record<string, ExploreOverlay>; deployReads: readonly ReadState[]; eventReads: readonly ReadState[] } {
   // One SLO list for the whole builder (small; filtered per query below).
   const slosQ = useQuery({
     queryKey: ['explore-slos'],
@@ -476,7 +480,7 @@ export function useExploreOverlays(
   const sig = deployResults.map(r => (r.data ? r.dataUpdatedAt : 0)).join('|')
     + '#' + eventResults.map(r => (r.data ? r.dataUpdatedAt : 0)).join('|')
     + ':' + (slosQ.data ? slosQ.dataUpdatedAt : 0);
-  return useMemo(() => {
+  const byLetter = useMemo(() => {
     const out: Record<string, ExploreOverlay> = {};
     state.queries.forEach((q, i) => {
       const svc = pinnedService(q);
@@ -496,4 +500,5 @@ export function useExploreOverlays(
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sig, state, slos, from, to]);
+  return { byLetter, deployReads: deployResults, eventReads: eventResults };
 }

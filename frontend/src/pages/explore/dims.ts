@@ -1,6 +1,7 @@
 // pages/explore/dims.ts — boyut sütunlu tablonun saf kuralları (explore-ab S5,
 // docs/frontend/explore-ab-plan.md): öncelik sırası, inme, geri adım, sütunların
 // ADLA eşlenmesi, "istek az", CSV. Ağ ve React yok.
+import { readErrorMessage } from '@/lib/readError';
 import type { FilterExpr, SpansCompareResult, SpansCompareSide } from '@/lib/types';
 import type { SpansCompareParams } from '@/lib/api';
 import { t, tf, type Lang } from '@/lib/i18n';
@@ -305,12 +306,12 @@ export function dimValue(k: string, v: string | undefined, lang: Lang): string {
 export function compareErrorText(e: unknown, lang: Lang): string {
   const raw = e instanceof Error ? e.message : String(e);
   const at = raw.indexOf('{');
-  if (at < 0) return raw;
+  if (at < 0) return readErrorMessage(e, lang, false, true);
   try {
     const b = JSON.parse(raw.slice(at)) as { error?: unknown; errorTr?: unknown };
     const s = lang === 'tr' ? b.errorTr ?? b.error : b.error;
-    return typeof s === 'string' && s ? s : raw;
-  } catch { return raw; }
+    return typeof s === 'string' && s ? s : readErrorMessage(e, lang, false, true);
+  } catch { return readErrorMessage(e, lang, false, true); }
 }
 
 // dimsCSV — ekrandaki satırlar + "Diğer". Süre ms, sayılar ham.

@@ -1,3 +1,4 @@
+import { isUnread } from '@/lib/unreadParts';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
@@ -10,6 +11,7 @@ import { api } from '@/lib/api';
 export interface ChatEnvOptions {
   options: string[];
   truncated: number;
+  failed: boolean;
 }
 
 export function useChatEnvOptions(current: string | undefined): ChatEnvOptions {
@@ -23,5 +25,5 @@ export function useChatEnvOptions(current: string | undefined): ChatEnvOptions {
   const fetched = q.data?.environments ?? [];
   const total = q.data?.total ?? fetched.length;
   const options = current && !fetched.includes(current) ? [current, ...fetched] : fetched;
-  return { options, truncated: Math.max(0, total - fetched.length) };
+  return { options, truncated: Math.max(0, total - fetched.length), failed: isUnread(q) };
 }

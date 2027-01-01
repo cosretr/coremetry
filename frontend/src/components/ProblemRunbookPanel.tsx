@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '@/components/AuthProvider';
@@ -135,7 +136,7 @@ function RunbookPicker({ problemId, onDone }: { problemId: string; onDone: () =>
       onDone();
       navigate(`/runbook-exec?id=${encodeURIComponent(exec.id)}`);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : uiT('ui.m.failedToStartTheRunbook'));
+      setErr(apiErrorText(e, uiT('ui.m.failedToStartTheRunbook')));
     }
   };
 

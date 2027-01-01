@@ -88,7 +88,7 @@ export function TracesResult({
   const rs = readState(traces);
   const tableState: Omit<DataTableStateProps<TraceRow>, 'dt'> =
     rs === 'loading' ? { kind: 'loading' }
-      : rs === 'error' ? { kind: 'error', onRetry, message: `${t('exploreP.trace.failed', lang)}${errorText ? ` ${errorText}` : ''}` }
+      : rs === 'error' ? { kind: 'error', onRetry, error: errorText ?? undefined }
         : { kind: 'empty', message: t('exploreP.trace.empty', lang) };
   const n = traces?.length ?? 0;
   const longest = useMemo(() => (traces ?? []).reduce((m, r) => Math.max(m, r.durationMs), 0), [traces]);

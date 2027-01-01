@@ -64,9 +64,7 @@ export function ProblemLogEvidence({ service, startedAt, resolvedAt, linkWindow 
   const showRows = !!d && !q.isError && !d.degraded && rows.length > 0;
   const tableState: Omit<DataTableStateProps<LogPatternGroup>, 'dt'> =
     q.isPending ? { kind: 'loading' }
-    : q.isError ? (q.error instanceof Error && q.error.message
-      ? { kind: 'error', message: tf('plog.err', lang, { e: q.error.message }) }
-      : { kind: 'error' })
+    : q.isError ? { kind: 'error', error: q.error }
     : d?.degraded ? {
       kind: 'error',
       message: tf('plog.degraded', lang, { r: d.reason ?? 'degraded' }),

@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { HealthcheckRunbookRow, HealthcheckRunbookResult } from '@/components/coremetry/ServiceHealthcheck';
@@ -97,7 +98,7 @@ export default function RunbooksPage() {
       });
       if (created?.id) navigate(`/runbook?id=${encodeURIComponent(created.id)}`);
     } catch (e) {
-      alert(uiT('ui.m.couldNotCreateRunbook', { a: e instanceof Error ? e.message : String(e) }));
+      alert(uiT('ui.m.couldNotCreateRunbook', { a: apiErrorText(e) }));
     }
   };
 

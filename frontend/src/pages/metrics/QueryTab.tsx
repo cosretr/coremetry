@@ -6,6 +6,8 @@
 // Builder YAZDIKÇA çalışır (300 ms; Çalıştır düğmesi yok); kod kipi
 // Çalıştır'la. Model URL'de (`?mx=`), sayfa yazar; burada yerel durum yok
 // (taslak kod metni hariç).
+import { QueryErrorInline } from '@/components/QueryError';
+import { unreadParts } from '@/lib/unreadParts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link2 } from 'lucide-react';
@@ -20,7 +22,7 @@ import {
   blankMxFormula, blankMxQuery, kindOf, nextMxFormulaId, nextMxLetter, MX_MAX_QUERIES,
   type MxModel, type MxQuery, type MxSrc,
 } from '@/lib/metricsExplorer/model';
-import { planRun } from '@/lib/metricsExplorer/run';
+import { planRun, parseRunError } from '@/lib/metricsExplorer/run';
 import { unsubstitutePos } from '@/lib/metricsExplorer/compile';
 import { parseBuilderForm } from '@/lib/metricsExplorer/parse';
 import { bucketSibling, chartUnit, unitText, sourceLabel } from '@/lib/metricsExplorer/result';
@@ -182,7 +184,7 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
         : {
           loading: heat.isLoading,
           data: heat.data ? histogramResultToHeatmap(heat.data, firstQ.unit) : heat.isSuccess ? null : undefined,
-          error: heat.error ? (heat.error instanceof Error ? heat.error.message : String(heat.error)) : null,
+          error: heat.error ? parseRunError(heat.error).message : null,
           note: serverText(heat.data?.note, heat.data?.meta?.noteMsg, lang) ?? null,
         };
 
@@ -217,6 +219,7 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
   const why = asked?.sig === pointSig ? asked.spike : null;
   const service = pivotQ?.filters.find(f => f.k === 'service_name' && f.op === '=')?.v ?? '';
   const deploys = useServiceDeploys(chart.mdep ? service : '', from, to);
+  const deploysUnread = chart.mdep ? unreadParts([[t('svc.unread.deploys', lang), deploys]], lang) : null;
   const regions = useMemo(() => {
     // Sıfır genişlikli bölge çizilmez (overlays clampRegion): işaret ekranın ~2 px'i kadar.
     const width = rangeSec / 400;
@@ -331,6 +334,7 @@ export function QueryTab({ model, onModel, from, to, cluster, caps, canEdit }: Q
           deploysOff={service ? '' : t('mxChart.deploysOff', lang)} />}
         onPoint={(a, b) => setPoint({ ...pointWindow(a, b, plan.stepSec, pivotQ?.fn), sig: pointSig })}
         strip={<>
+          {deploysUnread && <QueryErrorInline {...deploysUnread} />}
           {why && pivotQ
             ? <WhyStrip query={pivotQ} spike={why} stepSec={plan.stepSec} cluster={scopeOn ? cluster : ''} scopeLabel={scopeLabel} unit={spikeUnit}
               onQuery={n => (model.mode === 'builder' ? goQuery(n.id, n) : go({ mode: 'builder', queries: [{ ...n, id: 'A' }] }))} onClose={() => setAsked(null)} />

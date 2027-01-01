@@ -8,6 +8,7 @@
 // lib/kafkaTopicMetrics.ts'te (tablo testli). Sıra: özet kartları (lag dahil),
 // üretim↔tüketim + hata grafiği, lag (grafik + partition tablosu; lag/lead
 // eşiği aşıldıysa vurgulu), "kim yazıyor / kim okuyor" tablosu.
+import { QueryError } from '@/components/QueryError';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
 import { KafkaAlertModal } from '@/pages/alerts/KafkaAlertModal';
@@ -94,7 +95,7 @@ export function KafkaTopicMetrics({ system, cluster, topic, range, win, compact 
   // v0.10.1962 — sekmeler yüklenirken / VM hatasında da durur: span sekmelerine erişim VM'e bağlı değil.
   if (pending) return <>{!compact && tabs}<Spinner label={t('kmsg.topicLoading', lang)} /></>;
   if (unreadAll) {
-    return <>{!compact && tabs}<Empty icon="⚠" title={t('kmsg.vmErrTitle', lang)}>{readErr?.message}</Empty></>;
+    return <>{!compact && tabs}<QueryError title={t('kmsg.vmErrTitle', lang)} error={readErr} data /></>;
   }
   if (none) {
     return (

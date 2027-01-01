@@ -9,6 +9,7 @@
 // (aynı vaka, aynı kategori kümesi; taslak varsa form CoSRE önerisiyle dolu,
 // "bağımsız" notu aynen). Viewer salt-okunur görür, boş durum ekibi
 // çözümden sonra doldurmaya çağırır.
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -109,7 +110,7 @@ function LabelForm({ problemId, label, suggested, categories, onDone }: {
       await qc.invalidateQueries({ queryKey: ['incident-case', 'problem', problemId] });
       onDone();
     } catch (e) {
-      toast.error(tf('rcl.toast.err', lang, { e: e instanceof Error ? e.message : String(e) }));
+      toast.error(tf('rcl.toast.err', lang, { e: apiErrorText(e) }));
     } finally {
       setBusy(false);
     }

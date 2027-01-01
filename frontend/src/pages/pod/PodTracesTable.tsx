@@ -92,7 +92,7 @@ export function PodTracesTable({ ctx }: { ctx: Omit<PodTraceCtx, 'mode'> }) {
   const showRows = !error && rows.length > 0;
   const tableState: Omit<DataTableStateProps<TraceRow>, 'dt'> =
     rows.length === 0 && loading ? { kind: 'loading' }
-    : error ? { kind: 'error', message: tf('podpage.tr.loadErr', lang, { err: String(error) }) }
+    : error ? { kind: 'error', error }
     : mode !== 'all' ? {
       kind: 'no-match',
       message: t(ctx.podExact ? 'podpage.tr.noErrPod' : 'podpage.tr.noErrSvc', lang),

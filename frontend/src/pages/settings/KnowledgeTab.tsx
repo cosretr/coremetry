@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useEffect, useRef, useState } from 'react';
 import { uiT } from '@/lib/i18n';
 import { Spinner } from '@/components/Spinner';
@@ -152,7 +153,7 @@ export function KnowledgeTab() {
       })));
       setMsg({ kind: 'ok', text: 'Kaydedildi.' });
     } catch (e) {
-      setMsg({ kind: 'err', text: e instanceof Error ? e.message : String(e) });
+      setMsg({ kind: 'err', text: apiErrorText(e) });
     } finally { setBusy(false); }
   };
 
@@ -165,7 +166,7 @@ export function KnowledgeTab() {
         : `${f.name}: ${r.chunks} parça indekslendi.` });
       load();
     } catch (e) {
-      setMsg({ kind: 'err', text: e instanceof Error ? e.message : String(e) });
+      setMsg({ kind: 'err', text: apiErrorText(e) });
     } finally { setBusy(false); if (fileRef.current) fileRef.current.value = ''; }
   };
 
@@ -183,7 +184,7 @@ export function KnowledgeTab() {
       setPasteName(''); setPasteText(''); setPasteOpen(false);
       load();
     } catch (e) {
-      setMsg({ kind: 'err', text: e instanceof Error ? e.message : String(e) });
+      setMsg({ kind: 'err', text: apiErrorText(e) });
     } finally { setBusy(false); }
   };
 
@@ -194,7 +195,7 @@ export function KnowledgeTab() {
       setMsg({ kind: 'ok', text: `Senkron: ${r.pages} sayfa · ${r.indexed} indekslendi · ${r.skipped} değişmemiş · ${r.pruned} silindi${r.errors?.length ? ` · ${r.errors.length} hata` : ''}` });
       load();
     } catch (e) {
-      setMsg({ kind: 'err', text: e instanceof Error ? e.message : String(e) });
+      setMsg({ kind: 'err', text: apiErrorText(e) });
     } finally { setBusy(false); }
   };
 
@@ -208,7 +209,7 @@ export function KnowledgeTab() {
       danger: true,
     })) return;
     try { await api.deleteRagDocument(d.docId); load(); }
-    catch (e) { setMsg({ kind: 'err', text: e instanceof Error ? e.message : String(e) }); }
+    catch (e) { setMsg({ kind: 'err', text: apiErrorText(e) }); }
   };
 
   const docCell = (d: RagDocument, col: ColumnDef<RagDocument>) => {
@@ -435,7 +436,7 @@ function KBCandidatesSection({ enabled, onCurated }: { enabled: boolean; onCurat
       setNote({ kind: 'ok', text: `KB'ye eklendi (${r.chunks} parça).` });
       onCurated(); // doküman kataloğu yukarıda — yeni curated satırı görünsün
     } catch (e) {
-      setNote({ kind: 'err', text: e instanceof Error ? e.message : String(e) });
+      setNote({ kind: 'err', text: apiErrorText(e) });
     } finally { setBusy(''); }
   };
 

@@ -8,6 +8,7 @@
 // CoSRE yüzeyi sabit Türkçe (tCosre emsali). Görünüş CosreRuleConfirm ile
 // aynı (cosre-rule-card sınıfları; yeni CSS yok). Viewer kartı görür, düğme
 // gerekçesiyle kapalı. Tembel yüklenir (ChatBubble / CosreCorrectButton).
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useId, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/shadcn/button';
@@ -36,7 +37,7 @@ function useSaveCorrection(exchangeId?: string) {
       await qc.invalidateQueries({ queryKey: COSRE_MEMORY_KEY });
     } catch (e) {
       setState('idle');
-      toast.error(`Not kaydedilemedi: ${e instanceof Error ? e.message : String(e)}`);
+      toast.error(`Not kaydedilemedi: ${apiErrorText(e)}`);
     }
   };
   return { state, save };

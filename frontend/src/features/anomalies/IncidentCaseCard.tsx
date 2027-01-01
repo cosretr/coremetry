@@ -10,6 +10,7 @@
 // öneriyle dolu ama düzeltmek kabul etmek kadar kolay: "Öneriyi temizle"
 // tek tık, canlı not onayın manşet "bağımsız" ölçüye sayılıp sayılmadığını
 // söyler (chstore.SameCause aynası). Hiçbir şey otomatik onaylanmaz.
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -104,7 +105,7 @@ export function ConfirmForm({ c, categories, onConfirmed }: {
       await qc.invalidateQueries({ queryKey: ['incident-case', c.source, c.sourceId] });
       onConfirmed?.(out?.case ?? c);
     } catch (e) {
-      toast.error(tf('case.toast.err', lang, { e: e instanceof Error ? e.message : String(e) }));
+      toast.error(tf('case.toast.err', lang, { e: apiErrorText(e) }));
     } finally {
       setBusy(false);
     }

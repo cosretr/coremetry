@@ -7,6 +7,7 @@
 // kurulumu ENGELLEMEZ — operatör hangi panelin boş kalacağını bilerek alır.
 // Yalnız editor+ çizer (kurulum yazma eylemi); liste açılınca bir kez
 // okunur, polling yok (sunucu 5 dk önbellek).
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -51,7 +52,7 @@ export function TemplateGallery() {
       toast.success(tf('ui.g.wasCreatedFromTheTemplate', lang, { a: d.name }));
       navigate(`/dashboard?id=${encodeURIComponent(d.id)}`);
     } catch (e) {
-      toast.error(tf('ui.g.couldNotCreateFromThe', lang, { e: e instanceof Error ? e.message : String(e) }));
+      toast.error(tf('ui.g.couldNotCreateFromThe', lang, { e: apiErrorText(e) }));
     } finally {
       setBusy(null);
     }

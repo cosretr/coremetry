@@ -1,6 +1,8 @@
+import { readErrorMessage } from '@/lib/readError';
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCatalogs, uiT } from '@/lib/i18n';
+import { useCatalogs, uiT, currentLang } from '@/lib/i18n';
 import { Spinner } from '@/components/Spinner';
 import { CheckboxField, TextareaField } from '@/components/coremetry/Field';
 import { Button } from '@/components/shadcn/button';
@@ -233,7 +235,7 @@ function BannedPhrasesEditor({ saved, canEdit }: { saved: string[]; canEdit: boo
     mutationFn: (p: string[]) => api.putCosreConversationBannedPhrases(p),
     onSuccess: (d: CosreConversationSettings) => { qc.setQueryData(KEY, d); setDraft(null); },
   });
-  const saveErr = m.error instanceof Error && m.error.message ? `Kaydedilemedi: ${m.error.message}` : m.isError ? 'Kaydedilemedi' : undefined;
+  const saveErr = m.error instanceof Error && m.error.message ? `Kaydedilemedi: ${apiErrorText(m.error)}` : m.isError ? 'Kaydedilemedi' : undefined;
   return (
     <div className="flex w-full max-w-[520px] flex-col gap-1" data-testid="cosre-banned-phrases">
       <TextareaField
@@ -293,7 +295,7 @@ function ExternalReadOnlyEditor({ saved, canEdit }: { saved: string[]; canEdit: 
     mutationFn: (l: string[]) => api.putCosreConversationExternalReadOnlyTools(l),
     onSuccess: (d: CosreConversationSettings) => { qc.setQueryData(KEY, d); setDraft(null); },
   });
-  const saveErr = m.error instanceof Error && m.error.message ? `Kaydedilemedi: ${m.error.message}` : m.isError ? 'Kaydedilemedi' : undefined;
+  const saveErr = m.error instanceof Error && m.error.message ? `Kaydedilemedi: ${apiErrorText(m.error)}` : m.isError ? 'Kaydedilemedi' : undefined;
   return (
     <div className="flex w-full max-w-[520px] flex-col gap-1" data-testid="cosre-external-readonly">
       <TextareaField
@@ -369,7 +371,7 @@ export function CosreConversationLine() {
   if (q.isError) {
     return (
       <div className="mb-2" data-testid="cosre-conversation-line">
-        <span className="field-hint" title={q.error instanceof Error ? q.error.message : ''}>Konuşma durumu: ayar okunamadı</span>
+        <span className="field-hint" title={readErrorMessage(q.error, currentLang(), true, true)}>Konuşma durumu: ayar okunamadı</span>
       </div>
     );
   }
@@ -496,7 +498,7 @@ export function CosreConversationLine() {
         {(m.isPending || sm.isPending || im.isPending || em.isPending || lm.isPending || tm.isPending || fm.isPending || dm.isPending || wm.isPending || om.isPending) && <Spinner label="Kaydediliyor…" />}
         {(m.isError || sm.isError || im.isError || em.isError || lm.isError || tm.isError || fm.isError || dm.isError || wm.isError || om.isError) && (
           <span role="alert" className="text-[length:var(--fs-sm)] text-(--err)">
-            Kaydedilemedi{saveErr instanceof Error && saveErr.message ? `: ${saveErr.message}` : ''}
+            Kaydedilemedi{saveErr instanceof Error && saveErr.message ? `: ${apiErrorText(saveErr)}` : ''}
           </span>
         )}
       </div>

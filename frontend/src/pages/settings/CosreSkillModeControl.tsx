@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SegmentedControl } from '@/components/coremetry/SegmentedControl';
 import { api } from '@/lib/api';
@@ -49,7 +50,7 @@ export function CosreSkillModeControl({ canEdit }: { canEdit: boolean }) {
       <span className="field-hint">{SKILL_MODE_HINT}</span>
       {m.isError && (
         <span role="alert" className="text-[length:var(--fs-sm)] text-(--err)">
-          {SAVE_ERR}{m.error instanceof Error && m.error.message ? `: ${m.error.message}` : ''}
+          {SAVE_ERR}{m.error instanceof Error && m.error.message ? `: ${apiErrorText(m.error)}` : ''}
         </span>
       )}
     </div>

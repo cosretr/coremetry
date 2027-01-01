@@ -14,6 +14,9 @@ import { timeRangeToNs } from '@/lib/utils';
 import { t, currentLang } from '@/lib/i18n';
 import { externalHostHref } from '@/pages/external/externalHostHref';
 
+/** `failed`: arama düştü; boş `rows` "kayıt yok" demek değil. */
+interface PaletteRead { rows: PaletteResult[]; failed: boolean }
+
 export const PALETTE_ENDPOINT_LIMIT = 6;
 export const PALETTE_ORACLE_LIMIT = 6;
 
@@ -23,12 +26,14 @@ export function paletteOracleQuery(query: string): string | null {
   return !q || TRACE_ID_RE.test(q) ? null : q;
 }
 
-export function usePaletteEndpoints(query: string, open: boolean, locationSearch: string): PaletteResult[] {
+export function usePaletteEndpoints(query: string, open: boolean, locationSearch: string): PaletteRead {
   const [endpoints, setEndpoints] = useState<PaletteResult[]>([]);
+  const [failed, setFailed] = useState(false);
   // Endpoint search — server-debounced operation lookup WITHOUT eager-loading
   // the operation catalogue (10k+ ops; picker = server-side search constraint).
   useEffect(() => {
     const q = paletteServiceQuery(query);
+    setFailed(false);
     if (!open || !q) { setEndpoints([]); return; }
     let cancelled = false;
     const t = window.setTimeout(() => {
@@ -44,30 +49,32 @@ export function usePaletteEndpoints(query: string, open: boolean, locationSearch
             to: operationTracesHref({ window: currentRange(locationSearch), operation: name }),
           })));
         })
-        .catch(() => { if (!cancelled) setEndpoints([]); });
+        .catch(() => { if (!cancelled) { setEndpoints([]); setFailed(true); } });
     }, PALETTE_DEBOUNCE_MS);
     return () => { cancelled = true; clearTimeout(t); };
   }, [query, open, locationSearch]);
-  return endpoints;
+  return { rows: endpoints, failed };
 }
 
-export function usePaletteOracleOps(query: string, open: boolean, locationSearch: string): PaletteResult[] {
+export function usePaletteOracleOps(query: string, open: boolean, locationSearch: string): PaletteRead {
   const [oracleOps, setOracleOps] = useState<PaletteResult[]>([]);
+  const [failed, setFailed] = useState(false);
   // v0.10.1002 — Oracle operasyon adı araması: "TRANSFER_SERVICE" yazan
   // operatör o operasyonun trace'lerine gider. Etkin Oracle kaynağı yoksa
   // sunucu CH'ye gitmeden boş döner.
   useEffect(() => {
     const q = paletteOracleQuery(query);
+    setFailed(false);
     if (!open || !q) { setOracleOps([]); return; }
     let cancelled = false;
     const t = window.setTimeout(() => {
       api.oracleOperations(q, PALETTE_ORACLE_LIMIT)
         .then(r => { if (!cancelled) setOracleOps(oraclePaletteResults(r, currentRange(locationSearch))); })
-        .catch(() => { if (!cancelled) setOracleOps([]); });
+        .catch(() => { if (!cancelled) { setOracleOps([]); setFailed(true); } });
     }, PALETTE_DEBOUNCE_MS);
     return () => { cancelled = true; clearTimeout(t); };
   }, [query, open, locationSearch]);
-  return oracleOps;
+  return { rows: oracleOps, failed };
 }
 
 export const PALETTE_EXTERNAL_LIMIT = 5;
@@ -85,10 +92,12 @@ export function paletteExternalQuery(query: string): string | null {
  * kümesini tarar; endpoint aramasından bir harf daha seçici), 200 ms
  * debounce + bayat yanıt bekçisi; en çok 5 satır.
  */
-export function usePaletteExternalHosts(query: string, open: boolean, locationSearch: string): PaletteResult[] {
+export function usePaletteExternalHosts(query: string, open: boolean, locationSearch: string): PaletteRead {
   const [hosts, setHosts] = useState<PaletteResult[]>([]);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     const q = paletteExternalQuery(query);
+    setFailed(false);
     if (!open || !q) { setHosts([]); return; }
     let cancelled = false;
     const tm = window.setTimeout(() => {
@@ -106,9 +115,9 @@ export function usePaletteExternalHosts(query: string, open: boolean, locationSe
             to: externalHostHref(h.host),
           })));
         })
-        .catch(() => { if (!cancelled) setHosts([]); });
+        .catch(() => { if (!cancelled) { setHosts([]); setFailed(true); } });
     }, PALETTE_DEBOUNCE_MS);
     return () => { cancelled = true; clearTimeout(tm); };
   }, [query, open, locationSearch]);
-  return hosts;
+  return { rows: hosts, failed };
 }

@@ -1,12 +1,13 @@
 // StatementPicker.tsx — v0.10.331: /alerts "DB statement" hedefi — SQL arayıp
 // seç. Sunucu tarafı arama (debounce 300 ms, ≥3 karakter, son 24 saat);
 // katalog getirilmez (picker kuralı). Seçim RuleTarget olarak çağırana.
+import { readErrorMessage } from '@/lib/readError';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import type { RuleTarget, StatementSearchRow } from '@/lib/types';
 import { Button, OptionRow } from '@/components/ui';
 import { Spinner } from '@/components/Spinner';
-import { t, tf, useLang, uiT } from '@/lib/i18n';
+import { t, tf, useLang, uiT, currentLang } from '@/lib/i18n';
 import { fmtInt } from '@/lib/format/number';
 
 export function statementTargetOf(row: StatementSearchRow): RuleTarget {
@@ -30,7 +31,7 @@ export function StatementPicker({ value, onChange, service = '' }: { value?: Rul
       setBusy(true); setErr(null);
       api.searchStatements(term, 20, ctl.signal, service)
         .then(r => setRows(r.rows))
-        .catch(e => { if (!ctl.signal.aborted) setErr(e instanceof Error ? e.message : uiT('ui.m.searchFailed')); })
+        .catch(e => { if (!ctl.signal.aborted) setErr(readErrorMessage(e, currentLang(), true)); })
         .finally(() => setBusy(false));
     }, 300);
     return () => { clearTimeout(t); ctl.abort(); };

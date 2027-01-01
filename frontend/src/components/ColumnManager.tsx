@@ -35,6 +35,7 @@ export function ColumnManager({ cols, onAdd, inline = false }: {
 
   const [range] = useUrlRange();
   useEffect(() => {
+    if (!open && failed) { setKeys(null); setFailed(false); } // yeniden açılınca tekrar okunur
     if (!open || keys !== null) return;
     // v0.9.953 (F3/Ö14c) — kolon keşfi de sayfanın penceresinden
     // (basamaklı). Operatör 7 günlük bir pencerede bir attribute'u
@@ -145,9 +146,8 @@ export function ColumnManager({ cols, onAdd, inline = false }: {
                 {/* Vaat, tetikleyiciyle AYNI koşula bağlı: Enter'ın
                     çalışmayacağı bir durumda "Press Enter" yazmıyoruz
                     (geçersiz karakterli anahtar, ör. boşluk içeren). */}
-                {!query.trim()
-                  ? failed ? uiT('unread.suggest')
-                  : uiT('ui.m.noMoreAttributeKeysToAdd')
+                {failed ? uiT('unread.suggest') : !query.trim()
+                  ? uiT('ui.m.noMoreAttributeKeysToAdd')
                   : canAddCustom
                     ? uiT('ui.m.noKeysMatchPressEnterTo', { a: query })
                     : uiT('ui.m.noKeysMatchACustomColumn', { a: query })}

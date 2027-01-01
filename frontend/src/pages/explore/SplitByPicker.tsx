@@ -1,3 +1,4 @@
+import { isUnread } from '@/lib/unreadParts';
 import { useMemo, useState } from 'react';
 import { attrKeyWindowParams } from '@/lib/attrKeyWindow';
 import { useUrlRange } from '@/lib/useUrlRange';
@@ -21,7 +22,7 @@ import { SUGGESTED_GROUPBY } from './presets';
 // useSplitKeyOptions — bölme anahtarı önerileri (sunucudan, 200 anahtar tavanı).
 // Boyutlar görünümünün çubuğu da (DimensionBar) aynı listeyi okur. Servis
 // belliyse yalnız o servisin anahtarları; servis adı yazılırken istek atılmaz.
-export function useSplitKeyOptions(value: string[], metric?: string, service?: string): string[] {
+export function useSplitKeyOptions(value: string[], metric?: string, service?: string): { options: string[]; failed: boolean } {
   const metricMode = !!metric?.trim();
   // v0.9.953 (F3/Ö14c) — keşif penceresi sayfanın aralığından, BASAMAKLI.
   // Basamak hem sunucu cache anahtarına hem react-query anahtarına aynen
@@ -52,7 +53,7 @@ export function useSplitKeyOptions(value: string[], metric?: string, service?: s
     enabled: metricMode,
   });
 
-  return useMemo(() => {
+  const options = useMemo(() => {
     const seen = new Set(value);
     const out: string[] = [];
     if (metricMode) {
@@ -73,6 +74,7 @@ export function useSplitKeyOptions(value: string[], metric?: string, service?: s
     }
     return out;
   }, [keysQ.data, metricKeysQ.data, metricMode, value]);
+  return { options, failed: isUnread(metricMode ? metricKeysQ : keysQ) };
 }
 
 export function SplitByPicker({ value, onChange, metric, service }: {
@@ -94,7 +96,7 @@ export function SplitByPicker({ value, onChange, metric, service }: {
   // Sınır yalnız EKLEMEYİ kapatır; 3'ten çok boyutlu eski sorgu olduğu gibi durur.
   const full = !metricMode && value.length >= MAX_SPLIT_KEYS;
 
-  const options = useSplitKeyOptions(value, metric, service);
+  const { options, failed } = useSplitKeyOptions(value, metric, service);
 
   const add = (k: string) => {
     const t = k.trim();
@@ -117,7 +119,7 @@ export function SplitByPicker({ value, onChange, metric, service }: {
         ? <span style={{ color: 'var(--text3)', fontSize: 12 }}>{tn('exploreP.cfg.splitMax').replace('{n}', String(MAX_SPLIT_KEYS))}</span>
         : (
           <Combobox value={draft} onChange={setDraft}
-            options={options}
+            options={options} status={failed ? 'error' : undefined}
             placeholder={tn('exploreP.cfg.splitAdd')} width={140}
             onEnter={() => add(draft)} />
         )}

@@ -16,11 +16,11 @@
 // ("gRPC" rozeti; sütunlar Service / Method; hata = sunucu-hatası kodları).
 // İkisi de varsa iki BÖLÜM: önce HTTP, altta gRPC — asla toplanmaz; gRPC
 // bölümünün süzgeçleri ?groute/?gmethod. Downstream (http_client_*) yalnız HTTP.
-import { useMemo, useState, type ReactNode } from 'react';
+import { readErrorMessage } from '@/lib/readError';
+import { useMemo, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { Badge, Card, MethodBadge, PanelTitle, SelectField } from '@/components/ui';
 import { SectionHead } from '@/components/coremetry/SectionHead';
-import { TableViewBar } from '@/components/coremetry/TableViewBar';
 import { InfraRoutesToggle } from '@/components/coremetry/InfraRoutesToggle';
 import { useShowInfraRoutes, withInfraExclude } from '@/lib/infraRoutes';
 import { HttpStat, HttpGauge, HttpChartPanel, HttpDonutPanel, NoSeries, HttpEnvScopeBand } from './httpMetricsViz';
@@ -42,7 +42,6 @@ import {
 import type { TimeRange, SpanMetricSeries } from '@/lib/types';
 import { useThemeTick } from '@/lib/useThemeTick';
 import { useMetricsExpand } from '@/components/chart/useMetricsExpand'; // v0.10.2489 — tek açılış deseni
-import { foldHttpRows } from './httpTableFold';
 import { httpPanelLinks } from '@/lib/httpMetricsLinks';
 import { t, tf, useLang, type Lang, uiT } from '@/lib/i18n'; // v0.10.2305 — sekme metinleri arayüz dilinde (TR aynı)
 
@@ -195,7 +194,6 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
     dtTotal: data.dtTotal, dtRps: data.dtRps, dtAvg: data.dtAvg, dtP95: data.dtP95, dtP99: data.dtP99, dtErr5: data.dtErr5, dtErr4: data.dtErr4,
   }, ['server_address', 'http_request_method']), [data.dtTotal, data.dtRps, data.dtAvg, data.dtP95, data.dtP99, data.dtErr5, data.dtErr4]);
   const xRange = useMemo(() => ({ from: win.from / 1e9, to: win.to / 1e9 }), [win]);
-  const [allRows, setAllRows] = useState({ t: false, dt: false }); // "N daha, hepsi normal": oturumluk
   const inDt = useDataTable<Row>({ storageKey: grpc ? 'svc-grpc-methods' : 'svc-http-endpoints', columns: IN_COLS, rows: inRows, initialSort: { id: 'tTotal', dir: 'desc' } });
   const outDt = useDataTable<Row>({ storageKey: 'svc-http-downstream', columns: outCols, rows: outRows, initialSort: { id: 'dtTotal', dir: 'desc' } });
 
@@ -208,7 +206,7 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
       <>
         {header}
         <Empty icon="!" title={tf('hm.famErr', lang, { f: family.label })}>
-          {tf('hm.famErr.tab', lang, { e: optsErr.message, m: `${family.names.count.replace(/_count$/, '_*')}${grpc ? '' : ' / http_client_request_duration_seconds_*'}` })}
+          {tf('hm.famErr.tab', lang, { e: readErrorMessage(optsErr, lang, false, true), m: `${family.names.count.replace(/_count$/, '_*')}${grpc ? '' : ' / http_client_request_duration_seconds_*'}` })}
         </Empty>
       </>
     );
@@ -259,9 +257,7 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
       </Card>
     );
   };
-  const table = (dt: typeof inDt, prefix: 't' | 'dt', keys: string[], loadingId: string) => {
-    const short = foldHttpRows(dt.sortedRows, prefix);
-    return (<>
+  const table = (dt: typeof inDt, prefix: string, keys: string[], loadingId: string) => (
     <div className="table-wrap">
       <table {...dt.tableProps}>
         <DataTableColgroup dt={dt} />
@@ -269,7 +265,7 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
         <tbody>
           {dt.sortedRows.length === 0
             ? <DataTableState dt={dt} {...(pending(loadingId) ? { kind: 'loading' as const } : res.error(loadingId) ? { kind: 'error' as const, error: res.error(loadingId), onRetry: res.retry } : { kind: 'empty' as const, message: t('hm.noData', lang) })} />
-            : (allRows[prefix] ? dt.sortedRows : short).map(r => (
+            : dt.sortedRows.map(r => (
               <tr key={keys.map(k => r[k]).join('|')}>
                 {/* v0.10.1425 — method hücresi atomdan (renk method'a göre); boş → soluk "—". gRPC: rpc_service düz mono (HTTP fiili değil). */}
                 {keys.map(k => <DataTableCell key={k} dt={dt} col={k} row={r} value={String(r[k] ?? '')}>
@@ -291,10 +287,7 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
         </tbody>
       </table>
     </div>
-    <TableViewBar foldable={dt.sortedRows.length - short.length} expanded={allRows[prefix]}
-      onExpandedChange={v => setAllRows(p => ({ ...p, [prefix]: v }))} lang={lang} />
-    </>);
-  };
+  );
   // v0.10.1258 — onSelect: dilim/lejant tıkı (route pastası route süzgecini uygular).
   const donut = (title: string, rows: BarRow[], id: string, colorOf?: (l: string) => string | undefined, onSelect?: (label: string) => void) => (
     <HttpDonutPanel title={title} rows={rows} loading={pending(id)} failed={!!res.error(id)} fmt={v => compact(v)} colorOf={colorOf} onSelect={onSelect} />

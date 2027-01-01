@@ -79,8 +79,8 @@ describe('MLSourceChart — canlı grafik başarısızlık nedeni (v0.10.2480)',
   it('istek hatası kendi metniyle', async () => {
     m.fail = '502 Bad Gateway';
     const out = await render();
-    expect(out.gap).toContain('the chart request failed (502 Bad Gateway)');
-    expect(out.got.at(-1)?.reason).toContain('502 Bad Gateway');
+    expect(out.gap).toContain('the chart request failed (The data could not be read.');
+    expect(out.got.at(-1)?.reason).toContain('The data could not be read.');
   });
 
   it('istek olayın ailesi + etiketleriyle gider', async () => {

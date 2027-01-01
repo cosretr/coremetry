@@ -1,3 +1,6 @@
+import { t, tf, useLang } from '@/lib/i18n';
+import { QueryErrorInline } from '@/components/QueryError';
+import { isUnread } from '@/lib/unreadParts';
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/shadcn/button';
@@ -83,6 +86,7 @@ export function AddServerDialog({ onClose, onOpenSetup, onOpenAgent }: Props) {
 
 function PackageForm({ d, onClose, onReady }: { d: OpampInstall; onClose: () => void; onReady: (p: Ready) => void }) {
   const envs = useQuery({ queryKey: ['environments', ''], queryFn: () => api.environments(''), staleTime: 120_000, refetchOnWindowFocus: false, retry: false });
+  const lang = useLang();
   const download = useDownloadOpampPackage();
   const [pick, setPick] = useState('');
   const [typed, setTyped] = useState('');
@@ -115,6 +119,7 @@ function PackageForm({ d, onClose, onReady }: { d: OpampInstall; onClose: () => 
         <Field label={pick === OTHER ? 'Ortamın adı' : 'Ortam'} value={typed} maxLength={63} disabled={download.isPending} onChange={e => setTyped(e.target.value)}
           hint="Bu sunucudaki servislerin kullandığı ortam adı, ör. prep." error={envBad ? 'Harf, rakam, nokta, alt çizgi ve tire kullanın.' : undefined} />
       )}
+      {isUnread(envs) && <QueryErrorInline text={tf('readErr.short', lang, { name: t('unread.envList', lang) })} onRetry={() => { void envs.refetch(); }} />}
       <Field label="Grup" value={fleet} maxLength={63} disabled={download.isPending} onChange={e => setFleet(e.target.value)}
         hint="İsteğe bağlı. Aynı gruptaki sunuculara birlikte ayar yayınlayabilirsiniz."
         error={fleetBad ? 'Yalnız küçük harf, rakam ve tire kullanın.' : undefined} />

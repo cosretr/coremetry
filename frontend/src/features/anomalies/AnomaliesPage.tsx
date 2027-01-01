@@ -1,10 +1,12 @@
+import { apiErrorText } from '@/lib/apiErrorText';
+import { isUnread } from '@/lib/unreadParts';
 import { useUrlParams, strParam, csvParam, intParam } from '@/lib/urlParams';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTablePrefs } from '@/lib/queries/prefs';
 import { isDefaultExcOrder, parseStoredExcOrder, resolveExcOrder } from './exceptionColumns';
 import { ColumnFilterShell } from '@/pages/traces/ColumnFilter';
 import { usePickerSearch } from '@/components/usePickerSearch';
-import { useT, useLang, t as tl, tf, type Lang, uiT, stateText } from '@/lib/i18n'; // v0.10.2287 — exception bulunamadı metni arayüz dilinde; v0.10.2289 — liste de
+import { useT, useLang, t as tl, tf, type Lang, uiT, stateText, currentLang } from '@/lib/i18n'; // v0.10.2287 — exception bulunamadı metni arayüz dilinde; v0.10.2289 — liste de
 import { uiRich } from '@/lib/i18nRich';
 import { TabStrip } from '@/components/ui/TabStrip'; // v0.10.456 (D5)
 import { rowActivation } from '@/lib/a11y'; // v0.10.451 (dış denetim D3 kalan)
@@ -483,9 +485,10 @@ export default function ProblemsPage() {
   }, [tab, service, ownerTeam, sreTeam, env, page, sortSig, committedSearch, minOcc, floorDefault, oracleFacet, focus]); // v0.10.949 — ?minOcc=5 ↔ param yok aynı minOcc, farklı kip; v0.10.1092 — Oracle çipi
 
 
+  const [usersFailed, setUsersFailed] = useState(false);
   useEffect(() => {
     if (!isAdmin) return;
-    api.listUsers().then(u => setUsers(u ?? [])).catch(() => {});
+    api.listUsers().then(u => setUsers(u ?? [])).catch(() => setUsersFailed(true));
   }, [isAdmin]);
 
   // Team dropdown options come from the service catalog (not the loaded
@@ -494,6 +497,7 @@ export default function ProblemsPage() {
   const catalogQ = useServicesMetadata();
   // v0.8.330 — case-insensitive dedup: mixed-casing team attrs
   // ("orionSY"/"Orionsy") listed the same team twice.
+  const teamsFailed = isUnread(catalogQ);
   const ownerTeamOptions = useMemo(
     () => teamOptionsCI(Object.values(catalogQ.data ?? {}).map(m => m.ownerTeam)),
     [catalogQ.data]);
@@ -574,7 +578,7 @@ export default function ProblemsPage() {
     data === undefined ? { kind: 'loading' }
     : data === null ? {
       kind: 'error', onRetry: refreshExceptionGroups,
-      ...(loadErr ? { message: tf('excl.err', lang, { e: loadErr }) } : {}),
+      error: loadErr,
     }
     : excFiltered ? { kind: 'no-match', message: tf('excl.noMatch', lang, { tab }) }
     : { kind: 'empty', message: focus ? tl('excl.focus.empty', lang) : excEmptyMessage(tab, lang) };
@@ -589,7 +593,7 @@ export default function ProblemsPage() {
     try {
       await api.assignExceptionGroup(g.fingerprint, userId);
       refreshExceptionGroups();
-    } catch (err) { alert(humanize(err)); }
+    } catch (err) { alert(apiErrorText(err)); }
   };
   const toggleExpand = (fp: string) => {
     const next = ux.exception.includes(fp) ? ux.exception.filter(x => x !== fp) : [...ux.exception, fp];
@@ -676,11 +680,13 @@ export default function ProblemsPage() {
           <select value={ownerTeam} onChange={e => setTeam('owner', e.target.value)}
             aria-label={uiT('ui.m.filterByOwnerTeam')} style={{ minWidth: 130 }}>
             <option value="">{uiT('ui.m.allOwnerTeams')}</option>
+            {teamsFailed && <option disabled>{uiT('readErr.short', { name: uiT('pd.unread.teams') })}</option>}
             {ownerTeamOptions.map(t => <option key={t} value={t}>{t}</option>)}
           </select>
           <select value={sreTeam} onChange={e => setTeam('sre', e.target.value)}
             aria-label={uiT('ui.m.filterBySreTeam')} style={{ minWidth: 130 }}>
             <option value="">{uiT('ui.m.allSreTeams')}</option>
+            {teamsFailed && <option disabled>{uiT('readErr.short', { name: uiT('pd.unread.teams') })}</option>}
             {sreTeamOptions.map(t => <option key={t} value={t}>{t}</option>)}
           </select>
           {/* v0.10.1092 — Oracle hata tablosu grupları: varsayılan DAHİL; tek tıkla
@@ -866,6 +872,7 @@ export default function ProblemsPage() {
                       <select value={g.assignee} onChange={e => setAssignee(g, e.target.value)}
                         style={{ fontSize: 11, maxWidth: '100%' }}>
                         <option value="">{uiT('ui.m.unassigned')}</option>
+                        {usersFailed && <option disabled>{uiT('readErr.short', { name: uiT('unread.userList') })}</option>}
                         {users.map(u => (
                           <option key={u.id} value={u.id}>{u.email}</option>
                         ))}
@@ -991,7 +998,7 @@ function SamplesPanel({ fingerprint, occurrences }: { fingerprint: string; occur
   // v0.9.858 (UX denetimi K6) — hata "No sample occurrences found." olarak
   // sunuluyordu: taranmış-ama-boş ile sorgu-düştü ayırt edilemiyordu.
   if (samples === null) {
-    return <QueryErrorInline text={err ? uiT('ui.m.samplesCouldNotBeLoaded', { a: err }) : uiT('ui.m.samplesCouldNotBeLoaded2')}
+    return <QueryErrorInline text={err ? uiT('ui.m.samplesCouldNotBeLoaded', { a: readErrorMessage(err, currentLang(), true) }) : uiT('ui.m.samplesCouldNotBeLoaded2')}
       onRetry={() => setRetry(n => n + 1)} />;
   }
   // v0.9.867 — `!samples ||` buradan SİLİNDİ: null dalı yukarıda kendi
@@ -1121,15 +1128,5 @@ function StateBadge({ s }: { s: ExceptionGroupState }) {
   // triaged this; <1h = this did not exist an hour ago.
   const label = stateText(s, true);
   return <TriageStatusBadge s={s} label={label} title={s === 'new' ? uiT('ui.m.untriagedNobodyHasAcknowledgedResolvedOr') : undefined} />;
-}
-
-function humanize(err: unknown): string {
-  const msg = err instanceof Error ? err.message : String(err);
-  const body = msg.replace(/^HTTP \d+:\s*/, '');
-  try {
-    const j = JSON.parse(body);
-    if (j && typeof j.error === 'string') return j.error;
-  } catch {}
-  return body || msg;
 }
 

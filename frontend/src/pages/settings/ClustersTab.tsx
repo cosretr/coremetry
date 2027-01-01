@@ -1,3 +1,4 @@
+import { isUnread } from '@/lib/unreadParts';
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -372,7 +373,7 @@ export function ClustersTab() {
                     </div>
                     <DescribedBy id={hubNoteId}>
                       <Combobox value={r.name} onChange={v => patch(i, { name: v })}
-                        options={observedNames} placeholder="prod-ist" width="100%" />
+                        options={observedNames} status={isUnread(observedQ) ? 'error' : undefined} placeholder="prod-ist" width="100%" />
                     </DescribedBy>
                   </label>
                   <CheckboxField label="Enabled" checked={r.enabled} aria-describedby={hubNoteId}

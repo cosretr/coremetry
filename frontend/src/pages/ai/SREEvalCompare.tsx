@@ -8,6 +8,7 @@
 //     (tekrar LLM'siz); uyum (top-1 türü / sonuç aynı mı).
 //   - Vaka çifti tablosu (useDataTable, ≤50 satır); satır problemi açar.
 // Hesap Go'da (sre.CompareEvalRuns); burada yalnız biçim. Kendi yoklaması yok.
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useMemo } from 'react';
 import { fmtNum } from '@/lib/utils';
 import { Link } from 'react-router';
@@ -107,7 +108,7 @@ export function SREEvalCompare({ base, cand }: { base: string; cand: string }) {
         <h3>{t('ui.ai.c.title', lang)}</h3>
         <span className="ov-sub">{compareNote(c, lang)}</span>
       </div>
-      {q.isError && <p className="field-error" role="alert">{q.error instanceof Error ? q.error.message.replace(/^HTTP \d+: /, '') : t('ui.ai.c.fail', lang)}</p>}
+      {q.isError && <p className="field-error" role="alert">{apiErrorText(q.error, t('ui.ai.c.fail', lang))}</p>}
       {c && (
         <>
           <BlockTiles title={t(c.independentKnown ? 'ui.ai.c.indep' : 'ui.ai.c.indepUnknown', lang)} b={c.independent}

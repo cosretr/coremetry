@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState, type FormEvent } from 'react';
 import { uiT } from '@/lib/i18n';
 import { Spinner } from '@/components/Spinner';
@@ -143,7 +144,7 @@ export function ElasticTab() {
     } catch (err) {
       // The server rejects an unconnectable config with the REAL ES
       // error (apply-first) — surface it verbatim.
-      setMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Save failed' });
+      setMsg({ kind: 'err', text: apiErrorText(err, 'Save failed') });
     } finally {
       setBusy(false);
     }

@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { TabStrip as UiTabStrip } from '@/components/ui/TabStrip'; // v0.10.456 (D5) — sayfanın yerel TabStrip sarmalayıcısıyla ad çakışmasın
 import { useNavigate, useSearchParams } from 'react-router';
@@ -132,7 +133,7 @@ function Inner() {
       danger: true,
     })) return;
     try { await deleteRb.mutateAsync(id); navigate('/runbooks'); }
-    catch (e) { setErr(tf('runbookP.err.delete', lang, { msg: e instanceof Error ? e.message : String(e) })); }
+    catch (e) { setErr(tf('runbookP.err.delete', lang, { msg: apiErrorText(e) })); }
   };
   const run = async () => {
     setErr(null);
@@ -140,7 +141,7 @@ function Inner() {
       if (dirty) await save(); // the run snapshots the latest steps, so persist first
       const ex = await executeRb.mutateAsync({ id, problemId: problemId || undefined });
       if (ex?.id) navigate(`/runbook-exec?id=${encodeURIComponent(ex.id)}`);
-    } catch (e) { setErr(tf('runbookP.err.run', lang, { msg: e instanceof Error ? e.message : String(e) })); }
+    } catch (e) { setErr(tf('runbookP.err.run', lang, { msg: apiErrorText(e) })); }
   };
 
   const addStep = (kind: RunbookStepKind) => {
@@ -200,7 +201,7 @@ function Inner() {
                 }
                 secondary={
                   <Button variant={emphasis.save} size="sm" disabled={!dirty} loading={updateRb.isPending}
-                    onClick={() => { setErr(null); save().catch(e => setErr(tf('runbookP.err.save', lang, { msg: e instanceof Error ? e.message : String(e) }))); }}>
+                    onClick={() => { setErr(null); save().catch(e => setErr(tf('runbookP.err.save', lang, { msg: apiErrorText(e) }))); }}>
                     {tn('runbookP.save')}
                   </Button>
                 }
@@ -262,7 +263,7 @@ function ExecutionsTab({ runbookId }: { runbookId: string }) {
       setSugg({ execId: e.id, busy: false, text: r.explanation, err: null });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      setSugg({ execId: e.id, busy: false, text: '', err: aiErrorHint(msg) ?? msg });
+      setSugg({ execId: e.id, busy: false, text: '', err: aiErrorHint(msg) ?? apiErrorText(err) });
     }
   };
   // v0.9.865 (tutarlılık denetimi MT1) — `?? []` okuma hatasını "No runs yet"e

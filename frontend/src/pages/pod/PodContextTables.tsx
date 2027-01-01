@@ -7,6 +7,7 @@
 // <table> meşru; kardeşler useDataTable.
 // v0.10.943 (tablo standardı dilim 3, T1) — etiketler bir öznitelik paneli →
 // KeyValue; ömür tarihçesi statik tablo kalır (gerekçe tablonun içinde).
+import { readErrorRaw } from '@/lib/readError';
 import { useMemo, useState } from 'react';
 import { Badge, Button } from '@/components/ui';
 import { KeyValue } from '@/components/coremetry/KeyValue';
@@ -55,7 +56,7 @@ export function PodContainersTable({ ctr, pending, containerRecs, error, usage }
   // satır ekrandayken (tazeleme hatası, önbellekteki son liste) — hata iki kez
   // basılmaz, eski satırlar sessizce "güncel" okunmaz.
   const failed = !!ctr?.error || !!error;
-  const failText = ctr?.error ?? (error instanceof Error ? error.message : error ? String(error) : '');
+  const failText = ctr?.error ?? (error ? readErrorRaw(error) : '');
   const onlyUsage = (usage ?? []).filter(u => !rows.some(c => c.name === u.name));
   const showRows = !pending && (rows.length > 0 || onlyUsage.length > 0);
   const usageCells = (name: string) => usage && <UsageCells u={usage.find(u => u.name === name)} />;

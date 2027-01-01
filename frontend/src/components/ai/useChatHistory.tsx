@@ -9,6 +9,7 @@
 //   • satır tıkı konuşmayı yükler; 🔗 salt-okunur paylaşım bağlantısı panoya;
 //     ✕ onaydan sonra siler (ekrandaki konuşma silindiyse çağıran yeni konuşmaya döner).
 //   • yükleniyor / hata / boş üç hâlin hepsi çizilir (ev kuralı: boş panel yok).
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { toast } from '@/lib/toast';
@@ -39,7 +40,7 @@ export function useChatHistory(active: boolean, refreshKey = '', keepStale = fal
     api.aiConversations()
       .then(t => { if (alive) setThreads(t ?? []); })
       .catch(e => {
-        if (alive) { setThreads([]); setError(e instanceof Error ? e.message : String(e)); }
+        if (alive) { setThreads([]); setError(apiErrorText(e)); }
       });
     return () => { alive = false; };
   }, [active, keepStale, refreshKey]);
@@ -52,7 +53,7 @@ export function useChatHistory(active: boolean, refreshKey = '', keepStale = fal
       try { await navigator.clipboard.writeText(url); toast.success('Salt-okunur bağlantı panoya kopyalandı'); }
       catch { toast.info(`Salt-okunur bağlantı: ${url}`, 10000); }
     } catch (e) {
-      toast.error(`Paylaşılamadı: ${e instanceof Error ? e.message : String(e)}`);
+      toast.error(`Paylaşılamadı: ${apiErrorText(e)}`);
     }
   };
 
@@ -69,7 +70,7 @@ export function useChatHistory(active: boolean, refreshKey = '', keepStale = fal
       setThreads(prev => (prev ?? []).filter(x => x.id !== t.id));
       return true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(apiErrorText(e));
       return false;
     }
   };

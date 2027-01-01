@@ -1,6 +1,7 @@
 // ProblemNoteButton — v0.10.1169 — "Bulguyu probleme not olarak kaydet".
 // Yük sunucudan (tool sonucundan türemiş metin + imzalı jeton); burada yalnız
 // gönderilir. Yazma editör+ ister: viewer'da sunucu 403 döner, hata gösterilir.
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState } from 'react';
 import { Button } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -19,7 +20,7 @@ export function ProblemNoteButton({ action, onSaved }: { action: ProblemNoteActi
       toast.success('Bulgu probleme not olarak kaydedildi');
     } catch (e) {
       setState('idle');
-      toast.error(`Not kaydedilemedi: ${e instanceof Error ? e.message : String(e)}`);
+      toast.error(`Not kaydedilemedi: ${apiErrorText(e)}`);
     }
   };
   return (

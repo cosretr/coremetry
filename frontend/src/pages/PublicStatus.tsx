@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState, FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { TelescopeIcon } from '@/components/TelescopeIcon';
@@ -474,7 +475,7 @@ function SubscribeForm() {
       });
       setEmail('');
     } catch (err: unknown) {
-      setMsg({ kind: 'err', text: err instanceof Error ? err.message : uiT('ui.m.subscribeFailed') });
+      setMsg({ kind: 'err', text: apiErrorText(err, uiT('ui.m.subscribeFailed')) });
     } finally {
       setBusy(false);
     }

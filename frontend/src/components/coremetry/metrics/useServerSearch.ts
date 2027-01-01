@@ -3,6 +3,7 @@
 // ile aynı), anahtar değişince uçuştaki istek İPTAL (AbortSignal), yalnız
 // açıkken (`enabled`). Katalog önden çekilmez (hard constraint: picker =
 // sunucu araması). İptal hata değildir.
+import { readErrorMessage } from '@/lib/readError';
 import { useEffect, useRef, useState } from 'react';
 import { isCanceled } from '@/lib/api';
 import { currentLang, t as tr } from '@/lib/i18n';
@@ -33,7 +34,7 @@ export function useServerSearch<T>(
         .then(data => { if (!ctl.signal.aborted) setState({ data, loading: false, error: null }); })
         .catch((e: unknown) => {
           if (ctl.signal.aborted || isCanceled(e)) return;
-          setState(s => ({ ...s, loading: false, error: e instanceof Error ? e.message : tr('search.error', currentLang()) }));
+          setState(s => ({ ...s, loading: false, error: readErrorMessage(e, currentLang(), true) }));
         });
     }, debounceMs);
     return () => { ctl.abort(); window.clearTimeout(t); };

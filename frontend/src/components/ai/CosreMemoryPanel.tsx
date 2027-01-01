@@ -8,6 +8,7 @@
 // tavanı) → istemci sıralaması meşru; contentVisibility uzun listede.
 // Yeni CSS yok: form/çubuk CosreRulesPanel'in cosre-rules__* sınıflarını
 // paylaşır.
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useMemo, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/shadcn/button';
@@ -53,7 +54,7 @@ export function CosreMemoryPanel({ service, canEdit, storageKey }: { service?: s
   const items = q.data?.items ?? [];
   const columns = useMemo(() => cols(lang, !service), [lang, service]);
   const refresh = () => qc.invalidateQueries({ queryKey: COSRE_MEMORY_KEY });
-  const fail = (e: unknown) => toast.error(tf('cmem.toast.err', lang, { e: e instanceof Error ? e.message : String(e) }));
+  const fail = (e: unknown) => toast.error(tf('cmem.toast.err', lang, { e: apiErrorText(e) }));
 
   const scopeOf = (d: Draft): CosreRuleScope => (d.kind === 'global' ? { kind: 'global' } : { kind: d.kind, value: d.value.trim() });
   const write = async (fn: () => Promise<unknown>, ok: string) => {

@@ -1,3 +1,4 @@
+import { readErrorMessage } from '@/lib/readError';
 import { MiddleEllipsis } from '@/components/coremetry/DataTable';
 import { HostName } from '@/components/coremetry/HostName';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -807,7 +808,7 @@ export default function ClustersPage() {
                         <Link className="cl-card__name" to={detail} state={FROM_LIST}>{nameEl}</Link>
                         <span className="cl-status cl-status--down">{t('clusters.state.unreachable', lang)}</span>
                       </div>
-                      <p className="cl-card__note" title={q?.error instanceof Error ? q.error.message : undefined}>
+                      <p className="cl-card__note" title={q?.error ? readErrorMessage(q.error, lang, true, true) : undefined}>
                         {t('clusters.card.unreachableNote', lang)}
                         {inTelemetry && <span title={t('clusters.card.seenTitle', lang)}> {t('clusters.card.spansFlowing', lang)}</span>}
                       </p>

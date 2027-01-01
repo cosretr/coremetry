@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useMemo, useState } from 'react';
 import { SafeHref } from '@/components/ui/SafeHref'; // v0.10.1315 — olay/katalog linki XSS kapısı
 import { TabStrip } from '@/components/ui/TabStrip'; // v0.10.456 (D5)
@@ -295,7 +296,7 @@ function AnnotationsTab({ from, to }: { from: number; to: number }) {
     } catch (e) {
       // v0.9.1010 (O12) — `alert()` üçüncü bir hata diliydi (komşuları
       // toast.error ve FlashBox) ve tema dışı, escLayer'a görünmez.
-      toast.error(uiT('ui.m.deleteFailed') + ' ' + (e as Error).message);
+      toast.error(uiT('ui.m.deleteFailed') + ' ' + apiErrorText(e));
     } finally {
       setBusyDelete(null);
     }

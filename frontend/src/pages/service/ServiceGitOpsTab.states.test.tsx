@@ -85,7 +85,7 @@ describe('ServiceGitOpsTab', () => {
   it('hata: iki tabloda da mesaj', () => {
     h.q = { ...h.q, isPending: false, error: new Error('boom') };
     const el = mount();
-    expect(el.textContent?.match(/GitOps bilgisi yüklenemedi: boom/g)?.length).toBe(2);
+    expect(el.textContent?.match(/Bu, kayıt yok demek değil/g)?.length).toBe(2);
     expect(el.textContent).not.toContain('Son 24 saatte bu servisin');
   });
 

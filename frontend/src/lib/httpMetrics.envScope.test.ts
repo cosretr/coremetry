@@ -123,7 +123,7 @@ describe('httpEnvScopeView — durum', () => {
     expect(f.reason).not.toMatch(/başarısız|\(TR\)/); // anahtarlı cümle arayüz dilinde
     expect(f.envSel).toBeUndefined();
     expect(httpEnvScopeView('eu-a', '', { error: new Error('HTTP 400: yalnız VictoriaMetrics kaynağında (metricsrc=vm)') }))
-      .toEqual({ state: 'error', reason: 'HTTP 400: yalnız VictoriaMetrics kaynağında (metricsrc=vm)' });
+      .toEqual({ state: 'error', reason: 'yalnız VictoriaMetrics kaynağında (metricsrc=vm)' });
   });
 });
 

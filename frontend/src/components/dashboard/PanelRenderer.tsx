@@ -1,3 +1,4 @@
+import { queryErrorMessage, readErrorRaw } from '@/lib/readError';
 import { useKept } from '@/lib/useKept';
 import { useEffect, useState, useMemo } from 'react';
 import { bandThresholdLines } from '@/lib/chart/thresholdLines';
@@ -1380,9 +1381,10 @@ function PanelEmpty({ height, note }: { height?: number; note?: string | null })
   return <div style={{ height: height ?? panelBoxHeight(), display: 'grid', placeItems: 'center', color: 'var(--text3)', fontSize: 13 }}>{uiT('ui.m.noData2')}</div>;
 }
 function PanelError({ msg, height }: { msg: string; height?: number }) {
+  const lang = useLang();
   return (
-    <div style={{ height: height ?? panelBoxHeight(), display: 'grid', placeItems: 'center', padding: 12 }}>
-      <div style={{ color: 'var(--err)', fontSize: 12, textAlign: 'center' }}>⚠ {msg}</div>
+    <div title={readErrorRaw(msg)} style={{ height: height ?? panelBoxHeight(), display: 'grid', placeItems: 'center', padding: 12 }}>
+      <div style={{ color: 'var(--err)', fontSize: 12, textAlign: 'center' }}>⚠ {queryErrorMessage(msg, lang)}</div>
     </div>
   );
 }

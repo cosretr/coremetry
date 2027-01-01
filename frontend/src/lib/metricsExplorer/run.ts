@@ -4,6 +4,7 @@
 // sınırı) ve sonuç/hata okuması. Sayfa yalnız planı react-query'ye verir;
 // istek anahtarı planın TÜM girdilerini taşır (v0.5.187 dersi: anahtar
 // eksik girdiyle çakışırsa bir sorgunun sonucu diğerine sızar).
+import { queryErrorMessage, readErrorRaw } from '@/lib/readError';
 import { stepForPoints, stepForWidth } from '@/lib/chartStep';
 import { compileMxFormula, compileMxQuery, substituteIntervals } from './compile';
 import type { MxLimit, MxModel, MxQuery, MxRank, MxSrc } from './model';
@@ -118,6 +119,8 @@ export function parseRunError(e: unknown): RunError {
   const m = /^HTTP (\d{3}):\s*([\s\S]*)$/.exec(raw);
   const status = m ? Number(m[1]) : undefined;
   const body = (m ? m[2] : raw).trim();
+  // Yalnız 400'de sunucunun cümlesi sorguyu anlatır; gerisinde düz cümle, ham metin ayrıntıda.
+  if (status !== undefined && status !== 400) return { status, message: queryErrorMessage(raw, currentLang()), detail: readErrorRaw(raw) };
   if (body.startsWith('{')) {
     try {
       const j = JSON.parse(body) as Record<string, unknown>;
@@ -130,7 +133,7 @@ export function parseRunError(e: unknown): RunError {
       };
     } catch { /* düz metin */ }
   }
-  return { status, message: body || raw };
+  return { status, message: queryErrorMessage(raw, currentLang()) };
 }
 
 /** Hata sınıfının tek cümlelik başlığı (audit §4 "400 ile 502 ayrı metin"). */

@@ -14,6 +14,7 @@
 // DataTableStateRow, coremetry/Field, shadcn Button; Stack/Row → flex
 // utility. Kullanıcının girdiği renk inline stil yerine CSS değişkeniyle
 // (`Swatch`, ref üstünden `--swatch`).
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@/components/shadcn/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/shadcn/table';
@@ -86,7 +87,7 @@ export function ExternalLinksTab() {
       setReadErr(null);
       setMsg({ kind: 'ok', text: uiT('ui.m.saved') });
     } catch (e) {
-      setMsg({ kind: 'err', text: e instanceof Error ? e.message : 'Kaydedilemedi' });
+      setMsg({ kind: 'err', text: apiErrorText(e, 'Kaydedilemedi') });
     } finally { setBusy(false); }
   };
   const preview = draft.urlTemplate ? renderExternalLink(draft.urlTemplate, PREVIEW_CTX) : null;

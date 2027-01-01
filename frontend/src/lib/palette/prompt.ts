@@ -31,6 +31,7 @@ export interface PromptState {
   suggestQuery: string;
   suggestResults: SuggestItem[];
   suggestLoading: boolean;
+  suggestFailed?: boolean;
   running: boolean;
 }
 
@@ -57,7 +58,7 @@ export function promptModel(s: PromptState): PromptModel {
     return {
       heading, inputValue: s.suggestQuery, placeholder: cur.placeholder || cur.label,
       loading: s.suggestLoading,
-      empty: s.suggestLoading ? 'Searching…' : 'No matches. Type to search.',
+      empty: s.suggestLoading ? 'Searching…' : s.suggestFailed ? uiT('unread.search') : 'No matches. Type to search.',
       rows: s.suggestResults.map(r => ({ id: `sug:${r.id}`, label: r.label, hint: r.hint, pick: { type: 'suggest', item: r } })),
     };
   }

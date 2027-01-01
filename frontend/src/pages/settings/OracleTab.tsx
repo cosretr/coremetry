@@ -20,6 +20,7 @@
 // TEST UCU SÖZLEŞMESİ: başarısızlık 200 + {ok:false} ile gelir. Bu bir HTTP
 // hatası DEĞİL, operatörün sorusuna verilmiş başarılı bir cevaptır — kırmızı
 // rozet + gerekçe metni olarak çizilir, "istek başarısız" olarak değil.
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useEffect, useState, type FormEvent } from 'react';
 import { uiT } from '@/lib/i18n';
 import { useQuery } from '@tanstack/react-query'; // v0.10.897 — öğrenilmiş harita
@@ -116,7 +117,7 @@ export function OracleTab() {
   const loadStatus = () => {
     setStatusErr(null);
     api.oracleStatus().then(setStatus)
-      .catch(e => setStatusErr(e instanceof Error ? e.message : 'durum alınamadı'));
+      .catch(e => setStatusErr(apiErrorText(e, 'durum alınamadı')));
   };
   useEffect(() => { loadStatus(); }, []);
 
@@ -180,7 +181,7 @@ export function OracleTab() {
       setMsg({ kind: 'ok', text: `Kaydedildi — ${on} kaynak etkin.` });
       loadStatus();
     } catch (err) {
-      setMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Kaydetme başarısız' });
+      setMsg({ kind: 'err', text: apiErrorText(err, 'Kaydetme başarısız') });
     } finally {
       setBusy(false);
     }

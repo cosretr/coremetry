@@ -9,6 +9,7 @@
 //   - editor: "Uygulandı" / "Ele" — POST …/recommendations/{rid}; yalnız
 //     etiket (audit sre.recommendation.ack). Viewer kartları GÖRÜR, düğmeyi
 //     görmez.
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -56,7 +57,7 @@ function RecommendationCard({ inv, r, canEdit }: { inv: SREInvestigation; r: SRE
       toast.success(t(state === 'ack' ? 'rec.toast.ack' : 'rec.toast.dismissed', lang));
       await qc.invalidateQueries({ queryKey: keys.problems.investigation(inv.problemId) });
     } catch (e) {
-      toast.error(tf('hyp.toast.markErr', lang, { e: e instanceof Error ? e.message : String(e) }));
+      toast.error(tf('hyp.toast.markErr', lang, { e: apiErrorText(e) }));
     } finally {
       setBusy('');
     }

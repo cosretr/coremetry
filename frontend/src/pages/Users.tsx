@@ -1,3 +1,5 @@
+import { toast } from '@/lib/toast';
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useEffect, useMemo, useRef, useState, FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
@@ -124,7 +126,7 @@ export default function UsersPage() {
       await api.deleteUser(u.id);
       refresh();
     } catch (e) {
-      setActionError(humanize(e));
+      setActionError(apiErrorText(e));
     }
   };
 
@@ -142,7 +144,7 @@ export default function UsersPage() {
       await (u.blocked ? api.unblockUser(u.id) : api.blockUser(u.id));
       refresh();
     } catch (e) {
-      setActionError(humanize(e));
+      setActionError(apiErrorText(e));
     }
   };
 
@@ -378,7 +380,7 @@ function NewUserModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
       await api.createUser(email.trim(), password, role, team.trim());
       onCreated();
     } catch (err) {
-      setError(humanize(err));
+      setError(apiErrorText(err));
     } finally {
       setBusy(false);
     }
@@ -447,7 +449,7 @@ function ResetPasswordModal({ user, onClose, onDone }: {
       await api.resetUserPassword(user.id, password);
       onDone();
     } catch (err) {
-      setError(humanize(err));
+      setError(apiErrorText(err));
     } finally {
       setBusy(false);
     }
@@ -535,17 +537,6 @@ function ErrorBox({ children }: { children: React.ReactNode }) {
   );
 }
 
-function humanize(err: unknown): string {
-  const msg = err instanceof Error ? err.message : String(err);
-  // Strip "HTTP 4xx: " prefix and try to pull a JSON {"error":"..."} body.
-  const body = msg.replace(/^HTTP \d+:\s*/, '');
-  try {
-    const j = JSON.parse(body);
-    if (j && typeof j.error === 'string') return j.error;
-  } catch {}
-  return body || msg;
-}
-
 // RoleEditor renders a small inline role <select> with confirm-
 // on-change. The previous "static badge" UX meant admins had to
 // delete + recreate a user to change a role; the typical bank
@@ -585,7 +576,7 @@ export function RoleEditor({ user, isMe, onChanged }: {
       await api.setUserRole(user.id, next);
       onChanged();
     } catch (err) {
-      alert(humanize(err));
+      alert(apiErrorText(err));
     } finally {
       setBusy(false);
     }
@@ -646,7 +637,7 @@ export function CustomRoleEditor({ user, catalog, onChanged }: {
       await api.setUserCustomRole(user.id, next);
       onChanged();
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
+      toast.error(apiErrorText(err));
     } finally {
       setBusy(false);
     }
@@ -698,7 +689,7 @@ export function TeamEditor({ user, suggestions, onChanged }: {
       await api.setUserTeam(user.id, next);
       onChanged();
     } catch (err) {
-      alert(humanize(err));
+      alert(apiErrorText(err));
       setValue(user.team ?? '');
     } finally {
       setBusy(false);

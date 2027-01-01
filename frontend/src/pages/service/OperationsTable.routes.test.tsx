@@ -11,6 +11,7 @@
 //   • sayaç "· HTTP verb rows split by route" der; süzgeç gösterim metnini arar;
 //   • aynı gösterim metnini taşıyan iki satır (gerçek "GET /metrics" span adı +
 //     bölünmüş GET /metrics) ayrı satır olarak çizilir.
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, it, expect, afterEach } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -45,10 +46,10 @@ function mount(rows: OperationRow[], splitVerbs: number): HTMLElement {
   act(() => {
     root = createRoot(host!);
     root.render(
-      <MemoryRouter>
+      <QueryClientProvider client={new QueryClient()}><MemoryRouter>
         <OperationsTable service="payments-api" rows={rows} range={{ preset: '1h' }} preset="1h"
           normalized={false} onToggleNormalized={() => {}} splitVerbs={splitVerbs} loading={false} />
-      </MemoryRouter>,
+      </MemoryRouter></QueryClientProvider>,
     );
   });
   return host!;
@@ -124,10 +125,10 @@ describe('OperationsTable — çıplak fiil rota satırları (v0.10.1023)', () =
     expect([...el.querySelectorAll('a')].some(a => a.textContent?.includes('View traces'))).toBe(true);
     act(() => {
       root!.render(
-        <MemoryRouter>
+        <QueryClientProvider client={new QueryClient()}><MemoryRouter>
           <OperationsTable service="payments-api" rows={ROWS} range={{ preset: '1h' }} preset="1h"
             normalized={false} onToggleNormalized={() => {}} splitVerbs={1} loading={false} />
-        </MemoryRouter>,
+        </MemoryRouter></QueryClientProvider>,
       );
     });
     expect(bodyRows(el)).toHaveLength(4);

@@ -4,6 +4,7 @@
 // Otomatik durum yine hesaplanır ve kararın yanında "otomatik: …" diye
 // görünür; karar onu ezer (Go hypothesis_ruling.go). Viewer kararı GÖRÜR,
 // düğmeleri görmez. Oy / triyaj düğmeleri karar değildir.
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { StatusBadge } from '@/components/coremetry/StatusBadge';
@@ -57,7 +58,7 @@ function RulingActions({ inv, h }: { inv: SREInvestigation; h: SREHypothesis }) 
       setNote('');
       await qc.invalidateQueries({ queryKey: keys.problems.investigation(inv.problemId) });
     } catch (e) {
-      toast.error(tf('hyp.toast.markErr', lang, { e: e instanceof Error ? e.message : String(e) }));
+      toast.error(tf('hyp.toast.markErr', lang, { e: apiErrorText(e) }));
     } finally {
       setBusy(false);
     }

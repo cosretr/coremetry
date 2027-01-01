@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { Suspense, lazy, useState, type FormEvent } from 'react';
 import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/shadcn/button';
@@ -207,7 +208,7 @@ function AiProviderSettings() {
           : (next.hasKey || (provider === 'openai' && baseUrl) ? 'Saved — CoSRE is live.' : 'Saved — CoSRE dormant (no key).'),
       });
     } catch (err) {
-      setMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Save failed' });
+      setMsg({ kind: 'err', text: apiErrorText(err, 'Save failed') });
     } finally {
       setBusy(false);
     }
@@ -231,7 +232,7 @@ function AiProviderSettings() {
       setApiKey('');
       setMsg({ kind: 'ok', text: 'Key cleared — CoSRE is dormant.' });
     } catch (err) {
-      setMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Clear failed' });
+      setMsg({ kind: 'err', text: apiErrorText(err, 'Clear failed') });
     } finally {
       setBusy(false);
     }

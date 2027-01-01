@@ -7,6 +7,7 @@
 // disagreement, capped at 50 rows, not sortable, rows not clickable).
 // No polling: one read on mount + explicit "Refresh". v0.10.2457: count-floor
 // table (sample gates under the same model; capped at 50 rows, T1 as above).
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/shadcn/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/shadcn/table';
@@ -38,7 +39,7 @@ export function SamplingRuleShadowSection() {
         {d && d.mode !== 'shadow' && <> Mode is <b>{d.mode}</b>: counts are not being recorded.</>}
         <Button type="button" variant="ghost" size="sm" className="ml-2" onClick={() => void q.refetch()}>Refresh</Button>
       </div>
-      {q.error && <div className={INTRO}>Could not load: {String((q.error as Error).message ?? q.error)}</div>}
+      {q.error && <div className={INTRO}>Could not load: {apiErrorText(q.error)}</div>}
       {d && rows.length > 0 && (
         <>
           <div className={INTRO}>

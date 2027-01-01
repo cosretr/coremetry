@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState, type FormEvent } from 'react';
 import { uiT } from '@/lib/i18n';
 import { Spinner } from '@/components/Spinner';
@@ -148,7 +149,7 @@ export function MetricsBackendTab() {
           : 'Kaydedildi — metrik okumaları ClickHouse’ta.',
       });
     } catch (err) {
-      setMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Kaydetme başarısız' });
+      setMsg({ kind: 'err', text: apiErrorText(err, 'Kaydetme başarısız') });
     } finally {
       setBusy(false);
     }

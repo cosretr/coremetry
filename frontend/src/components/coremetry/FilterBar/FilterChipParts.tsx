@@ -153,7 +153,7 @@ export function FilterChipParts({ chip, raw, display, title, pending, source, ca
         {raw ? keyButton : (
           <PartPopover anchorOnly open={open === 'field'} onOpen={() => setOpen('field')} onClose={() => setOpen(null)}
             ariaLabel={tl('fb.field.change', lang)} trigger={keyButton}>
-            <FilterFieldPicker fields={source.fields} commonKeys={source.commonKeys} typeOf={source.typeOf} onPick={pickField}
+            <FilterFieldPicker fields={source.fields} failed={source.fieldsFailed} commonKeys={source.commonKeys} typeOf={source.typeOf} onPick={pickField}
               onActive={source.onFieldsOpen} />
           </PartPopover>
         )}

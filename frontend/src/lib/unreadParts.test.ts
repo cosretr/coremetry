@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { readErrorMessage } from './readError';
+import { readErrorMessage, queryErrorMessage } from './readError';
 import { unreadParts } from './unreadParts';
 
 const fail = (data?: unknown, error: unknown = new Error('HTTP 500: x')) => ({ isError: true, data, error, refetch: vi.fn() });
@@ -28,7 +28,7 @@ describe('unreadParts', () => {
 // yerine hata durumu tutulur (QueryErrorInline / unreadParts). Ayarlar ve
 // yönetim sayfaları ayrı işte.
 const SWALLOW = /\.catch\(\(\) => \{?\s*(?:if \([^()]*(?:\(\))?[^()]*\) \{?\s*)?(?:set\w+\((?:\[\]|\{\}|new \w+\(\))\);?\s*)+\}?\s*\}?\)/g;
-const MAX_SWALLOWED = 10;
+const MAX_SWALLOWED = 3;
 
 it('hatayı boş listeye çeviren catch sayısı yalnız azalır', () => {
   const hits = (readdirSync('src', { recursive: true }) as string[])
@@ -40,4 +40,10 @@ it('hatayı boş listeye çeviren catch sayısı yalnız azalır', () => {
 it('tek kayıt ya da grafik için "liste" denmez; tür aynı kalır', () => {
   expect(readErrorMessage(new Error('HTTP 500: x'), 'tr', false, true)).toBe('Veri okunamadı. Bu, veri yok demek değil; tekrar deneyin.');
   expect(readErrorMessage(new Error('HTTP 504: '), 'tr', false, true)).toBe(readErrorMessage(new Error('HTTP 504: '), 'tr'));
+});
+
+it('kullanıcının sorgusu: 400 cümlesi ve istemci cümlesi kalır, durum kodu ve ham gövde çıkmaz', () => {
+  expect(queryErrorMessage(new Error('HTTP 400: {"error":"unknown label"}'), 'tr')).toBe('unknown label');
+  expect(queryErrorMessage('Önce bir metrik seçin', 'tr')).toBe('Önce bir metrik seçin');
+  expect(queryErrorMessage('HTTP 500: {"error":"boom"}', 'tr')).toBe('Veri okunamadı. Bu, veri yok demek değil; tekrar deneyin.');
 });

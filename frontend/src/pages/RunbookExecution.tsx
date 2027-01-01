@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { Suspense, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { Topbar } from '@/components/Topbar';
@@ -76,7 +77,7 @@ function Inner() {
     stepAction.mutateAsync({ execId, stepId, action, note: notes[stepId] || undefined })
       // a 409 means the run finished out from under us (concurrent responder /
       // poll race) — surface it and refetch so the now-terminal run renders.
-      .catch(e => { setErr(e instanceof Error ? e.message : String(e)); execQ.refetch(); });
+      .catch(e => { setErr(apiErrorText(e)); execQ.refetch(); });
   };
 
   return (
@@ -110,7 +111,7 @@ function Inner() {
                   confirmLabel: t('ui.g.abortRun', lang),
                   danger: true,
                 })) return;
-                cancelExec.mutateAsync(execId).catch(e => setErr(e instanceof Error ? e.message : String(e)));
+                cancelExec.mutateAsync(execId).catch(e => setErr(apiErrorText(e)));
               }}>
               {uiT('ui.m.cancelRun')}
             </Button>

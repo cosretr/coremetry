@@ -1,7 +1,5 @@
-import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { appLinkKind, openSafeLink } from '@/lib/safeAppPath'; // v0.10.1315
-import { api } from '@/lib/api';
 import { tsLong } from '@/lib/utils';
 // v0.9.1044 — palet lib/eventRegions.ts'e taşındı (tek kaynak): chart-içi
 // bölge yolu (Endpoints karoları) ve bu overlay aynı renkleri paylaşır.
@@ -36,29 +34,13 @@ interface EventMarkersProps {
   // relative to (toNs - fromNs).
   fromNs: number;
   toNs: number;
-  // Optional service scope — when set, narrows /api/events to
-  // events for this service OR global (no service set).
-  service?: string;
+  /** Çağıran okur (useOperatorEvents): yan yana grafikler tek isteği ve tek hata notunu paylaşır. */
+  events: readonly OperatorEvent[];
 }
 
 
-export function EventMarkers({ fromNs, toNs, service }: EventMarkersProps) {
-  const [events, setEvents] = useState<OperatorEvent[]>([]);
+export function EventMarkers({ fromNs, toNs, events }: EventMarkersProps) {
   const navigate = useNavigate();
-
-  useEffect(() => {
-    if (!fromNs || !toNs || toNs <= fromNs) return;
-    let cancelled = false;
-    api.listEvents({
-      from: fromNs,
-      to: toNs,
-      service: service || undefined,
-      limit: 100,
-    })
-      .then(d => { if (!cancelled) setEvents(d ?? []); })
-      .catch(() => { if (!cancelled) setEvents([]); });
-    return () => { cancelled = true; };
-  }, [fromNs, toNs, service]);
 
   const range = toNs - fromNs;
   if (range <= 0 || events.length === 0) return null;

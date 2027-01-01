@@ -1,3 +1,5 @@
+import { QueryErrorInline } from '@/components/QueryError';
+import { unreadParts } from '@/lib/unreadParts';
 import { useMemo } from 'react';
 import { thanosMaxDataPoints } from '@/lib/chartStep';
 import { THANOS_MAX_WINDOW_NS } from '@/lib/thanosWindow';
@@ -127,6 +129,10 @@ export function ThanosTrendPanel({ cluster, namespace, pod, row, fromNs, toNs, l
     };
   }, [single, podQ.data, multiQ.data, resQ.data, totalLabel, memLabel, siblings]);
 
+  // Pod sayfası okunamayan yeniden başlama işaretlerini kendi sayfa notunda söyler.
+  const unread = unreadParts([[t('svc.unread.deploys', lang), deploysQ],
+    [t('unread.restarts', lang), { isError: !podLayout && !!podQ.data?.restartsFailed, refetch: podQ.refetch }]], lang);
+
   if (q.isPending) return <Spinner />;
   if (q.isError) return <Empty icon="✗" title={t('clusters.trend.failed', lang)} />;
   if (cpuSeries.length === 0 && memSeries.length === 0) {
@@ -178,6 +184,7 @@ export function ThanosTrendPanel({ cluster, namespace, pod, row, fromNs, toNs, l
   // Madde 4 sweep — unit'ler eksen/tooltip'e iner (bellek 'bytes', CPU "cores").
   return (
     <div className={podLayout ? 'podst-charts' : 'cl-trend'}>
+      {unread && <QueryErrorInline {...unread} />}
       {!single && totalPods > shownPods && (
         <div className="cl-trend__note">
           {tf('clusters.trend.topPods', lang, { n: shownPods, total: totalPods })}

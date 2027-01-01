@@ -111,7 +111,7 @@ describe('Exception kuyruğu — durumlar tablonun içinde (v0.10.967)', () => {
     const el = await mount();
     const row = stateRow(el);
     expect(row?.dataset.dtState).toBe('error');
-    expect(row?.textContent).toContain('Exception listesi okunamadı: CH 500');
+    expect(row?.textContent).toContain('Bu, kayıt yok demek değil');
     const retry = [...row!.querySelectorAll('button')].find(b => b.textContent?.includes('Retry'));
     expect(retry, 'Retry durum satırında değil').toBeDefined();
     const before = m.calls;

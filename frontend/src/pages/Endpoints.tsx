@@ -64,7 +64,7 @@ import { t, tf, useLang, useT, type Lang } from '@/lib/i18n'; // v0.10.2305 — 
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { fmtInt } from '@/lib/format/number';
 import { QueryErrorInline } from '@/components/QueryError';
-import { failedParts } from '@/lib/unreadParts';
+import { failedParts, isUnread } from '@/lib/unreadParts';
 
 // /endpoints — operator-asked v0.5.365. Cross-service inbound
 // RED rollup keyed on http.route (templated) with url.path /
@@ -853,6 +853,7 @@ export default function EndpointsPage() {
             <ServicePicker value={service} onChange={setService}
               placeholder={t('ep.serviceFilter.ph', lang)} width={200} />
             {/* Cluster seçimi Services ile aynı kaynaktan; pencerede cluster sinyali yoksa gizli. */}
+            {isUnread(clustersQ) && <QueryErrorInline text={tf('readErr.short', lang, { name: t('unread.clusterList', lang) })} onRetry={() => { void clustersQ.refetch(); }} />}
             {clusterOptions.length > 0 && (
               <NativeSelect size="sm" className={FIELD_SURFACE} value={cluster}
                 onChange={e => setCluster(e.target.value)}

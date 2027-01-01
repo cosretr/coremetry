@@ -4,6 +4,7 @@
 // metni ve kapsamı DÜZENLETİR; yalnız "Kaydet" tıkı POST /api/ai/rules
 // çağırır (editör+, audit) — tıklanmadan hiçbir şey kaydedilmez. Viewer kartı
 // görür, düğme sunucunun gerekçesiyle kapalı (canSave=false).
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useId, useMemo, useState } from 'react';
 import '@/styles/cosreChat.css';
 import { useQueryClient } from '@tanstack/react-query';
@@ -36,7 +37,7 @@ export function CosreRuleConfirm({ action, onSaved }: { action: CosreRuleAction;
       await qc.invalidateQueries({ queryKey: COSRE_RULES_KEY });
     } catch (e) {
       setState('idle');
-      toast.error(`Kural kaydedilemedi: ${e instanceof Error ? e.message : String(e)}`);
+      toast.error(`Kural kaydedilemedi: ${apiErrorText(e)}`);
     }
   };
   const done = state === 'done';

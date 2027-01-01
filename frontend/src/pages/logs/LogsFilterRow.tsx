@@ -57,6 +57,7 @@ export interface LogsFilterRowProps {
   /** Alan seçici (Alanı değiştir…) ve tür başlığı — /api/logs/fields durumu. */
   fields: string[];
   types: Record<string, string>;
+  fieldsFailed?: boolean;
   since?: string;
   /** Backend'e giden `search=` cümlesi (pill'ler + serbest metin). */
   compiledSearch: string;
@@ -83,7 +84,7 @@ export function LogsFilterRow(p: LogsFilterRowProps) {
   const focusAfterRemove = useRef<number | null>(null);
   // Değer önerisi: mevcut `_terms_enum` ucu (pencereyle sınırlı, sunucuda 30 sn
   // önbellek) — seçici gecikme + iptal sinyaliyle çağırır.
-  const source = useMemo(() => logsChipSource(p.fields, p.types, since, tl('fb.value.hint', lang)), [p.fields, p.types, since, lang]);
+  const source = useMemo(() => logsChipSource(p.fields, p.types, since, tl('fb.value.hint', lang), p.fieldsFailed), [p.fields, p.types, since, lang, p.fieldsFailed]);
   useEffect(() => {
     const i = focusAfterRemove.current;
     if (i === null) return;

@@ -1,3 +1,5 @@
+import { apiErrorText } from '@/lib/apiErrorText';
+import { readErrorKind, readErrorMessage } from '@/lib/readError';
 import { useScreenWakeLock } from '@/lib/screenWakeLock';
 import { loginStatusLine } from './statusLine'; // v0.10.1994
 import { BH_TOTAL, createEggDetector, pickQuote, QUOTE_SHOW_MS, type SreQuote } from '@/lib/loginTopology/eggs'; // v0.10.1977
@@ -13,7 +15,7 @@ import { Field } from '@/components/coremetry/Field';
 import { api, type AuthConfigResponse } from '@/lib/api';
 import { useBranding } from '@/lib/branding';
 import { oidcStartHref } from '@/lib/postLoginRedirect';
-import { useT, uiT } from '@/lib/i18n';
+import { useT, uiT, currentLang } from '@/lib/i18n';
 import { LOGIN_WIDE_QUERY, panelEnabled, shouldFetchSummary, summaryUsable } from '@/lib/loginSummary';
 import { useLoginSummary } from '@/lib/queries/loginSummary';
 import { backdropMode, type GraphSource } from '@/lib/loginTopology/frame';
@@ -74,7 +76,7 @@ export default function LoginPage() {
         // Auto-submit. Don't block on user interaction.
         setBusy(true);
         login(c.demo.email, c.demo.password).catch((err: unknown) => {
-          setError({ text: err instanceof Error ? err.message : t('login.demoFailed') });
+          setError({ text: apiErrorText(err, t('login.demoFailed')) });
           setBusy(false);
         });
       }
@@ -101,11 +103,12 @@ export default function LoginPage() {
     try {
       await login(email.trim(), password);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : t('login.failed');
+      const msg = err instanceof Error ? err.message : '';
+      const text = readErrorKind(err) === 'network' ? readErrorMessage(err, currentLang(), true, true) : apiErrorText(err, t('login.failed'));
       setError(msg.includes('invalid credentials') || msg.includes('401')
-        ? { text: msg, invalid: true }
+        ? { text, invalid: true }
         // Parola doğru olabilir: kayıt okunamadı (ldap_user_row.go userUnreadMsg).
-        : { text: msg.includes('account record unreadable') ? t('login.unread') : msg });
+        : { text: msg.includes('account record unreadable') ? t('login.unread') : text });
     } finally {
       setBusy(false);
     }

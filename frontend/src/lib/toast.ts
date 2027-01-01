@@ -55,9 +55,8 @@ export const toast = {
   success: (message: string, durationMs = 3000) =>
     emit('success', message, durationMs),
   // Error — red chip, 6s dwell so the operator can read the
-  // failure string. Include the underlying error.message; the
-  // API client formats those as `HTTP 4xx: <body>` which is
-  // already operator-readable.
+  // failure string. Hata metni `apiErrorText(e, fallback)` ile
+  // verilir; ham `HTTP 4xx: <body>` kullanıcıya gitmez.
   error: (message: string, durationMs = 6000) =>
     emit('error', message, durationMs),
   // Info — blue chip, 3s. Neutral notices that don't need

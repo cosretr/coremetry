@@ -58,7 +58,7 @@ export function compareSummary(d: LogPatternsCompareResult, lang: Lang = 'tr'): 
 
 function Section({ kind, title, rows, state, onSearch }: {
   kind: Kind; title: string; rows: LogPatternsCompareRow[];
-  state: { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'empty'; message: string };
+  state: { kind: 'loading' } | { kind: 'error'; message: string; error: unknown; onRetry: () => void } | { kind: 'empty'; message: string };
   onSearch: PatternCompareProps['onSearch'];
 }) {
   const lang = useLang();
@@ -100,7 +100,7 @@ export function PatternCompare({ params, mode, onSearch }: PatternCompareProps) 
   }
   const d = q.data;
   const state = (empty: string) => q.isPending ? { kind: 'loading' as const }
-    : q.isError ? { kind: 'error' as const, message: q.error instanceof Error ? tf('logs.x.cmpErrMsg', lang, { msg: q.error.message }) : t('logs.x.compareFailed', lang) }
+    : q.isError ? { kind: 'error' as const, message: t('logs.x.compareFailed', lang), error: q.error, onRetry: () => { void q.refetch(); } }
       : { kind: 'empty' as const, message: empty };
   return (
     <div className="grid gap-3" data-testid="pattern-compare">

@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { aiErrorHint } from '@/lib/aiErrors';
 
 // chatErrorText — sohbet balonundaki hata metni (v0.10.22, Copilot
@@ -62,5 +63,5 @@ export function chatErrorText(err: string): ChatErrorView {
   const hint = aiErrorHint(msg);
   // Bilinmeyen sınıf → ham metin. Uyduramayız; yarım bir tahmin,
   // ham metinden kötüdür.
-  return hint ? { text: hint, raw: msg } : { text: msg, raw: null };
+  return hint ? { text: hint, raw: msg } : { text: apiErrorText(msg), raw: null };
 }

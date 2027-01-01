@@ -11,6 +11,7 @@
 //   ServiceExceptions    → klasik Exceptions/Errors listesinin veri yolu (api.exceptionGroups, varsayılan sekme /
 //                          sıra / taban) servis süzgeciyle; satır → klasik exception detayı (excDetailHref)
 //   useServiceBundle     → klasik sayfanın bundle'ı (info / operations / endpoints; golden signals + not)
+import { apiErrorText } from '@/lib/apiErrorText';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
@@ -81,7 +82,7 @@ export function ServiceMetricsBody({ service, range, from, to, cluster, onZoom, 
           <LazyMount minHeight={240}><DetailsMetricsSection service={service} rangeNs={rangeNs} onZoom={onZoom} onZoomReset={onZoomReset} /></LazyMount>
         </Card></div>
       )}
-      <div id="dtl-clusters"><LazyMount minHeight={140}><ServiceClusterBreakdown service={service} range={range} wrap={b => <Card title={s('card.clusters')}>{b}</Card>} /></LazyMount></div>
+      <div id="dtl-clusters"><Card title={s('card.clusters')}><LazyMount minHeight={140}><ServiceClusterBreakdown service={service} range={range} /></LazyMount></Card></div>
       <DbStatements service={service} range={range} from={from} to={to} cluster={cluster} title={s('card.dbStmts')} />
       <section className="trio-card">
         <ClosedDetailSections service={service} range={range} from={from} to={to} cluster={cluster} onZoom={onZoom} sec={sec}
@@ -117,11 +118,11 @@ export function ServiceAnomalies({ service, from, to }: { service: string; from:
       putVerdict.mutateAsync({ id: e.id, verdict: 'not_anomaly', kind: e.kind, pattern: e.pattern, service: e.service }),
     ]);
     const bad = results.find(r => r.status === 'rejected') as PromiseRejectedResult | undefined;
-    if (bad) toast.error(String(bad.reason));
+    if (bad) toast.error(apiErrorText(bad.reason));
   };
   const verdict = async (e: AnomalyEvent, v: 'anomaly' | 'not_anomaly') => {
     try { await putVerdict.mutateAsync({ id: e.id, verdict: v, kind: e.kind, pattern: e.pattern, service: e.service }); }
-    catch (err) { toast.error(err instanceof Error ? err.message : String(err)); }
+    catch (err) { toast.error(apiErrorText(err)); }
   };
   return (
     <Card title={s('card.anomalies')} count={anomaliesQ.isPending || anomaliesQ.isError ? null : events.length}
@@ -200,7 +201,8 @@ export function ServiceOpsClassic({ service, range, setRange, from, to, env, lim
   const routesQ = useServiceOperationRoutes(win, !normalized && bareVerb && !!win && !win.env);
   const routeRows = routeRowsForBundle(routesQ, win, service, normalized);
   const rawOps = useMemo(() => expandBareVerbRows(operations, routeRows), [operations, routeRows]);
-  const changes = useOperationChanges({ service, from, to, env, normalized, ready: !!(normalized ? normOpsQ.data : bundle.data?.operations)?.length });
+  const changes = useOperationChanges({ service, from, to, env, normalized, 
+    ready: normalized ? !!normOpsQ.data?.length && !normOpsQ.isPlaceholderData : operations.length > 0 && !bundle.isPlaceholderData });
   return (
     <OperationsTable service={service} changes={changes} rows={normalized ? (normOpsQ.data ?? []) : rawOps.rows} range={range} preset={range.preset}
       onWiden={() => setRange({ preset: DEFAULT_RANGE_PRESET })} normalized={normalized} onToggleNormalized={setNormalized}

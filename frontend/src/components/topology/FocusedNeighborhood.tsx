@@ -1,3 +1,4 @@
+import { readErrorMessage } from '@/lib/readError';
 import { usePivotCtx, withPivotCtx } from '@/lib/pivotContext';
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -675,7 +676,7 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
                   dense
                   limit={5}
                   paths={extDetail.data?.paths}
-                  error={extDetail.isError ? String(extDetail.error) : extDetail.data?.pathsError}
+                  error={extDetail.isError ? readErrorMessage(extDetail.error, lang) : extDetail.data?.pathsError}
                   windowS={extDetail.data?.pathsWindowS}
                 />
               )}

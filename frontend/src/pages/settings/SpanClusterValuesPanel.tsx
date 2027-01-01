@@ -4,6 +4,7 @@
 // ya da EŞLEŞMEMİŞ. Eşleşmemiş değer bir kayda atanır (kalıcı; isteğe bağlı
 // 24 saatlik geriye dönük span geçişi). Bir değer tek kayda: çakışmayı
 // sunucu reddeder, bağlı kayıt gösterilir.
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState } from 'react';
 import { fmtInt } from '@/lib/format/number';
 import { uiT } from '@/lib/i18n';
@@ -43,7 +44,7 @@ export function SpanClusterValuesPanel({ clusters, onAssigned }: {
       if (res.clusterId && res.values) onAssigned?.(res.clusterId, res.values);
       void qc.invalidateQueries({ queryKey: ['thanos-span-clusters'] });
     } catch (err) {
-      setMsg(m => ({ ...m, [value]: `✗ ${err instanceof Error ? err.message : 'assign failed'}` }));
+      setMsg(m => ({ ...m, [value]: `✗ ${apiErrorText(err, 'assign failed')}` }));
     }
   };
   const rows = q.data?.rows ?? [];

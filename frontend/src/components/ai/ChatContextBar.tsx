@@ -1,3 +1,4 @@
+import { t, tf } from '@/lib/i18n';
 import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { Chip } from '@/components/ui/Chip';
 import { MenuItem } from '@/components/ui/Menu';
@@ -29,6 +30,7 @@ export interface ContextBarPicker {
   envOptions: readonly string[];
   /** Sunucu listesinin dışında kalan ortam sayısı (0 = liste tam). */
   envTruncated?: number;
+  envFailed?: boolean;
   onPickRange: (preset: string) => void;
   onPickEnv: (env: string) => void;
 }
@@ -131,6 +133,7 @@ export function ChatContextBar({ items, onRemove, picker }: {
             label={tCosre(k === 'range' ? 'cosre.ctx.addRange' : 'cosre.ctx.addEnv')}
             title={tCosre(k === 'range' ? 'cosre.ctx.addRangeTitle' : 'cosre.ctx.addEnvTitle')} />
         )))}
+      {picker?.envFailed && <span className="cell-hint" role="alert">{tf('readErr.short', COSRE_LANG, { name: t('unread.envList', COSRE_LANG) })}</span>}
     </div>
   );
 }

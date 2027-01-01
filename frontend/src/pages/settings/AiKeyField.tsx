@@ -15,6 +15,7 @@
 //
 // v0.10.2539 (operatör, 2026-12-04) — aynı alan DevOps PAT'i için de kullanılır (`fetcher` +
 // `labels`; Settings › Kod entegrasyonu, POST /api/settings/devops/pat-reveal). Davranış aynı.
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Eye, EyeOff } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
@@ -76,7 +77,7 @@ export function AiKeyField({ target, fetcher, labels, stored, value, labelAside,
       if (!key) throw new Error('Sunucu anahtar döndürmedi.');
       return alive.current ? key : null;
     } catch (e) {
-      if (alive.current) setErr(e instanceof Error ? e.message : String(e));
+      if (alive.current) setErr(apiErrorText(e));
       return null;
     } finally {
       if (alive.current) setBusy(false);

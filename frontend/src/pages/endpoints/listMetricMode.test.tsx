@@ -227,6 +227,7 @@ describe('/endpoints metrik kipi: env süzgeci (v0.10.1377)', () => {
     expect(listProm().length).toBe(7);
     for (const c of listProm()) expect(c.query).toContain(`{service_name="${SVC}"`);
     for (const c of listProm()) expect(c.query).not.toContain('deployment_environment_name');
-    expect(host!.textContent).toContain('Ortam süzgeci çözülemedi (HTTP 502: VictoriaMetrics erişilemiyor) — süzgeç uygulanmadı, seriler TÜM ortamları kapsıyor');
+    expect(host!.textContent).toMatch(/Ortam süzgeci çözülemedi \([^)]+\) — süzgeç uygulanmadı, seriler TÜM ortamları kapsıyor/);
+    expect(host!.textContent).not.toContain('HTTP 502');
   });
 });

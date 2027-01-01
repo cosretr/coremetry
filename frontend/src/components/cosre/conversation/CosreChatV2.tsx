@@ -36,6 +36,7 @@
 //   • `?ai=<özne>` (✨ Explain düğmeleri, nudge, derin linkler) → v0.10.1672
 //     (B7) v1 ile aynı TEK SEFERLİK niyet: Sheet açılır, açıklama SOHBET TURU
 //     olarak gider (context.explainAsk), `?ai=` (+ `?aicode=`) hemen düşer.
+import { apiErrorText } from '@/lib/apiErrorText';
 import { codeAskReply } from '@/components/ai/codeQuestion';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import '@/styles/cosreChat.css';
@@ -410,7 +411,7 @@ export function CosreChatV2({ defaultOpen = false, variant = 'sheet' }: CosreCha
       await openConversation(t.id);
       setShowHistory(false);
     } catch (e) {
-      history.setError(e instanceof Error ? e.message : String(e));
+      history.setError(apiErrorText(e));
     }
   };
   const removeThread = async (t: AiConversationSummary) => {
@@ -499,7 +500,7 @@ export function CosreChatV2({ defaultOpen = false, variant = 'sheet' }: CosreCha
     setOpening(true);
     void conv.save(msgs).then(go, (err: unknown) => {
       setOpening(false);
-      toast.error(`Konuşma kaydedilemedi — tam sayfaya geçilmedi. ${err instanceof Error ? err.message : String(err)}`.trim());
+      toast.error(`Konuşma kaydedilemedi — tam sayfaya geçilmedi. ${apiErrorText(err)}`.trim());
     });
   };
 

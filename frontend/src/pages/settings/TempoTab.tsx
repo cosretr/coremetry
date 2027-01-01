@@ -1,3 +1,4 @@
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState, type FormEvent } from 'react';
 import { uiT } from '@/lib/i18n';
 import { Spinner } from '@/components/Spinner';
@@ -75,7 +76,7 @@ export function TempoTab() {
           ? 'Saved — Tempo fallback live for trace-by-id lookups.'
           : 'Saved — Tempo disabled.' });
     } catch (err) {
-      setMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Save failed' });
+      setMsg({ kind: 'err', text: apiErrorText(err, 'Save failed') });
     } finally {
       setBusy(false);
     }
@@ -105,7 +106,7 @@ export function TempoTab() {
       setHasToken(next.hasToken);
       setMsg({ kind: 'ok', text: 'Auth disabled — lookups now go anonymously.' });
     } catch (err) {
-      setMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Clear failed' });
+      setMsg({ kind: 'err', text: apiErrorText(err, 'Clear failed') });
     } finally {
       setBusy(false);
     }

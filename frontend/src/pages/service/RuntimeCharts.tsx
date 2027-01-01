@@ -375,6 +375,7 @@ export function RuntimeCharts({ service, from, to, onZoom, onZoomReset, hideHead
   const unread = unreadParts([[t('svc.unread.runtime', lang), familyProp === undefined ? runtimeQ : { isError: false }],
     ...queries.map(q => [tr('rt.unread.charts'), q] as const)], lang);
   const note = unread && <QueryErrorInline {...unread} />;
+  const deploysUnread = unreadParts([[t('svc.unread.deploys', lang), deploysQ]], lang);
   if (byCard.length === 0 && !afterHeap && !beforeFlat) return note;
   // Aynı anahtarla aynı dizide: kartlar sonradan gelince komşu yeniden kurulmaz.
   const heapNeighbour = <Fragment key="after-heap">{afterHeap}</Fragment>;
@@ -382,6 +383,7 @@ export function RuntimeCharts({ service, from, to, onZoom, onZoomReset, hideHead
   return (
     <>
       {byCard.length === 0 && note}
+      {(byCard.length > 0 || afterHeap) && deploysUnread && <QueryErrorInline {...deploysUnread} />}
       {!hideHeader && family && byCard.length > 0 && <div className="rt-head">
         <div className="rt-head__title">
           Runtime — {FAMILY_TITLE[family]}

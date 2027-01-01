@@ -47,7 +47,7 @@ describe('/service sade palet — K5 artıkları (v0.10.929)', () => {
         // yeşil seri kimliği; mavi Throughput karosuyla karışıyordu.
         expect(hits.length, f).toBe(2);
         expect(hits[0]).toMatch(/const okLine: ChartLine = .*label: 'OK'/);
-        expect(hits[1]).toMatch(/accent="var\(--ok\)" spark=\{calm\(metricRpsSeries\)\}/);
+        expect(hits[1]).toMatch(/accent="var\(--ok\)" spark=\{metricRpsSeries\}/);
       } else {
         expect(hits, f).toEqual([]);
       }

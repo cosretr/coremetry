@@ -10,6 +10,7 @@
 // kuyruktayken okunur: rol yoksa banner "SRE rolü yok — kuyrukta N iş
 // bekliyor". Viewer durumu GÖRÜR, düğmeyi görmez. Bulgular ≤8 satır, sabit
 // sıra (taramanın sıralaması) → liste, tablo değil (tablo standardı).
+import { apiErrorText } from '@/lib/apiErrorText';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -72,7 +73,7 @@ export function ProblemInvestigationPanel({ problemId }: { problemId: string }) 
       await qc.invalidateQueries({ queryKey: keys.problems.investigation(problemId) });
       await qc.invalidateQueries({ queryKey: keys.sre.all });
     } catch (e) {
-      toast.error(tf('inv.toast.err', lang, { e: e instanceof Error ? e.message : String(e) }));
+      toast.error(tf('inv.toast.err', lang, { e: apiErrorText(e) }));
     } finally {
       setBusy(false);
     }

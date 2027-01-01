@@ -1,3 +1,4 @@
+import { isUnread } from '@/lib/unreadParts';
 import { useMemo, useState } from 'react';
 import { Combobox } from '@/components/Combobox';
 import { Button } from '@/components/shadcn/button';
@@ -66,7 +67,7 @@ export function RuleRecipients({ draft, setDraft }: { draft: Draft; setDraft: (f
           {teams.length < NOTIFY_MAX_TEAMS && (
             <>
               <div className="w-56">
-                <Combobox value={text} onChange={setText} options={notifyTeamOptions(catalog, teams)} width="100%"
+                <Combobox value={text} onChange={setText} options={notifyTeamOptions(catalog, teams)} status={isUnread(catalogQ) ? 'error' : undefined} width="100%"
                   placeholder={t('ui.g.addATeam', lang)} onEnter={add} ariaLabel={t('ui.g.notificationTeam', lang)} />
               </div>
               <Button type="button" variant="outline" size="sm" onClick={add} disabled={!text.trim()}>{t('exploreP.dims.add', lang)}</Button>
