@@ -41,7 +41,8 @@ export function detectFieldNameToken(text: string, cursor: number): FieldNameTok
   // Tırnak dengesi: imlece kadar TEK sayıda tırnak varsa içerideyiz.
   let quotes = 0;
   for (let i = 0; i < cursor; i++) {
-    if (text[i] === '"' && text[i - 1] !== '\\') quotes++;
+    if (text[i] === '\\') i++; // kaçırılan karakter: "C:\\Temp\\" kapanan bir tırnaktır
+    else if (text[i] === '"') quotes++;
   }
   if (quotes % 2 === 1) return null;
 

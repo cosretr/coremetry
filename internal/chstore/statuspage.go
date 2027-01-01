@@ -168,8 +168,8 @@ func (s *Store) ListStatusSubscribers(ctx context.Context) ([]StatusSubscriber, 
 // — re-confirming a verified email is just noise. If the row
 // exists but is unverified, we mint a new token (covers
 // "operator lost the confirmation mail" without leaking signal
-// to a third party).
-func (s *Store) AddStatusSubscriber(ctx context.Context, email string) (string, error) {
+// to a third party). mailable=false: posta gönderilemeyecek, confirm_sent_at boş kalır.
+func (s *Store) AddStatusSubscriber(ctx context.Context, email string, mailable bool) (string, error) {
 	email = strings.TrimSpace(strings.ToLower(email))
 	if email == "" {
 		return "", nil
@@ -190,8 +190,12 @@ func (s *Store) AddStatusSubscriber(ctx context.Context, email string) (string, 
 	if err != nil {
 		return "", err
 	}
+	sentAt := now
+	if !mailable {
+		sentAt = time.Unix(0, 0).UTC()
+	}
 	id := randHex(8)
-	if err := batch.Append(id, email, uint8(0), token, now, now, uint64(now.UnixNano())); err != nil {
+	if err := batch.Append(id, email, uint8(0), token, sentAt, now, uint64(now.UnixNano())); err != nil {
 		return "", err
 	}
 	if err := batch.Send(); err != nil {
@@ -223,11 +227,11 @@ func (s *Store) AddVerifiedSubscriber(ctx context.Context, email string) error {
 	return batch.Send()
 }
 
-// ConfirmStatusSubscriber flips verified=1 and clears the
-// confirm token when the operator clicks the link in the
-// confirmation email. Returns the email so the caller can
+// ConfirmStatusSubscriber flips verified=1 when the link in the
+// confirmation email is clicked. Jeton satırda kalır: posta tarayıcısı
+// bağlantıyı önceden açsa da kişinin tıkı ve sayfa yenilemesi başarı görür. Returns the email so the caller can
 // render a thank-you page. Empty email + nil error = token
-// not found / already consumed.
+// not found.
 func (s *Store) ConfirmStatusSubscriber(ctx context.Context, token string) (string, error) {
 	token = strings.TrimSpace(token)
 	if token == "" {
@@ -258,7 +262,7 @@ func (s *Store) ConfirmStatusSubscriber(ctx context.Context, token string) (stri
 		return "", err
 	}
 	id := randHex(8)
-	if err := batch.Append(id, email, uint8(1), "", time.Unix(0, 0).UTC(), now, uint64(now.UnixNano())); err != nil {
+	if err := batch.Append(id, email, uint8(1), token, time.Unix(0, 0).UTC(), now, uint64(now.UnixNano())); err != nil {
 		return "", err
 	}
 	if err := batch.Send(); err != nil {

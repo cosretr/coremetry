@@ -286,7 +286,7 @@ function SubsTab() {
               : <span className="badge b-warn"
                   title={s.confirmSentAt
                     ? `Confirmation email sent ${tsLong(s.confirmSentAt)} — subscriber hasn't clicked yet`
-                    : 'Confirmation email not yet delivered (SMTP unconfigured at signup)'}>
+                    : 'Confirmation email not yet delivered (SMTP or COREMETRY_PUBLIC_URL was not set at signup)'}>
                   pending
                 </span>}
             <span style={{ color: 'var(--text3)', fontSize: 11 }}>· joined {tsLong(s.createdAt)}</span>

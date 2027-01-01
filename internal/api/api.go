@@ -5782,7 +5782,7 @@ func severityRank(sev string) int {
 // the page that fast, and the limit is small enough to make
 // brute-force token guessing or signup flooding uneconomical.
 func (s *Server) publicStatusSubscribe(w http.ResponseWriter, r *http.Request) {
-	if !subscribeHostRate.allow(remoteHost(r)) || !s.allowSubscribeRate(clientIP(r)) {
+	if !s.allowSubscribeRate(clientIP(r)) {
 		http.Error(w, "rate limited — try again in a minute", http.StatusTooManyRequests)
 		return
 	}
@@ -5798,7 +5798,11 @@ func (s *Server) publicStatusSubscribe(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "valid email required", http.StatusBadRequest)
 		return
 	}
-	token, err := s.store.AddStatusSubscriber(r.Context(), email)
+	if !subscribeHostRate.allow(remoteHost(r)) { // geçersiz istek ortak payı harcamaz
+		http.Error(w, "rate limited — try again in a minute", http.StatusTooManyRequests)
+		return
+	}
+	token, err := s.store.AddStatusSubscriber(r.Context(), email, s.canMailStatusLink())
 	if err != nil {
 		writeErr(w, err)
 		return

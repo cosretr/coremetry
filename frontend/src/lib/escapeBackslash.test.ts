@@ -1,7 +1,8 @@
 // Ters bölü kaçışı ve uzun işaret satırı — CodeQL incelemesi 2027-01-01.
 import { describe, expect, it } from 'vitest';
 import { dslQuote, dslService, entryLatencyDSL, envDSL } from './entrySpans';
-import { quoteKqlValue } from './kqlFieldToken';
+import { detectFieldNameToken, quoteKqlValue } from './kqlFieldToken';
+import { kqlLint } from './kqlLint';
 import { parseBuilderForm } from './metricsExplorer/parse';
 import { parseTraceChain } from './traceChain';
 import { parseTraceNarrative } from './traceNarrative';
@@ -16,6 +17,13 @@ describe('ters bölü kaçırılır', () => {
   it('log araması: hesap adı ve Windows yolu', () => {
     expect(quoteKqlValue('DOMAIN\\user')).toBe('"DOMAIN\\\\user"');
     expect(quoteKqlValue('C:\\Temp\\')).toBe('"C:\\\\Temp\\\\"');
+  });
+  it('ters bölüyle biten değer gönderilir ve sonrasında alan önerilir', () => {
+    const q = `path:${quoteKqlValue('C:\\Temp\\')}`;
+    expect(kqlLint(q)).toBeNull();
+    expect(kqlLint('path:"C:\\Temp\\\\" AND "a')).not.toBeNull();
+    const next = `${q} AND lev`;
+    expect(detectFieldNameToken(next, next.length)?.prefix).toBe('lev');
   });
   it('MetricsQL tek tırnaklı değer', () => {
     for (const [src, want] of [[`x{a='it\\'s'}`, "it's"], [`x{a='p\\"q'}`, 'p"q'], [`x{a='p"q'}`, 'p"q']]) {

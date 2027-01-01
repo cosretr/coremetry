@@ -23,7 +23,8 @@ export function kqlLint(q: string): string | null {
   let inQuotes = false;
   for (let i = 0; i < t.length; i++) {
     const c = t[i];
-    if (c === '"' && t[i - 1] !== '\\') {
+    if (c === '\\') { i++; continue; } // kaçırılan karakter sayılmaz (sunucu çözümleyicisiyle aynı)
+    if (c === '"') {
       quotes++;
       inQuotes = !inQuotes;
       continue;

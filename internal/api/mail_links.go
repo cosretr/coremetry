@@ -18,8 +18,9 @@ var errNoPublicURL = errors.New("public URL not configured")
 
 // subscribeHostRate — bağlanan adres başına tavan. allowSubscribeRate'in anahtarı
 // X-Forwarded-For olabildiği için tek başına sınır sayılmaz. Ingress arkasında
-// bütün istekler aynı adresten gelir, bu yüzden 1 değil 10.
-var subscribeHostRate = newIPWindowLimiter(10, time.Minute, nil)
+// bütün istekler aynı adresten gelir: pay ortaktır, bu yüzden geniş ve yalnız geçerli
+// istekten düşülür.
+var subscribeHostRate = newIPWindowLimiter(60, time.Minute, nil)
 
 // statusConfirmLink — SAF: abonelik onay bağlantısı; genel adres yoksa "".
 func statusConfirmLink(publicURL, token string) string {
@@ -28,6 +29,11 @@ func statusConfirmLink(publicURL, token string) string {
 		return ""
 	}
 	return base + "/api/public-status/confirm?token=" + url.QueryEscape(token)
+}
+
+// canMailStatusLink — onay postası kurulabilir mi; değilse kayıt "gönderildi" damgası almaz.
+func (s *Server) canMailStatusLink() bool {
+	return s.notify != nil && statusConfirmLink(s.notify.PublicURL(), "x") != ""
 }
 
 // sendStatusConfirmation — onay postası. Genel adres yoksa gönderilmez; çağıran bunu
