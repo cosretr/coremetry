@@ -351,7 +351,7 @@ describe('CopilotChat (FAB) yüzeyi', () => {
     (Element.prototype as unknown as { scrollTo: () => void }).scrollTo = () => {};
     vi.spyOn(api, 'copilotConfig').mockResolvedValue({ enabled: true, model: 'gemma4' });
     vi.spyOn(api, 'me').mockResolvedValue({ id: 'u1', email: 'op@x.io', role: 'admin', firstName: 'Cenk' });
-    vi.spyOn(api, 'problemsCount').mockResolvedValue({ count: 0 });
+    vi.spyOn(api, 'inboxCount').mockResolvedValue({ count: 0, exceptions: 0, httpErrors: 0 });
     vi.spyOn(api, 'problems').mockResolvedValue({ items: [], total: 0, truncated: false });
     vi.spyOn(api, 'aiConversations').mockResolvedValue([
       { id: 'c1', title: 'yavaş servisler', updatedAt: Date.now() * 1e6, messages: 2 },
@@ -397,7 +397,7 @@ describe('?ai= açıklama turu yüzeyi', () => {
     (Element.prototype as unknown as { scrollIntoView: () => void }).scrollIntoView = () => {};
     vi.spyOn(api, 'copilotConfig').mockResolvedValue({ enabled: true, model: 'gemma4' });
     vi.spyOn(api, 'me').mockResolvedValue({ id: 'u1', email: 'op@x.io', role: 'admin', firstName: 'Cenk' });
-    vi.spyOn(api, 'problemsCount').mockResolvedValue({ count: 0 });
+    vi.spyOn(api, 'inboxCount').mockResolvedValue({ count: 0, exceptions: 0, httpErrors: 0 });
     vi.spyOn(api, 'aiConversations').mockResolvedValue([]);
     const chat = vi.spyOn(api, 'copilotChat').mockImplementation(async (_msgs, onEvent) => {
       onEvent({ kind: 'answer', text: '| Servis | p95 |\n|---|---:|\n| checkout | 480 |\n', exchangeId: 'x2' });

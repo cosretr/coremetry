@@ -43,7 +43,7 @@ import { useCatalogs } from '@/lib/i18n';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { mergeOpenHref } from '@/lib/openHref';
 import { isSafeAppPath } from '@/lib/safeAppPath';
-import { useOpenCriticalCount } from '@/lib/queries';
+import { useOpenP1Count } from '@/lib/queries';
 import { useCosreBriefing } from '@/lib/queries/copilot';
 import { AI_CODE_PARAM, AI_SRC_PARAM, formatAiParam } from '@/lib/aiSubject';
 import { takeMetricPanelAsk } from '@/lib/pageContextOverlay';
@@ -504,7 +504,7 @@ export function CosreChatV2({ defaultOpen = false, variant = 'sheet' }: CosreCha
   };
 
   // Rozet: kapalıyken (FAB görünürken) poll; RQ gizli sekmede durur.
-  const criticalOpen = useOpenCriticalCount({ enabled: !open }).data ?? 0;
+  const p1Open = useOpenP1Count({ enabled: !open }).data ?? 0;
   // Genişlik her açılışta okunur (v1'de sürüklenip saklanmış olabilir).
   // v0.10.1664 (B6) — tutamakla seçilen genişlik (anahtara da yazılır) saklanandan önce gelir.
   const [dragW, setDragW] = useState<number | null>(null);
@@ -577,7 +577,7 @@ export function CosreChatV2({ defaultOpen = false, variant = 'sheet' }: CosreCha
 
   return (
     <>
-      {!open && <CopilotFab criticalOpen={criticalOpen} onClick={() => setOpen(true)} />}
+      {!open && <CopilotFab p1Open={p1Open} onClick={() => setOpen(true)} />}
       <CosreSheet
         open={open}
         onOpenChange={setOpen}

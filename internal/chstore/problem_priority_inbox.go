@@ -1,5 +1,9 @@
 package chstore
 
+// 2027-01-01: bu liste EKRAN önceliğini artık etkilemez (api
+// inbox_view_priority.go); bildirim önceliğini (NotifyViewPriority) ve Problem
+// birleşmesinde sahipliği (problem_owner.go) besler. Aşağısı tarihçesidir.
+//
 // problem_priority_inbox.go — v0.10.1072: inbox görünüm kuralının DAR
 // istisna listesi (problem_priority blobu, `inboxKeepSourcePriority`).
 //
@@ -30,8 +34,7 @@ const (
 	inboxKeepMaxLen = 128
 )
 
-// Varsayılan kalıplar — adlı sabitler, çünkü api tarafı gerekçe metnini
-// hangi kalıbın eşleştiğine göre seçiyor (inboxKeepLabel).
+// Varsayılan kalıplar — adlı sabitler.
 const (
 	InboxKeepErrorRateAnomaly = "anomaly:*:error_rate" // kritik hata oranı anomalisi
 	InboxKeepBuiltin          = "builtin-*"            // yerleşik kurallar (v0.10.1069'dan beri varsayılan kapalı)

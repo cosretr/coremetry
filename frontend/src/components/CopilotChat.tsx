@@ -14,7 +14,7 @@ import { Drawer } from '@/components/ui/Drawer';
 import { api } from '@/lib/api';
 import { useChatHistory, type ChatHistory } from './ai/useChatHistory'; // v0.10.1664 — v1 + v2 ortak Geçmiş
 import { tsRel } from '@/lib/utils';
-import { useOpenCriticalCount } from '@/lib/queries';
+import { useOpenP1Count } from '@/lib/queries';
 import type { ChatContextStarter } from '@/lib/chatContext';
 import { syncChatParam } from '@/lib/chatUrl';
 import { Empty, Spinner } from './Spinner';
@@ -125,9 +125,9 @@ export function CopilotChat({ launcher: launcherProp = true, variant = 'drawer',
   const drawerOpen = open;
   const closeDrawer = () => { setSubject(null); setOpen(false); };
   const navigate = useNavigate(); // v0.10.434 (D7b) — "sayfasını aç" cevabı SPA içinde gezer
-  // v0.9.169 — proaktif rozet: açık KRİTİK problem sayısı (chat kapalıyken
+  // v0.9.169 — proaktif rozet: açık P1 Problem sayısı (chat kapalıyken
   // FAB'da kırmızı rozet). Yalnız copilot açıkken pollar; RQ tab gizliyken durur.
-  const criticalOpen = useOpenCriticalCount({ enabled: enabled === true && launcher }).data ?? 0; // v0.10.732 — kiosk pollamaz
+  const p1Open = useOpenP1Count({ enabled: enabled === true && launcher }).data ?? 0; // v0.10.732 — kiosk pollamaz
   // v0.9.528 — karşılama operatörü ADIYLA selamlar ve o anki durumu
   // söyler. İki kaynak da UCUZ: ad zaten AuthProvider'da (login'de
   // gelen /api/auth/me), P1 listesi YALNIZ pencere açıkken ve henüz
@@ -577,7 +577,7 @@ export function CopilotChat({ launcher: launcherProp = true, variant = 'drawer',
           aria-label sözleşmesi + odak halkası). 48px yuvarlak gradyan anatomisi
           atomda bir rung değil, satır-içi kalır; `bare` zemin boyamaz. */}
       {launcher && !drawerOpen && (
-        <CopilotFab criticalOpen={criticalOpen} onClick={() => setOpen(true)} />
+        <CopilotFab p1Open={p1Open} onClick={() => setOpen(true)} />
       )}
 
       {/* v0.9.654 (operatör: "CoSRE drawer gibi çıksa … Chat'ten devam et

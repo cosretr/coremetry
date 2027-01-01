@@ -141,20 +141,21 @@ sıralamaya karışmaz. Vidalar `problem_priority` blobu (`problem_priority.go:2
 sıfır struct = varsayılan, `StaleCriticalHours=0` anlamlı. Kapatma yolu
 `MarkResolved` (:549) `Value`'yu EZMEZ (v0.9.977: açık/kapalı öncelik simetrisi).
 
-**Inbox görünüm önceliği** (`forceNonExceptionP3`, v0.9.487; v0.10.1072 kısmi revizyon):
-exception/httperror dışı satırlar inbox'ta P3 — YALNIZ dar istisna listesine
-(`problem_priority.inboxKeepSourcePriority`, glob `*`, tam eşleşme; kimlik Problem
-RuleID / incident `incident:<severity>`) uyan satır kaynak P1/P2'sini korur, gerekçe
-"kaynak önceliği korundu (…)". Varsayılan `anomaly:*:error_rate`, `builtin-*`, `svc-slowdown:*` (v0.10.1091),
-`db-health:*`, `incident:critical`, `anomaly:ext:*:ext:error_count`, `anomaly-cluster:ext:*`, `anomaly:ext-cap:*`, `anomaly-auto:group:*` (v0.10.2056, ML grup Problem'i; v4 göçü `problem_priority_inbox_keep_v4`, 1091 varsayılanından), `anomaly-auto:svc:*` (v0.10.2130, ML servis düzeyi; v5 göçü `problem_priority_inbox_keep_v5`, 2056 varsayılanından); nil = varsayılan, `[]` = saf v0.9.487; geniş kalıp
+**Ekran önceliği** (2027-01-01, `api/inbox_view_priority.go` `applyInboxViewPriority`): satır KAYNAĞIN önceliğini
+taşır (liste = detay = servis noktası = menü / CoSRE rozeti); yalnız anomali OLAY satırı P3. Facet sayaçlarından ÖNCE.
+Eski "exception dışı hep P3 + istisna listesi" (v0.9.487, v0.10.1072) ekrandan KALKTI.
+**Bildirim önceliği** (`chstore.NotifyViewPriority`) o eski hesabı AYNEN kullanır: liste
+(`problem_priority.inboxKeepSourcePriority`, glob `*`, tam eşleşme; kimlik Problem RuleID / `incident:<severity>`)
+dışındaki Problem P3 sayılır; liste ayrıca Problem birleşmesinde sahipliği belirler (`problem_owner.go`). Varsayılan `anomaly:*:error_rate`, `builtin-*`, `svc-slowdown:*` (v0.10.1091),
+`db-health:*`, `incident:critical`, `anomaly:ext:*:ext:error_count`, `anomaly-cluster:ext:*`, `anomaly:ext-cap:*`, `anomaly-auto:group:*` (v0.10.2056, ML grup Problem'i; v4 göçü `problem_priority_inbox_keep_v4`, 1091 varsayılanından), `anomaly-auto:svc:*` (v0.10.2130, ML servis düzeyi; v5 göçü `problem_priority_inbox_keep_v5`, 2056 varsayılanından); nil = varsayılan, `[]` = hepsi P3; geniş kalıp
 400 (literal önek + ≥3 literal; `*:*` red); PUT kayıtlı değerin üstüne çözülür (alan
 yoksa liste korunur). **v0.10.1091:** varsayılana `svc-slowdown:*` (yaygın yavaşlama) eklendi; kayıtlı liste 1083 varsayılanına KÜME olarak eşitse aynı desenle ikinci tek seferlik göç (`MigrateInboxKeepDefaultsV3`, işaret `problem_priority_inbox_keep_v3`; tazeleyicide v2 → v3 sırayla, v2 düşerse v3 o tur koşmaz). **v0.10.1083:** varsayılana `anomaly:ext:*:ext:error_count` + `anomaly-cluster:ext:*` (Oracle hata
 serisi/kümesi) + `anomaly:ext-cap:*` (tavan özeti; `ext-down` DIŞARIDA) eklendi; kayıtlı liste ESKİ varsayılana küme olarak eşitse tek seferlik
 göç yeniye taşır (`MigrateInboxKeepDefaults`, ayar tazeleyicisinde okumadan önce, işaret
 `system_settings.problem_priority_inbox_keep_v2`, system audit), özelleştirilmişse dokunmaz ve bir kez loglar. Regressed P1 yükseltmesi regresyon başına bir kez bildirilir (v0.10.1078: `<fp>:regressed:p1:<epoch>`, `claimRegressed`); taban `<fp>:regressed` 90 günde bir, damgasız (kronik grup gürültüsü). Bilinçli DIŞARIDA: trace_op (trace_op_latency v0.10.2087'de silindi) / log_* / behavior_change /
 `anomaly-auto:*` (grup alt ailesi hariç) / `slo:*` / yavaş ifade / self-health — listeye ekleme önerme.
-Facet sayaçlarından ÖNCE (`inbox_keep_priority_test.go` sırayı pinler). Kod
-`chstore/problem_priority_inbox.go` + `api/inbox_keep_priority.go`.
+Kod `chstore/problem_priority_inbox.go`; eşitlik pini
+`api/notify_policy_test.go` `TestNotifyPriorityUnchangedByScreenRule`.
 
 **Exception merdiveni** ayrı SAF işlev `exceptionPriorityAt` (`inbox.go:1832`):
 patlama (BurstMinTotal + BurstMinRate) → **P1 yapışkan** (v0.9.1205); `regressed`
@@ -201,7 +202,7 @@ format güzel"):** AÇIK (resolved/closed değil) incident'ın bağlı problem s
 gizlenir, incident satırı onların yerini tutar — açıklama birincil bağlı problemin
 cümlesi, `incident.problemCount` (Occurrences "N problem"), öncelik incident +
 bağlıların GÖRÜNÜM önceliklerinin en yükseği, ilk görülme en erken / son görülme en
-geç, kategori birincilden. Sıra: `forceNonExceptionP3` → `foldInboxIncidents` →
+geç, kategori birincilden. Sıra: `applyInboxViewPriority` → `foldInboxIncidents` →
 facet sayaçları → facet → sıralama/tavan (`inbox_incident_fold_test.go` pinler);
 bağlantı çağrı başına TEK `IncidentProblemIDs` okuması, düşerse katlama yok.
 Incident satırı süzgeçle elendiyse problem gizlenmez; anomali dokunulmaz; db şeridi

@@ -45,7 +45,7 @@ func foldFixture(incStatus string) []InboxItem {
 	items = append(items, incidentToInbox(inc),
 		InboxItem{ID: "anomaly:a1", Kind: "anomaly", Priority: "P1", StartedAt: base, LastSeen: base,
 			Anomaly: &InboxAnomalyRef{ID: "a1"}})
-	forceNonExceptionP3(items)
+	applyInboxViewPriority(items)
 	return items
 }
 
@@ -62,13 +62,13 @@ func rowByID(items []InboxItem, id string) *InboxItem {
 
 func TestFoldIncidentProblemsOneRowPerIncident(t *testing.T) {
 	items := foldFixture("open")
-	// Kurulum: katlamadan önce iki bağlı problem P1 (db-health istisna listesinde),
-	// warning incident P3 (incident:warning listede değil).
+	// Kurulum: katlamadan önce iki bağlı problem P1 (kaynağın önceliği),
+	// warning incident P2 (kaynağın önceliği).
 	if p := rowByID(items, "problem:p-orders"); p == nil || p.Priority != "P1" {
 		t.Fatalf("kurulum: bağlı problem P1 olmalı: %+v", p)
 	}
-	if inc := rowByID(items, "incident:inc-1"); inc == nil || inc.Priority != "P3" {
-		t.Fatalf("kurulum: warning incident P3 olmalı: %+v", inc)
+	if inc := rowByID(items, "incident:inc-1"); inc == nil || inc.Priority != "P2" {
+		t.Fatalf("kurulum: warning incident P2 olmalı: %+v", inc)
 	}
 	before := len(items)
 	got := foldIncidentProblems(items, foldAttached)
@@ -224,11 +224,11 @@ func TestInboxHeadlineAndIncidentOccurrencesSort(t *testing.T) {
 	}
 }
 
-// Sıra pini: katlama görünüm önceliklerinden (forceNonExceptionP3) SONRA,
+// Sıra pini: katlama görünüm önceliklerinden (applyInboxViewPriority) SONRA,
 // facet sayaçlarından ÖNCE; sıralama/tavan zaten sayaçlardan sonra.
 func TestFoldRunsAfterViewPriorityBeforeCounts(t *testing.T) {
 	src := readSrc(t, "inbox.go")
-	force := strings.Index(src, "\t\tforceNonExceptionP3(items)")
+	force := strings.Index(src, "\t\tapplyInboxViewPriority(items)")
 	fold := strings.Index(src, "items = s.foldInboxIncidents(ctx, items)")
 	counts := strings.Index(src, "counts := inboxFacetCounts(items)")
 	capAt := strings.Index(src, "items, total := inboxSortAndCap(items, sortID, sortDir, limit)")

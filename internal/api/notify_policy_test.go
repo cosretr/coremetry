@@ -81,37 +81,59 @@ func TestDecodeNotifyPolicyPutKeepsStored(t *testing.T) {
 	}
 }
 
-// TestNotifyViewPriorityMatchesInbox — D2 pini: chstore.NotifyViewPriority,
-// /inbox'ın forceNonExceptionP3With kuralıyla problem/incident satırlarında
-// BİREBİR aynı önceliği verir (biri değişirse bildirim ve ekran ayrışır).
-func TestNotifyViewPriorityMatchesInbox(t *testing.T) {
-	keep := chstore.DefaultInboxKeepSourcePriority()
-	probs := []chstore.Problem{
-		{ID: "1", RuleID: "anomaly:a:error_rate", Severity: "critical", Priority: "P1"},
-		{ID: "2", RuleID: "anomaly:a:p99_ms", Severity: "critical", Priority: "P1"},
-		{ID: "3", RuleID: "builtin-http-p99-5s", Severity: "warning", Priority: "P2"},
-		{ID: "4", RuleID: "user-x", Severity: "critical", Priority: "P1"},
-		{ID: "5", RuleID: "db-health:oracle@h/d", Severity: "critical", Priority: "P1"},
-		{ID: "6", RuleID: "svc-slowdown:crm", Severity: "critical", Priority: "P1"},
-		{ID: "7", RuleID: "anomaly:ext:src/OP:ext:error_count", Severity: "critical", Priority: "P2"},
-		{ID: "8", RuleID: "anomaly:ext-down:src", Severity: "critical", Priority: "P1"},
-		{ID: "9", RuleID: "exception-storm", Severity: "critical", Priority: "P1"},
-		{ID: "10", RuleID: "anomaly:a:error_rate", Severity: "warning", Priority: "P3"},
+// notifyPrioRules — her kural ailesinden bir kimlik.
+var notifyPrioRules = []string{
+	"anomaly:a:error_rate", "anomaly:a:p99_ms", "anomaly:a:request_rate", "builtin-http-p99-5s", "user-x",
+	"db-health:oracle@h/d", "db-capacity:x", "svc-slowdown:crm", "slo:checkout:critical", "monitor:m-1",
+	"anomaly:ext:src/OP:ext:error_count", "anomaly-cluster:ext:src/OP", "anomaly:ext-cap:ext:src:ext:error_count",
+	"anomaly:ext-down:src", "exception-storm", "host-service:h/x", "anomaly-auto:7f3a", "anomaly-auto:subject:a",
+	"anomaly-auto:svc:a", "anomaly-auto:group:ev-1", chstore.ExceptionGroupRulePrefix + "fp",
+	"pm:x", "incident:i",
+}
+
+// screenPriorityBefore — 2027-01-01 ÖNCESİNİN ekran kuralı
+// (forceNonExceptionP3With), dondurulmuş kopya. Bildirim politikası bu hesabı
+// okuyordu (D2) ve okumaya devam eder.
+func screenPriorityBefore(p chstore.Problem, keep []string) string {
+	if strings.HasPrefix(p.RuleID, chstore.ExceptionGroupRulePrefix) || chstore.IsEngineProblem(p.RuleID) || p.Priority == "P3" {
+		return p.Priority
 	}
-	for _, p := range probs {
-		items := []InboxItem{{Kind: "problem", Priority: p.Priority, Severity: p.Severity, Problem: &InboxProblemRef{ID: p.ID, RuleID: p.RuleID}}}
-		forceNonExceptionP3With(items, keep)
-		if got := chstore.NotifyViewPriority(p, keep); got != items[0].Priority {
-			t.Errorf("%s: bildirim %s, ekran %s", p.RuleID, got, items[0].Priority)
+	id := p.RuleID
+	if p.Kind == chstore.NotifyKindIncident {
+		id = "incident:" + p.Severity
+	}
+	if _, ok := chstore.MatchInboxKeepSourcePriority(keep, id); ok {
+		return p.Priority
+	}
+	return "P3"
+}
+
+// TestNotifyPriorityUnchangedByScreenRule — ekran kaynağın önceliğine geçti
+// (inbox_view_priority.go); kime ne gittiği DEĞİŞMEDİ: bildirim önceliği her
+// kural ailesi × önem × öncelik × istisna listesinde eski hesapla birebir.
+func TestNotifyPriorityUnchangedByScreenRule(t *testing.T) {
+	differs := 0
+	for _, keep := range [][]string{chstore.DefaultInboxKeepSourcePriority(), {}, {"user-*"}} {
+		for _, rule := range notifyPrioRules {
+			for _, sev := range []string{"critical", "warning", "info"} {
+				for _, prio := range []string{"P1", "P2", "P3"} {
+					p := chstore.Problem{RuleID: rule, Severity: sev, Priority: prio}
+					if rule == "incident:i" {
+						p.Kind = chstore.NotifyKindIncident
+					}
+					got, want := chstore.NotifyViewPriority(p, keep), screenPriorityBefore(p, keep)
+					if got != want {
+						t.Errorf("%s/%s/%s keep=%v: bildirim %s, önce %s", rule, sev, prio, keep, got, want)
+					}
+					if got != prio {
+						differs++
+					}
+				}
+			}
 		}
 	}
-	for _, sev := range []string{"critical", "warning"} {
-		items := []InboxItem{{Kind: "incident", Priority: "P1", Severity: sev}}
-		forceNonExceptionP3With(items, keep)
-		p := chstore.Problem{RuleID: "incident:i", Kind: chstore.NotifyKindIncident, Severity: sev, Priority: "P1"}
-		if got := chstore.NotifyViewPriority(p, keep); got != items[0].Priority {
-			t.Errorf("incident %s: bildirim %s, ekran %s", sev, got, items[0].Priority)
-		}
+	if differs == 0 {
+		t.Fatal("tablo ekran ile bildirimin ayrıştığı hiçbir satır kapsamıyor")
 	}
 }
 

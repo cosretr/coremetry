@@ -133,11 +133,17 @@ export function useInbox(filter: {
 // katlaması dahil; sunucu aynı derlemeden okur). problems + anomalies +
 // incidents toplamı tüm öncelikleri ve katlanan satırları sayıyordu — rozet
 // sayfadan büyük okunuyordu. Burada toplama / düzeltme YOK.
+const inboxCountQuery = (env?: string) => ({
+  queryKey: keys.inbox.count(env),
+  queryFn: async (): Promise<InboxCountResponse> =>
+    (await api.inboxCount(env)) ?? { count: 0, exceptions: 0, httpErrors: 0 },
+  refetchInterval: 30_000,
+  staleTime: 25_000,
+});
+
 export function useInboxCount(env?: string) {
   return useQuery<InboxCountResponse, Error, { triage: number; exceptions: number }>({
-    queryKey: keys.inbox.count(env),
-    queryFn: async () =>
-      (await api.inboxCount(env)) ?? { count: 0, exceptions: 0, httpErrors: 0 },
+    ...inboxCountQuery(env),
     select: (r) => ({
       triage: r.count ?? 0,
       // Sönük rozet /problems girişini süsler; o sayfa HER grubu listeler
@@ -145,7 +151,14 @@ export function useInboxCount(env?: string) {
       // arkasındaki sayfa asla ayrışmasın (v0.9.219 drift sınıfı).
       exceptions: (r.exceptions ?? 0) + (r.httpErrors ?? 0),
     }),
-    refetchInterval: 30_000,
-    staleTime: 25_000,
+  });
+}
+
+/** CoSRE düğmesinin rozeti: listede P1 yazan, üstlenilmemiş açık Problem'ler
+ *  (2027-01-01; önce şiddeti "critical" olanlar sayılıyordu). Menü rozetiyle
+ *  aynı okuma ve anahtar. `enabled: false` → yoklama yok. */
+export function useOpenP1Count(opts?: { enabled?: boolean }) {
+  return useQuery<InboxCountResponse, Error, number>({
+    ...inboxCountQuery(), select: r => r.p1Problems ?? 0, enabled: opts?.enabled ?? true,
   });
 }

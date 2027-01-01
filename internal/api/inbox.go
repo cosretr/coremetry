@@ -216,7 +216,7 @@ const inboxListTTL = 15 * time.Second
 // parametrelerinden önbellek anahtarını ve derleme işlevini kurar. Gövde
 // değişmedi (handler'dan taşındı). İki çağıran: /api/inbox ve kenar çubuğu
 // rozeti — rozet varsayılan görünümün satır sayısını AYNI boru hattından
-// (aynı süzgeçler, forceNonExceptionP3, istisna listesi, incident katlaması)
+// (aynı süzgeçler, satır önceliği, incident katlaması)
 // ve aynı önbellek girdisinden okur; ayrı bir COUNT liste ile ayrışıyordu.
 func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any, error)) {
 	service := strings.TrimSpace(q.Get("service"))
@@ -1008,16 +1008,10 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 		// yalnız kalan satırları sayar.
 		items, chronicCount := splitInboxChronic(items, statusFilter, kinds)
 
-		// v0.9.487 (operatör kararı, prod) — exception türü dışındaki
-		// türler inbox'ta HEP P3: "bakmadığın türde yazmasına gerek yok,
-		// onlar hep P3 olsun, defaultta sadece P1'ler gözüksün". Facet
-		// sayaçlarından ÖNCE uygulanır ki öncelik chip'leri de zorlanmış
-		// değerleri saysın. Yalnız inbox GÖRÜNÜM önceliği — evaluator'ın
-		// Problem.Priority'si (bildirim yönlendirme, drawer) değişmez.
-		// v0.10.1072 — dar istisna listesi (kritik hata oranı anomalisi,
-		// builtin-*, db-health:*, kritik incident) kaynak önceliğini korur;
-		// sıra AYNEN sayaçlardan önce, yani P1 çipi korunan satırları sayar.
-		forceNonExceptionP3(items)
+		// Öncelik kaynağın kendisininkidir; yalnız anomali OLAY satırı P3
+		// (inbox_view_priority.go). Facet sayaçlarından ÖNCE: öncelik çipleri
+		// satırların taşıdığı değeri saysın.
+		applyInboxViewPriority(items)
 		// v0.10.1084 (operatör: "tekilleştir") — açık incident'ın bağlı problem
 		// satırları incident satırına katlanır: görünüm öncelikleri (yukarıda)
 		// kesinleştikten SONRA (en yükseği taşınsın), sayaçlardan ÖNCE (çipler
@@ -1135,32 +1129,6 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 	}
 }
 
-// forceNonExceptionP3 pins every non-exception kind to P3 for the inbox
-// view. v0.9.487 (operatör kararı, prod): operatörün triage sinyali
-// exception grupları; problem/httperror/anomaly/incident satırları kendi
-// önceliğiyle P1 görünümüne karışmasın — hepsi P3 kovasında, tür + öncelik
-// chip'leri üzerinden tek tıkla ulaşılır. Yalnız GÖRÜNÜM: kaynağın kendi
-// Priority'si (Problem drawer'ı, bildirim yönlendirme, /problems eski
-// yüzeyi) değişmez; PriorityReason zorlamayı açıkça söyler.
-//
-// v0.10.884 (operatör-bildirimli, prod 2026-09-23) — "httperror" MUAF.
-// acme-investment-equity-order 503: 929 olay / 57 dk, merdiven P1 demiş
-// ("929 total · stopped 10h ago"), tür kuralı P3'e çivilemiş. HTTP error
-// grubu exception grubunun ta kendisi (v0.9.443 — aynı store, error.type
-// fallback'i; aynı merdiven exceptionPriorityAt), yalnız ADI farklı: "503"
-// bir sınıf adı olmadığı için ayrı tür chip'i aldı. Kural exception'ları
-// "operatörün triage sinyali" diye korurken aynı sinyalin HTTP yarısını
-// kesiyordu. Kural problem/anomaly/incident için aynen sürer.
-//
-// v0.10.1072 (operatör onaylı, prod 2026-10-02: "Dün akşam CRM database'inde
-// sorun oldu ama problemlerde P1 gelmedi") — KISMİ REVİZYON: problem_priority
-// blobunun DAR istisna listesine (`inboxKeepSourcePriority`) uyan kaynak
-// kendi P1/P2'sini korur; gerisi aynen P3. Çekirdek ve gerekçe metni
-// inbox_keep_priority.go'da. Liste bir kez okunur (atomik, CH yok).
-func forceNonExceptionP3(items []InboxItem) {
-	forceNonExceptionP3With(items, chstore.CurrentProblemPriority().InboxKeepSourcePriorityList())
-}
-
 // pickStatus translates the inbox filter into a Problem status.
 // "open" inbox shows open + acknowledged (still in-flight);
 // "all" passes through to the store's no-filter.
@@ -1209,8 +1177,9 @@ func inboxCountKey(env string) string {
 // :v4: — v0.10.2479 varsayılan tür kümesi yalnız Problem(+incident); eski
 // (anomali + HTTP hatası dahil) sayı yeni anlamla servis edilmesin. Liste
 // anahtarı `kind=`i zaten taşır, sürüm artışı gerekmez.
+// :v5: — 2027-01-01 gövdeye p1Problems eklendi.
 func inboxCountKeyFor(env string, incidentsOn bool) string {
-	return "inbox:count:v4:inc=" + strconv.FormatBool(incidentsOn) + ":env=" + env + exceptionP1KeySuffix(exceptionP1RuleOn(currentExceptionTriage()))
+	return "inbox:count:v5:inc=" + strconv.FormatBool(incidentsOn) + ":env=" + env + exceptionP1KeySuffix(exceptionP1RuleOn(currentExceptionTriage()))
 }
 
 // inboxDefaultPageLimit — Problems sayfasının (/inbox) istediği satır tavanı
@@ -1248,6 +1217,27 @@ type inboxBadgeView struct {
 	// ScanCapped — bir kaynak tarama tavanına dayandı; sayı "en az bu kadar"
 	// (liste şeridinin söylediği aynı yaklaşıklık).
 	ScanCapped bool `json:"scanCapped"`
+	// Items — yalnız p1OpenProblems'in okuduğu alanlar (liste öncelik sırasında,
+	// yani tavan P1'leri kesmez).
+	Items []inboxBadgeRow `json:"items"`
+}
+
+type inboxBadgeRow struct {
+	Kind     string `json:"kind"`
+	Priority string `json:"priority"`
+	Status   string `json:"status"`
+}
+
+// p1OpenProblems — SAF: listede P1 yazan, kimsenin üstlenmediği Problem sayısı
+// (CoSRE düğmesinin rozeti; liste, detay ve rozet aynı önceliği okur).
+func p1OpenProblems(rows []inboxBadgeRow) int {
+	n := 0
+	for _, r := range rows {
+		if r.Kind == "problem" && r.Priority == "P1" && r.Status == "open" {
+			n++
+		}
+	}
+	return n
 }
 
 // inboxNarrowScan is the per-source candidate ceiling used when a narrowing
@@ -1386,7 +1376,8 @@ func inboxListKey(status, service, search, ownerTeam, sreTeam, team, env string,
 	// :v14: — v0.10.2300 (S3) satır gövdesine priorityReasonMsg eklendi.
 	// :v15: — v0.10.2482 std gövdesine impactSummary eklendi ve öncelik
 	// sırasının içinde etki sırası (aynı öncelikte büyük etki önce).
-	return fmt.Sprintf("inbox:v15:status=%s:svc=%s:q=%s:owner=%s:sre=%s:team=%s:env=%s:limit=%d:sort=%s:dir=%s:minOcc=%d:kind=%s:prio=%s:subject=%s",
+	// :v16: — 2027-01-01: Problem satırı kaynağın önceliğini taşıyor (:v6: emsali).
+	return fmt.Sprintf("inbox:v16:status=%s:svc=%s:q=%s:owner=%s:sre=%s:team=%s:env=%s:limit=%d:sort=%s:dir=%s:minOcc=%d:kind=%s:prio=%s:subject=%s",
 		status, service, search, ownerTeam, sreTeam, chstore.NormTeamName(team), env, limit, sortID, sortDir, minOcc,
 		strings.Join(sortedCopyOf(kinds), "+"), strings.Join(sortedCopyOf(prios), "+"), subject)
 }
@@ -1999,7 +1990,7 @@ func (s *Server) computeInboxCount(ctx context.Context) (any, error) {
 // Problems listesinin varsayılan görünümünden gelir: inboxView(inboxBadgeQuery)
 // derlemesi, sayfanın kendisiyle AYNI önbellek girdisi üzerinden (cachedJSON,
 // aynı anahtar + TTL), gövdenin `total`ı. Böylece env kapsamı, susturulmuş
-// anomaliler, forceNonExceptionP3 + istisna listesi, incident katlaması
+// anomaliler, satır önceliği (applyInboxViewPriority), incident katlaması
 // (v0.10.1084) ve P1 süzgeci listeyle birebir; rozet ekrandaki satır sayısıdır.
 // Eski toplam (problems + anomalies + incidents, tüm öncelikler, katlamasız)
 // incident'ı ve bağlı problemlerini ayrı sayıyor, P2/P3'ü de katıyordu.
@@ -2094,6 +2085,7 @@ func (s *Server) computeInboxCountFor(ctx context.Context, env string) (any, err
 	return map[string]any{
 		"count":      view.Total,
 		"scanCapped": view.ScanCapped,
+		"p1Problems": p1OpenProblems(view.Items),
 		"exceptions": uint64(exN),
 		"httpErrors": uint64(httpN),
 	}, nil
@@ -2736,8 +2728,7 @@ func anomalyToInbox(e chstore.AnomalyEvent) InboxItem {
 // computePriority: büyük ihlal = BigBreachRatio, varsayılan 2×) ayrışıyordu:
 // aynı sıçrama olay satırında P1, terfi etmiş Problem'de P2 okunabiliyordu.
 // Bir anomali P1'e YALNIZ Problem'e terfi ederek (anomaly-auto:, promotionGate)
-// ortak merdivenden çıkar. Görünüm önceliği zaten P3 (forceNonExceptionP3 —
-// olay satırının istisna kimliği yok); bu değişiklik kaynak önceliğini,
+// ortak merdivenden çıkar. Listede olay satırı hep P3 (applyInboxViewPriority); bu değişiklik kaynak önceliğini,
 // gerekçe metnini ve ciddiyet eşlemesini ortak merdivene hizalar.
 func anomalyPriority(e chstore.AnomalyEvent) (string, string) {
 	prio, reason, _ := anomalyPriorityMsg(e)

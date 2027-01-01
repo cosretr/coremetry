@@ -28,7 +28,7 @@ func (s *Server) registerHostProblemRoutes(mux *http.ServeMux) {
 }
 
 const (
-	hostProblemsKey = "hosts-problems:v3" // girdi yok: bütün filonun açık problemleri
+	hostProblemsKey = "hosts-problems:v4" // girdi yok: bütün filonun açık problemleri
 	hostProblemsTTL = 30 * time.Second
 	hostProblemsCap = chstore.ProblemScanCeiling
 )
@@ -40,6 +40,8 @@ type HostProblem struct {
 	Pod      string `json:"pod,omitempty"`
 	Rule     string `json:"rule"`
 	Severity string `json:"severity"`
+	// Priority — Problemler listesindeki öncelik (P1 | P2 | P3).
+	Priority string `json:"priority,omitempty"`
 	// Description — sayfadaki problem satırının ipucu (liste kullanmaz).
 	Description string `json:"description,omitempty"`
 }
@@ -59,7 +61,7 @@ func (s *Server) readHostProblems(ctx context.Context) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return foldHostProblems(rows, hostProblemsCap), nil
+	return foldHostProblems(s.enrichProblemsForRead(ctx, rows), hostProblemsCap), nil
 }
 
 // hostProblemsFilter — SAF: çözülmemiş her servis problemi. Üstlenilmiş
@@ -73,7 +75,7 @@ func hostProblemsFilter() chstore.ProblemFilter {
 func foldHostProblems(rows []chstore.Problem, limit int) *HostProblems {
 	out := &HostProblems{Items: []HostProblem{}, Truncated: len(rows) >= limit}
 	for _, p := range rows {
-		h := HostProblem{ID: p.ID, Service: p.Service, Pod: problemPod(p), Rule: p.RuleName, Severity: p.Severity, Description: p.Description}
+		h := HostProblem{ID: p.ID, Service: p.Service, Pod: problemPod(p), Rule: p.RuleName, Severity: p.Severity, Priority: p.Priority, Description: p.Description}
 		if h.Service == "" && h.Pod == "" {
 			continue
 		}

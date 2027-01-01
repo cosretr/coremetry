@@ -237,7 +237,7 @@ export const EN_EAGER: Record<string, string> = {
   'std.m.cal.holiday': 'holiday', 'std.m.cal.half-day': 'half day', 'std.m.cal.month-end-like': 'month end',
   // v0.10.2300 (sunucu metinleri S3) — öncelik gerekçesi anahtarları (Go chstore
   // computePriorityMsg / IncidentPriorityMsg, api exceptionPriorityAtMsg /
-  // oraclePriorityAtMsg / anomalyPriorityMsg / inbox_keep_priority). YALNIZ EN.
+  // oraclePriorityAtMsg / anomalyPriorityMsg / inbox_view_priority). YALNIZ EN.
   // Sayılar sunucunun biçimiyle ham ("2.5", "11,260"); …Sec süre, …M iç içe mesaj.
   'std.m.prio.info': 'info', 'std.m.prio.lagPattern': 'expected daily pattern: seen at a similar hour on {d} of the last 7 days', 'std.m.prio.storm': 'storm: {n} services (threshold {thr})',
   'std.m.prio.incCritical': 'critical incident', 'std.m.prio.incident': 'incident',
@@ -280,8 +280,7 @@ export const EN_EAGER: Record<string, string> = {
   'std.m.prio.ora.steady': 'steady flow ({label}) · last 1h {last}',
   'std.m.prio.an.cleared': 'cleared', 'std.m.prio.an.noBaseline': 'no baseline', 'std.m.prio.an.noSignal': 'no signal',
   'std.m.prio.an.peak': '{r}x baseline', 'std.m.prio.an.mild': 'mild',
-  'std.m.prio.keep': 'source priority kept ({labelM})', 'std.m.prio.keepR': 'source priority kept ({labelM}) · {rM}',
-  'std.m.prio.forceP3': 'kind rule: items other than exception / HTTP error are P3 in the inbox (source priority {orig})',
+  'std.m.prio.forceP3': 'anomaly event, not a Problem: P3 in the list (event priority {orig})',
   'std.m.prio.linked': 'linked problem: {rM}',
   // v0.10.2528 — ML Problem kapısı cümleleri (Go ml group_gate.go / svc_shadow.go ReasonMsg).
   'std.m.mlGate.finished': 'would not open: group ended (no open event left)',
@@ -298,11 +297,6 @@ export const EN_EAGER: Record<string, string> = {
   'std.m.mlGate.svc.joinGroup': "service's group Problem ({rule}) exists — joins it, priority {prio}",
   'std.m.mlGate.svc.passed': 'passed the gate: {rule}, priority {prio} ({whyM})',
   'std.m.mlGate.svc.member': "joins the same service's svc Problem ({rule}), priority {prio}",
-  'std.m.keep.errRateCritical': 'critical error rate', 'std.m.keep.errRate': 'error rate anomaly', 'std.m.keep.builtin': 'built-in rule',
-  'std.m.keep.dbHealth': 'DB health rule', 'std.m.keep.critIncident': 'critical incident', 'std.m.keep.extErrors': 'external source error series',
-  'std.m.keep.extCluster': 'external source error cluster', 'std.m.keep.extCap': 'external source cap summary',
-  'std.m.keep.svcSlowdown': 'widespread slowdown', 'std.m.keep.mlGroup': 'anomaly group: multiple signals',
-  'std.m.keep.mlSvc': 'ML service-level anomaly', 'std.m.keep.list': 'exception list: {pattern}',
   // v0.10.2300 (S3) — yerleşik kural adının EN görünümü (std.kind'dan; kalıcı ad değişmez).
   'std.title.exception_storm': 'Exception storm', 'std.title.exception_shared': 'Shared dependency · concurrent exceptions',
   'std.title.exception_fatal': 'Dependency name cannot be resolved', 'std.title.exception_group.http': 'HTTP error · {t}',

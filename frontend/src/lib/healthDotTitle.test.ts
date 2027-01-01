@@ -18,7 +18,7 @@ describe('healthDotTitle (HealthDot ipucu)', () => {
     expect(healthDotTitle('ok', 'en', { errorRatePct: null })).toBe('No open problem');
   });
   it('açık Problem varken nokta Problem\'i söyler, oran kronik demez', () => {
-    expect(healthDotTitle('critical', 'tr', { errorRatePct: 12, openProblems: 1 })).toBe('Açık kritik Problem');
+    expect(healthDotTitle('critical', 'tr', { errorRatePct: 12, openProblems: 1 })).toBe('Açık P1 Problem');
     expect(healthDotTitle('warning', 'en', { errorRatePct: 12, openProblems: 3 })).toBe('Open problem · 3 open problems');
   });
 });

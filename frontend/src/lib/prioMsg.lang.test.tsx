@@ -55,7 +55,7 @@ function rawStrings(msg: StdMsg): string[] {
 describe('S3 — Go fikstürü EN katalogda', () => {
   it('fikstür her merdiveni kapsar', () => {
     const fam = new Set(FX.map(f => f.msg.k.split('.').slice(0, 2).join('.')));
-    for (const k of ['prio.breach', 'prio.inc', 'prio.ex', 'prio.ora', 'prio.an', 'prio.keepR', 'prio.keep', 'prio.forceP3', 'prio.linked', 'prio.storm'])
+    for (const k of ['prio.breach', 'prio.inc', 'prio.ex', 'prio.ora', 'prio.an', 'prio.forceP3', 'prio.linked', 'prio.storm'])
       expect(fam, k).toContain(k);
   });
   it('her anahtar çizilir, yer tutucu ve Türkçe kalmaz', () => {
@@ -82,9 +82,8 @@ describe('S3 — Go fikstürü EN katalogda', () => {
     expect(en('critical-total-loss-frac')).toBe('critical + total loss (0/99.5)');
     expect(en('storm')).toBe('storm: 9 services (threshold 5)');
     expect(en('ora-steady')).toBe('steady flow (lbl-1) · last 1h 5');
-    expect(en('keep:custom-*:critical')).toBe('source priority kept (exception list: custom-*) · critical + 2.5x threshold');
     expect(en('fold:incident:i-1')).toBe('linked problem: critical + 2.5x threshold');
-    expect(en('force:anomaly')).toBe('kind rule: items other than exception / HTTP error are P3 in the inbox (source priority P2)');
+    expect(en('force:anomaly')).toBe('anomaly event, not a Problem: P3 in the list (event priority P2)');
     // Zaten İngilizce olan gerekçeler aynen.
     for (const n of ['critical-breach', 'critical-stale', 'warning-steady', 'inc-critical-ack', 'ex-active', 'an-peak'])
       expect(en(n), n).toBe(FX.find(f => f.name === n)!.tr);
@@ -95,14 +94,14 @@ describe('S3 — Go fikstürü EN katalogda', () => {
 });
 
 describe('S3 — Go kaynağındaki gerekçe anahtarları katalogda', () => {
-  it('stdM / NewStdMsg / nestedReasonMsg literalleri', () => {
+  it('stdM / NewStdMsg / linkedReasonMsg literalleri', () => {
     const src = ['internal/chstore/problem.go', 'internal/chstore/incident_priority.go', 'internal/api/inbox.go',
-      'internal/api/exception_oracle.go', 'internal/api/inbox_keep_priority.go', 'internal/api/inbox_incident_fold.go'].map(GO).join('\n');
+      'internal/api/exception_oracle.go', 'internal/api/inbox_view_priority.go', 'internal/api/inbox_incident_fold.go'].map(GO).join('\n');
     const keys = new Set<string>();
-    for (const x of src.matchAll(/(?:stdM|NewStdMsg|nestedReasonMsg)\("((?:prio|keep)\.[\w.]+)"/g)) {
+    for (const x of src.matchAll(/(?:stdM|NewStdMsg|linkedReasonMsg)\("(prio\.[\w.]+)"/g)) {
       if (x[1].endsWith('.')) { keys.add(`${x[1]}critical`); keys.add(`${x[1]}warning`); } else keys.add(x[1]);
     }
-    expect(keys.size).toBeGreaterThan(50);
+    expect(keys.size).toBeGreaterThan(40);
     expect([...keys].filter(k => t(`std.m.${k}`, 'en') === `std.m.${k}`)).toEqual([]);
   });
 });
@@ -160,7 +159,7 @@ describe('S3 — satır alt çizgisi (DetailLine)', () => {
     await act(async () => { root!.render(<MemoryRouter><DetailLine it={it} /></MemoryRouter>); });
     return host.textContent ?? '';
   };
-  const keepFx = FX.find(f => f.name === 'keep:svc-slowdown:*:critical')!;
+  const keepFx = FX.find(f => f.name === 'fold:incident:i-1')!;
   const row = {
     id: 'problem:p-1', kind: 'problem', source: 'Alert rule', priority: 'P1', severity: 'critical', service: 'svc-a',
     title: 'rule-1', description: '', startedAt: 0, lastSeen: 0, status: 'open',
@@ -170,7 +169,7 @@ describe('S3 — satır alt çizgisi (DetailLine)', () => {
   it('EN: gerekçe İngilizce, Türkçe yok', async () => {
     m.lang = 'en';
     const txt = await render(row);
-    expect(txt).toContain('source priority kept (widespread slowdown) · critical + 2.5x threshold');
+    expect(txt).toContain('critical + 2.5x threshold');
     expect(TR_CHARS.test(txt)).toBe(false);
   });
   it('EN: anahtarsız gerekçe özgün dil işaretiyle', async () => {

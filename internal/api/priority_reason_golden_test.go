@@ -14,7 +14,6 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -118,29 +117,13 @@ func prioGoldenItems() []struct {
 		p, r, m := anomalyPriorityMsg(c.e)
 		add(c.name, p, r, m)
 	}
-	// Kaynak önceliği istisnası / P3 zorlaması: varsayılan liste + operatör kalıbı.
-	keep := append(chstore.DefaultInboxKeepSourcePriority(), "custom-*")
-	var ks []InboxItem
-	breach := chstore.NewStdMsg("prio.breach.critical", "r", "2.5")
-	for _, pat := range keep {
-		id := strings.ReplaceAll(pat, "*", "x")
-		if strings.HasPrefix(pat, "incident:") {
-			ks = append(ks, InboxItem{ID: "keep:" + pat, Kind: "incident", Severity: "critical", Priority: "P1", PriorityReason: "Declared incident, critical",
-				PriorityReasonMsg: chstore.NewStdMsg("prio.inc.critical")})
-			continue
-		}
-		for _, sev := range []string{"critical", "warning"} {
-			ks = append(ks, InboxItem{ID: "keep:" + pat + ":" + sev, Kind: "problem", Severity: sev, Priority: "P1",
-				PriorityReason: "critical + 2.5x threshold", PriorityReasonMsg: breach, Problem: &InboxProblemRef{ID: "p-1", RuleID: id}})
-		}
+	// Listede satır önceliği: yalnız anomali olayı P3'e iner.
+	ks := []InboxItem{
+		{ID: "view:problem", Kind: "problem", Severity: "critical", Priority: "P1", PriorityReason: "critical + 2.5x threshold",
+			PriorityReasonMsg: chstore.NewStdMsg("prio.breach.critical", "r", "2.5"), Problem: &InboxProblemRef{ID: "p-1", RuleID: "rule-x"}},
+		{ID: "force:anomaly", Kind: "anomaly", Priority: "P2", PriorityReason: "3.2x baseline", PriorityReasonMsg: chstore.NewStdMsg("prio.an.peak", "r", "3.2")},
 	}
-	ks = append(ks,
-		InboxItem{ID: "keep:no-reason", Kind: "problem", Severity: "critical", Priority: "P2", Problem: &InboxProblemRef{ID: "p-1", RuleID: "builtin-x"}},
-		InboxItem{ID: "force:problem", Kind: "problem", Severity: "critical", Priority: "P1", PriorityReason: "critical + 2.5x threshold", PriorityReasonMsg: breach, Problem: &InboxProblemRef{ID: "p-1", RuleID: "rule-x"}},
-		InboxItem{ID: "force:anomaly", Kind: "anomaly", Priority: "P2", PriorityReason: "3.2x baseline", PriorityReasonMsg: chstore.NewStdMsg("prio.an.peak", "r", "3.2")},
-		InboxItem{ID: "skip:p3", Kind: "problem", Priority: "P3", PriorityReason: "warning steady", PriorityReasonMsg: chstore.NewStdMsg("prio.warnSteady"), Problem: &InboxProblemRef{ID: "p-1", RuleID: "builtin-x"}},
-	)
-	forceNonExceptionP3With(ks, keep)
+	applyInboxViewPriority(ks)
 	for _, it := range ks {
 		out = append(out, row{it.ID, it})
 	}

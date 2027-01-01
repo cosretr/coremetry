@@ -47,8 +47,8 @@ type ProblemPriorityConfig struct {
 	// akşam CRM database'inde sorun oldu ama problemlerde P1 gelmedi"): inbox
 	// görünüm kuralının (v0.9.487, exception dışı türler HEP P3) DAR istisna
 	// listesi. Kaynak kimliği (Problem.RuleID; incident için
-	// "incident:<severity>") bu kalıplardan birine uyan satır inbox'ta kendi
-	// P1/P2'sini KORUR; gerisi bugünkü gibi P3'e çivilenir. Kalıp sözdizimi ve
+	// "incident:<severity>") bu kalıplardan birine uyan satır BİLDİRİMDE kendi
+	// P1/P2'sini korur, gerisi P3 sayılır (2027-01-01: ekranı etkilemez). Kalıp sözdizimi ve
 	// varsayılan liste problem_priority_inbox.go'da.
 	//
 	// *[]string ÇÜNKÜ "yok" ile "boş" ayrı anlam taşıyor (BatchServicePatterns

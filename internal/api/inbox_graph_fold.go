@@ -141,7 +141,7 @@ func foldGraphClusters(items []InboxItem, groups []chstore.ProblemGraphGroup) []
 			if priorityRank(p.Priority) > priorityRank(items[ri].Priority) {
 				items[ri].Priority = p.Priority
 				items[ri].PriorityReason = "bağlı problem: " + p.PriorityReason
-				items[ri].PriorityReasonMsg = nestedReasonMsg("prio.linked", nil, p.PriorityReasonMsg)
+				items[ri].PriorityReasonMsg = linkedReasonMsg(p.PriorityReasonMsg)
 			}
 			if p.StartedAt > 0 && (items[ri].StartedAt == 0 || p.StartedAt < items[ri].StartedAt) {
 				items[ri].StartedAt = p.StartedAt

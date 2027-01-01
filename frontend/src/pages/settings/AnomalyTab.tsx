@@ -860,6 +860,7 @@ function ExceptionTriageSection() {
 // basamağını ayarlıyor. Aynı tabda çünkü operatör buraya tek bir soruyla
 // geliyor: "ne zaman ve ne kadarı gece kaldırsın?"
 function ProblemPrioritySection() {
+  const lang = useLang();
   const [cfg, setCfg] = useState<ProblemPriorityConfig | null>(null);
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -943,24 +944,17 @@ function ProblemPrioritySection() {
                 )}
               </>} />
 
-            {/* v0.10.1072 — inbox görünüm kuralının dar istisna listesi; salt-okunur
-                (değiştirmek PUT /api/settings/problem-priority ile, bilinçli). */}
+            {/* v0.10.1072 — bildirimde kaynak önceliği korunan kurallar; salt-okunur
+                (değiştirmek PUT /api/settings/problem-priority ile, bilinçli).
+                2027-01-01: ekran önceliğini etkilemez. */}
             <div className="flex flex-col gap-1">
-              <div className="text-[length:var(--fs-sm)] leading-tight text-(--text2)">
-                Inbox&apos;ta kaynak önceliğini koruyanlar (salt-okunur)
-              </div>
+              <div className="text-[length:var(--fs-sm)] leading-tight text-(--text2)">{t('anomSet.keep.title', lang)}</div>
               <div className="flex flex-wrap gap-1.5 text-[length:var(--fs-sm)]">
                 {(cfg.inboxKeepSourcePriority ?? []).length === 0
-                  ? <span className="text-(--text3)">yok — exception dışı her satır inbox&apos;ta P3</span>
+                  ? <span className="text-(--text3)">{t('anomSet.keep.none', lang)}</span>
                   : (cfg.inboxKeepSourcePriority ?? []).map(p => <code key={p}>{p}</code>)}
               </div>
-              <div className={NOTE}>
-                Exception dışı satırlar inbox&apos;ta P3 görünür; kaynak kimliği
-                (kural id&apos;si, incident için <code>incident:&lt;önem&gt;</code>)
-                bu kalıplardan birine uyan satır kendi P1/P2&apos;sini korur ve
-                gerekçesinde &laquo;kaynak önceliği korundu&raquo; yazar.
-                <code>*</code> herhangi bir dizi, eşleşme tam.
-              </div>
+              <div className={NOTE}>{t('anomSet.keep.note', lang)}</div>
             </div>
 
             {/* v0.10.1081 — SLO burn-rate Problem'leri: VARSAYILAN KAPALI (operatör:

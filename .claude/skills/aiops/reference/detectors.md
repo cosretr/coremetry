@@ -212,8 +212,8 @@ Güven `signal_gates.go` G1–G7 (trafik / sürdürme / VM karar / topoloji / de
 batch=bağlam): low = G1–G4'te ÖLÇÜLMÜŞ başarısızlık; high = başarısızlık yok + örneklenmemiş kaynak (D12) + büyüklük ≥
 bigBreach + takvim işareti yok + runtime etkisi doğrulanmış; kalan medium. **Bilinmiyor ASLA düşürmez**
 (`TestUnknownGateNeverLowers`); oy / karar / LLM skora GİRMEZ (`TestConfidenceIgnoresVotesAndVerdicts`).
-Bildirim kararı SAF `chstore.NotifiableAt(std, prio, hist, policy, nowLocal)`: prio = GÖRÜNÜM önceliği
-(`NotifyViewPriority`, `forceNonExceptionP3With` ikizi — pin `api/notify_policy_test.go`); sıra kalıcı gizleme → P3
+Bildirim kararı SAF `chstore.NotifiableAt(std, prio, hist, policy, nowLocal)`: prio = BİLDİRİM önceliği
+(`NotifyViewPriority`; ekrandan ayrı, 2027-01-01 — pin `api/notify_policy_test.go`); sıra kalıcı gizleme → P3
 (özet 09:00/16:00 | kapalı | anında) → ölçülmüş kapı (`gate:G*`) → etki tabanı (hata ≥30/5dk YA DA ≥%1 yalnız ≥30 çağrı
 ölçülüyken; gecikme +300 ms VE ≥30 çağrı; düşüş ≥%40 VE ≥100 taban) → "problem değil" penceresi (12 sa, mevcut kalıcı
 işaretler de ZAMAN SINIRLI) → tekrar penceresi (12 sa) → sessiz saat (yalnız P2); baypas: öncelik yükseldi / etki ≥ 2× /

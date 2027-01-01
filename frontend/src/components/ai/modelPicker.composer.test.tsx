@@ -63,7 +63,7 @@ beforeEach(() => {
   __resetCopilotEnabledCache();
   __resetEscLayers();
   vi.spyOn(api, 'me').mockResolvedValue({ id: 'u1', email: 'op@example.test', role: 'editor', firstName: 'Op' });
-  vi.spyOn(api, 'problemsCount').mockResolvedValue({ count: 0 });
+  vi.spyOn(api, 'inboxCount').mockResolvedValue({ count: 0, exceptions: 0, httpErrors: 0 });
   vi.spyOn(api, 'problems').mockResolvedValue({ items: [], total: 0, truncated: false });
   vi.spyOn(api, 'aiConversations').mockResolvedValue([]);
   vi.spyOn(api, 'saveAiConversation').mockResolvedValue({ id: 'C1', title: 't', updatedAt: 1, messages: [] });

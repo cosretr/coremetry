@@ -6,16 +6,17 @@ import (
 	"github.com/cilcenk/coremetry/internal/chstore"
 )
 
-// Karar A2: nokta yalnız açık Problem'den; hata oranı girdisi bile yok.
+// Nokta yalnız açık Problem'den, listede yazan öncelikle (2027-01-01): P1 →
+// kırmızı. Şiddet ve hata oranı girdi değil: kritik ama P2 olan Problem sarıdır.
 func TestProblemHealth(t *testing.T) {
 	cases := []struct {
 		c         chstore.OpenProblemCounts
 		want, why string
 	}{
 		{chstore.OpenProblemCounts{}, "green", ""},
-		{chstore.OpenProblemCounts{Info: 1}, "yellow", "1 open info"},
-		{chstore.OpenProblemCounts{Warning: 2, Info: 1}, "yellow", "2 open warning"},
-		{chstore.OpenProblemCounts{Critical: 1, Warning: 3}, "red", "1 open critical"},
+		{chstore.OpenProblemCounts{Info: 1, WorstPriority: "P3"}, "yellow", "1 open, highest P3"},
+		{chstore.OpenProblemCounts{Critical: 1, Info: 1, WorstPriority: "P2"}, "yellow", "2 open, highest P2"},
+		{chstore.OpenProblemCounts{Critical: 1, Warning: 3, WorstPriority: "P1"}, "red", "4 open, highest P1"},
 	}
 	for _, tc := range cases {
 		got, why := problemHealth(tc.c)

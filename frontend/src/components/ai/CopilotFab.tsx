@@ -1,4 +1,5 @@
 import { IconButton } from '@/components/ui/IconButton';
+import { tf, useLang, useT } from '@/lib/i18n';
 
 // v0.10.1599 — CoSRE başlatıcısı (FAB) + marka işareti CopilotChat'ten
 // buraya taşındı (birebir; davranış/görünüm değişmedi). Sebep: kabuk sohbeti
@@ -26,13 +27,15 @@ export function AiMark({ size = 26 }: { size?: number }) {
 // (30) ile çizilir, FAB ise `--z-fab` (80). Sağ kenardaki çekmeceler (60/61),
 // span paneli (40) ve üstteki nudge baloncuğu (80) açıkken ipucu onların
 // ALTINDA kalıp görünmez; yerel title üstte.
-export function CopilotFab({ criticalOpen, onClick }: { criticalOpen: number; onClick: () => void }) {
+export function CopilotFab({ p1Open, onClick }: { p1Open: number; onClick: () => void }) {
+  const t = useT();
+  const alert = tf('cosre.fab.p1', useLang(), { n: p1Open });
   return (
     <IconButton variant="bare" data-tour="cosre-fab"
-      className={criticalOpen > 0 ? 'cm-ai-fab is-alert' : 'cm-ai-fab'}
+      className={p1Open > 0 ? 'cm-ai-fab is-alert' : 'cm-ai-fab'}
       onClick={onClick}
-      title={criticalOpen > 0 ? `CoSRE — ${criticalOpen} açık kritik problem` : "CoSRE'ye sor"}
-      aria-label={criticalOpen > 0 ? `CoSRE, ${criticalOpen} açık kritik problem` : 'CoSRE'}
+      title={p1Open > 0 ? alert : t('cosre.fab.ask')}
+      aria-label={p1Open > 0 ? alert : 'CoSRE'}
       style={{
         position: 'fixed', right: 18, bottom: 18, zIndex: 'var(--z-fab)',
         width: 48, height: 48, borderRadius: 24,
@@ -41,7 +44,7 @@ export function CopilotFab({ criticalOpen, onClick }: { criticalOpen: number; on
       }}
       icon={<>
         <AiMark size={26} />
-        {criticalOpen > 0 && (
+        {p1Open > 0 && (
           <span aria-hidden="true" style={{
             position: 'absolute', top: -3, right: -3,
             minWidth: 18, height: 18, padding: '0 5px', boxSizing: 'border-box',
@@ -49,7 +52,7 @@ export function CopilotFab({ criticalOpen, onClick }: { criticalOpen: number; on
             fontSize: 10, fontWeight: 700, lineHeight: '14px',
             display: 'grid', placeItems: 'center',
             border: '2px solid var(--bg1)',
-          }}>{criticalOpen > 9 ? '9+' : criticalOpen}</span>
+          }}>{p1Open > 9 ? '9+' : p1Open}</span>
         )}
       </>} />
   );

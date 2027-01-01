@@ -27,10 +27,8 @@ package api
 // "postgres" adlı bir veritabanının yavaş ifadesi, instance'ı "postgres"
 // olan HER span satırını işaretlerdi.
 //
-// ÖNEM, öncelik DEĞİL: /inbox exception dışı her satırı P3'e çiviliyor
-// (forceNonExceptionP3, operatör kararı v0.9.487); listede kırmızı "P1"
-// Problems sekmesinde P3 görünürdü. Önem saklanan kolon — zenginleştirme
-// (deploy okuması dahil) gerekmez.
+// ÖNEM, öncelik DEĞİL: önem saklanan kolon, öncelik okuma anında hesaplanır;
+// zenginleştirme (deploy okuması dahil) gerekmez.
 //
 // "Problem değil" işaretli imzalar (p:<kural>|<özne>) sayılmaz — Problems
 // sekmesi onları varsayılan listede gizliyor. Karar listesi okunamazsa her

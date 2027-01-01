@@ -9,6 +9,7 @@ import { count } from '@/lib/format/number';
 import { hostProblemRule } from '@/pages/host/hostAttentionText';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import type { SpanMetricSeries } from '@/lib/types';
+import { isTopProblem } from '@/components/coremetry/HealthDot';
 import { CollapsedSection } from '@/components/coremetry/CollapsedSection';
 import { MultiLineChart } from '@/components/MultiLineChart';
 import { problemsAt, type PodAt } from '@/pages/host/hostAttention';
@@ -83,8 +84,8 @@ export function ProblemLine({ problems, pods, services, known, noneText, unknown
   const lang = useLang();
   const found = useMemo(() => {
     const { own, inherited, nameOnly } = problemsAt(problems.index, { pods, services });
-    // Listedeki "Dikkat" hücresi gibi: kritik olan önce.
-    const items = [...own, ...inherited].sort((a, b) => Number(b.severity === 'critical') - Number(a.severity === 'critical'));
+    // Listedeki "Dikkat" hücresi gibi: P1 önce.
+    const items = [...own, ...inherited].sort((a, b) => Number(isTopProblem(b)) - Number(isTopProblem(a)));
     return { items, nameOnly: nameOnly.length > 0 };
   }, [problems, pods, services]);
   let body: ReactNode;

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useSearchParams } from 'react-router';
-import { useOpenCriticalCount } from '@/lib/queries/problems';
+import { useOpenP1Count } from '@/lib/queries/inbox';
 import { AI_PARAM } from '@/lib/aiSubject';
 import { pickChatImpl, type ChatImpl } from '@/lib/cosre/pickChatImpl';
 import { useCopilotConfig } from './ai/useCopilotEnabled';
@@ -94,11 +94,11 @@ export function CopilotChatGate() {
   const v2 = cfg?.cosreV2 === true;
   // FAB'ı kapı çizdiği sürece poll; sohbet mount olunca kendi poll'unu yürütür (aynı RQ anahtarı).
   const gateFab = v2 ? !mounted.v2 : !mounted.v1;
-  const criticalOpen = useOpenCriticalCount({ enabled: enabled === true && gateFab }).data ?? 0;
+  const p1Open = useOpenP1Count({ enabled: enabled === true && gateFab }).data ?? 0;
 
   if (!enabled) return null;
   const launcher = (impl: ChatImpl) => (
-    <CopilotFab criticalOpen={criticalOpen} onClick={() => { setOpenFirst(true); mount(impl); }} />
+    <CopilotFab p1Open={p1Open} onClick={() => { setOpenFirst(true); mount(impl); }} />
   );
   if (!v2) {
     if (!mounted.v1) return launcher('v1');

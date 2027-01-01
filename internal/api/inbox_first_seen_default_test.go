@@ -8,7 +8,7 @@ package api
 // tavanlanır ("ilk 300 …"). Sözleşme: öncelik süzgeci tavandan ÖNCE uygulanır
 // ve tavan ilk görülmeye göre keser — en yeni P1'ler asla kırpılmaz; P2/P3
 // satırları (P1'lerden yeni olsalar da) yer kaplamaz; çip sayıları süzgeçten
-// önceki kümeyi sayar. Handler'ın sırası (forceNonExceptionP3 → sayaçlar →
+// önceki kümeyi sayar. Handler'ın sırası (applyInboxViewPriority → sayaçlar →
 // facet'ler → inboxSortAndCap) CH'siz, gerçek işlevlerle.
 
 import (
@@ -42,7 +42,7 @@ func TestInboxP1FirstSeenDefaultPipeline(t *testing.T) {
 	}
 	prios := normalizeInboxSet("P1", inboxPriosAll)
 
-	forceNonExceptionP3(items)
+	applyInboxViewPriority(items)
 	counts := inboxFacetCounts(items)
 	items = applyInboxFacets(items, inboxKindsAll, prios)
 	page, total := inboxSortAndCap(items, sortID, sortDir, 4)

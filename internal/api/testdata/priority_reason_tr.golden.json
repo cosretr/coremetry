@@ -125,129 +125,14 @@
   "reason": "mild"
  },
  {
-  "name": "keep:anomaly:*:error_rate:critical",
+  "name": "view:problem",
   "prio": "P1",
-  "reason": "kaynak önceliği korundu (kritik hata oranı) · critical + 2.5x threshold"
- },
- {
-  "name": "keep:anomaly:*:error_rate:warning",
-  "prio": "P1",
-  "reason": "kaynak önceliği korundu (hata oranı anomalisi) · critical + 2.5x threshold"
- },
- {
-  "name": "keep:builtin-*:critical",
-  "prio": "P1",
-  "reason": "kaynak önceliği korundu (yerleşik kural) · critical + 2.5x threshold"
- },
- {
-  "name": "keep:builtin-*:warning",
-  "prio": "P1",
-  "reason": "kaynak önceliği korundu (yerleşik kural) · critical + 2.5x threshold"
- },
- {
-  "name": "keep:db-health:*:critical",
-  "prio": "P1",
-  "reason": "kaynak önceliği korundu (DB sağlık kuralı) · critical + 2.5x threshold"
- },
- {
-  "name": "keep:db-health:*:warning",
-  "prio": "P1",
-  "reason": "kaynak önceliği korundu (DB sağlık kuralı) · critical + 2.5x threshold"
- },
- {
-  "name": "keep:incident:critical",
-  "prio": "P1",
-  "reason": "kaynak önceliği korundu (kritik incident) · Declared incident, critical"
- },
- {
-  "name": "keep:anomaly:ext:*:ext:error_count:critical",
-  "prio": "P1",
-  "reason": "kaynak önceliği korundu (dış kaynak hata serisi) · critical + 2.5x threshold"
- },
- {
-  "name": "keep:anomaly:ext:*:ext:error_count:warning",
-  "prio": "P1",
-  "reason": "kaynak önceliği korundu (dış kaynak hata serisi) · critical + 2.5x threshold"
- },
- {
-  "name": "keep:anomaly-cluster:ext:*:critical",
-  "prio": "P1",
-  "reason": "kaynak önceliği korundu (dış kaynak hata kümesi) · critical + 2.5x threshold"
- },
- {
-  "name": "keep:anomaly-cluster:ext:*:warning",
-  "prio": "P1",
-  "reason": "kaynak önceliği korundu (dış kaynak hata kümesi) · critical + 2.5x threshold"
- },
- {
-  "name": "keep:anomaly:ext-cap:*:critical",
-  "prio": "P1",
-  "reason": "kaynak önceliği korundu (dış kaynak tavan özeti) · critical + 2.5x threshold"
- },
- {
-  "name": "keep:anomaly:ext-cap:*:warning",
-  "prio": "P1",
-  "reason": "kaynak önceliği korundu (dış kaynak tavan özeti) · critical + 2.5x threshold"
- },
- {
-  "name": "keep:svc-slowdown:*:critical",
-  "prio": "P1",
-  "reason": "kaynak önceliği korundu (yaygın yavaşlama) · critical + 2.5x threshold"
- },
- {
-  "name": "keep:svc-slowdown:*:warning",
-  "prio": "P1",
-  "reason": "kaynak önceliği korundu (yaygın yavaşlama) · critical + 2.5x threshold"
- },
- {
-  "name": "keep:anomaly-auto:group:*:critical",
-  "prio": "P1",
-  "reason": "kaynak önceliği korundu (anomali grubu: birden çok sinyal) · critical + 2.5x threshold"
- },
- {
-  "name": "keep:anomaly-auto:group:*:warning",
-  "prio": "P1",
-  "reason": "kaynak önceliği korundu (anomali grubu: birden çok sinyal) · critical + 2.5x threshold"
- },
- {
-  "name": "keep:anomaly-auto:svc:*:critical",
-  "prio": "P1",
-  "reason": "kaynak önceliği korundu (ML servis düzeyi anomali) · critical + 2.5x threshold"
- },
- {
-  "name": "keep:anomaly-auto:svc:*:warning",
-  "prio": "P1",
-  "reason": "kaynak önceliği korundu (ML servis düzeyi anomali) · critical + 2.5x threshold"
- },
- {
-  "name": "keep:custom-*:critical",
-  "prio": "P1",
-  "reason": "kaynak önceliği korundu (istisna listesi: custom-*) · critical + 2.5x threshold"
- },
- {
-  "name": "keep:custom-*:warning",
-  "prio": "P1",
-  "reason": "kaynak önceliği korundu (istisna listesi: custom-*) · critical + 2.5x threshold"
- },
- {
-  "name": "keep:no-reason",
-  "prio": "P2",
-  "reason": "kaynak önceliği korundu (yerleşik kural)"
- },
- {
-  "name": "force:problem",
-  "prio": "P3",
-  "reason": "tür kuralı: exception/HTTP error dışı kalemler inbox'ta P3 (kaynak önceliği P1)"
+  "reason": "critical + 2.5x threshold"
  },
  {
   "name": "force:anomaly",
   "prio": "P3",
-  "reason": "tür kuralı: exception/HTTP error dışı kalemler inbox'ta P3 (kaynak önceliği P2)"
- },
- {
-  "name": "skip:p3",
-  "prio": "P3",
-  "reason": "warning steady"
+  "reason": "anomali olayı Problem değil: listede P3 (olayın önceliği P2)"
  },
  {
   "name": "fold:incident:i-1",

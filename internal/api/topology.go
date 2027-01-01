@@ -222,7 +222,7 @@ type ServiceTopologyNode struct {
 	// safe (omitempty), so older frontends keep working.
 	Namespace    string `json:"namespace,omitempty"`
 	Health       string `json:"health,omitempty"`       // "" | "green" | "yellow" | "red"
-	HealthReason string `json:"healthReason,omitempty"` // short "2 open criticals" etc.
+	HealthReason string `json:"healthReason,omitempty"` // problemHealth gerekçesi
 	OpenCritical int    `json:"openCritical,omitempty"`
 	OpenWarning  int    `json:"openWarning,omitempty"`
 	// v0.5.409 — known 3rd-party SaaS / cloud annotation for
@@ -685,16 +685,7 @@ func (s *Server) getServiceTopology(w http.ResponseWriter, r *http.Request) {
 			if p, ok := probMap[nodesOut[i].Name]; ok {
 				nodesOut[i].OpenCritical = p.Critical
 				nodesOut[i].OpenWarning = p.Warning
-				switch {
-				case p.Critical > 0:
-					nodesOut[i].Health = "red"
-					nodesOut[i].HealthReason = fmtCount(p.Critical, "open critical")
-				case p.Warning > 0:
-					nodesOut[i].Health = "yellow"
-					nodesOut[i].HealthReason = fmtCount(p.Warning, "open warning")
-				default:
-					nodesOut[i].Health = "green"
-				}
+				nodesOut[i].Health, nodesOut[i].HealthReason = problemHealth(p)
 			} else {
 				nodesOut[i].Health = "green"
 			}
@@ -886,16 +877,6 @@ func plural(n int) string {
 		return ""
 	}
 	return "s"
-}
-
-// fmtCount — short pluralised count helper for HealthReason
-// strings ("1 open critical" / "3 open criticals"). Inline to
-// avoid pulling a full pluralization package for this one site.
-func fmtCount(n int, label string) string {
-	if n == 1 {
-		return fmt.Sprintf("1 %s", label)
-	}
-	return fmt.Sprintf("%d %ss", n, label)
 }
 
 // FlowsResponse lists the top root-anchored business flows in a

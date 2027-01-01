@@ -58,7 +58,7 @@ vi.mock('./cosre/conversation/CosreChatV2', () => {
   return { CosreChatV2 };
 });
 vi.mock('./ai/useCopilotEnabled', () => ({ useCopilotConfig: () => cfgBox.cfg }));
-vi.mock('@/lib/queries/problems', () => ({ useOpenCriticalCount: () => ({ data: 0 }) }));
+vi.mock('@/lib/queries/inbox', () => ({ useOpenP1Count: () => ({ data: 0 }) }));
 
 import { CopilotChatGate, urlWantsChat } from './CopilotChatGate';
 

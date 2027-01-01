@@ -1,9 +1,10 @@
 // HealthDot — v0.10.2488 (entity tutarlılık denetimi dilim 4, §3.4, Karar A2).
 //
 // Sağlık noktasının TEK tanımı: yalnız AÇIK Problem'lerden.
-//   açık kritik Problem        → kırmızı  ('critical')
-//   açık uyarı / bilgi Problem → sarı     ('warning')
+//   açık P1 Problem             → kırmızı  ('critical')
+//   yalnız P2 / P3 açık         → sarı     ('warning')
 //   açık Problem yok           → nötr halka ('ok'; K5: sağlıklı renk almaz)
+// Öncelik Problemler listesinde yazandır (2027-01-01; önce şiddetten okunuyordu).
 // Hata oranı eşikleri noktada KULLANILMAZ — hata oranı sapması hücre rengidir
 // (`lib/format/tone.ts` `errorTone`), sağlık değil. Sunucu tarafı aynı kural:
 // `/api/services` `health` alanı `internal/api/health_dot.go` `problemHealth`
@@ -28,12 +29,16 @@ export function healthFromServer(h: string | null | undefined): HealthLevel | un
   return undefined;
 }
 
+/** SAF: listede P1 yazan Problem mi. Önceliksiz eski gövdede şiddetten okunur. */
+export const isTopProblem = (p: { priority?: string; severity?: string }): boolean =>
+  (p.priority ? p.priority === 'P1' : p.severity === 'critical');
+
 /** SAF: Problem listesinden seviye — açık ve üstlenilmiş (acknowledged) olanlar sayılır. */
-export function healthFromProblems(ps: ReadonlyArray<{ status?: string; severity?: string }>): HealthLevel {
+export function healthFromProblems(ps: ReadonlyArray<{ status?: string; priority?: string; severity?: string }>): HealthLevel {
   let warn = false;
   for (const p of ps) {
     if (p.status !== 'open' && p.status !== 'acknowledged') continue;
-    if (p.severity === 'critical') return 'critical';
+    if (isTopProblem(p)) return 'critical';
     warn = true;
   }
   return warn ? 'warning' : 'ok';

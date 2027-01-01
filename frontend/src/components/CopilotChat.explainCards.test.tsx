@@ -91,7 +91,7 @@ beforeEach(() => {
   __resetCopilotEnabledCache();
   vi.spyOn(api, 'copilotConfig').mockResolvedValue({ enabled: true, model: 'gemma4' });
   vi.spyOn(api, 'me').mockResolvedValue({ id: 'u1', email: 'op@example.com', role: 'admin', firstName: 'Deniz' });
-  vi.spyOn(api, 'problemsCount').mockResolvedValue({ count: 0 });
+  vi.spyOn(api, 'inboxCount').mockResolvedValue({ count: 0, exceptions: 0, httpErrors: 0 });
   vi.spyOn(api, 'problems').mockResolvedValue({ items: [], total: 0, truncated: false });
   vi.spyOn(api, 'aiConversations').mockResolvedValue([]);
   vi.spyOn(api, 'saveAiConversation').mockResolvedValue({ id: 'c1', title: 't', updatedAt: 1, messages: [] });

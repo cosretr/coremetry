@@ -6,7 +6,7 @@
 export { keys } from './keys';
 export { useHealth } from './health';
 export { useLoginSummary } from './loginSummary'; // v0.10.1907 — kimliksiz Login özeti
-export { useProblems, useProblemByID, useProblemSourceEvent, useProblemLogTemplates, useProblemInvestigation, useSREStatus, useOpenProblemCount, useOpenCriticalCount, useEvaluatorHealth } from './problems';
+export { useProblems, useProblemByID, useProblemSourceEvent, useProblemLogTemplates, useProblemInvestigation, useSREStatus, useEvaluatorHealth } from './problems';
 export {
   useLogPatternAnomalies, useMetricAnomalies,
   useAnomalyEvents, useMeasureGaps, useAnomalySilences, useAnomalyEventByID, useLogPatternSeries,
@@ -60,7 +60,7 @@ export { useTraceBundle, useTraceColumnValues } from './trace'; // v0.10.672 —
 export { useTracePodMetricsChunks } from './tracePodMetrics'; // v0.10.968 — Trace › Metrics toplu uç
 export { useUsers, useCustomRoles, useUserDetail, useUserAudit, useUserDirectory, useUserOrg, useUserAccess, useAvailablePages, usePresenceOnline, usePresencePages } from './users';
 export { useOperatorEvents, useDeleteOperatorEvent, useNotificationLog } from './events';
-export { useInbox, useInboxCount } from './inbox';
+export { useInbox, useInboxCount, useOpenP1Count } from './inbox';
 export { useProfiles, useProfileHotspots } from './profiles';
 export { useSlowQueries, useDBStatements, useDBStmtDetail } from './databases';
 export { useEndpoints, useEndpointDetail, useEndpointSplit, useEndpointDownstream, useEndpointCallers, useOperationCard, useOperationCardCode } from './endpoints';

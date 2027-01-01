@@ -19858,3 +19858,22 @@ cluster'ında bulunamadı, Collector ise her cluster'a ayrı bir kurulum isterdi
 - **Tek kapalı ClickHouse replikası okumayı durdurmaz:** "tablo hazır değil" ancak cevap veren bir replikada tablo yoksa söylenir.
 - **Pod sayfası dört durumu ayırır:** okuma kurulu değil, şu an okunamıyor (nedeniyle), şu andan beri dinleniyor, olay yok.
 - Token sözleşmesi Thanos token'ıyla aynı; saklı token yalnız girildiği adrese gider. Kurulum: `docs/operator/openshift-api.md`.
+
+## 2027-01-01 — Problem'in tek önceliği var: kaynağınki
+
+Operatör: aynı Problem listede P3, detayda P2 çıkıyordu. "Kaynağın önceliği geçerli olsun."
+
+- **Ekran:** liste satırı, detay, servis noktası, servis şeridi, servis haritası, menü rozeti ve CoSRE düğmesindeki sayı aynı önceliği
+  (`computePriority`) okur. v0.9.487'nin "exception dışı satır hep P3" kuralı ve v0.10.1072'nin istisna listesi ekrandan kalktı
+  (`api/inbox_view_priority.go`).
+- **Servis noktası şiddete değil önceliğe bakar:** açık P1 kırmızı, yalnız P2 / P3 sarı. Kritik şiddetli ama P2 olan Problem artık sarı.
+- **Kalan tek istisna:** Problem olmayan anomali olay satırı P3. Exception ve HTTP hatası merdiveni değişmedi. Incident satırı da
+  kaynağını izler (Incidents üretimde kapalı, etkisi yok).
+- **Bildirim değişmedi.** 2026-10-24 D2 "bildirim önceliği = görünüm önceliği" diyordu; ekran değişince ikisi ayrıldı. Kime ne gittiği
+  aynı kalsın diye `chstore.NotifyViewPriority` eski hesabı aynen sürdürür; eşitlik her kural ailesi × önem × öncelik için tabloyla
+  çivili (`TestNotifyPriorityUnchangedByScreenRule`).
+- **`inboxKeepSourcePriority` ayarı** silinmedi, göç yok: artık yalnız bildirim önceliğini ve Problem birleşmesinde sahipliği belirler;
+  ayar ekranının metni bunu söyler.
+- **Bedel:** ekranda P2 yazan bir Problem, liste dışı bir kuraldansa P3 özetinde bildirilir. Mailin yazdığı öncelik zaten kaynağınkiydi,
+  yani mail ile ekran artık aynı; yalnız özetin giriş cümlesi "P3" der. Bu cümle ve D2 ayrı karar bekler.
+- **Geri alma:** `git revert`; şema ve ayar değişmedi.

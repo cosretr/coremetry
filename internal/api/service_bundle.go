@@ -35,6 +35,7 @@ type serviceBundleReads interface {
 	GetServicesQuery(ctx context.Context, q chstore.ServicesQuery) ([]chstore.ServiceSummary, error)
 	GetServicesAggFilteredIn(ctx context.Context, from, to time.Time, nameMatch string, serviceIn []string, sort, dir string, limit, offset int) ([]chstore.ServiceSummary, error)
 	ListProblems(ctx context.Context, f chstore.ProblemFilter) ([]chstore.Problem, error)
+	EnrichProblemsForRead(ctx context.Context, probs []chstore.Problem, lookback time.Duration) []chstore.Problem
 	GetOperationSummary(ctx context.Context, service string, since time.Duration, from, to time.Time, normalized bool, env string) ([]chstore.OperationSummary, error)
 	GetEndpoints(ctx context.Context, q chstore.EndpointsQuery) ([]chstore.EndpointRow, error)
 }
@@ -124,6 +125,7 @@ func buildServiceBundle(ctx context.Context, st serviceBundleReads, q serviceBun
 	})
 	section("problems", func() (err error) {
 		out.Problems, err = st.ListProblems(ctx, chstore.ProblemFilter{Service: q.Service, Limit: 50})
+		out.Problems = st.EnrichProblemsForRead(ctx, out.Problems, problemDeployLookback) // başlık noktası listedeki önceliği okur
 		return err
 	})
 	section("operations", func() (err error) {

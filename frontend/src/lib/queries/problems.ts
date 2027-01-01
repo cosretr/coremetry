@@ -31,7 +31,7 @@ export function useProblems(filter: {
   // via the filter object.
   cluster?: string;
   limit?: number;
-  // v0.9.528 — `enabled`, useOpenCriticalCount'un deseninin aynısı.
+  // v0.9.528 — `enabled`, useOpenP1Count'un (inbox.ts) deseninin aynısı.
   // Varsayılan açık, yani mevcut çağıranların hiçbiri değişmez. CoSRE
   // karşılaması bunu KAPALI tutar: sorgu yalnız sohbet penceresi
   // açıkken ve henüz soru sorulmamışken koşsun — aksi hâlde her
@@ -79,45 +79,6 @@ export function useProblemByID(id: string, opts?: { enabled?: boolean }) {
     placeholderData: undefined,
     // Yok olan bir kimlik yeniden denemekle var olmaz.
     retry: (count, err) => (err instanceof Error && err.message.startsWith('HTTP 404') ? false : count < 2),
-  });
-}
-
-// Open-problem count for the sidebar badge. v0.5.398 — switched
-// from fetching limit=200 rows + counting the array to a
-// dedicated /api/problems/count endpoint. The old approach
-// capped the displayed badge at 200 silently on installs with
-// >200 open problems; the new path returns the true count via
-// a single COUNT(*) on the server.
-// env (v0.8.387) — the sidebar passes the global picker's value so
-// the badge agrees with the env-filtered /problems list (same
-// ProblemFilter.Env conjunct server-side; still one COUNT query per
-// poll — the env→services map is 60s-cached on the server).
-export function useOpenProblemCount(env?: string) {
-  return useQuery<{ count: number }, Error, number>({
-    queryKey: ['problems', 'count', { status: 'open', env: env || '' }],
-    queryFn: async () =>
-      (await api.problemsCount({ status: 'open', env: env || undefined })) ?? { count: 0 },
-    select: (r) => r.count,
-    refetchInterval: 30_000,
-    staleTime: 25_000,
-  });
-}
-
-// useOpenCriticalCount (v0.9.169) — open CRITICAL count for the AI launcher's
-// proactive dot. Deliberately narrower than useOpenProblemCount (all-open,
-// which drives the sidebar /problems badge): the AI nudge fires ONLY on open
-// critical problems, so the FAB dot means "something needs attention NOW" —
-// not "a P3 lingers". Same 30s cadence; React Query pauses the poll while the
-// tab is hidden. `enabled:false` keeps it dormant when the copilot is off.
-export function useOpenCriticalCount(opts?: { env?: string; enabled?: boolean }) {
-  return useQuery<{ count: number }, Error, number>({
-    queryKey: ['problems', 'count', { status: 'open', severity: 'critical', env: opts?.env || '' }],
-    queryFn: async () =>
-      (await api.problemsCount({ status: 'open', severity: 'critical', env: opts?.env || undefined })) ?? { count: 0 },
-    select: (r) => r.count,
-    refetchInterval: 30_000,
-    staleTime: 25_000,
-    enabled: opts?.enabled ?? true,
   });
 }
 

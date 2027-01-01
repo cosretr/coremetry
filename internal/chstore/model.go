@@ -251,7 +251,7 @@ type ServiceSummary struct {
 	// string explains the rule that fired so the operator
 	// can argue with the verdict.
 	Health       string `json:"health,omitempty"`       // "" | "green" | "yellow" | "red"
-	HealthReason string `json:"healthReason,omitempty"` // short string e.g. "1 open critical"
+	HealthReason string `json:"healthReason,omitempty"` // short string e.g. "3 open, highest P1"
 	OpenProblems int    `json:"openProblems,omitempty"` // count of all open problems on this service
 	// WorstPriority (2026-12-18) — highest priority among the open problems
 	// ("P1" | "P2" | "P3"); same snapshot read as OpenProblems. "" = none.

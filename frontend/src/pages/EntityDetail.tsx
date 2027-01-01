@@ -253,7 +253,7 @@ function Body({ data, svc, svcError, at, pageRange, from, to, onZoom, onZoomRese
             {!svc || svcDt.sortedRows.length === 0 ? <DataTableState dt={svcDt} {...svcState} /> : svcDt.sortedRows.map(s => (
               <tr key={s.service} className={svc.services.length > 100 ? 'cv-row' : undefined}>
                 <DataTableCell dt={svcDt} col="service" row={s} title={s.service}>
-                  {isNode && problems.state === 'ok' && <HealthDot level={healthFromProblems(problemsAt(problems.index, { pods: [], services: [s.service] }).inherited.map(p => ({ status: 'open', severity: p.severity })))} />}
+                  {isNode && problems.state === 'ok' && <HealthDot level={healthFromProblems(problemsAt(problems.index, { pods: [], services: [s.service] }).inherited.map(p => ({ status: 'open', priority: p.priority, severity: p.severity })))} />}
                   {isNode && ' '}
                   <EntityLink to={{ kind: 'service', name: s.service, opts: { range: pageRange } }} className="cell-link">{s.service}</EntityLink>
                 </DataTableCell>

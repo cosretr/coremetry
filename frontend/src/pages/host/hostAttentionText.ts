@@ -1,5 +1,6 @@
 // hostAttentionText — dikkat notlarının kısa sözcükleri: liste hücresi, "Durum"
 // kolonu ve node sayfası aynı şeye aynı adı verir. SAF; kural hostAttention'da.
+import { isTopProblem } from '@/components/coremetry/HealthDot';
 import { problemTitleView } from '@/lib/problemStandardView';
 import { t, tf, type Lang } from '@/lib/i18n';
 import { count } from '@/lib/format/number';
@@ -40,7 +41,6 @@ export function noteTexts(notes: readonly AttentionNote[], lang: Lang): NoteText
 
 export interface ProblemText extends NoteText { href: string; title: string }
 const PROBLEM_NAMES = 5;
-const crit = (p: { severity: string }) => p.severity === 'critical';
 
 /** Kural adı arayüz dilinde (host listesi ve sayfası kural türünü id'den bilir). */
 export const hostProblemRule = (p: { id: string; rule: string }, lang: Lang): string =>
@@ -48,14 +48,14 @@ export const hostProblemRule = (p: { id: string; rule: string }, lang: Lang): st
 
 /** Açık problemlerin tek notu: adı ya da sayısı, bağlantısı, ipucunda kuralları. Boş liste → null.
  *  nameOnly: eşleşme yalnız pod adıyla; ipucu bunu söyler. */
-export function problemText(items: readonly { id: string; service: string; rule: string; severity: string }[], lang: Lang, nameOnly = false): ProblemText | null {
+export function problemText(items: readonly { id: string; service: string; rule: string; severity: string; priority?: string }[], lang: Lang, nameOnly = false): ProblemText | null {
   if (!items.length) return null;
-  const sorted = [...items].sort((a, b) => Number(crit(b)) - Number(crit(a)));
+  const sorted = [...items].sort((a, b) => Number(isTopProblem(b)) - Number(isTopProblem(a)));
   const [first] = sorted;
   const names = sorted.slice(0, PROBLEM_NAMES).map(p => `${p.service}: ${hostProblemRule(p, lang)}`).join('\n');
   const oneService = !!first.service && sorted.every(p => p.service === first.service);
   return {
-    tone: crit(first) ? 'err' : 'warn',
+    tone: isTopProblem(first) ? 'err' : 'warn',
     text: sorted.length === 1 ? tf('hosts.att.problem', lang, { rule: hostProblemRule(first, lang) }) : tf('hosts.att.problems', lang, { n: count(sorted.length, lang) }),
     href: sorted.length > 1 && oneService ? subjectProblemsHref(first.service) : problemHref(first.id),
     title: [names, sorted.length > PROBLEM_NAMES ? `+${sorted.length - PROBLEM_NAMES}` : '', nameOnly ? t('hosts.att.nameOnly', lang) : ''].filter(Boolean).join('\n'),

@@ -3258,6 +3258,8 @@ export type SubjectLane = 'service' | 'db' | 'external';
 export interface InboxCountResponse {
   count: number;
   scanCapped?: boolean;
+  /** Listede P1 yazan, üstlenilmemiş açık Problem sayısı (CoSRE düğmesi). */
+  p1Problems?: number;
   exceptions: number;
   httpErrors: number;
 }
@@ -12266,7 +12268,7 @@ export interface HostList {
 }
 // GET /api/hosts/problems (internal/api/hosts_problems.go): açık servis
 // problemleri. pod doluysa problem yalnız o pod'undur.
-export interface HostProblem { id: string; service: string; pod?: string; rule: string; severity: string; description?: string }
+export interface HostProblem { id: string; service: string; pod?: string; rule: string; severity: string; priority?: string; description?: string }
 export interface HostProblems { items: HostProblem[]; truncated: boolean }
 
 export interface HostServiceRow {
@@ -12620,14 +12622,11 @@ export interface ProblemPriorityConfig {
   // Bir critical problem bu kadar saattir AÇIKSA tek başına P1'e terfi
   // eder. Varsayılan 4. 0 = terfi tamamen kapalı.
   staleCriticalHours: number;
-  // v0.10.1072 — inbox görünüm kuralının (exception dışı türler P3) DAR
-  // istisna listesi: kaynak kimliği (Problem ruleId; incident için
-  // "incident:<severity>") bu glob'lardan birine uyan satır kendi P1/P2'sini
-  // korur. `*` herhangi bir dizi; tam eşleşme. Sunucu her zaman somut liste
-  // döner (varsayılan: anomaly:*:error_rate, builtin-*, db-health:*,
-  // incident:critical; v0.10.1083 + anomaly:ext:*:ext:error_count,
-  // anomaly-cluster:ext:* — Oracle hata serisi/kümesi); boş liste = istisna
-  // kapalı. Ayar ekranında salt-okunur.
+  // v0.10.1072 — BİLDİRİM önceliğinin istisna listesi: kaynak kimliği (Problem
+  // ruleId; incident için "incident:<severity>") bu glob'lardan birine uyan
+  // Problem bildirimde kendi P1/P2'sini korur, gerisi P3 sayılır (ekran hep
+  // kaynağın önceliğini gösterir, 2027-01-01). Sunucu her zaman somut liste
+  // döner; boş liste = istisna kapalı. Ayar ekranında salt-okunur.
   inboxKeepSourcePriority?: string[];
   // v0.10.1081 — SLO burn-rate alarmı Problem (ve incident / bildirim) üretsin
   // mi. Yok / null / false = KAPALI (varsayılan; operatör: "SLO burn rate

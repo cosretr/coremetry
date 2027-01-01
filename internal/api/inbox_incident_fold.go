@@ -13,7 +13,7 @@ package api
 //     başlayan) bağlı problemin cümlesi (v0.10.1081 incident sayfası manşetiyle
 //     aynı kural), Incident.ProblemCount = bağlı problem sayısı ("2 problem"),
 //     öncelik = incident + gizlenen problemlerin GÖRÜNÜM önceliklerinin en
-//     yükseği (forceNonExceptionP3'ten SONRA: P1 db-health problemi warning
+//     yükseği (applyInboxViewPriority'den SONRA: P1 db-health problemi warning
 //     incident'ın P3'üne gömülmesin), ilk görülme = en erken, son görülme = en
 //     geç.
 //   - Incident'ı kapanmış (resolved / closed) problem kendisi olarak görünür.
@@ -118,7 +118,7 @@ func foldIncidentProblems(items []InboxItem, attached map[string][]string) []Inb
 			if priorityRank(p.Priority) > priorityRank(items[i].Priority) {
 				items[i].Priority = p.Priority
 				items[i].PriorityReason = "bağlı problem: " + p.PriorityReason
-				items[i].PriorityReasonMsg = nestedReasonMsg("prio.linked", nil, p.PriorityReasonMsg)
+				items[i].PriorityReasonMsg = linkedReasonMsg(p.PriorityReasonMsg)
 			}
 			if p.StartedAt > 0 && (items[i].StartedAt == 0 || p.StartedAt < items[i].StartedAt) {
 				items[i].StartedAt = p.StartedAt

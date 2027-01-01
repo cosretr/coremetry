@@ -17,7 +17,7 @@ describe('CopilotChat launcher kipi (v0.10.732)', () => {
     // 2026-12-30 — soru FAB üstünde değil, trace başlığında (CoSRE düğmesinin yanında).
     expect(cc).not.toContain('TraceExplainNudge');
     expect(cc).toContain('{launcher && !drawerOpen && (');
-    expect(cc).toContain("useOpenCriticalCount({ enabled: enabled === true && launcher })");
+    expect(cc).toContain("useOpenP1Count({ enabled: enabled === true && launcher })");
   });
   // v0.10.1407 — özne kipi silindi: ?ai= niyeti çekmeceyi setOpen(true) ile açar
   // (sohbet turu); launcher'dan bağımsız (kiosk ✨ yine çalışır).

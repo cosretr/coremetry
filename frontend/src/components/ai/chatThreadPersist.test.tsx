@@ -322,7 +322,7 @@ describe('CopilotChat — Geçmiş bölümü', () => {
     vi.spyOn(api, 'me').mockResolvedValue({
       id: 'u1', email: 'op@example.com', role: 'admin', firstName: 'Cenk',
     });
-    vi.spyOn(api, 'problemsCount').mockResolvedValue({ count: 0 });
+    vi.spyOn(api, 'inboxCount').mockResolvedValue({ count: 0, exceptions: 0, httpErrors: 0 });
     vi.spyOn(api, 'problems').mockResolvedValue({ items: [], total: 0, truncated: false });
   });
 

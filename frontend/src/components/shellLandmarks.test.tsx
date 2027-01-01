@@ -127,7 +127,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('no network in test'))));
   vi.spyOn(api, 'me').mockResolvedValue({ id: 'u1', email: 'op@example.test', role: 'admin' } as never);
   vi.spyOn(api, 'copilotConfig').mockResolvedValue({ enabled: true, model: 'model-x' } as never);
-  vi.spyOn(api, 'problemsCount').mockResolvedValue({ count: 0 } as never);
+  vi.spyOn(api, 'inboxCount').mockResolvedValue({ count: 0, exceptions: 0, httpErrors: 0 });
   vi.spyOn(api, 'problems').mockResolvedValue({ items: [], total: 0 } as never);
   vi.spyOn(api, 'aiConversations').mockResolvedValue([] as never);
   vi.spyOn(api, 'copilotStarters').mockResolvedValue({ groups: [] } as never);

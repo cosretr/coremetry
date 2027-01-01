@@ -99,10 +99,8 @@ export function keepProblemForms<P extends Pick<Problem, 'ruleId'>>(
 }
 
 // ── Önem (öncelik DEĞİL) ──────────────────────────────────────────────────
-// v0.10.1027 — /inbox exception dışı her satırı P3'e çiviliyor
-// (forceNonExceptionP3, operatör kararı v0.9.487): veritabanı yüzeylerinde
-// kırmızı bir "P1", Problems sekmesinde aynı satırın P3'üyle çelişirdi. Önem
-// saklanan kolon; renk yalnız sapan değerde: critical err, warning warn, gerisi nötr.
+// v0.10.1027 — liste işareti saklanan önemi okur (öncelik okuma anında
+// hesaplanır); renk yalnız sapan değerde: critical err, warning warn, gerisi nötr.
 
 const SEVERITY_RANK: Record<DBProblemSeverity, number> = { critical: 3, warning: 2, info: 1 };
 

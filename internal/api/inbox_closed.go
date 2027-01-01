@@ -134,7 +134,7 @@ func (s *Server) closedInboxBuild(q closedInboxQuery) func(ctx context.Context) 
 			}
 			items = kept
 		}
-		forceNonExceptionP3(items) // açık görünümle aynı görünüm önceliği
+		applyInboxViewPriority(items) // açık görünümle aynı öncelik
 		counts := inboxFacetCounts(items)
 		oldest := inboxOldestFirstSeen(items)
 		items = applyInboxFacets(items, q.kinds, q.prios)

@@ -45,6 +45,10 @@ func (f *fakeBundleReads) GetServicesAggFilteredIn(_ context.Context, _, _ time.
 	return f.match(name, in, limit), f.err("service")
 }
 
+func (f *fakeBundleReads) EnrichProblemsForRead(_ context.Context, probs []chstore.Problem, _ time.Duration) []chstore.Problem {
+	return chstore.EnrichProblemsWithPriority(probs)
+}
+
 func (f *fakeBundleReads) ListProblems(context.Context, chstore.ProblemFilter) ([]chstore.Problem, error) {
 	return []chstore.Problem{{ID: "p1"}}, f.err("problems")
 }

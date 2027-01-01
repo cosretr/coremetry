@@ -214,7 +214,7 @@ func TestInboxSilenceListAndCountersAgree(t *testing.T) {
 	}
 
 	// ── open görünümü — handler'ın sırası: SQL (ActiveOnly + ExcludeIDs) →
-	// satır eşleme → bekçi → forceNonExceptionP3 → sayaçlar.
+	// satır eşleme → bekçi → applyInboxViewPriority → sayaçlar.
 	excl := inboxAnomalyExcludeIDs(muted, "open")
 	items := append([]InboxItem(nil), other...)
 	badge := 0
@@ -233,7 +233,7 @@ func TestInboxSilenceListAndCountersAgree(t *testing.T) {
 	if len(items) != before {
 		t.Fatalf("open: SQL elemesinden sonra bekçi %d satır daha düşürdü — LIMIT sonrası süzgeç olurdu", before-len(items))
 	}
-	forceNonExceptionP3(items)
+	applyInboxViewPriority(items)
 	counts := inboxFacetCounts(items)
 	listed := 0
 	for _, it := range items {

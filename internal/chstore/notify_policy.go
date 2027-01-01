@@ -15,8 +15,9 @@ package chstore
 //
 // Operatör kararları (2026-10-24, docs/DECISIONS.md):
 //
-//	D2  bildirim önceliği = GÖRÜNÜM önceliği (forceNonExceptionP3 + istisna
-//	    listesi; NotifyViewPriority aynı kuralı Problem üzerinde uygular)
+//	D2  bildirim önceliği = NotifyViewPriority: istisna listesindeki kaynak
+//	    kendi P1/P2'sini korur, öteki Problem P3 sayılır. 2027-01-01: EKRAN bu
+//	    kuralı artık okumuyor (kaynağın önceliği); bildirim hesabı değişmedi
 //	D3  gürültü tekrarı 12 sa; öncelik yükselirse, etki ≥ 2× ise ya da
 //	    yüksek güvenli P1 ise baypas
 //	D5  mevcut kalıcı "problem değil" işaretleri bildirimde ZAMAN SINIRLI
@@ -376,11 +377,12 @@ func LoadNotifyPolicyWith(read func() (NotifyPolicy, error)) NotifyPolicy {
 	return CurrentNotifyPolicy()
 }
 
-// ── D2 — bildirim önceliği = görünüm önceliği ──────────────────────────
+// ── D2 — bildirim önceliği ──────────────────────────
 
-// NotifyViewPriority — SAF: Problem'in /inbox GÖRÜNÜM önceliği
-// (api.forceNonExceptionP3With'in Problem üzerindeki ikizi; pin
-// api/notify_view_priority_pin_test.go). p.Priority önceden hesaplanmış
+// NotifyViewPriority — SAF: Problem'in BİLDİRİM önceliği. Ekranın 2027-01-01
+// öncesi kuralı; ekran kaynağın önceliğine geçti, kime ne gittiği değişmesin
+// diye hesap burada aynen kaldı (pin api/notify_policy_test.go
+// TestNotifyPriorityUnchangedByScreenRule). p.Priority önceden hesaplanmış
 // olmalı (notify withPriority / EnrichProblemsWithPriority).
 //
 //	exception / HTTP grubu → kendi merdiveni (dokunulmaz)

@@ -6,7 +6,7 @@ package api
 // Pin: Oracle hata tablosu grubu (`ora:`) oraclePriorityAt'in P1 dediği anda
 // Problems'in VARSAYILAN görünümünde (prio=P1, ilk görülme sıralı) exception
 // satırı olarak P1 kalır — span merdiveninin sticky hacim P1'ine düşmeden,
-// tür kuralına (forceNonExceptionP3) ve oluşum tabanına takılmadan. Sürekli
+// tür kuralına (applyInboxViewPriority) ve oluşum tabanına takılmadan. Sürekli
 // akan (P3) Oracle grubu varsayılan görünümde YOK. Gerçek ClickHouse'a karşı
 // tam inboxView derlemesi de aynı sonucu verdi (sürüm notu: DECISIONS 1109) —
 // liste yolu Oracle satırını düşürmüyordu; eksik bildirim yolundaydı.

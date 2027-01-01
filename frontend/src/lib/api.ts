@@ -4091,12 +4091,6 @@ export const api = {
   // bilinmiyor (takım/cluster daraltması SQL COUNT'a inemiyor).
   problems: (params: { status?: string; service?: string; severity?: string; priority?: string[]; ownerTeam?: string; sreTeam?: string; env?: string; cluster?: string; limit?: number }) =>
     get<{ items: Problem[]; total: number; truncated: boolean } | null>(`/api/problems?${qs({ ...params, priority: params.priority?.join(',') })}`),
-  // v0.5.398 — sidebar-badge count endpoint. Returns just the
-  // matching row count, no rows. Replaces the prior approach
-  // of fetching limit=200 and counting the array — the badge
-  // capped at 200 silently on installs with >200 open problems.
-  problemsCount: (params: { status?: string; service?: string; severity?: string; env?: string } = {}) =>
-    get<{ count: number }>(`/api/problems/count?${qs(params)}`),
   // v0.9.825 — bildirim derin linkinin TEKİL okuma ucu.
   //
   // Liste ucu "herhangi bir durumdan en yeni 200" penceresi; bildirim

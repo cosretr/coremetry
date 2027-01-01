@@ -99,7 +99,7 @@ func inboxDefaultViewRows(t *testing.T, items []InboxItem, attached map[string][
 		}
 		items = kept
 	}
-	forceNonExceptionP3(items)
+	applyInboxViewPriority(items)
 	if incidentsOn {
 		items = foldIncidentProblems(items, attached)
 	}
@@ -238,10 +238,11 @@ func TestInboxBadgeQueryMatchesPageDefaults(t *testing.T) {
 // :v2: — count'un anlamı değişti; önek mutasyon düşürmesi için aynen kalır.
 // :v3: — v0.10.1827 Incidents ana anahtarı anahtarda (iki durum ayrı girdi).
 // :v4: — v0.10.2479 varsayılan tür kümesi yalnız Problem (+incident).
+// :v5: — 2027-01-01 gövdede açık P1 Problem sayısı, öncelik kaynağınki.
 func TestInboxCountKeyBumpedUnderPrefix(t *testing.T) {
 	k := inboxCountKey("prod")
-	if !strings.HasPrefix(k, "inbox:count:v4:") {
-		t.Fatalf("rozet anahtarı sürümlenmeli (:v4:): %q", k)
+	if !strings.HasPrefix(k, "inbox:count:v5:") {
+		t.Fatalf("rozet anahtarı sürümlenmeli (:v5:): %q", k)
 	}
 	if inboxCountKeyFor("prod", true) == inboxCountKeyFor("prod", false) {
 		t.Fatal("rozet anahtarı Incidents ana anahtarını taşımalı")

@@ -40,11 +40,11 @@ const kindLabel = (k: InboxItem['kind'], lang: Lang): string => (
 const fmtVal = (v: number) => (Number.isInteger(v) ? String(v) : fmtFixed(v, 2));
 
 // Bundle problemlerinden Inbox satırı — yalnız yedek yol (Inbox ucu hata
-// verdiğinde). Öncelik sunucuda hesaplanmadı: severity'den kaba eşleme.
+// verdiğinde). Öncelik satırın kendisinden; yoksa severity'den kaba eşleme.
 function problemToItem(p: Problem): InboxItem {
   return {
     id: `problem:${p.id}`, kind: 'problem', source: 'Alert rule',
-    priority: p.severity === 'critical' ? 'P1' : 'P2', priorityReason: '',
+    priority: p.priority ?? (p.severity === 'critical' ? 'P1' : 'P2'), priorityReason: p.priorityReason ?? '',
     severity: p.severity, service: p.service, title: p.ruleName,
     description: p.description, startedAt: p.startedAt, lastSeen: p.startedAt,
     status: p.status, displayId: p.displayId,
