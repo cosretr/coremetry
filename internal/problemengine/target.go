@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/entity"
 )
 
@@ -11,6 +12,10 @@ import (
 // db.namespace, topic …) çağrılan varlıklardan hangisi. Kesin eşitlik: varlık
 // adı, "@" sonrası örnek adı ya da port'suz host. n uyan varlık sayısıdır;
 // yalnız n == 1 iken id doludur (belirsiz hedef tahmin edilmez).
+//
+// Hiçbiri uymazsa dış adres ↔ servis eşlemesi denenir: çağrı kenarı servis adıyla
+// yazılır (chstore/entity_calls.go), istemci ölçüsü ise "<servis>.<alan adı>" der.
+// Eşlenmezse çağrılan servisin arızası ile adresin arızası iki Problem olurdu.
 func ResolveTarget(targetRaw string, callees []string) (id string, n int) {
 	if targetRaw == "" {
 		return "", 0
@@ -21,6 +26,17 @@ func ResolveTarget(targetRaw string, callees []string) (id string, n int) {
 			seen[c] = true
 			id = c
 			n++
+		}
+	}
+	if n == 0 {
+		names := chstore.NewServiceNameSet()
+		for _, c := range callees {
+			if name, ok := strings.CutPrefix(c, "svc:"); ok {
+				names.Add(name)
+			}
+		}
+		if name, ok := names.ResolveExtPeer(targetRaw); ok {
+			return entity.ServiceID(name), 1
 		}
 	}
 	if n != 1 {

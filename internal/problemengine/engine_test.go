@@ -620,10 +620,10 @@ func TestOverrunSkipsAndCounts(t *testing.T) {
 	f := &fake{}
 	e := New(f, nil, f, lead())
 	run(t, e, f, 0, 0)
-	if e.overran(59 * time.Second) {
+	if e.overran(59 * time.Second); e.term.skipped != 0 {
 		t.Error("süresinde biten tik atlattı")
 	}
-	if !e.overran(130*time.Second) || e.term.skipped != 2 {
+	if e.overran(130 * time.Second); e.term.skipped != 2 {
 		t.Errorf("atlanan %d", e.term.skipped)
 	}
 	run(t, e, f, 5, 5)

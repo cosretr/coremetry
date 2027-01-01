@@ -28,6 +28,19 @@ func TestResolveTarget(t *testing.T) {
 			t.Errorf("%q → %q, %d; beklenen %q, %d", c.raw, id, n, c.want, c.n)
 		}
 	}
+	// İstemci ölçüsü servisin dış adresini, çağrı kenarı servisin adını taşır.
+	ext := []string{"svc:orders-prod", "svc:cart", "svc:web"}
+	for raw, want := range map[string]string{
+		"orders-prod.ornek.test":                "svc:orders-prod",
+		"https://orders-prod.ornek.test:443/v1": "svc:orders-prod",
+		"cart.shop.svc.cluster.local":           "svc:cart",
+		"cart.ornek.test":                       "", // tek etiketli kısa ad: rastlantı olabilir
+		"refunds-prod.ornek.test":               "",
+	} {
+		if id, n := ResolveTarget(raw, ext); id != want || (n == 1) != (want != "") {
+			t.Errorf("%q → %q, %d; beklenen %q", raw, id, n, want)
+		}
+	}
 	two := []string{"db:postgresql@shared", "db:redis@shared", "db:redis@shared"}
 	if id, n := ResolveTarget("shared", two); id != "" || n != 2 {
 		t.Errorf("iki varlığa uyan ad → %q, %d", id, n)

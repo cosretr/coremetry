@@ -3,6 +3,7 @@ package problemengine
 import (
 	"iter"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -38,7 +39,10 @@ func (t *term) row(p *pc.Problem, have chstore.Problem, old map[string]chstore.P
 		out.Pod = rest[strings.LastIndexByte(rest, '/')+1:]
 	}
 	out.Metric, out.Value, out.Threshold = rowMeasure(root)
-	_, why := pc.Priority(p, opened(evs))
+	why := p.Why
+	if why == "" { // yeni lider: olay henüz ölçülmedi
+		_, why = chstore.PreviewProblemPriority(have, 0, chstore.CurrentProblemPriority())
+	}
 	facts := rowFacts(p, root, evs)
 	out.Facts = &facts
 	out.Description = chstore.EngineDescription(p.Title, p.Priority, why, facts)
@@ -67,6 +71,7 @@ func rowFacts(p *pc.Problem, root *pc.Event, evs []*pc.Event) chstore.EngineFact
 			f.Now, f.Peak, f.Normal, f.NormalKnown = 0, 0, 0, false
 		}
 	}
+	f.FailedPeak, f.FailedTotal = math.Round(root.FailedPeak), math.Round(root.FailedTotal)
 	names, services := affected(p, evs)
 	f.AffectedCount, f.AffectedServices = len(names), services
 	f.Affected = names[:min(len(names), rowAffected)]
@@ -76,10 +81,6 @@ func rowFacts(p *pc.Problem, root *pc.Event, evs []*pc.Event) chstore.EngineFact
 		}
 	}
 	return f
-}
-
-func opened(evs []*pc.Event) []*pc.Event {
-	return slices.DeleteFunc(slices.Clone(evs), func(e *pc.Event) bool { return e.State == pc.StClosed || e.EndNs > 0 })
 }
 
 // rootEvent — satırdaki ölçünün geldiği olay: kökün en ağır açan olayı.

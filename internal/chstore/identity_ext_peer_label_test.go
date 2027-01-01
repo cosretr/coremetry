@@ -297,6 +297,9 @@ func TestResolveExtPeerCallSitesPinned(t *testing.T) {
 		// Follow-up 2026-11-21: giden çağrı RED'i server_address → servis,
 		// servis grafiğiyle aynı katlama (hedef bazında tablo + CoSRE kanıtı).
 		"api/downstream_red.go": 1,
+		// 2027-01-01: Problem motoru v2, istemci ölçüsündeki adresi çağrı kenarının
+		// katlandığı servise aynı kuralla bağlar.
+		"problemengine/target.go": 1,
 	}
 	got := map[string]int{}
 	root := filepath.Join("..")

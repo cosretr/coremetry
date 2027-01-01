@@ -209,9 +209,22 @@ func (e *Engine) drop() {
 	}
 }
 
-// Start — 60 sn'de bir tik; ctx bitince döner.
+// tickPhase — tik, dakika sınırından bu kadar sonra koşar: dakika tamamlanır
+// tamamlanmaz okunur. Rastgele fazda her açılış ortalama yarım dakika gecikirdi.
+const tickPhase = 3 * time.Second
+
+// untilTick — SAF: sıradaki tike kalan süre.
+func untilTick(now time.Time) time.Duration {
+	next := now.Truncate(tickEvery).Add(tickPhase)
+	if !next.After(now) {
+		next = next.Add(tickEvery)
+	}
+	return next.Sub(now)
+}
+
+// Start — dakikada bir tik; ctx bitince döner.
 func (e *Engine) Start(ctx context.Context) {
-	t := time.NewTicker(tickEvery)
+	t := time.NewTimer(untilTick(time.Now()))
 	defer t.Stop()
 	lastErr := ""
 	for {
@@ -228,29 +241,23 @@ func (e *Engine) Start(ctx context.Context) {
 				log.Printf("[problem-engine] tik atlandı: %s", msg)
 			}
 			lastErr = msg
-			if e.overran(time.Since(began)) {
-				select { // tik sırasında biriken tetik
-				case <-t.C:
-				default:
-				}
-			}
+			e.overran(time.Since(began))
+			t.Reset(untilTick(time.Now()))
 		}
 	}
 }
 
-// overran — süresini aşan tikten sonra kaçan tikleri sayar; true: bekleyen
-// tetik atılmalı.
-func (e *Engine) overran(took time.Duration) bool {
+// overran — süresini aşan tikten sonra kaçan tikleri sayar.
+func (e *Engine) overran(took time.Duration) {
 	n := int(took / tickEvery)
 	if n == 0 {
-		return false
+		return
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.term != nil {
 		e.term.skipped += n
 	}
-	return true
 }
 
 // safeTick — gölge motorun hatası worker'ı düşürmez: durum atılır, sonraki tik
@@ -845,7 +852,7 @@ func (t *term) episodes(ops []pc.Op, now time.Time) {
 		if p == nil || (op.Kind != "closed" && op.Kind != "merged" && op.Kind != "transient") {
 			continue
 		}
-		if op.Kind == "closed" {
+		if op.Kind == "closed" && op.Note != pc.ReasonBrief { // bildirilmeyen kısa arıza "sık tekrar" saymaz
 			sig := pc.Signature(p)
 			h := append(t.hist[sig], pc.Episode{StartNs: p.StartNs, EndNs: p.EndNs, Priority: p.Priority, Magnitude: t.mag[p.ID]})
 			t.hist[sig] = h[max(0, len(h)-maxEpisodes):]

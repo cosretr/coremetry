@@ -21,11 +21,15 @@ const (
 	EngineClassResource = "resource"
 )
 
+// EngineClosedBlind — düzeldiği görülmedi: bildirim "KAPANDI, ölçülemedi" der.
+const EngineClosedBlind = "ölçülemedi"
+
 // Bildirimsiz kapanışlar: arıza bitmedi, satır bitti. ÇÖZÜLDÜ gitmez.
 const (
 	EngineClosedOff     = "motor kapatıldı"
 	EngineClosedMerged  = "başka bir Problemle birleşti"
 	EngineClosedDropped = "motorun tavanına takıldı, artık izlenmiyor"
+	EngineClosedBrief   = "açılmadan kendiliğinden bitti" // açılışı da bildirilmedi
 )
 
 const (
@@ -81,11 +85,16 @@ func EngineQuietClosed(p Problem) bool {
 	}
 	for line := range strings.SplitSeq(p.Description, "\n") {
 		if why, ok := strings.CutPrefix(line, engineClosedMark); ok &&
-			(why == EngineClosedOff || why == EngineClosedMerged || why == EngineClosedDropped) {
+			(why == EngineClosedOff || why == EngineClosedMerged || why == EngineClosedDropped || why == EngineClosedBrief) {
 			return true
 		}
 	}
 	return false
+}
+
+// engineClosedUnmeasured — SAF: pm: satırı ölçüm 3 saat gelmediği için mi kapandı.
+func engineClosedUnmeasured(p Problem) bool {
+	return IsEngineProblem(p.RuleID) && strings.Contains("\n"+p.Description+"\n", "\n"+EngineClosedLine(EngineClosedBlind)+"\n")
 }
 
 // engineCategory — SAF: ProblemCategory'nin pm: dalı.

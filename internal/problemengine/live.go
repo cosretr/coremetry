@@ -65,6 +65,8 @@ type published struct {
 	told      map[string]bool   // `on` öncesinde bildirilmiş, hâlâ açık eski kayıtlar
 	notes     map[string]string // biten Problem → neden
 
+	briefs []chstore.Problem // yazılacak kısa arızalar
+
 	failures, waiting, dropped int
 }
 
@@ -320,7 +322,13 @@ func (e *Engine) publish(ctx context.Context, t *term, in input, ops []pc.Op, cu
 		if !e.leader.IsLeader() {
 			return suppressed, errLostLeader
 		}
-		if err := e.closeRow(ctx, l.rows[id], closeReason(p, l.notes[id]), now); err != nil {
+		last := l.rows[id]
+		if p != nil && p.Status == "closed" { // arızanın sonu ve son sayılar
+			if row, ok := t.row(p, last, oldRow); ok {
+				last = row
+			}
+		}
+		if err := e.closeRow(ctx, last, closeReason(p, l.notes[id]), now); err != nil {
 			l.failures++
 			failed = err
 			continue
@@ -332,6 +340,25 @@ func (e *Engine) publish(ctx context.Context, t *term, in input, ops []pc.Op, cu
 		if p := state[id]; p == nil || p.Status != "open" && p.Status != "analysis" {
 			delete(l.dismissed, id)
 		}
+	}
+	// 5. Açılmadan biten ağır arızalar: kapalı tek satır, bildirim yok.
+	for _, op := range ops {
+		if p := state[op.ProblemID]; op.Kind == "closed" && op.Note == pc.ReasonBrief && p != nil {
+			if row, ok := t.row(p, chstore.Problem{}, oldRow); ok {
+				l.briefs = append(l.briefs, briefRow(row, p.EndNs))
+			}
+		}
+	}
+	for len(l.briefs) > 0 {
+		if !e.leader.IsLeader() {
+			return suppressed, errLostLeader
+		}
+		if err := e.pub.UpsertProblem(ctx, l.briefs[0]); err != nil {
+			l.failures++
+			failed = errors.Join(failed, fmt.Errorf("pm: kısa arıza yazılamadı: %w", err))
+			break // sonraki tikte yeniden denenir
+		}
+		l.briefs = l.briefs[1:]
 	}
 	clear(l.notes)
 	t.episodes(ops, now)
@@ -384,10 +411,21 @@ func (e *Engine) deliver(ctx context.Context, p chstore.Problem, refire bool) {
 	}
 }
 
-func (e *Engine) closeRow(ctx context.Context, p chstore.Problem, reason string, now time.Time) error {
-	chstore.MarkResolved(&p, now.UnixNano())
+// closed — SAF: satırın kapanmış hâli.
+func closed(p chstore.Problem, reason string, at int64) chstore.Problem {
+	chstore.MarkResolved(&p, at)
 	p.RuleName = pc.PastTitle(p.RuleName)
 	p.Description = chstore.EngineCloseDescription(p.Description, pc.PastTitle, reason)
+	return p
+}
+
+// briefRow — açılmadan biten arızanın satırı; kapanışı arızanın bittiği andır.
+func briefRow(p chstore.Problem, end int64) chstore.Problem {
+	return closed(p, chstore.EngineClosedBrief, max(end, p.StartedAt))
+}
+
+func (e *Engine) closeRow(ctx context.Context, p chstore.Problem, reason string, now time.Time) error {
+	p = closed(p, reason, now.UnixNano())
 	if err := e.pub.UpsertProblem(ctx, p); err != nil {
 		return fmt.Errorf("pm: satırı kapatılamadı: %w", err)
 	}
