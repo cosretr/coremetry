@@ -194,7 +194,7 @@ function NotificationsTab({ from, to }: { from: number; to: number }) {
         </select>
         <span style={{ flex: 1 }} />
         <span style={{ fontSize: 11, color: 'var(--text3)' }}>
-          {rows?.length ?? 0} {uiT('ui.m.notificationsEverythingTheAlertPipelineS')}
+          {rows?.length ?? '—'} {uiT('ui.m.notificationsEverythingTheAlertPipelineS')}
         </span>
       </div>
 
@@ -344,7 +344,7 @@ function AnnotationsTab({ from, to }: { from: number; to: number }) {
           </select>
           <span style={{ flex: 1 }} />
           <span style={{ fontSize: 11, color: 'var(--text3)' }}>
-            {data?.length ?? 0} {uiT('ui.m.eventsOperatorMarkedAnnotations')}
+            {data?.length ?? '—'} {uiT('ui.m.eventsOperatorMarkedAnnotations')}
           </span>
         </div>
 

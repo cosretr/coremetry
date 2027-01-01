@@ -48,7 +48,7 @@ export function HostStrip({ info = false, help, children }: { info?: boolean; he
  * min / maks / ortalama tablosu düğmeyle açılır.
  * `storageKey` iki kullanım (host / yol odağı) için ayrı panel tercihi.
  */
-export function HostTrendCharts({ points, bucketSec, range, fromSec, toSec, settledSec, pending, storageKey, titleSuffix, onZoom, onZoomReset, exploreHref }: {
+export function HostTrendCharts({ points, bucketSec, range, fromSec, toSec, settledSec, pending, failed = false, storageKey, titleSuffix, onZoom, onZoomReset, exploreHref }: {
   points: ReadonlyArray<ExternalTrendPoint> | undefined;
   bucketSec: number | undefined;
   range: TimeRange;
@@ -57,6 +57,8 @@ export function HostTrendCharts({ points, bucketSec, range, fromSec, toSec, sett
   /** Sunucunun settledToSec'i. */
   settledSec?: number;
   pending: boolean;
+  /** Okuma düştü: "kova yok" yerine "okunamadı". */
+  failed?: boolean;
   storageKey: string;
   titleSuffix?: string;
   onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
@@ -73,7 +75,7 @@ export function HostTrendCharts({ points, bucketSec, range, fromSec, toSec, sett
     const base = t(key, lang);
     return dbTrendPanelTitle(titleSuffix ? `${base} · ${titleSuffix}` : base, bucketSec, lang);
   };
-  const empty = t('extd.chart.empty', lang);
+  const empty = t(failed ? 'readErr.data' : 'extd.chart.empty', lang);
   return (
     <div className="ov-grid ov-charts-3 ov-mb red-cards" data-testid={`${storageKey}-charts`}>
       <MetricTile label={title('extd.chart.calls')} storageKey={`${storageKey}-calls`}

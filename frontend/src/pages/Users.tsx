@@ -175,7 +175,7 @@ export default function UsersPage() {
               </span>
             )}
             <span style={{ color: 'var(--text3)', fontSize: 12 }}>
-              {filteredUsers?.length ?? 0}
+              {filteredUsers?.length ?? '—'}
               {teamFilter && users && filteredUsers && filteredUsers.length !== users.length
                 ? ' ' + uiT('ui.m.of2', { a: users.length }) : ''} {uiT('ui.m.users2')}
             </span>

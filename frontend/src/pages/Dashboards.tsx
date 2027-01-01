@@ -256,7 +256,7 @@ export default function DashboardsPage() {
             placeholder={t('dashL.filterPh', lang)} aria-label={t('dashL.filterAria', lang)}
             hint="/" width={220} />
           <span style={{ color: 'var(--text3)', fontSize: 12 }}>
-            {tf('dashL.count', lang, { n: filtered?.length ?? 0 })}
+            {tf('dashL.count', lang, { n: filtered?.length ?? '—' })}
           </span>
         </PageControls>
         {/* Gizli dosya girdisi barın DIŞINDA (v0.10.1319): içeride kalsaydı

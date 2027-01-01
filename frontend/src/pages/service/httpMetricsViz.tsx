@@ -176,6 +176,12 @@ export function HttpDonut({ slices, fmt, colorOf, onSelect }: {
 
 const cssToken = (t: string) => getComputedStyle(document.documentElement).getPropertyValue(t);
 
+/** Panel gövdesi boşken: sorgu düştüyse "okunamadı", yoksa "bu aralıkta veri yok". */
+export function NoSeries({ failed }: { failed?: boolean }) {
+  const lang = useLang();
+  return <div className="field-hint" style={failed ? { color: 'var(--warn)' } : undefined}>{t(failed ? 'readErr.data' : 'hm.noData', lang)}</div>;
+}
+
 /**
  * v0.10.1352 — HTTP Metrics zaman serisi paneli (sekmenin `chart()` gövdesi,
  * endpoint sayfasının metrik kipiyle PAYLAŞILIR): Card + PanelTitle +
@@ -191,7 +197,7 @@ const cssToken = (t: string) => getComputedStyle(document.documentElement).getPr
  * altında tek satır soluk açıklama (field-hint).
  */
 export function HttpChartPanel({
-  title, series, unit, stepSec, loading, syncKey, legendKey, right, note, regions, onZoom, onZoomReset, legendOpen = true, seriesColors, onExpandClick, thresholds,
+  title, series, unit, stepSec, loading, failed, syncKey, legendKey, right, note, regions, onZoom, onZoomReset, legendOpen = true, seriesColors, onExpandClick, thresholds,
 }: {
   /** v0.10.2512 — yatay çizgiler (Problem detayı: saklı normal değer). */
   thresholds?: Threshold[];
@@ -201,6 +207,8 @@ export function HttpChartPanel({
   /** Range sorgusunun adımı (sn) — `stepSeconds(windowSec)`; boşluk dolgusu buna göre. */
   stepSec: number;
   loading?: boolean;
+  /** Sorgu düştü: "veri yok" yerine "okunamadı". */
+  failed?: boolean;
   syncKey: string; legendKey: string; right?: ReactNode;
   note?: ReactNode;
   regions?: ChartTimeRegion[];
@@ -216,7 +224,7 @@ export function HttpChartPanel({
   return (
     <Card header={<PanelTitle right={right}>{title}</PanelTitle>}>
       {loading ? <Spinner /> : series.length === 0
-        ? <div className="field-hint">{t('hm.noData', lang)}</div>
+        ? <NoSeries failed={failed} />
         : <MultiLineChart series={drawn} unit={unit} height={220} syncKey={syncKey} legendStorageKey={legendKey}
             maxSeries={60} legendDefaultOpen={legendOpen} regions={regions} thresholds={thresholds} onZoom={onZoom} onZoomReset={onZoomReset}
             zeroBase={httpPanelZeroBase(unit)} onExpandClick={onExpandClick}
@@ -227,14 +235,14 @@ export function HttpChartPanel({
 }
 
 /** v0.10.1352 — donut paneli (sekmenin `donut()` gövdesi, paylaşılan). */
-export function HttpDonutPanel({ title, rows, loading, fmt, colorOf, onSelect }: {
-  title: string; rows: BarRow[]; loading?: boolean; fmt: (v: number) => string;
+export function HttpDonutPanel({ title, rows, loading, failed, fmt, colorOf, onSelect }: {
+  title: string; rows: BarRow[]; loading?: boolean; failed?: boolean; fmt: (v: number) => string;
   colorOf?: (label: string) => string | undefined; onSelect?: (label: string) => void;
 }) {
   const lang = useLang();
   return (
     <Card header={<PanelTitle>{title}</PanelTitle>}>
-      {loading ? <Spinner /> : rows.length === 0 ? <div className="field-hint">{t('hm.noData', lang)}</div>
+      {loading ? <Spinner /> : rows.length === 0 ? <NoSeries failed={failed} />
         : <HttpDonut slices={donutSlices(rows)} fmt={fmt} colorOf={colorOf} onSelect={onSelect} />}
     </Card>
   );

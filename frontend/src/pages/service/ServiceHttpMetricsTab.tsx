@@ -22,7 +22,7 @@ import { Badge, Card, MethodBadge, PanelTitle, SelectField } from '@/components/
 import { SectionHead } from '@/components/coremetry/SectionHead';
 import { InfraRoutesToggle } from '@/components/coremetry/InfraRoutesToggle';
 import { useShowInfraRoutes, withInfraExclude } from '@/lib/infraRoutes';
-import { HttpStat, HttpGauge, HttpChartPanel, HttpDonutPanel, HttpEnvScopeBand } from './httpMetricsViz';
+import { HttpStat, HttpGauge, HttpChartPanel, HttpDonutPanel, NoSeries, HttpEnvScopeBand } from './httpMetricsViz';
 import { Spinner, Empty } from '@/components/Spinner';
 import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState, type ColumnDef,
@@ -229,15 +229,15 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
       ...relabel(data[id], tpl, scale),
       ...(extra ?? []).flatMap(e => relabel(data[e.id], e.tpl, scale)),
     ];
-    return <HttpChartPanel title={title} series={series} unit={unit} stepSec={step} loading={pending(id)} syncKey="svc-http" onZoom={onZoom} onZoomReset={onZoomReset} legendKey={`svc-http:${family.kind}:${id}`} note={note} onExpandClick={expandOf(id)} />;
+    return <HttpChartPanel title={title} series={series} unit={unit} stepSec={step} loading={pending(id)} failed={!!res.error(id)} syncKey="svc-http" onZoom={onZoom} onZoomReset={onZoomReset} legendKey={`svc-http:${family.kind}:${id}`} note={note} onExpandClick={expandOf(id)} />;
   };
   // v0.10.1248 — gradient=true: Grafana bargauge (gradient mod, değer renkli).
-  const bars = (title: string, rows: BarRow[], fmt: (v: number) => string, loading?: boolean, gradient = false) => {
+  const bars = (title: string, rows: BarRow[], fmt: (v: number) => string, loading?: boolean, gradient = false, failed = false) => {
     const max = rows[0]?.value ?? 0;
     const top = Math.max(...rows.map(r => r.value), 0);
     return (
       <Card header={<PanelTitle>{title}</PanelTitle>}>
-        {loading ? <Spinner /> : rows.length === 0 ? <div className="field-hint">{t('hm.noData', lang)}</div> : (
+        {loading ? <Spinner /> : rows.length === 0 ? <NoSeries failed={failed} /> : (
           <div style={{ display: 'grid', gap: 4 }}>
             {rows.map(r => (
               <div key={r.label} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 8, fontSize: 12 }}>
@@ -262,7 +262,7 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
         <DataTableHead dt={dt} />
         <tbody>
           {dt.sortedRows.length === 0
-            ? <DataTableState dt={dt} {...(pending(loadingId) ? { kind: 'loading' as const } : { kind: 'empty' as const, message: t('hm.noData', lang) })} />
+            ? <DataTableState dt={dt} {...(pending(loadingId) ? { kind: 'loading' as const } : res.error(loadingId) ? { kind: 'error' as const, error: res.error(loadingId), onRetry: res.retry } : { kind: 'empty' as const, message: t('hm.noData', lang) })} />
             : dt.sortedRows.map(r => (
               <tr key={keys.map(k => r[k]).join('|')}>
                 {/* v0.10.1425 — method hücresi atomdan (renk method'a göre); boş → soluk "—". gRPC: rpc_service düz mono (HTTP fiili değil). */}
@@ -288,7 +288,7 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
   );
   // v0.10.1258 — onSelect: dilim/lejant tıkı (route pastası route süzgecini uygular).
   const donut = (title: string, rows: BarRow[], id: string, colorOf?: (l: string) => string | undefined, onSelect?: (label: string) => void) => (
-    <HttpDonutPanel title={title} rows={rows} loading={pending(id)} fmt={v => compact(v)} colorOf={colorOf} onSelect={onSelect} />
+    <HttpDonutPanel title={title} rows={rows} loading={pending(id)} failed={!!res.error(id)} fmt={v => compact(v)} colorOf={colorOf} onSelect={onSelect} />
   );
   const grid = (min: number) => ({ display: 'grid', gap: 12, gridTemplateColumns: `repeat(auto-fit, minmax(${min}px, 1fr))`, marginBottom: 14 });
   // Dört kart 2 × 2: üçlü sırada dördüncü kart tek başına kalıyor, seri tablosu dar kartta kesiliyordu.
@@ -358,7 +358,7 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
           <HttpStat label={t('hm.connErr', lang)} value={num(scalarOf(data.dConnErr))} tone={(scalarOf(data.dConnErr) ?? 0) > 0 ? 'err' : 'ok'} />
         </div>
         <div style={grid(420)}>
-          {bars(t('hm.downSvcs', lang), barsOf(data.dBars, 'server_address', 30, lang).map(r => ({ ...r, label: `→ ${r.label}` })), v => `${num(v, 2)} req/s`, pending('dBars'), true)}
+          {bars(t('hm.downSvcs', lang), barsOf(data.dBars, 'server_address', 30, lang).map(r => ({ ...r, label: `→ ${r.label}` })), v => `${num(v, 2)} req/s`, pending('dBars'), true, !!res.error('dBars'))}
           {chart(tf('hm.chartBy', lang, { c: t('ep.chart.rate', lang), rt: 'Downstream' }), 'dRateByAddr', '→ {{server_address}}', 'req/s')}
           {chart(tf('hm.chartBy', lang, { c: uiT('ui.m.p95Latency'), rt: 'Downstream' }), 'dP95ByAddr', '→ {{server_address}}', 's')}
           {chart('Inbound P95 vs Downstream P95', 'p95', `Inbound (${service})`, 's', 1, [{ id: 'dP95ByAddr', tpl: '→ {{server_address}}' }])}

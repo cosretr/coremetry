@@ -53,7 +53,7 @@ export default function MonitorsPage() {
         <PageControls style={{ marginBottom: 12 }}
           actions={isAdmin && <Button variant="primary" onClick={() => setShowNew(true)}>{uiT('ui.m.newMonitor')}</Button>}>
           <span style={{ color: 'var(--text3)', fontSize: 12 }}>
-            {items?.length ?? 0} {uiT('ui.m.monitors')}
+            {items?.length ?? '—'} {uiT('ui.m.monitors')}
           </span>
         </PageControls>
         {readState(items) === 'loading' && <Spinner />}

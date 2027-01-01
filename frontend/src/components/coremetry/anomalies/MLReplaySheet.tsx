@@ -25,6 +25,8 @@ import { DataTable } from '@/components/coremetry/DataTable';
 import type { ColumnDef } from '@/components/coremetry/DataTable';
 import { SignalKindBadge } from '@/components/coremetry/SignalKindBadge';
 import { Empty, Spinner } from '@/components/Spinner';
+import { QueryError } from '@/components/QueryError';
+import { isUnread } from '@/lib/unreadParts';
 import { useAuthRole } from '@/components/AuthProvider';
 import { api } from '@/lib/api';
 import { keys } from '@/lib/queries/keys';
@@ -203,6 +205,7 @@ export function MLReplayContent({ id, autoPlay = false, group = null }: { id: st
   // v0.10.2480 — canlı grafiğin denenen sorgusu (Teknik ayrıntılar; prod erişimsiz teşhis).
   const [chartQuery, setChartQuery] = useState<ChartQueryInfo | null>(null);
   if (q.isLoading) return <Spinner />;
+  if (isUnread(q)) return <QueryError error={q.error} data onRetry={() => void q.refetch()} />; // okunamadı ≠ böyle bir olay yok
   if (q.error || !card) {
     return <Empty icon={<SearchX size={28} strokeWidth={1.5} />} title={tl('mlx.notFound', lang)}>{tl('mlx.notFound.body', lang)}</Empty>;
   }

@@ -718,7 +718,7 @@ function ServiceDetailInner() {
                 onToggleNormalized={setNormalized}
                 splitVerbs={normalized ? 0 : rawOps.split}
                 onZoom={handleZoom} onZoomReset={handleZoomReset}
-                loading={opsLoading} error={normalized && isUnread(normOpsQ) ? readErrorMessage(normOpsQ.error, lang) : undefined} />
+                loading={opsLoading} error={normalized ? (isUnread(normOpsQ) ? readErrorMessage(normOpsQ.error, lang) : undefined) : bundleErr ? readErrorMessage(bundleErr, lang) : undefined} />
             )}
             {tab === 'details' && (
               <div>

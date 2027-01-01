@@ -213,7 +213,7 @@ export default function AuditPage() {
           <span style={{ color: 'var(--text3)', fontSize: 12, marginLeft: 'auto' }}>
             {search.trim() && data
               ? `${visible.length} / ${data.length} entries`
-              : `${data?.length ?? 0} entries`}
+              : `${data?.length ?? '—'} entries`}
           </span>
           {/* CSV export uses the same filter shape as the JSON view —
               just a different endpoint that streams to download.

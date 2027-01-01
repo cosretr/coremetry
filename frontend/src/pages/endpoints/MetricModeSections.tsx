@@ -120,22 +120,22 @@ export function MetricCharts({ res, windowSec, latQ, onLatQ, regions, onZoom, on
   return (
     <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', marginBottom: 12 }}>
       <HttpChartPanel title={tf('hm.chartBy', lang, { c: t('ep.chart.rate', lang), rt: RT })} unit="req/s" legendKey="ep-http:rateByRoute" {...ex('rateByRoute')}
-        series={relabel(d.rateByRoute, MR)} loading={res.pending('rateByRoute')} {...common} />
+        series={relabel(d.rateByRoute, MR)} loading={res.pending('rateByRoute')} failed={!!res.error('rateByRoute')} {...common} />
       {/* v0.10.1354 (operatör: "5xx hataları ile latency yer değiştirsin") — yüzdelikler istek hızının yanında. */}
       <HttpChartPanel title={t('hm.latAvgPct', lang)} unit="s" legendKey="ep-http:lat" {...ex('avg')}
         series={[...relabel(d.avg, 'avg'), ...relabel(d.p90, 'p90'), ...relabel(d.p95, 'p95'), ...relabel(d.p99, 'p99')]}
-        loading={res.pending('avg')} note={httpQuantileNote(lang)} {...common} />
+        loading={res.pending('avg')} failed={!!res.error('avg')} note={httpQuantileNote(lang)} {...common} />
       <HttpChartPanel title={tf('hm.chartBy', lang, { c: t(grpc ? 'hm.grpc.err4Chart' : 'hm.http.err4Chart', lang), rt: RT })} unit="req/s" legendKey="ep-http:err4ByRoute" {...ex('err4ByRoute')}
-        series={relabel(d.err4ByRoute, SMR)} loading={res.pending('err4ByRoute')} {...common} />
+        series={relabel(d.err4ByRoute, SMR)} loading={res.pending('err4ByRoute')} failed={!!res.error('err4ByRoute')} {...common} />
       <HttpChartPanel title={tf('hm.chartBy', lang, { c: t(grpc ? 'hm.grpc.err5Chart' : 'hm.http.err5Chart', lang), rt: RT })} unit="req/s" legendKey="ep-http:err5ByRoute" {...ex('err5ByRoute')}
-        series={relabel(d.err5ByRoute, SMR)} loading={res.pending('err5ByRoute')} {...common} />
+        series={relabel(d.err5ByRoute, SMR)} loading={res.pending('err5ByRoute')} failed={!!res.error('err5ByRoute')} {...common} />
       <HttpChartPanel title={tf('hm.latBy', lang, { q: latQ === 'avg' ? t('dbDetail.tile.avg', lang) : latQ.toUpperCase(), rt: RT.toLowerCase() })} unit="s" legendKey="ep-http:latByRoute" {...ex('latByRoute')}
-        series={relabel(d.latByRoute, MR)} loading={res.pending('latByRoute')}
+        series={relabel(d.latByRoute, MR)} loading={res.pending('latByRoute')} failed={!!res.error('latByRoute')}
         right={<SegmentedControl size="sm" aria-label={t('hm.latQ', lang)} value={latQ} onChange={onLatQ}
           options={LAT_QS.map(value => ({ value, label: value === 'avg' ? t('login.http.avg', lang) : value }))} />}
         {...common} />
       <HttpDonutPanel title={t('hm.statusDist', lang)} rows={statusRows}
-        loading={res.pending('statusCodes')} fmt={v => fmtCompact(v)} colorOf={code => statusCodeColorVar(code, family)} />
+        loading={res.pending('statusCodes')} failed={!!res.error('statusCodes')} fmt={v => fmtCompact(v)} colorOf={code => statusCodeColorVar(code, family)} />
     </div>
   );
 }

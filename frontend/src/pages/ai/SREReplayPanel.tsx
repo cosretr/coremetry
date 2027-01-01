@@ -149,7 +149,7 @@ export function SREReplayPanel() {
             <tbody>
               {reportDt.sortedRows.length === 0
                 ? <DataTableState dt={reportDt} kind={listQ.isError ? 'error' : reports === undefined ? 'loading' : 'empty'}
-                    message={t(isAdmin ? 'ui.ai.y.emptyAdmin' : 'ui.ai.y.empty', lang)} />
+                    message={listQ.isError ? undefined : t(isAdmin ? 'ui.ai.y.emptyAdmin' : 'ui.ai.y.empty', lang)} />
                 : reportDt.sortedRows.map(r => (
                   <tr key={r.reportId} className={r.reportId === selectedId ? 'row-selected' : undefined}
                     aria-selected={r.reportId === selectedId} {...rowActivation(() => select(r.reportId))}>

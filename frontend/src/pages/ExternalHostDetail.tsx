@@ -257,7 +257,7 @@ export default function ExternalHostDetailPage() {
         {/* Üç seri — sunucunun kovaları (10 sn / 1 dk / 5 dk; başlıkta). v0.10.2673:
             trendin kendi kovası (trendBucketSec), yoksa detayın kovası. */}
         <HostTrendCharts points={detail?.trend} bucketSec={detail?.trendBucketSec ?? detail?.bucketSec} range={range}
-          fromSec={fromSec} toSec={toSec} settledSec={detail?.settledToSec} pending={detail === undefined} storageKey="ext" exploreHref={chartHref('')}
+          fromSec={fromSec} toSec={toSec} settledSec={detail?.settledToSec} pending={detail === undefined} failed={detail === null} storageKey="ext" exploreHref={chartHref('')}
           onZoom={handleZoom} onZoomReset={handleZoomReset} />
 
         {detail === null && <Empty icon="⚠" title={t('extd.loadErr', lang)} compact />}
@@ -314,7 +314,7 @@ export default function ExternalHostDetailPage() {
               <HostStrip info>{t('outb.focus.noTrend', lang)}</HostStrip>
             ) : (
               <HostTrendCharts points={pages?.focus?.points} bucketSec={pages?.focus?.bucketSec ?? pages?.bucketSec} range={range}
-                fromSec={fromSec} toSec={toSec} settledSec={pages?.settledToSec} pending={pathsQ.isFetching} storageKey="ext-path"
+                fromSec={fromSec} toSec={toSec} settledSec={pages?.settledToSec} pending={pathsQ.isFetching} failed={pathsQ.isError && !pages} storageKey="ext-path"
                 titleSuffix={method || undefined} exploreHref={chartHref(path)} onZoom={handleZoom} onZoomReset={handleZoomReset} />
             )}
           </div>

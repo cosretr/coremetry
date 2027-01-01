@@ -294,7 +294,7 @@ export function CompactLogSearch({ service, range, from, to, env, onZoom, onZoom
           <div className="cls-main-h">
             <h3>{uiT('ui.m.logs')}</h3>
             <span className="cls-sub">
-              {tf('logs.x.rowsN', uiLang, { n: count(rows.length, uiLang) })}{lvl !== 'all' ? ` · ${lvl}` : ''}
+              {tf('logs.x.rowsN', uiLang, { n: q.data ? count(rows.length, uiLang) : '—' })}{lvl !== 'all' ? ` · ${lvl}` : ''}
               {total > logs.length && tf('logs.x.inWindow', uiLang, { total: `${count(total, uiLang)}${q.data?.totalIsLowerBound ? '+' : ''}`, shown: logs.length })}
             </span>
           </div>

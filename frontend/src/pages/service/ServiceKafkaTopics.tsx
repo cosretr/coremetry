@@ -51,8 +51,8 @@ export function ServiceKafkaTopics({ scope, win, step, fam, spans, spansPending,
 
   const topic = scope.topic ?? '';
   const grid = { display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', marginTop: 12 } as const;
-  const panel = (id: string, unit: string, series: SpanMetricSeries[], loading: boolean, stepSec: number, link: MetricsLinkSpec | null) => (
-    <HttpChartPanel key={id} title={t(`ktop.c.${id}`, lang)} series={series} unit={unit} stepSec={stepSec} loading={loading}
+  const panel = (id: string, unit: string, series: SpanMetricSeries[], loading: boolean, stepSec: number, link: MetricsLinkSpec | null, failed = false) => (
+    <HttpChartPanel key={id} title={t(`ktop.c.${id}`, lang)} series={series} unit={unit} stepSec={stepSec} loading={loading} failed={failed}
       syncKey="svc-kafka" onZoom={onZoom} onZoomReset={onZoomReset} legendKey={`svc-kafka-topic:${id}`} legendOpen={false}
       onExpandClick={expand(link)} />
   );
@@ -78,7 +78,7 @@ export function ServiceKafkaTopics({ scope, win, step, fam, spans, spansPending,
           ? charts.map(c => panel(c.id, c.unit,
               c.queries.flatMap((q, i) => relabel(cq.data[`${c.id}#${i}`], q.legend)),
               c.queries.some((_, i) => cq.pending(`${c.id}#${i}`)), step,
-              kafkaTopicChartLink(c)))
+              kafkaTopicChartLink(c), c.queries.some((_, i) => cq.error(`${c.id}#${i}`))))
           : [
               panel('produce', 'reqps', kafkaSpanChartSeries(spans, 'producer', 'rate', topic), spansPending, bucket, null),
               panel('consume', 'reqps', kafkaSpanChartSeries(spans, 'consumer', 'rate', topic), spansPending, bucket, null),

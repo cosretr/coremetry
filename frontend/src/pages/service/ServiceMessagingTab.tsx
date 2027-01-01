@@ -183,7 +183,7 @@ export function ServiceMessagingTab({ service, range, env = '', cluster = '', on
     const pending = p.queries.some((_, i) => r.pending(`${p.id}#${i}`));
     return (
       <div key={p.id} title={p.hint}>
-        <HttpChartPanel title={p.title} series={series} unit={p.unit} stepSec={step} loading={pending}
+        <HttpChartPanel title={p.title} series={series} unit={p.unit} stepSec={step} loading={pending} failed={p.queries.some((_, i) => r.error(`${p.id}#${i}`))}
           syncKey="svc-kafka" onZoom={onZoom} onZoomReset={onZoomReset} legendKey={`svc-kafka:${p.id}`} legendOpen={false}
           onExpandClick={expand(kafkaPanelLink(p))} />
       </div>
