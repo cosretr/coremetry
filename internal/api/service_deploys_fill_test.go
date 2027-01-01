@@ -84,15 +84,15 @@ func TestDeploysFromCacheOrFillStates(t *testing.T) {
 }
 
 func TestAnnotationsBody(t *testing.T) {
-	ok, isMap := annotationsBody(nil, false, false, false).(map[string]any)
+	ok, isMap := annotationsBody(nil, false, false, false, nil).(map[string]any)
 	if !isMap || len(ok) != 2 {
 		t.Fatalf("tam yanıtın şekli değişmemeli: %v", ok)
 	}
-	failed, isMap := annotationsBody(nil, false, false, true).(map[string]any)
+	failed, isMap := annotationsBody(nil, false, false, true, nil).(map[string]any)
 	if !isMap || failed["changesFailed"] != true {
 		t.Fatalf("hatalı yanıt işaretli ve önbelleğe yazılır: %v", failed)
 	}
-	ns, isNS := annotationsBody(nil, false, true, true).(noStoreResult)
+	ns, isNS := annotationsBody(nil, false, true, true, nil).(noStoreResult)
 	if !isNS {
 		t.Fatal("deploy okuması sürerken yanıt önbelleğe yazılmamalı")
 	}

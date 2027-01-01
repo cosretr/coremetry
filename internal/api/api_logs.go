@@ -1217,17 +1217,15 @@ func (s *Server) getLogsTimeseries(w http.ResponseWriter, r *http.Request) {
 		}
 		series, err := s.logs.Histogram(tctx, f, bucketSec, groupBy)
 		if err != nil {
-			// v0.8.350 (HA 🟡6) — slow/unreachable backend → 200 with an
-			// EMPTY series list instead of a 5xx. This endpoint's wire
-			// shape is a bare ARRAY (the /explore + /logs histogram
-			// clients map over it), so unlike the object-shaped logs
-			// paths there is no room for a degraded flag without a
-			// breaking shape change — the chart renders empty and the
-			// paired /logs search response carries the degraded banner.
+			// This endpoint's wire shape is a bare ARRAY, so unlike the
+			// object-shaped logs paths there is no room for a degraded
+			// flag. 2027-01-01: v0.8.350 answered 200 + [] here, which
+			// reads as "no logs" (severity chips showed 0) and was cached;
+			// now it is an error and the chart says it could not be read.
 			if mapped := logstore.MapBackendSlow(err, tctx, ctx); errors.Is(mapped, logstore.ErrBackendSlow) {
 				log.Printf("[logs] timeseries degraded (backend=%s, svc=%q): %v",
 					s.logs.Backend(), f.Service, err)
-				return []logstore.LogSeries{}, nil
+				return nil, errLogBackendSlow()
 			}
 			return nil, logsQueryErr(logstore.MapBackendSlow(err, tctx, ctx), f.Search) // v0.10.1818 — 400 + konum; v0.10.1822 — istemci iptali 499 (MapBackendSlow sarar)
 		}

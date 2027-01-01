@@ -111,7 +111,8 @@ func tracesLongWaitResp(capSec int) tracesLongWaitPayload {
 
 // getTracesLongWait — KAYITLI tavan (bu pod henüz yenilememiş olabilir).
 func (s *Server) getTracesLongWait(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, tracesLongWaitResp(s.store.GetLongWaitCapSetting(r.Context())))
+	sec, err := s.store.ReadLongWaitCapSetting(r.Context())
+	settingReply(w)(tracesLongWaitResp(sec), err)
 }
 
 func (s *Server) putTracesLongWait(w http.ResponseWriter, r *http.Request) {

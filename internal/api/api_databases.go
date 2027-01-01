@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"hash/fnv"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -70,7 +71,9 @@ func (s *Server) getDatabases(w http.ResponseWriter, r *http.Request) {
 		}
 		priorRows, err := s.store.GetDatabasesRollup(ctx, pFrom, pTo, env)
 		if err != nil {
-			return ov, nil
+			log.Printf("[compare] önceki dönem okunamadı: %v", err)
+			ov.PriorFailed = true
+			return uncacheable(ov), nil
 		}
 		mergeDBPrior(ov.Rows, priorRows, dbListPriorScale(from, to, now, env))
 		return ov, nil
@@ -206,10 +209,11 @@ func (s *Server) getDatabaseDetail(w http.ResponseWriter, r *http.Request) {
 	key := dbDetailKey(system, instance, dbName, cacheBucket(from, to))
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
 		detail, err := s.store.GetDatabaseDetail(ctx, system, instance, dbName, from, to)
-		if err == nil && detail != nil {
-			s.store.AttachDBCallerPods(ctx, detail.Callers, from, to) // v0.10.2693 — pod bağlantısı
+		if err != nil || detail == nil {
+			return detail, err
 		}
-		return detail, err
+		s.store.AttachDBCallerPods(ctx, detail.Callers, from, to) // v0.10.2693 — pod bağlantısı
+		return sectionsBody(detail, detail.Failed), nil
 	})
 }
 
@@ -365,7 +369,9 @@ func (s *Server) getMessaging(w http.ResponseWriter, r *http.Request) {
 		}
 		priorRows, err := s.store.GetMessagingRollup(ctx, pFrom, pTo)
 		if err != nil {
-			return ov, nil
+			log.Printf("[compare] önceki dönem okunamadı: %v", err)
+			ov.PriorFailed = true
+			return uncacheable(ov), nil
 		}
 		// v0.10.1025 (R1) — canlı pencerenin son kovası henüz doluyor;
 		// prior sayaçları dolu kısma oranlanır (bu liste de v0.8.364'ten beri
@@ -452,6 +458,6 @@ func (s *Server) getMessagingDetail(w http.ResponseWriter, r *http.Request) {
 			return d, err
 		}
 		d.AssumedCluster = assumedCluster
-		return d, nil
+		return sectionsBody(d, d.Failed), nil
 	})
 }

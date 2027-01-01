@@ -21,6 +21,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"sort"
 	"strings"
@@ -211,22 +212,26 @@ func (s *Server) getProblemAffected(w http.ResponseWriter, r *http.Request) {
 			return nil, notFoundf("problem %q", id)
 		}
 		from, to := affectedWindow(*p, time.Now())
+		fails := newReadFailures("problem-affected")
 		in := affectedInput{Subject: p.Service, Pod: problemPod(*p)}
 		// Servis olmayan öznede çağıran okuması yok — doğrulanamayan bir şey de
 		// yok (TopologyKnown "okunamadı" demesin).
 		in.CallersKnown = p.Service == "" || (p.Kind != "" && p.Kind != chstore.ProblemKindService)
 		if !in.CallersKnown {
-			if b, berr := s.store.GetServiceBlastRadius(ctx, p.Service, from, to); berr == nil {
+			if b, berr := s.store.GetServiceBlastRadius(ctx, p.Service, from, to); !fails.note("callers", berr) {
 				in.Callers, in.CallersKnown = &b, true
+				if b.ProblemsFailed { // "etkisiz çağıran" denemez: Problem'leri okunamadı
+					fails.note("callerProblems", errors.New("open problems of callers"))
+				}
 			}
 		}
-		if h, herr := s.store.GetHypothesis(ctx, "problem", p.ID); herr == nil && h != nil && h.Deep != nil {
+		if h, herr := s.store.GetHypothesis(ctx, "problem", p.ID); !fails.note("pods", herr) && h != nil && h.Deep != nil {
 			in.Pods = h.Deep.AffectedPods
 		}
 		probs := s.store.EnrichProblemsWithClusters(ctx, []chstore.Problem{*p}, time.Hour)
 		in.Clusters = probs[0].Clusters
 		set := buildAffectedEntities(in)
-		return map[string]any{
+		return fails.wrapMap(map[string]any{
 			"problemId": p.ID, "displayId": chstore.ProblemDisplayID(p.ID), "service": p.Service,
 			"windowFromNs": from.UnixNano(), "windowToNs": to.UnixNano(),
 			"entities": set.Entities, "total": len(set.Entities),
@@ -234,6 +239,6 @@ func (s *Server) getProblemAffected(w http.ResponseWriter, r *http.Request) {
 			"linked": set.Linked, "linkedTotal": len(set.Linked),
 			"topologyKnown": set.TopologyKnown, "podScoped": set.PodScoped,
 			"clustersUnverified": set.ClustersUnverified,
-		}, nil
+		}), nil
 	})
 }

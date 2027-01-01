@@ -1,12 +1,13 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
 import { Label } from '@/components/shadcn/label';
 import { NativeSelect } from '@/components/shadcn/native-select';
 import { ActionRow } from '@/components/coremetry/ActionRow';
 import { cn } from '@/lib/cn';
+import { Spinner } from '@/components/Spinner';
 import { api } from '@/lib/api';
-import { humanize } from './shared';
+import { SettingsLoadError, humanize, useSettingsLoad } from './shared';
 import { uiT } from '@/lib/i18n';
 
 // RetentionTab — per-signal TTL controls. Each signal (spans / logs /
@@ -41,16 +42,14 @@ export function RetentionTab() {
   };
   const encode = (r: Row): string => r.value ? `${r.value}${r.unit}` : '';
 
-  useEffect(() => {
-    api.getRetention().then(sp => {
-      setSpans(decode(sp.spans));
-      setLogs(decode(sp.logs));
-      setMetrics(decode(sp.metrics));
-      setProfiles(decode(sp.profiles));
-      setServerLogs(decode(sp.serverLogs));
-      setK8sEvents(decode(sp.k8sEvents));
-    }).catch(() => {});
-  }, []);
+  const { loaded, error: loadErr, retry } = useSettingsLoad(() => api.getRetention(), sp => {
+    setSpans(decode(sp.spans));
+    setLogs(decode(sp.logs));
+    setMetrics(decode(sp.metrics));
+    setProfiles(decode(sp.profiles));
+    setServerLogs(decode(sp.serverLogs));
+    setK8sEvents(decode(sp.k8sEvents));
+  });
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -71,6 +70,9 @@ export function RetentionTab() {
       setBusy(false);
     }
   };
+
+  if (loadErr) return <SettingsLoadError error={loadErr} onRetry={retry} />;
+  if (!loaded) return <Spinner />;
 
   // Yüzey kabı — SmtpTab ile aynı gerekçe (denetim D7.4): çıplak form
   // açık temada sayfa zeminine yapışıyordu. `.card-static` = `.card`ın

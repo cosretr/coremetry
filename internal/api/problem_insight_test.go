@@ -12,7 +12,7 @@ import (
 func TestBuildProblemInsight(t *testing.T) {
 	const onset = int64(1_700_000_000_000_000_000)
 	p := chstore.Problem{ID: "p1", Service: "checkout", RuleID: "r1", Status: "open", StartedAt: onset}
-	empty := buildProblemInsight(p, nil, nil, nil)
+	empty := buildProblemInsight(p, nil, nil, nil, nil)
 	if empty.HypothesisComputed || empty.Rollout != nil || empty.FirstAnomaly != nil || empty.Similar != nil || empty.Note == "" {
 		t.Fatalf("boş: %+v", empty)
 	}
@@ -34,7 +34,7 @@ func TestBuildProblemInsight(t *testing.T) {
 		{ID: "old2", Status: "open"},
 		{ID: "old3", Status: "resolved", StartedAt: onset},
 	}
-	in := buildProblemInsight(p, h, events, similar)
+	in := buildProblemInsight(p, h, events, similar, nil)
 	if !in.HypothesisComputed || in.TopSuspect != "ledger" || in.Confidence != 0.82 {
 		t.Fatalf("hipotez: %+v", in)
 	}

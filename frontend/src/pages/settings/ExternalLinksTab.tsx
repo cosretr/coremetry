@@ -70,11 +70,13 @@ export function ExternalLinksTab() {
   const [draft, setDraft] = useState<{ label: string; urlTemplate: string; color: string; group: string }>({ label: '', urlTemplate: '', color: '', group: '' });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
-  useEffect(() => {
+  const load = () => {
+    setReadErr(undefined);
     api.getExternalLinks()
       .then(d => { setLinks(d.links ?? []); setReadErr(null); })
       .catch(e => setReadErr(e instanceof Error ? humanize(e) : ''));
-  }, []);
+  };
+  useEffect(load, []);
   const save = async (next: ExternalLink[]) => {
     setBusy(true); setMsg(null);
     try {
@@ -93,7 +95,7 @@ export function ExternalLinksTab() {
   const showRows = readErr === null && links.length > 0;
   const linksState: Omit<DataTableStateStaticProps, 'colSpan'> =
     readErr === undefined ? { kind: 'loading' }
-    : readErr !== null ? { kind: 'error', ...(readErr ? { message: uiT('ui.m.couldNotReadLinks', { a: readErr }) } : {}) }
+    : readErr !== null ? { kind: 'error', onRetry: load, ...(readErr ? { message: uiT('ui.m.couldNotReadLinks', { a: readErr }) } : {}) }
     : { kind: 'empty', message: uiT('ui.m.noLinksYet') };
   return (
     <div className="flex flex-col gap-4">
@@ -145,7 +147,8 @@ export function ExternalLinksTab() {
         {/* v0.10.566 — grup: aynı gruptan yalnız çözülen ilk link çizilir; boş = tek başına. */}
         <Field className="w-[150px]" controlClassName="font-mono" label={uiT('ui.m.group2')} value={draft.group} onChange={e => setDraft({ ...draft, group: e.target.value })} placeholder={EXAMPLE_GROUP}
           hint={uiT('ui.m.onlyTheFirstLinkThatResolves')} />
-        <Button size="sm" disabled={busy || !draft.label.trim() || !draft.urlTemplate.trim() || (preview?.missing.length ?? 0) > 0}
+        {/* Okunamayan listeye ekleme yapılmaz: PUT listenin TAMAMINI yazar, kayıtlı linkler silinirdi. */}
+        <Button size="sm" disabled={busy || readErr !== null || !draft.label.trim() || !draft.urlTemplate.trim() || (preview?.missing.length ?? 0) > 0}
           onClick={() => save([...links, { label: draft.label.trim(), urlTemplate: draft.urlTemplate.trim(), color: draft.color.trim() || undefined, group: draft.group.trim() || undefined }]).then(() => setDraft({ label: '', urlTemplate: '', color: '', group: '' }))}>
           {uiT('ui.m.add')}
         </Button>

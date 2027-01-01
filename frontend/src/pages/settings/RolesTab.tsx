@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { uiT } from '@/lib/i18n';
-import { Spinner, Empty } from '@/components/Spinner';
+import { Spinner } from '@/components/Spinner';
+import { QueryError } from '@/components/QueryError';
 import { Button } from '@/components/shadcn/button';
 import { ButtonGroup } from '@/components/shadcn/button-group';
 import { Field, CheckboxField } from '@/components/coremetry/Field';
@@ -50,14 +51,15 @@ export function CustomRolesTab() {
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
+  const [readErr, setReadErr] = useState<unknown>(null);
   const load = () => {
-    setRoles(undefined);
+    setRoles(undefined); setPages(undefined);
     Promise.all([api.listCustomRoles(), api.listAvailablePages()])
       .then(([r, p]) => {
         setRoles(r.roles ?? []);
         setPages(p.pages ?? []);
       })
-      .catch(() => { setRoles(null); setPages(null); });
+      .catch(e => { setReadErr(e); setRoles(null); setPages(null); });
   };
   useEffect(load, []);
 
@@ -84,7 +86,7 @@ export function CustomRolesTab() {
 
   if (roles === undefined || pages === undefined) return <Spinner />;
   if (roles === null || pages === null) {
-    return <Empty icon="!" title="Failed to load custom roles">Reload the page.</Empty>;
+    return <QueryError error={readErr} noRange onRetry={load} />;
   }
 
   const cell = (r: CustomRole, col: ColumnDef<CustomRole>) => {

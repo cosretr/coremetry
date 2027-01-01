@@ -94,7 +94,13 @@ type ShiftSummary struct {
 	// pencerede de problems=100 (cap) yakaladı; sessiz kesme "hepsini
 	// gördüm" diye okunur (no-silent-caps).
 	ProblemsTotal int `json:"problemsTotal"`
+	// Failed — okunamayan bölümler: "problems" | "changes" | "exceptions".
+	// Boş liste yalnız bölüm burada yoksa "yok" demektir.
+	Failed []string `json:"failed,omitempty"`
 }
+
+// shiftSections — getShiftSummary'nin okuma sayısı: hepsi düşerse uç hata döner.
+const shiftSections = 3
 
 // getShiftSummary — GET /api/shift?w=8h|12h|24h. Viewer-görünür salt
 // okuma; 60s cache (rung'lu anahtar — operatörler pencereyi paylaşır).
@@ -115,8 +121,11 @@ func (s *Server) getShiftSummary(w http.ResponseWriter, r *http.Request) {
 			NewExceptions: []chstore.ExceptionGroup{},
 		}
 
+		fails := newReadFailures("shift")
+
 		// 1. Pencere problemleri — guided bundle'ın aynı okuması.
-		if probs, err := s.store.ListProblemWindowEvents(ctx, "", from, to); err == nil {
+		probs, err := s.store.ListProblemWindowEvents(ctx, "", from, to)
+		if !fails.note("problems", err) {
 			probs = s.enrichProblemsForRead(ctx, probs)
 			sort.SliceStable(probs, func(i, j int) bool { return probs[i].StartedAt > probs[j].StartedAt })
 			out.ProblemsTotal = len(probs)
@@ -130,17 +139,19 @@ func (s *Server) getShiftSummary(w http.ResponseWriter, r *http.Request) {
 		// v0.10.1090 — 50'lik havuz (aynı sorgu, tavan Go'da), YÖNE göre
 		// gruplanır, tavan grup başına SONRA: yönsüz skorla ilk 10'u
 		// iyileşenler doldurup gerçek kötüleşeni kesmesin.
-		if cs, err := s.store.GetCorrelatedChangesMVTop(ctx, from, int(dur.Seconds()), int(dur.Seconds()), chstore.ChangedServicesMarkPool); err == nil {
+		cs, err := s.store.GetCorrelatedChangesMVTop(ctx, from, int(dur.Seconds()), int(dur.Seconds()), chstore.ChangedServicesMarkPool)
+		if !fails.note("changes", err) {
 			out.Worsened, out.Lost, out.Improved = shiftChangeGroups(cs, shiftChangeCap)
 		}
 
 		// 3. Pencerede doğan exception grupları. first_seen filtresi
 		// SQL'de yok (bilinen sınır) — aktif-pencere ön-süzgeci + Go'da
 		// first_seen; kesme dürüstçe ifşa.
-		if groups, err := s.store.ListExceptionGroups(ctx, chstore.ExceptionGroupFilter{
+		groups, err := s.store.ListExceptionGroups(ctx, chstore.ExceptionGroupFilter{
 			ActiveFromNs: from.UnixNano(), ActiveToNs: to.UnixNano(),
 			Sort: "first_seen", Dir: "desc", Limit: 200,
-		}); err == nil {
+		})
+		if !fails.note("exceptions", err) {
 			var born []chstore.ExceptionGroup
 			for _, g := range groups {
 				if g.FirstSeen >= from.UnixNano() {
@@ -154,7 +165,11 @@ func (s *Server) getShiftSummary(w http.ResponseWriter, r *http.Request) {
 			}
 			out.NewExceptions = born
 		}
-		return out, nil
+		out.Failed = fails.list()
+		if len(out.Failed) == shiftSections {
+			return nil, err // hiçbir bölüm okunamadı: boş vardiya sayfası değil, hata
+		}
+		return fails.wrap(out), nil
 	})
 }
 

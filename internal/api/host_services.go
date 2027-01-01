@@ -13,7 +13,6 @@ package api
 import (
 	"context"
 	"fmt"
-	"log"
 	"net/http"
 	"slices"
 	"strings"
@@ -150,8 +149,8 @@ func hostServiceState(v float64) string {
 
 // addFailedServices — listenin satırlarına hatayla durmuş servisler. Yalnız
 // duran servislerin serisi okunur (sağlıklı filoda yok). Okunamazsa liste onsuz
-// döner: aynı duruş açık Problem olarak da görünür.
-func addFailedServices(ctx context.Context, rd *hostStackReader, rows []HostAttention) []HostAttention {
+// döner ve hata söylenir: "duran servis yok" denmesin.
+func addFailedServices(ctx context.Context, rd *hostStackReader, rows []HostAttention) ([]HostAttention, error) {
 	down, err := rd.queryLatest(ctx, []string{vmetrics.HostServiceDownMetric}, []string{rd.hostKey, "name", "display_name", "ran_before"}, nil)
 	down = slices.DeleteFunc(slices.Clone(down), func(ser chstore.SpanMetricSeries) bool {
 		p, ok := latestPoint(ser)
@@ -173,13 +172,10 @@ func addFailedServices(ctx context.Context, rd *hostStackReader, rows []HostAtte
 		var states []chstore.SpanMetricSeries
 		states, err = rd.queryLatest(ctx, []string{vmetrics.HostServiceStatusMetric}, []string{rd.hostKey, "name"}, flt)
 		if err == nil {
-			return foldFailedServices(rows, down, states)
+			return foldFailedServices(rows, down, states), nil
 		}
 	}
-	if err != nil {
-		log.Printf("[hosts] attention: Windows services could not be read: %v", err)
-	}
-	return rows
+	return rows, err
 }
 
 // foldFailedServices — SAF. down: yalnız dikkat isteyen duruşlar.

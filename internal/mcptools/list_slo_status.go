@@ -79,6 +79,8 @@ func listSLOStatusTool(d Deps) mcp.Tool {
 				// hatası listeyi düşürmez, yokluk alan yokluğuyla görünür.
 				if st, err := d.Store.ComputeSLOStatus(ctx, o); err == nil && st != nil {
 					row["status"] = st
+				} else if err != nil {
+					row["status_unread"] = true // "durum yok" değil, okunamadı
 				}
 				if fc, err := d.Store.ComputeSLOForecast(ctx, o, time.Hour); err == nil && fc != nil {
 					row["forecast"] = map[string]any{

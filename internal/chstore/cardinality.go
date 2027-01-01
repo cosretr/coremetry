@@ -34,7 +34,13 @@ type CardinalityReport struct {
 	AttrKeys    []AttrKeyRow `json:"attrKeys"` // top attribute keys by cardinality
 	Columns     []ColumnRow  `json:"columns"`  // top columns by compressed bytes
 	GeneratedAt int64        `json:"generatedAt"`
+	// Failed — okunamayan tablolar: services | metrics | attrKeys | columns.
+	// Yarıda kesilen okuma da buradadır (satırları eksik).
+	Failed []string `json:"failed,omitempty"`
 }
+
+// cardinalitySections — GetCardinality'nin okuma sayısı; hepsi düşerse hata.
+const cardinalitySections = 4
 
 type TopRow struct {
 	Name string `json:"name"`
@@ -85,6 +91,7 @@ func (s *Store) GetCardinality(ctx context.Context) (*CardinalityReport, error) 
 		GeneratedAt: time.Now().UnixNano(),
 	}
 
+	var lastErr error
 	// ── Top services (24h span count) ─────────────────────────
 	if rows, err := s.conn.Query(ctx, `
 		SELECT service_name AS name, count() AS rows
@@ -102,7 +109,10 @@ func (s *Store) GetCardinality(ctx context.Context) (*CardinalityReport, error) 
 			}
 		}
 		rows.Close()
-		LogCutRows("cardinality servisler", rows.Err())
+		noteSection(&out.Failed, "cardinality", "services", rows.Err())
+	} else {
+		noteSection(&out.Failed, "cardinality", "services", err)
+		lastErr = err
 	}
 
 	// ── Top metrics (24h point count) ─────────────────────────
@@ -122,7 +132,10 @@ func (s *Store) GetCardinality(ctx context.Context) (*CardinalityReport, error) 
 			}
 		}
 		rows.Close()
-		LogCutRows("cardinality metrikler", rows.Err())
+		noteSection(&out.Failed, "cardinality", "metrics", rows.Err())
+	} else {
+		noteSection(&out.Failed, "cardinality", "metrics", err)
+		lastErr = err
 	}
 
 	// ── Top attribute keys (sampled cardinality from spans) ──
@@ -161,7 +174,10 @@ func (s *Store) GetCardinality(ctx context.Context) (*CardinalityReport, error) 
 			}
 		}
 		rows.Close()
-		LogCutRows("cardinality öznitelikler", rows.Err())
+		noteSection(&out.Failed, "cardinality", "attrKeys", rows.Err())
+	} else {
+		noteSection(&out.Failed, "cardinality", "attrKeys", err)
+		lastErr = err
 	}
 
 	// ── Top columns by compressed bytes (system.columns) ─────
@@ -188,8 +204,14 @@ func (s *Store) GetCardinality(ctx context.Context) (*CardinalityReport, error) 
 			}
 		}
 		rows.Close()
-		LogCutRows("cardinality sütunlar", rows.Err())
+		noteSection(&out.Failed, "cardinality", "columns", rows.Err())
+	} else {
+		noteSection(&out.Failed, "cardinality", "columns", err)
+		lastErr = err
 	}
 
+	if len(out.Failed) == cardinalitySections && lastErr != nil {
+		return nil, lastErr
+	}
 	return out, nil
 }

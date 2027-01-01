@@ -112,15 +112,26 @@ const anomalyTrackedKey = "anomaly_tracked"
 // varsayılana yumuşak düşer: geçici bir tökezleme izlenen metrik
 // setini sessizce değiştiremez (GetAnomalyPromotion ile aynı duruş).
 func (s *Store) GetAnomalyTracked(ctx context.Context) AnomalyTrackedConfig {
+	c, _ := s.ReadAnomalyTracked(ctx)
+	return c
+}
+
+// ReadAnomalyTracked — GetAnomalyTracked'in okuma hatasını SÖYLEYEN hâli. Ayar formu bunu kullanır:
+// okunamayan ayar varsayılan gibi gösterilip kaydedilirse kayıtlının üstüne
+// yazılırdı. Hatada değer yine yumuşak düşüş değeridir.
+func (s *Store) ReadAnomalyTracked(ctx context.Context) (AnomalyTrackedConfig, error) {
 	raw, err := s.GetSetting(ctx, anomalyTrackedKey)
-	if err != nil || len(raw) == 0 {
-		return DefaultAnomalyTracked()
+	if err != nil {
+		return DefaultAnomalyTracked(), err
+	}
+	if len(raw) == 0 {
+		return DefaultAnomalyTracked(), nil
 	}
 	var c AnomalyTrackedConfig
 	if err := json.Unmarshal(raw, &c); err != nil {
-		return DefaultAnomalyTracked()
+		return DefaultAnomalyTracked(), nil
 	}
-	return NormalizeAnomalyTracked(c)
+	return NormalizeAnomalyTracked(c), nil
 }
 
 // SaveAnomalyTracked — system_settings'e yazar (yeni şema yok,

@@ -422,7 +422,7 @@ func TestMessagingDetailCarriesOperations(t *testing.T) {
 		t.Fatal("çağrı bulunamadı")
 	}
 	window := src[maxInt(0, i-200) : i+200]
-	if !strings.Contains(window, "err == nil") {
+	if !strings.Contains(window, `!noteSection(&out.Failed, "messaging detayı", "operations", err)`) {
 		t.Error("MessagingOperationRED hatası best-effort değil — bir MV hatası TÜM çekmeceyi düşürür")
 	}
 }

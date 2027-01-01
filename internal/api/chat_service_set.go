@@ -377,7 +377,7 @@ func (s *Server) readServiceSet(ctx context.Context, label string, names []strin
 			defer wg.Done()
 			c, cancel := context.WithTimeout(ctx, serviceSetAnomWait)
 			defer cancel()
-			evs, err := s.store.ListAnomalyFeed(c, chstore.ListAnomalyEventsFilter{
+			evs, err := s.store.ListAnomalyFeedStrict(c, chstore.ListAnomalyEventsFilter{
 				Services: sorted, ActiveOnly: true, Limit: serviceSetAnomLimit, MaxExecSec: int(serviceSetAnomWait / time.Second)})
 			if err != nil {
 				return

@@ -91,7 +91,7 @@ export function MLSubsection() {
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   // v0.10.2019 — metrik ailesi kaynağı (salt-okunur; ML lideri saatte bir seçer).
-  const [sources, setSources] = useState<Record<string, MLMetricSource>>({});
+  const [sources, setSources] = useState<Record<string, MLMetricSource> | null>({}) /* null = okunamadı */;
   // v0.10.2597 — gölge dedektörün karne satırı (son N gün olay sayısı).
   const [tailLine, setTailLine] = useState('');
   // v0.10.2486 — gölge kuralı durumu (karne zarfı) + kayıtlı kip (on geçişi onay ister).
@@ -102,8 +102,8 @@ export function MLSubsection() {
 
   useEffect(() => {
     api.getMl().then(c => { setCfg(c); setSavedMode(c.precisionShadow?.mode); }).catch(err => setFlash({ kind: 'err', text: humanize(err) }));
-    // tek seferlik okuma (karne ucu, 60 sn sunucu önbelleği); okunamazsa satır "henüz ölçülmedi" der.
-    api.mlScorecard().then(sc => { setSources(sc?.tick?.metricSources ?? {}); setPview(sc?.precisionShadow); setTailLine(shadowScoreLine(sc?.detectors?.find(x => x.detector === 'endpoint_tail')?.events ?? (sc ? 0 : undefined), sc?.windowDays)); }).catch(() => undefined);
+    // tek seferlik okuma (karne ucu, 60 sn sunucu önbelleği); okunamazsa satır "okunamadı" der.
+    api.mlScorecard().then(sc => { setSources(sc?.tick?.metricSources ?? {}); setPview(sc?.precisionShadow); setTailLine(shadowScoreLine(sc?.detectors?.find(x => x.detector === 'endpoint_tail')?.events ?? (sc ? 0 : undefined), sc?.windowDays)); }).catch(() => setSources(null));
   }, []);
 
   const save = async () => {
@@ -195,7 +195,7 @@ export function MLSubsection() {
             {list.map(d => (<div key={d.id}>
               <CheckboxField checked={cfg.detectors[d.id] === true} disabled={!cfg.enabled}
                 onCheckedChange={v => setCfg({ ...cfg, detectors: { ...cfg.detectors, [d.id]: v } })}
-                label={<>{d.label}<PrecisionBadge view={pview} detector={d.id} /></>} hint={d.id.startsWith('metric_') ? `${d.hint} · ${metricSourceLabel(sources[d.id], cfg.enabled && cfg.detectors[d.id] === true)}` : d.id === 'endpoint_tail' && tailLine ? `${d.hint} · ${tailLine}` : d.hint} />
+                label={<>{d.label}<PrecisionBadge view={pview} detector={d.id} /></>} hint={d.id.startsWith('metric_') ? `${d.hint} · ${(sources ? metricSourceLabel(sources[d.id], cfg.enabled && cfg.detectors[d.id] === true) : uiT('ui.m.couldNotReadMlSource'))}` : d.id === 'endpoint_tail' && tailLine ? `${d.hint} · ${tailLine}` : d.hint} />
               {/* v0.10.2517 — bellek sızıntısı kipi; alan yok = signal (operatör kararı: önce sinyal). */}
               {d.id === 'pod_mem_leak' && MEMLEAK_MODE.map(m => (
                 <SelectField key="mode" className="ml-6 mt-1" controlClassName="max-w-[220px]" label={m.label} hint={m.hint} data-testid="ml-memleak-mode"

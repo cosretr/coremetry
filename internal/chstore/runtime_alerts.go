@@ -54,16 +54,27 @@ const runtimeAlertsKey = "runtime_alerts"
 // kapatmasın). Sıfır/eksik alanlar varsayılana yamalanır (kısmi kayıt
 // eşiği 0'a sabitleyemesin).
 func (s *Store) GetRuntimeAlerts(ctx context.Context) RuntimeAlertConfig {
+	c, _ := s.ReadRuntimeAlerts(ctx)
+	return c
+}
+
+// ReadRuntimeAlerts — GetRuntimeAlerts'in okuma hatasını SÖYLEYEN hâli. Ayar formu bunu kullanır:
+// okunamayan ayar varsayılan gibi gösterilip kaydedilirse kayıtlının üstüne
+// yazılırdı. Hatada değer yine yumuşak düşüş değeridir.
+func (s *Store) ReadRuntimeAlerts(ctx context.Context) (RuntimeAlertConfig, error) {
 	raw, err := s.GetSetting(ctx, runtimeAlertsKey)
 	d := DefaultRuntimeAlerts()
-	if err != nil || len(raw) == 0 {
-		return d
+	if err != nil {
+		return d, err
+	}
+	if len(raw) == 0 {
+		return d, nil
 	}
 	var c RuntimeAlertConfig
 	if err := json.Unmarshal(raw, &c); err != nil {
-		return d
+		return d, nil
 	}
-	return patchRuntimeAlerts(c, d)
+	return patchRuntimeAlerts(c, d), nil
 }
 
 // patchRuntimeAlerts — saf zero-patch çekirdeği (tablo-testli): 0/negatif

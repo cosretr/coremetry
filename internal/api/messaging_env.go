@@ -11,6 +11,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"log"
 	"net/http"
 	"time"
 )
@@ -45,7 +46,9 @@ func (s *Server) getMessagingEnv(w http.ResponseWriter, r *http.Request, from, t
 		}
 		priorRows, err := s.store.GetMessagingEnvRollup(ctx, pFrom, pTo, env)
 		if err != nil {
-			return ov, nil
+			log.Printf("[compare] önceki dönem okunamadı: %v", err)
+			ov.PriorFailed = true
+			return uncacheable(ov), nil
 		}
 		mergeMessagingPrior(ov.Rows, priorRows, dbListPriorScale(from, to, now, env))
 		return ov, nil

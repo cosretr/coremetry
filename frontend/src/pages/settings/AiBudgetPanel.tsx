@@ -2,14 +2,14 @@
 // bütçesi. Üç tavan (günlük token, günlük $, p95 ms); 0/boş = tavan yok.
 // Rozet /ai sayfasında (son 24 saat). Kutular STRING state (aiTuning
 // deseni): çeviri saf modülde (aiBudget.ts), burada yalnız form.
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { uiT } from '@/lib/i18n';
 import { Button } from '@/components/shadcn/button';
 import { Field } from '@/components/coremetry/Field';
 import { ActionRow } from '@/components/coremetry/ActionRow';
 import { api } from '@/lib/api';
 import { budgetToForm, budgetToWire, type BudgetForm } from './aiBudget';
-import { FlashBox, SectionTitle, humanize } from './shared';
+import { FlashBox, SectionTitle, SettingsLoadError, humanize, useSettingsLoad } from './shared';
 
 
 // Kart (D3: bg2 + border + 8px köşe + 16px dolgu, aynı ölçüler; yalnız token utility).
@@ -18,17 +18,12 @@ const INTRO = 'mb-2.5 text-[length:var(--fs-sm)] text-(--text2)';
 
 export function AiBudgetPanel() {
   const [form, setForm] = useState<BudgetForm>({ dailyTokens: '', dailyCostUsd: '', p95Ms: '' });
-  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    api.aiBudget()
-      .then(st => { if (!cancelled) { setForm(budgetToForm(st.budget)); setLoaded(true); } })
-      .catch(e => { if (!cancelled) { setFlash({ kind: 'err', text: humanize(e) }); setLoaded(true); } });
-    return () => { cancelled = true; };
-  }, []);
+  // Okunamayan ayar formu AÇMAZ: eskiden hata "yüklendi" sayılıyor, Kaydet boş
+  // değerleri kayıtlı ayarın üstüne yazabiliyordu.
+  const { loaded, error: loadErr, retry } = useSettingsLoad(() => api.aiBudget(), st => setForm(budgetToForm(st.budget)));
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -47,6 +42,8 @@ export function AiBudgetPanel() {
   };
 
   const set = (k: keyof BudgetForm) => (e: { target: { value: string } }) => setForm(f => ({ ...f, [k]: e.target.value }));
+
+  if (loadErr) return <div className={CARD}><SettingsLoadError error={loadErr} onRetry={retry} /></div>;
 
   return (
     <form onSubmit={save} className={CARD}>

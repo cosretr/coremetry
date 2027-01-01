@@ -24,12 +24,13 @@ func (s *Server) registerNativeDetectorRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/admin/native-detectors/off-all", auth.RequireRole(auth.RoleAdmin, s.postNativeDetectorsOffAll))
 }
 
-func (s *Server) nativeView(ctx context.Context) map[string]any {
-	return map[string]any{"names": chstore.NativeDetectorNames, "detectors": s.store.GetNativeDetectors(ctx).Detectors}
+func nativeView(c chstore.NativeDetectorsConfig) map[string]any {
+	return map[string]any{"names": chstore.NativeDetectorNames, "detectors": c.Detectors}
 }
 
 func (s *Server) getNativeDetectors(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, s.nativeView(r.Context()))
+	c, err := s.store.ReadNativeDetectors(r.Context())
+	settingReply(w)(nativeView(c), err)
 }
 
 // postNativeDetectorsOffAll — A3: tek tıkla eski dedektörlerin hepsi kapalı.
@@ -43,7 +44,7 @@ func (s *Server) postNativeDetectorsOffAll(w http.ResponseWriter, r *http.Reques
 	details, _ := json.Marshal(map[string]any{"before": before.Detectors, "after": nat.Detectors})
 	s.audit(r, "native_detectors.off_all", "settings", "native_detectors", string(details))
 	s.cacheInvalidatePrefix(r.Context(), "anomaly:")
-	writeJSON(w, s.nativeView(r.Context()))
+	writeJSON(w, nativeView(nat)) // kaydedilen
 }
 
 func (s *Server) putNativeDetectors(w http.ResponseWriter, r *http.Request) {
@@ -64,5 +65,5 @@ func (s *Server) putNativeDetectors(w http.ResponseWriter, r *http.Request) {
 	details, _ := json.Marshal(map[string]any{"before": before.Detectors, "after": c.Detectors})
 	s.audit(r, "native_detectors.config", "settings", "native_detectors", string(details))
 	s.cacheInvalidatePrefix(ctx, "anomaly:")
-	writeJSON(w, s.nativeView(ctx))
+	writeJSON(w, nativeView(c.NativeDetectorsConfig)) // kaydedilen
 }

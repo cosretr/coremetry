@@ -56,5 +56,12 @@ func (s *Server) getMLRecommended(w http.ResponseWriter, r *http.Request) {
 	if s.vmetrics != nil { // nil işaretçi arayüze sarılmasın
 		vm = s.vmetrics
 	}
-	writeJSON(w, mlRecommended(ctx, vm, s.store.GetMLConfig(ctx), time.Now()))
+	// Öneri kayıtlı ayarın üstüne kurulur ve bütün olarak kaydedilir: ayar
+	// okunamadıysa varsayılanın üstüne öneri, kayıtlıyı silerdi.
+	cur, err := s.store.ReadMLConfig(ctx)
+	if err != nil {
+		settingUnread(w, err)
+		return
+	}
+	writeJSON(w, mlRecommended(ctx, vm, cur, time.Now()))
 }

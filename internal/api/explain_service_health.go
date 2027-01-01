@@ -43,7 +43,7 @@ func (s *Server) buildServiceHealthExplain(ctx context.Context, service string, 
 	svcFilter := []chstore.FilterExpr{{Key: "service.name", Op: "=", Values: []string{service}}}
 	// v0.9.392 (Faz B-2) — üç ayrı sorgu tek Multi'ye indi: aynı WHERE,
 	// tek CH taraması (SPA'nın batch yolu ile aynı şekil). Soft-fail aynı.
-	redM, _, _ := st.QuerySpanMetricMulti(ctx, chstore.SpanMetricBatchFilter{
+	redM, _, redErr := st.QuerySpanMetricMulti(ctx, chstore.SpanMetricBatchFilter{
 		Filters: svcFilter, From: from, To: to, GroupBy: []string{"name"},
 		Aggs: []chstore.SpanMetricAggSpec{
 			{Name: "rate", Aggregation: "rate"},
@@ -54,7 +54,7 @@ func (s *Server) buildServiceHealthExplain(ctx context.Context, service string, 
 	rps, errs, p99 := redM["rate"], redM["error_rate"], redM["p99"]
 
 	// Active problems for context (guided guidedProblemFilter ile aynı süzgeç + tavan).
-	probs, _ := st.ListProblems(ctx, guidedProblemFilter(service, "", serviceVerdictProblemCap))
+	probs, probErr := st.ListProblems(ctx, guidedProblemFilter(service, "", serviceVerdictProblemCap))
 	var probLines string
 	for _, p := range probs {
 		pv, pt, pu := chstore.ProblemDisplay(p)
@@ -62,16 +62,27 @@ func (s *Server) buildServiceHealthExplain(ctx context.Context, service string, 
 			strings.ToUpper(p.Severity), p.RuleName, p.Metric, pv, pu, pt, pu)
 	}
 
-	payload, _ := json.Marshal(map[string]any{
+	openN := s.explainOpenProblems(ctx, probs)
+	openN.Unread = probErr != nil
+	snap := map[string]any{
 		"service":              service,
 		"window":               fmt.Sprintf("%s → %s", from.UTC().Format(time.RFC3339), to.UTC().Format(time.RFC3339)),
 		"rpsByOperation":       summarizeHealthSeries(rps, 3),
 		"errorRateByOperation": summarizeHealthSeries(errs, 3),
 		"p99MsByOperation":     summarizeHealthSeries(p99, 3),
 		"openProblems":         len(probs),
-	})
+	}
+	// Okunamayan bölüm sayı yazmaz: model 0'ı "sorun yok" diye anlatıyordu.
+	if redErr != nil {
+		snap["operationSeriesUnread"] = true
+	}
+	if probErr != nil {
+		delete(snap, "openProblems")
+		snap["openProblemsUnread"] = true
+	}
+	payload, _ := json.Marshal(snap)
 	user := fmt.Sprintf("%sService health snapshot:\n%s\n%s",
-		s.serviceHealthExplainVerdict(ctx, st, service, from, to, s.explainOpenProblems(ctx, probs)),
+		s.serviceHealthExplainVerdict(ctx, st, service, from, to, openN),
 		string(payload),
 		func() string {
 			if probLines == "" {

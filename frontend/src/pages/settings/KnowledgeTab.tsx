@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { uiT } from '@/lib/i18n';
-import { Spinner, Empty } from '@/components/Spinner';
+import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/shadcn/button';
 import { Badge } from '@/components/shadcn/badge';
 import { Input } from '@/components/shadcn/input';
@@ -13,7 +13,7 @@ import { useConfirm } from '@/components/coremetry/Confirm';
 import { cn } from '@/lib/cn';
 import { api } from '@/lib/api';
 import { tsLong } from '@/lib/utils';
-import { FlashBox } from './shared';
+import { FlashBox, SettingsLoadError, humanize } from './shared';
 import type { RagDocument } from '@/lib/types';
 import { WikiKnowledgeSection } from './WikiKnowledgeSection';
 
@@ -85,6 +85,8 @@ export function KnowledgeTab() {
   const [pasteText, setPasteText] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
 
+  const [readErr, setReadErr] = useState('');
+  const [docsErr, setDocsErr] = useState<unknown>(null);
   const load = () => {
     api.getRagConfig().then(c => {
       setCfg(c);
@@ -96,8 +98,8 @@ export function KnowledgeTab() {
         hasPassword: s0.password === '********',
         hasHeader: s0.authHeader === '********',
       })));
-    }).catch(() => setCfg(null));
-    api.listRagDocuments().then(r => { setDocs(r.documents); setPending(r.pending ?? []); }).catch(() => setDocs(null));
+    }).catch(e => { setReadErr(humanize(e)); setCfg(prev => prev ?? null); }); // 10 sn'lik tazeleme düşünce açık form silinmez
+    api.listRagDocuments().then(r => { setDocs(r.documents); setPending(r.pending ?? []); }).catch(e => { setDocsErr(e); setDocs(null); });
   };
   useEffect(load, []);
   // v0.10.1173 — indeksleme sürerken liste 10 sn'de bir yenilenir (sekme gizliyken durur).
@@ -110,7 +112,7 @@ export function KnowledgeTab() {
   }, [indexing]);
 
   if (cfg === undefined) return <Spinner />;
-  if (cfg === null) return <Empty icon="📄" title="RAG ayarları yüklenemedi" />;
+  if (cfg === null) return <SettingsLoadError error={readErr} onRetry={() => { setCfg(undefined); load(); }} />;
   // v0.10.1172 — yükleme RAG kapalıyken de açık olabilir (wiki tek indeks).
   const uploadOn = cfg.uploadAllowed ?? cfg.enabled;
 
@@ -118,7 +120,7 @@ export function KnowledgeTab() {
   // boş hâli tablonun İÇİNDE, başlık durur (RAG ayar kapısı yukarıda kalır).
   const docsState: DataTableStateInput<RagDocument> =
     docs === undefined ? { kind: 'loading' }
-    : docs === null ? { kind: 'error' }
+    : docs === null ? { kind: 'error', error: docsErr, noRange: true, onRetry: load }
     : { kind: 'empty', message: 'Henüz doküman yok' };
 
   const save = async () => {

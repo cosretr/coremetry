@@ -114,6 +114,9 @@ type servicesMetricRankResponse struct {
 	Notes        []string                 `json:"notes,omitempty"`
 	NotesMsgs    []*chstore.StdMsg        `json:"notesMsgs,omitempty"`  // server_text.go
 	MetricOnly   int                      `json:"metricOnly,omitempty"` // v0.10.2451 — listeye eklenen metrik-yalnız servis sayısı
+	// Failed — okunamayan bölümler: problems | prior | seen | namespace |
+	// namespaceCounts | servers (/api/services ile aynı adlar).
+	Failed []string `json:"failed,omitempty"`
 }
 
 // servicesMetricRankKey — SAF: filo sıralaması önbellek anahtarı; TÜM girdiler.
@@ -451,16 +454,17 @@ func (s *Server) getServicesMetricRank(w http.ResponseWriter, r *http.Request) {
 	key := "svc-metric-rank-page:v2:" + fnvStr(fmt.Sprint(useMV, limit, offset, isVM, compare, showInfra, display.ErrorsOnly, display.MinSpans, display.MinP99Ms),
 		cacheBucket(from, to), nameMatch, col, dir, ownerTeam, sreTeam, cluster, env, namespace, lmKey, servicesTechKey(q))
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
-		nameMatch := s.resolveServiceListName(ctx, nameMatch) // v0.10.2685
+		fails, nameMatch := newReadFailures("services-rank"), s.resolveServiceListName(ctx, nameMatch) // v0.10.2685
 		resp := servicesMetricRankResponse{Offset: offset, Limit: limit, WindowS: servicesMetricRankWinS(from, to), Services: []chstore.ServiceSummary{}}
-		serviceIn, filtered, ferr := s.servicesFilterAllowlist(ctx, from, to, cluster, ownerTeam, sreTeam, namespace, servicesTech(q))
+		serviceIn, filtered, ferr := s.servicesFilterAllowlist(ctx, from, to, cluster, ownerTeam, sreTeam, namespace, servicesTech(q), fails)
 		if ferr != nil {
 			return nil, ferr
 		} else if filtered && len(serviceIn) == 0 {
-			return resp, nil
+			resp.Failed = fails.list()
+			return fails.wrap(resp), nil
 		}
 		serverQ := serverRowsQuery{Since: since, From: from, To: to, Name: nameMatch, ServiceIn: serviceIn, Filtered: filtered,
-			Cluster: cluster, Env: env, Display: display, UseMV: useMV, Limit: limit, Offset: offset, WithTotal: true}
+			Cluster: cluster, Env: env, Display: display, UseMV: useMV, Limit: limit, Offset: offset, WithTotal: true, Fails: fails}
 		// v0.10.2631 — "Last seen" sırası (services_last_seen_sort.go): evren
 		// hacme göre okunur (CH o sütunu sıralayamaz), sıra Go'da kurulur.
 		seenSort := col == servicesLastSeenSortCol
@@ -511,9 +515,9 @@ func (s *Server) getServicesMetricRank(w http.ResponseWriter, r *http.Request) {
 					resp.Ranked = true
 					page, resp.HasMore, resp.Total = s.servicesPageWithServers(ctx, page, hasMore, serverQ)
 					page = append([]chstore.ServiceSummary(nil), page...)
-					s.enrichServicesMetricRankPage(ctx, page, compare, useMV, since, from, to, cluster, env, namespace)
-					resp.Services, resp.NotesMsgs = page, serverTextMsgs(resp.Notes)
-					return resp, nil
+					s.enrichServicesMetricRankPage(ctx, page, compare, useMV, since, from, to, cluster, env, namespace, fails)
+					resp.Services, resp.NotesMsgs, resp.Failed = page, serverTextMsgs(resp.Notes), fails.list()
+					return fails.wrap(resp), nil
 				}
 				resp.Notes = append(resp.Notes, fmt.Sprintf("%d'den fazla serviste açık Problem var — Problem sırası yapılmadı, sıra örneklenmiş span değerinden", servicesProblemSortMax))
 			} else {
@@ -590,15 +594,15 @@ func (s *Server) getServicesMetricRank(w http.ResponseWriter, r *http.Request) {
 			page, resp.HasMore, resp.Total = s.servicesPageWithServers(ctx, page, resp.HasMore, serverQ)
 		}
 		page = append([]chstore.ServiceSummary(nil), page...) // önbellekteki evreni değiştirme
-		s.enrichServicesMetricRankPage(ctx, page, compare, useMV, since, from, to, cluster, env, namespace)
-		resp.Services, resp.NotesMsgs = page, serverTextMsgs(resp.Notes)
-		return resp, nil
+		s.enrichServicesMetricRankPage(ctx, page, compare, useMV, since, from, to, cluster, env, namespace, fails)
+		resp.Services, resp.NotesMsgs, resp.Failed = page, serverTextMsgs(resp.Notes), fails.list()
+		return fails.wrap(resp), nil
 	})
 }
 
 // enrichServicesMetricRankPage — /api/services'in sayfa zenginleştirmesi
 // (önceki pencere, sağlık, yaşam döngüsü, namespace sayısı) aynı sırayla.
-func (s *Server) enrichServicesMetricRankPage(ctx context.Context, rows []chstore.ServiceSummary, compare, useMV bool, since time.Duration, from, to time.Time, cluster, env, namespace string) {
+func (s *Server) enrichServicesMetricRankPage(ctx context.Context, rows []chstore.ServiceSummary, compare, useMV bool, since time.Duration, from, to time.Time, cluster, env, namespace string, fails *readFailures) {
 	if len(rows) == 0 {
 		return
 	}
@@ -615,13 +619,11 @@ func (s *Server) enrichServicesMetricRankPage(ctx context.Context, rows []chstor
 		} else {
 			prior, err = s.store.GetServicesQuery(ctx, chstore.ServicesQuery{Since: since, From: pfrom, To: pto, ServiceIn: names, Limit: len(names), Cluster: cluster, Env: env})
 		}
-		if err == nil {
+		if !fails.note("prior", err) {
 			mergePriorServices(rows, prior)
 		}
 	}
-	if counts, err := s.openProblemCountsCached(ctx); err == nil {
-		applyOpenProblemCounts(rows, counts)
-	}
-	s.applyServiceSeen(ctx, rows)
-	s.applyServiceNamespaceCounts(ctx, rows, namespace, from, to)
+	s.applyOpenProblems(ctx, rows, fails)
+	s.applyServiceSeen(ctx, rows, fails)
+	s.applyServiceNamespaceCounts(ctx, rows, namespace, from, to, fails)
 }

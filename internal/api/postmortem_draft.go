@@ -60,6 +60,8 @@ type pmEvidenceInput struct {
 	Problems      []chstore.Problem
 	TotalProblems int
 	Hyps          map[string]chstore.RootCauseHypothesis
+	EventsErr     error // okunamadı ≠ kayıt yok
+	ProblemsErr   error
 	NowNs         int64 // açık incident süresi için; testte deterministik
 }
 
@@ -91,7 +93,11 @@ func renderPostmortemEvidence(in pmEvidenceInput) string {
 	}
 	b.WriteString(":\n")
 	if len(in.Events) == 0 {
-		b.WriteString("- (olay kaydı yok ya da OKUNAMADI)\n")
+		if in.EventsErr != nil {
+			b.WriteString("- (olay kaydı OKUNAMADI)\n")
+		} else {
+			b.WriteString("- (olay kaydı yok)\n")
+		}
 	}
 	for _, ev := range in.Events {
 		line := fmt.Sprintf("- %s [%s]", pmTime(ev.Time), ev.Kind)
@@ -110,7 +116,11 @@ func renderPostmortemEvidence(in pmEvidenceInput) string {
 	}
 	b.WriteString(":\n")
 	if len(in.Problems) == 0 {
-		b.WriteString("- (ilişkili problem kaydı yok)\n")
+		if in.ProblemsErr != nil {
+			b.WriteString("- (ilişkili problemler OKUNAMADI)\n")
+		} else {
+			b.WriteString("- (ilişkili problem kaydı yok)\n")
+		}
 	}
 	for _, p := range in.Problems {
 		fmt.Fprintf(&b, "- [%s] %s @ %s — %s: değer %.4g (eşik %.4g), durum %s, başlangıç %s",
@@ -160,19 +170,21 @@ func (s *Server) draftPostmortem(w http.ResponseWriter, r *http.Request) {
 	// Kanıt okumaları SOFT-FAIL: timeline okunamadıysa paket "OKUNAMADI"
 	// der ve taslak yine üretilir — kısmi kanıtla dürüst taslak, hiç
 	// taslak olmamasından iyi (explain-log-patterns'ın iki-kaynak emsali).
-	events, _ := s.store.IncidentTimeline(ctx, id)
+	events, eventsErr := s.store.IncidentTimeline(ctx, id)
 	totalEvents := len(events)
 	if len(events) > pmMaxTimelineEvents {
 		events = events[:pmMaxTimelineEvents]
 	}
-	pids, _ := s.store.IncidentProblems(ctx, id)
+	pids, problemsErr := s.store.IncidentProblems(ctx, id)
 	totalProblems := len(pids)
 	if len(pids) > pmMaxProblems {
 		pids = pids[:pmMaxProblems]
 	}
 	problems := make([]chstore.Problem, 0, len(pids))
 	for _, pid := range pids {
-		if p, err := s.store.GetProblem(ctx, pid); err == nil && p != nil {
+		if p, err := s.store.GetProblem(ctx, pid); err != nil {
+			problemsErr = err
+		} else if p != nil {
 			problems = append(problems, *p)
 		}
 	}
@@ -182,6 +194,7 @@ func (s *Server) draftPostmortem(w http.ResponseWriter, r *http.Request) {
 		Inc: *inc, Events: events, TotalEvents: totalEvents,
 		Problems: problems, TotalProblems: totalProblems,
 		Hyps: hyps, NowNs: time.Now().UnixNano(),
+		EventsErr: eventsErr, ProblemsErr: problemsErr,
 	})
 
 	r, xid := withExchange(r)

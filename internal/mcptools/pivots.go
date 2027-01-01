@@ -465,7 +465,10 @@ func getMetricsForSpanTool(d Deps) mcp.Tool {
 			to := at.Add(time.Duration(windowS) * time.Second)
 			// SAME composition /api/spans/window-metrics serves —
 			// chstore.ServiceREDSeries (service_summary_5m MV fast-path).
-			series := d.Store.ServiceREDSeries(ctx, a.Service, from, to)
+			series, err := d.Store.ServiceREDSeriesStrict(ctx, a.Service, from, to)
+			if err != nil {
+				return nil, err
+			}
 			if series == nil {
 				series = []chstore.SpanMetricSeries{}
 			}

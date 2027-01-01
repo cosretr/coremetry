@@ -1,13 +1,13 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { uiT } from '@/lib/i18n';
-import { Spinner, Empty } from '@/components/Spinner';
+import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
 import { Field, CheckboxField } from '@/components/coremetry/Field';
 import { ActionRow } from '@/components/coremetry/ActionRow';
 import { api } from '@/lib/api';
 import type { SMTPSettings } from '@/lib/types';
-import { FlashBox, humanize } from './shared';
+import { FlashBox, SettingsLoadError, humanize, useSettingsLoad } from './shared';
 
 // ── SMTP tab ────────────────────────────────────────────────────────────────
 // Faz 2 dilim 1 R9 (shadcn): inline stil yok (Tailwind utility), coremetry/
@@ -18,19 +18,15 @@ const ROW = 'mb-3 flex flex-wrap items-start gap-3';
 const BARE_INPUT = 'h-8 bg-field border-(--border-control) text-[length:var(--fs-sm)] md:text-[length:var(--fs-sm)] dark:bg-field';
 
 export function SMTPTab() {
-  const [s, setS] = useState<SMTPSettings | null | undefined>(undefined);
+  const [s, setS] = useState<SMTPSettings | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [testTo, setTestTo] = useState('');
 
-  const load = () => {
-    setS(undefined);
-    api.getSMTP().then(setS).catch(() => setS(null));
-  };
-  useEffect(load, []);
+  const { error: loadErr, retry } = useSettingsLoad(() => api.getSMTP(), setS);
 
+  if (loadErr) return <SettingsLoadError error={loadErr} onRetry={retry} />;
   if (s === undefined) return <Spinner />;
-  if (s === null) return <Empty icon="⚠" title="Failed to load SMTP settings" />;
 
   const update = <K extends keyof SMTPSettings>(k: K, v: SMTPSettings[K]) => setS({ ...s, [k]: v });
 

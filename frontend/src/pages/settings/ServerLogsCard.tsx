@@ -14,6 +14,7 @@ import { Spinner } from '@/components/Spinner';
 import { api } from '@/lib/api';
 import { count } from '@/lib/format/number';
 import { tsMinute } from '@/lib/format/time';
+import { uiT } from '@/lib/i18n';
 import type { ServerLogsStatus } from '@/lib/types';
 import { FlashBox, SettingsLoadError, humanize } from './shared';
 import { retentionText, serverLogsState, serverLogsWarnings } from './serverLogsText';
@@ -60,7 +61,7 @@ export function ServerLogsCard({ isAdmin }: { isAdmin: boolean }) {
         <div key={w.text} className={`${BODY} ${w.lost ? 'text-(--err)' : 'text-(--warn)'}`}>{w.text}</div>
       ))}
       <KeyValue items={[
-        { k: 'Saklama', v: <>{retentionText(s.retention.value)}{s.retention.isDefault && ' (varsayılan)'}
+        { k: 'Saklama', v: <>{s.retention.failed ? uiT('ui.m.k8sEvKeepUnread') : <>{retentionText(s.retention.value)}{s.retention.isDefault && ' (varsayılan)'}</>}
           {isAdmin && <> · <Link to="/settings/retention" className="sec">Değiştir</Link></>}</> },
         ...(s.settings.enabled && s.settings.enabledSince
           ? [{ k: 'Açıldığı zaman', v: tsMinute(Date.parse(s.settings.enabledSince) * 1e6) }] : []),
@@ -90,7 +91,7 @@ export function ServerLogsCard({ isAdmin }: { isAdmin: boolean }) {
 function EnableBody({ s }: { s: ServerLogsStatus }) {
   return (
     <>
-      Bundan sonra gelen sunucu logları {retentionText(s.retention.value)} saklanan ayrı tabloya yazılır ve sunucu sayfasında oradan okunur.
+      Bundan sonra gelen sunucu logları {!s.retention.failed && `${retentionText(s.retention.value)} saklanan `}ayrı tabloya yazılır ve sunucu sayfasında oradan okunur.
       Eski loglar taşınmaz.
       {s.logsBackend === 'clickhouse' && (
         <div className="mt-2"><b>Dikkat:</b> yeni sunucu logları Loglar sayfasında, trace&apos;in Loglar sekmesinde ve log desenlerinde artık görünmez.</div>
@@ -103,7 +104,7 @@ function DisableBody({ s }: { s: ServerLogsStatus }) {
   return (
     <>
       Yeni sunucu logları yine öbür loglarla aynı yoldan gider. Tablodaki kayıtlar silinmez, ama sunucu sayfasında görünmez;
-      saklama süresi ({retentionText(s.retention.value)}) dolunca silinir.
+      saklama süresi {!s.retention.failed && `(${retentionText(s.retention.value)}) `}dolunca silinir.
     </>
   );
 }

@@ -203,6 +203,8 @@ type logsScopePayload struct {
 	Team      string             `json:"team,omitempty"`
 	Services  []logsScopeService `json:"services"`
 	Trimmed   int                `json:"trimmed,omitempty"`
+	// Failed — okunamayan bölümler: "red" (hata oranı) | "problems" (sağlık boş).
+	Failed []string `json:"failed,omitempty"`
 }
 
 // logsScopeKey — SAF: kullanıcı + yetenek (hash-all-inputs; sağlık penceresi
@@ -217,7 +219,8 @@ func logsScopeKey(uid string, available bool) string {
 
 // logsScopeHealth — SAF: MV satırları + açık Problem sayıları → seçici satırları
 // (kapsam sırasıyla; pencerede span yoksa sağlık boş — "veri yok", uydurulmaz).
-func logsScopeHealth(services []string, rows []chstore.ServiceSummary, open map[string]chstore.OpenProblemCounts) []logsScopeService {
+// openRead=false: Problem sayıları okunamadı → sağlık boş, yeşil değil.
+func logsScopeHealth(services []string, rows []chstore.ServiceSummary, open map[string]chstore.OpenProblemCounts, openRead bool) []logsScopeService {
 	byName := make(map[string]*chstore.ServiceSummary, len(rows))
 	for i := range rows {
 		byName[rows[i].Name] = &rows[i]
@@ -227,7 +230,9 @@ func logsScopeHealth(services []string, rows []chstore.ServiceSummary, open map[
 		c := open[name]
 		row := logsScopeService{Name: name, OpenProblems: c.Critical + c.Warning + c.Info}
 		if sv := byName[name]; sv != nil && sv.SpanCount > 0 {
-			row.Health, row.HealthReason = problemHealth(c)
+			if openRead {
+				row.Health, row.HealthReason = problemHealth(c)
+			}
 			row.ErrorRate = sv.ErrorRate
 		} else if c.Critical > 0 || c.Warning > 0 {
 			row.Health, row.HealthReason = problemHealth(c)
@@ -257,15 +262,18 @@ func (s *Server) getLogsScope(w http.ResponseWriter, r *http.Request) {
 		svcs := append([]string(nil), us.Services...)
 		sort.Strings(svcs)
 		to := time.Now()
+		fails := newReadFailures("logs-scope")
 		rows, err := s.store.GetServicesAggFilteredIn(ctx, to.Add(-logsScopeHealthWindow), to, "", svcs, "", "", len(svcs), 0)
-		if err != nil {
+		if fails.note("red", err) {
 			rows = nil // sağlık okunamadı: kapsam yine döner, sağlık boş (uydurulmaz)
 		}
 		open, err := s.store.GetOpenProblemCountsByService(ctx)
-		if err != nil {
+		openRead := !fails.note("problems", err)
+		if !openRead {
 			open = nil
 		}
-		out.Services = logsScopeHealth(svcs, rows, open)
-		return out, nil
+		out.Services = logsScopeHealth(svcs, rows, open, openRead)
+		out.Failed = fails.list()
+		return fails.wrap(out), nil
 	})
 }

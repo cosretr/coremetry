@@ -20,6 +20,7 @@ package chstore
 import (
 	"context"
 	"fmt"
+	"log"
 	"sort"
 	"time"
 )
@@ -49,6 +50,9 @@ type BlastRadius struct {
 	TotalRPS          float64             `json:"totalRps"`
 	TotalErrorsPerSec float64             `json:"totalErrorsPerSec"`
 	Callers           []BlastRadiusCaller `json:"callers"` // sorted by calls desc
+	// ProblemsFailed — çağıranların açık Problem'i okunamadı: CascadingCallers 0
+	// ve HasOpenProblem=false "sorun yok" demek değildir.
+	ProblemsFailed bool `json:"problemsFailed,omitempty"`
 }
 
 // GetServiceBlastRadius returns the upstream-caller impact
@@ -136,7 +140,11 @@ func (s *Store) GetServiceBlastRadius(
 	// now", which lied for resolved problems). One additional FINAL
 	// read against problems (small table; sub-ms). Index lookup
 	// keeps the inner loop O(callers).
-	openProblems, _ := s.openProblemServicesDuring(ctx, from, to)
+	openProblems, perr := s.openProblemServicesDuring(ctx, from, to)
+	if perr != nil {
+		log.Printf("[blast-radius] çağıranların Problem'leri okunamadı: %v", perr)
+		out.ProblemsFailed = true
+	}
 	for i := range out.Callers {
 		if _, has := openProblems[out.Callers[i].Service]; has {
 			out.Callers[i].HasOpenProblem = true
@@ -266,8 +274,12 @@ func (s *Store) GetBlastRadiusBatch(ctx context.Context, services []string, from
 	if err := rows.Err(); err != nil {
 		return out, err
 	}
-	openProblems, _ := s.openProblemServicesDuring(ctx, from, to)
+	openProblems, perr := s.openProblemServicesDuring(ctx, from, to)
+	if perr != nil {
+		log.Printf("[blast-radius] çağıranların Problem'leri okunamadı: %v", perr)
+	}
 	for svc, br := range out {
+		br.ProblemsFailed = perr != nil
 		br.TotalCallers = len(br.Callers)
 		for i := range br.Callers {
 			if _, has := openProblems[br.Callers[i].Service]; has {

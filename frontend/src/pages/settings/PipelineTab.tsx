@@ -2,6 +2,7 @@ import { fmtPct } from '@/lib/utils';
 import { uiT } from '@/lib/i18n';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Spinner, Empty } from '@/components/Spinner';
+import { QueryError } from '@/components/QueryError';
 import { Button } from '@/components/shadcn/button';
 import { ButtonGroup } from '@/components/shadcn/button-group';
 import { Input } from '@/components/shadcn/input';
@@ -97,9 +98,10 @@ function PipelineAdvanced() {
   const [spanPrefill, setSpanPrefill] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
+  const [readErr, setReadErr] = useState<unknown>(null);
   const load = () => {
     setRules(undefined);
-    api.listPipelineRules().then(r => setRules(r.rules ?? [])).catch(() => setRules(null));
+    api.listPipelineRules().then(r => setRules(r.rules ?? [])).catch(e => { setReadErr(e); setRules(null); });
   };
   useEffect(load, []);
 
@@ -131,7 +133,7 @@ function PipelineAdvanced() {
   };
 
   if (rules === undefined) return <Spinner />;
-  if (rules === null) return <Empty icon="!" title="Failed to load pipeline rules" />;
+  if (rules === null) return <QueryError error={readErr} noRange onRetry={load} />;
 
   // v0.10.954 — tablo standardı T12: boş durum tablonun İÇİNDE, başlık
   // durur (sekme düzeyindeki yükleniyor / hata dönüşleri kalır).

@@ -17,6 +17,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -74,6 +75,8 @@ type problemInsight struct {
 	Rollout            *insightRollout `json:"rollout"`
 	Similar            *insightSimilar `json:"similar"`
 	Note               string          `json:"note"`
+	// Failed — okunamayan bölümler: hypothesis | anomalies | similar.
+	Failed []string `json:"failed,omitempty"`
 }
 
 func problemInsightKey(id, status string) string {
@@ -82,9 +85,16 @@ func problemInsightKey(id, status string) string {
 
 // buildProblemInsight — SAF (test pinli). events: servise ait anomali olayları
 // (herhangi sırada); similar: çözülmüş geçmiş (yeni→eski, anchor dahil olabilir).
-func buildProblemInsight(p chstore.Problem, h *chstore.RootCauseHypothesis, events []chstore.AnomalyEvent, similar []chstore.Problem) problemInsight {
-	out := problemInsight{ProblemID: p.ID, Service: p.Service, Kind: p.Kind, Status: p.Status, StartedAt: p.StartedAt}
+func buildProblemInsight(p chstore.Problem, h *chstore.RootCauseHypothesis, events []chstore.AnomalyEvent, similar []chstore.Problem, failed []string) problemInsight {
+	out := problemInsight{ProblemID: p.ID, Service: p.Service, Kind: p.Kind, Status: p.Status, StartedAt: p.StartedAt, Failed: failed}
 	var notes []string
+	// say — okunamayan bölümün notu "yok" değil "okunamadı"dır.
+	say := func(section, unread, none string) {
+		if slices.Contains(failed, section) {
+			none = unread
+		}
+		notes = append(notes, none)
+	}
 	if h != nil {
 		out.HypothesisComputed = true
 		out.TopSuspect, out.Confidence = h.TopSuspect, h.Confidence
@@ -103,7 +113,7 @@ func buildProblemInsight(p chstore.Problem, h *chstore.RootCauseHypothesis, even
 				Cluster: best.ClusterID, Namespace: best.Namespace, MatchedBy: best.MatchedBy, Band: best.Band, DeltaS: (best.StartedAtNs - p.StartedAt) / 1e9}
 		}
 	} else {
-		notes = append(notes, "hipotez henüz hesaplanmadı")
+		say("hypothesis", "hipotez okunamadı", "hipotez henüz hesaplanmadı")
 	}
 	lo, hi := p.StartedAt-int64(insightAnomalyLookback), p.StartedAt+int64(insightAnomalyLookahead)
 	for _, e := range events {
@@ -133,14 +143,14 @@ func buildProblemInsight(p chstore.Problem, h *chstore.RootCauseHypothesis, even
 	if sim.Count > 0 {
 		out.Similar = &sim
 	}
-	if out.Rollout == nil {
+	if out.Rollout == nil && !slices.Contains(failed, "hypothesis") { // rollout hipotezin içinden okunur
 		notes = append(notes, "açılışa yakın rollout yok")
 	}
 	if out.FirstAnomaly == nil {
-		notes = append(notes, "açılış penceresinde anomali olayı yok")
+		say("anomalies", "anomali olayları okunamadı", "açılış penceresinde anomali olayı yok")
 	}
 	if out.Similar == nil {
-		notes = append(notes, "aynı servis+kuralda çözülmüş geçmiş yok")
+		say("similar", "çözülmüş geçmiş okunamadı", "aynı servis+kuralda çözülmüş geçmiş yok")
 	}
 	out.Note = strings.Join(notes, "; ")
 	return out
@@ -171,17 +181,21 @@ func (s *Server) getProblemInsight(w http.ResponseWriter, r *http.Request) {
 	}
 	prob := *p
 	s.serveCached(w, r, problemInsightKey(prob.ID, prob.Status), insightTTL, func(ctx context.Context) (any, error) {
-		h, _ := s.store.GetHypothesis(ctx, "problem", prob.ID) // yoksa nil → hücre "—"
+		fails := newReadFailures("problem-insight")
+		h, err := s.store.GetHypothesis(ctx, "problem", prob.ID) // yoksa nil → hücre "—"
+		fails.note("hypothesis", err)
 		var events []chstore.AnomalyEvent
 		if prob.Service != "" {
-			events, _ = s.store.ListAnomalyFeed(ctx, chstore.ListAnomalyEventsFilter{ // v0.10.2081 — ML olayları da
+			events, err = s.store.ListAnomalyFeedStrict(ctx, chstore.ListAnomalyEventsFilter{ // v0.10.2081 — ML olayları da
 				SinceNs: prob.StartedAt - int64(insightAnomalyLookback), Services: []string{prob.Service}, Limit: 100,
 			})
+			fails.note("anomalies", err)
 		}
 		var similar []chstore.Problem
 		if prob.RuleID != "" && prob.Service != "" {
-			similar, _ = s.store.FindSimilarResolvedProblems(ctx, prob.Service, prob.RuleID, insightSimilarMax)
+			similar, err = s.store.FindSimilarResolvedProblems(ctx, prob.Service, prob.RuleID, insightSimilarMax)
+			fails.note("similar", err)
 		}
-		return buildProblemInsight(prob, h, events, similar), nil
+		return fails.wrap(buildProblemInsight(prob, h, events, similar, fails.list())), nil
 	})
 }

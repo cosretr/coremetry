@@ -793,6 +793,8 @@ wait:
 	var openN healthverdict.OpenProblems
 	if pr != nil && pr.openItemsOK {
 		openN = sweepOpenProblems(pr.openItems)
+	} else if pr != nil && pr.failed && pr.section.State != hopSkipped {
+		openN.Unread = true
 	}
 	label, reasons, next := healthverdict.Service(cur, base, redErr, openN, 0)
 	res.Verdict = sweepVerdictOf(label, reasons, next, findings, anyData)

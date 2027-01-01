@@ -23,15 +23,15 @@ func (s *Server) copilotExplainSLO(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "SLO not found", http.StatusNotFound)
 		return
 	}
-	status, _ := s.store.ComputeSLOStatus(r.Context(), *slo)
+	status, statusErr := s.store.ComputeSLOStatus(r.Context(), *slo)
 	// Two-window burn samples — Workbook multi-burn-rate pattern.
 	// v0.10.794 — pencereler evaluator'ın critical bandıyla AYNI
 	// (chstore.BurnExplainPolicy): önce 5 dk / 1 sa ölçülüyor, problemde
 	// 1 sa / 6 sa görünüyordu; operatör iki yerde iki farklı "fast burn"
 	// okuyordu.
 	pol := chstore.BurnExplainPolicy()
-	fastRate, fastTotal, _ := s.store.ComputeSLOBurnRate(r.Context(), *slo, pol.FastWindow)
-	slowRate, slowTotal, _ := s.store.ComputeSLOBurnRate(r.Context(), *slo, pol.SlowWindow)
+	fastRate, fastTotal, fastErr := s.store.ComputeSLOBurnRate(r.Context(), *slo, pol.FastWindow)
+	slowRate, slowTotal, slowErr := s.store.ComputeSLOBurnRate(r.Context(), *slo, pol.SlowWindow)
 
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "SLO: %s (service=%s)\n", slo.Name, slo.Service)
@@ -51,9 +51,11 @@ func (s *Server) copilotExplainSLO(w http.ResponseWriter, r *http.Request) {
 			"Current: SLI=%.3f%% (%d good / %d total) · budget remaining=%.2f%% · long-window burn=%.2f · healthy=%v\n",
 			status.SLI*100, status.Good, status.Total,
 			status.BudgetRemaining*100, status.BurnRate, status.Healthy)
+	} else if statusErr != nil {
+		sb.WriteString("Current: NOT READ — do not state an SLI, a budget or a health state\n")
 	}
-	fmt.Fprintf(&sb, "Fast burn (%s): rate=%.2f, n=%d (alarm threshold %.1fx)\n", pol.FastWindow, fastRate, fastTotal, pol.FastRate)
-	fmt.Fprintf(&sb, "Slow burn (%s): rate=%.2f, n=%d (alarm threshold %.1fx)\n", pol.SlowWindow, slowRate, slowTotal, pol.SlowRate)
+	sb.WriteString(sloBurnLine("Fast", pol.FastWindow, fastRate, fastTotal, pol.FastRate, fastErr))
+	sb.WriteString(sloBurnLine("Slow", pol.SlowWindow, slowRate, slowTotal, pol.SlowRate, slowErr))
 	// v0.9.1083 (F3.4) — yörünge artık DETERMİNİSTİK girdide: /forecast
 	// ve /burn-series uçları vardı ama anlatım beslemesi yoktu; prompt
 	// "Y hours to exhaustion" isteyince model Y'yi UYDURUYORDU. Soft-
@@ -139,4 +141,13 @@ func sloWindowTR(d time.Duration) string {
 		return fmt.Sprintf("%d dk", int(d/time.Minute))
 	}
 	return d.String()
+}
+
+// sloBurnLine — SAF: yakım satırı. Okunamayan pencere rate=0 yazmaz (model
+// "bütçe yanmıyor" derdi). Başarılı biçim sloBurnLineRe ile sabit.
+func sloBurnLine(name string, window time.Duration, rate float64, n uint64, threshold float64, err error) string {
+	if err != nil {
+		return fmt.Sprintf("%s burn (%s): NOT READ — unknown, not zero (alarm threshold %.1fx)\n", name, window, threshold)
+	}
+	return fmt.Sprintf("%s burn (%s): rate=%.2f, n=%d (alarm threshold %.1fx)\n", name, window, rate, n, threshold)
 }

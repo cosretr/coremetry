@@ -74,7 +74,7 @@ func TestRenderPostmortemEvidence(t *testing.T) {
 	oout := renderPostmortemEvidence(open)
 	for _, want := range []string{
 		"HENÜZ ÇÖZÜLMEDİ (şu ana dek 30m0s)",
-		"(olay kaydı yok ya da OKUNAMADI)",
+		"(olay kaydı yok)",
 		"(ilişkili problem kaydı yok)",
 	} {
 		if !strings.Contains(oout, want) {

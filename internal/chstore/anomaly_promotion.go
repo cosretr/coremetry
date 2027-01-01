@@ -112,15 +112,26 @@ const anomalyPromotionKey = "anomaly_promotion"
 // CH error so a transient blip doesn't accidentally disable
 // promotion in a long-running evaluator.
 func (s *Store) GetAnomalyPromotion(ctx context.Context) AnomalyPromotionConfig {
+	c, _ := s.ReadAnomalyPromotion(ctx)
+	return c
+}
+
+// ReadAnomalyPromotion — GetAnomalyPromotion'in okuma hatasını SÖYLEYEN hâli. Ayar formu bunu kullanır:
+// okunamayan ayar varsayılan gibi gösterilip kaydedilirse kayıtlının üstüne
+// yazılırdı. Hatada değer yine yumuşak düşüş değeridir.
+func (s *Store) ReadAnomalyPromotion(ctx context.Context) (AnomalyPromotionConfig, error) {
 	raw, err := s.GetSetting(ctx, anomalyPromotionKey)
-	if err != nil || len(raw) == 0 {
-		return DefaultAnomalyPromotion()
+	if err != nil {
+		return DefaultAnomalyPromotion(), err
+	}
+	if len(raw) == 0 {
+		return DefaultAnomalyPromotion(), nil
 	}
 	var c AnomalyPromotionConfig
 	if err := json.Unmarshal(raw, &c); err != nil {
-		return DefaultAnomalyPromotion()
+		return DefaultAnomalyPromotion(), nil
 	}
-	return NormalizeAnomalyPromotion(c)
+	return NormalizeAnomalyPromotion(c), nil
 }
 
 // NormalizeAnomalyPromotion — SAF (v0.10.1587'de GetAnomalyPromotion'dan

@@ -176,7 +176,7 @@ func TestLogsScopeHealth(t *testing.T) {
 		{Name: "payments-mobile", SpanCount: 500, ErrorRate: 3.1},
 	}
 	open := map[string]chstore.OpenProblemCounts{"notify-gateway": {Critical: 1, WorstPriority: "P1"}}
-	got := logsScopeHealth([]string{"branch-teller", "notify-gateway", "orders-api", "payments-mobile"}, rows, open)
+	got := logsScopeHealth([]string{"branch-teller", "notify-gateway", "orders-api", "payments-mobile"}, rows, open, true)
 	want := []logsScopeService{
 		{Name: "branch-teller"}, // pencerede span yok → sağlık boş (uydurulmaz)
 		{Name: "notify-gateway", Health: "red", HealthReason: "1 open, highest P1", OpenProblems: 1},

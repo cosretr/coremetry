@@ -165,15 +165,26 @@ const exceptionTriageKey = "exception_triage"
 // GetProblemEscalation'da: geçici bir CH tökezlemesi triyaj basamağını
 // sessizce değiştiremez.
 func (s *Store) GetExceptionTriage(ctx context.Context) ExceptionTriageConfig {
+	c, _ := s.ReadExceptionTriage(ctx)
+	return c
+}
+
+// ReadExceptionTriage — GetExceptionTriage'in okuma hatasını SÖYLEYEN hâli. Ayar formu bunu kullanır:
+// okunamayan ayar varsayılan gibi gösterilip kaydedilirse kayıtlının üstüne
+// yazılırdı. Hatada değer yine yumuşak düşüş değeridir.
+func (s *Store) ReadExceptionTriage(ctx context.Context) (ExceptionTriageConfig, error) {
 	raw, err := s.GetSetting(ctx, exceptionTriageKey)
-	if err != nil || len(raw) == 0 {
-		return DefaultExceptionTriage()
+	if err != nil {
+		return DefaultExceptionTriage(), err
+	}
+	if len(raw) == 0 {
+		return DefaultExceptionTriage(), nil
 	}
 	var c ExceptionTriageConfig
 	if err := json.Unmarshal(raw, &c); err != nil {
-		return DefaultExceptionTriage()
+		return DefaultExceptionTriage(), nil
 	}
-	return NormalizeExceptionTriage(c)
+	return NormalizeExceptionTriage(c), nil
 }
 
 // NormalizeExceptionTriage patches absent / nonsensical values back into

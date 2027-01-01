@@ -22,6 +22,16 @@ import (
 // is overwritten with the metric label so the three lines are
 // self-describing without a side channel.
 func (s *Store) ServiceREDSeries(ctx context.Context, service string, from, to time.Time) []SpanMetricSeries {
+	out, err := s.ServiceREDSeriesStrict(ctx, service, from, to)
+	if err != nil {
+		return []SpanMetricSeries{}
+	}
+	return out
+}
+
+// ServiceREDSeriesStrict — aynı okuma, hatayı söyleyerek: "seri yok" ile
+// "okunamadı"yı ayırması gereken yüzeyler (korelasyon, CoSRE aracı) için.
+func (s *Store) ServiceREDSeriesStrict(ctx context.Context, service string, from, to time.Time) ([]SpanMetricSeries, error) {
 	svcFilter := []FilterExpr{{Key: "service.name", Op: "=", Values: []string{service}}}
 	// v0.9.392 (grafik-audit Faz B-2) — üç ayrı QuerySpanMetric üç CH
 	// round-trip'ti; QuerySpanMetricMulti dururken (aynı WHERE, tek
@@ -36,7 +46,7 @@ func (s *Store) ServiceREDSeries(ctx context.Context, service string, from, to t
 		},
 	})
 	if err != nil {
-		return []SpanMetricSeries{}
+		return nil, err
 	}
 	out := make([]SpanMetricSeries, 0, 3)
 	for _, label := range []string{"rate", "error_rate", "p99"} {
@@ -48,5 +58,5 @@ func (s *Store) ServiceREDSeries(ctx context.Context, service string, from, to t
 		ser.GroupKey = []string{label}
 		out = append(out, ser)
 	}
-	return out
+	return out, nil
 }

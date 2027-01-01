@@ -11,6 +11,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -55,8 +56,11 @@ func anomalyFeedQuery(q url.Values) (chstore.ListAnomalyEventsFilter, string) {
 
 func (s *Server) buildAnomalyEvents(ctx context.Context, f chstore.ListAnomalyEventsFilter) (any, error) {
 	limit := f.Limit
-	rows, err := s.store.ListAnomalyFeed(ctx, f)
-	if err != nil {
+	rows, err := s.store.ListAnomalyFeedStrict(ctx, f)
+	fails := newReadFailures("anomaly-feed")
+	if errors.Is(err, chstore.ErrAnomalyFeedPartial) {
+		fails.note("ml", err) // eski satırlar döner, liste eksik
+	} else if err != nil {
 		return nil, err
 	}
 	// Servise süzülü istekte bütün servislerin sayımı okunmaz: sayaçlar listenin kendisidir.
@@ -65,7 +69,7 @@ func (s *Server) buildAnomalyEvents(ctx context.Context, f chstore.ListAnomalyEv
 	if f.Services == nil {
 		countLimit = limit
 		// Soft-fail: sayım yoksa frontend sayfa-türevine düşer.
-		if a, c, cErr := s.store.CountAnomalyEventsByStatus(ctx, f.SinceNs, 0); cErr == nil {
+		if a, c, cErr := s.store.CountAnomalyEventsByStatus(ctx, f.SinceNs, 0); !fails.note("counts", cErr) {
 			sqlActive, sqlCleared = a, c
 		}
 	}
@@ -74,12 +78,12 @@ func (s *Server) buildAnomalyEvents(ctx context.Context, f chstore.ListAnomalyEv
 	// → karar) tekil okumayla ORTAK: anomaly_event_get.go. ML satırında kök
 	// neden / eski karar bulunmaz, ML kararı okumada eklenmiştir.
 	rows = enrichAnomalyEvents(ctx, s.store, rows)
-	return map[string]any{
+	return fails.wrapMap(map[string]any{
 		"items":        rows,
 		"activeTotal":  activeN,
 		"clearedTotal": clearedN,
 		"truncated":    len(rows) >= limit,
-	}, nil
+	}), nil
 }
 
 // feedStatusTotals — SAF: zarfın durum sayaçları LİSTEYLE aynı kümeyi

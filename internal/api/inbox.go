@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -431,7 +432,13 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 		// v0.9.342's posture: if the catalog is unreachable the SQL narrow
 		// is skipped and the Go pass below still applies — a catalog blip
 		// must not blank the page.
+		// 2027-01-01 — ama takım süzgeci seçiliyken katalog okunamazsa satırların
+		// takımı da boş kalır ve Go süzgeci HEPSİNİ eler: boş Inbox değil, hata.
+		fails := newReadFailures("inbox")
 		mdMap, mdErr := s.store.ListServiceMetadata(ctx)
+		if fails.note("teams", mdErr) && (ownerTeam != "" || sreTeam != "" || team != "") {
+			return nil, fmt.Errorf("team filter: %w", mdErr)
+		}
 		var teamServices []string // nil = no team constraint
 		if (ownerTeam != "" || sreTeam != "" || team != "") && mdErr == nil {
 			ta := s.teamAliasesCtx(ctx)
@@ -539,7 +546,7 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 			// env'i Go'da uyguluyor, sayım uygulamıyordu → env seçiliyken
 			// dış kaynak çipi listenin gizlediği satırları sayıyordu.
 			scope := inboxProblemCountScope(statusFilter, teamServices, envMembers)
-			if m, err := s.store.CountProblemsBySubject(ctx, inboxEngineScope(scope, hideOld)); err == nil {
+			if m, err := s.store.CountProblemsBySubject(ctx, inboxEngineScope(scope, hideOld)); !fails.note("counts", err) {
 				subjectCounts = m
 			}
 			if hideOld {
@@ -677,7 +684,7 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 				State: pickExceptionState(statusFilter), MinOccurrences: minOcc,
 				Services: teamServices, HTTPErrors: "exclude", Search: search,
 				FloorExempt: floorExempt, FloorExemptRegressed: floorDefault, // v0.10.949
-			}, statusFilter, triageCfg); err == nil {
+			}, statusFilter, triageCfg); !fails.note("counts", err) {
 				skippedCounts["exception"] = n
 			}
 		}
@@ -686,7 +693,7 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 				State: pickExceptionState(statusFilter), MinOccurrences: minOcc,
 				Services: teamServices, HTTPErrors: "only", Search: search,
 				FloorExempt: floorExempt, FloorExemptRegressed: floorDefault, // v0.10.949
-			}, statusFilter, triageCfg); err == nil {
+			}, statusFilter, triageCfg); !fails.note("counts", err) {
 				skippedCounts["httperror"] = n
 			}
 		}
@@ -804,14 +811,16 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 			// whole scan budget on history: the fourth and last source still
 			// narrowing post-cap (problems + incidents got this in v0.9.322).
 			// v0.10.2082 — ML olayları da (chstore.ListAnomalyFeed; aynı süzgeç, aynı satır).
-			evs, err = s.store.ListAnomalyFeed(ctx, chstore.ListAnomalyEventsFilter{
+			evs, err = s.store.ListAnomalyFeedStrict(ctx, chstore.ListAnomalyEventsFilter{
 				Limit: srcLimit, ActiveOnly: statusFilter == "open",
 				// v0.9.353 — nil = no constraint; empty = match nothing.
 				Services: teamServices,
 				// v0.10.1042 — susturulmuşlar LIMIT'ten ÖNCE elenir (yalnız open).
 				ExcludeIDs: inboxAnomalyExcludeIDs(muted, statusFilter),
 			})
-			if err != nil {
+			if errors.Is(err, chstore.ErrAnomalyFeedPartial) {
+				fails.note("anomalies", err)
+			} else if err != nil {
 				return nil, err
 			}
 			if len(evs) >= srcLimit {
@@ -923,7 +932,9 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 					// Soft-fail: okuma düşerse db satırları bugünkü
 					// (takımsız) hâlinde kalır. Yalnız gerçekten db
 					// konusu varsa ödenir.
-					dbCallers, _ = s.store.DBCallersBySystem(ctx)
+					var dbErr error
+					dbCallers, dbErr = s.store.DBCallersBySystem(ctx)
+					fails.note("teams", dbErr)
 					break
 				}
 			}
@@ -1075,7 +1086,7 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 		// Rank the WHOLE candidate set before the cap (v0.9.318 scan fix +
 		// v0.9.319 server sort) — inboxSortAndCap.
 		items, total := inboxSortAndCap(items, sortID, sortDir, limit)
-		return withInboxEngine(withInboxGraphMode(map[string]any{
+		return fails.wrapMap(withInboxEngine(withInboxGraphMode(map[string]any{
 			"items":     items,
 			"total":     total,
 			"limit":     limit,
@@ -1123,7 +1134,7 @@ func (s *Server) inboxView(q url.Values) (string, func(ctx context.Context) (any
 			// üçüncü kovası; db ile aynı gerekçeyle TAM).
 			"externalSubjectCount": subjectCounts[inboxSubjectExternal],
 			"subject":              subject,
-		}, graphMerge), engineOn, hideOld, oldHidden), nil
+		}, graphMerge), engineOn, hideOld, oldHidden)), nil
 	}
 }
 

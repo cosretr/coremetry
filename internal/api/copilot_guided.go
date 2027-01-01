@@ -3321,6 +3321,8 @@ func (s *Server) guidedServiceHealthBundle(ctx context.Context, emit func(string
 	var openN healthverdict.OpenProblems
 	if perr == nil {
 		openN = s.openProblemsForVerdict(ctx, guidedProblemFilter(service, env, 10), probs, probTotal)
+	} else {
+		openN.Unread = true
 	}
 	vl, vr, vn := serviceHealthVerdict(cx.Current, cx.Baseline, cx.curErr, openN, errTraces)
 	// v0.10.1276 — tarama birleşimi (en geç sweepBudget; ctx biterse boş geçer).

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
@@ -12,6 +12,7 @@ import { cn } from '@/lib/cn';
 import { api } from '@/lib/api';
 import type { LDAPConfig, LDAPDirectoryAttrs, LDAPGroupRoleMapping, LDAPGroupSyncConfig, LDAPGroupSyncPreview, LDAPGroupSyncSummary, Role } from '@/lib/types';
 import { tsLong } from '@/lib/utils';
+import { QueryErrorInline } from '@/components/QueryError';
 import { FlashBox, useSettingsLoad, SettingsLoadError } from './shared';
 import { LDAPUserPicker } from './LdapUserPicker';
 import { uiT } from '@/lib/i18n';
@@ -413,8 +414,8 @@ function GroupSyncStatus() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
-  const load = () => { api.getLdapGroupSync().then(setSum).catch(() => setSum(null)); };
-  useEffect(load, []);
+  // Okunamayan durum "LDAP kurulu değil" diye gösteriliyordu.
+  const { error: loadErr, retry } = useSettingsLoad(() => api.getLdapGroupSync(), setSum);
 
   const syncNow = async () => {
     setBusy(true); setMsg(null);
@@ -435,6 +436,12 @@ function GroupSyncStatus() {
     } finally { setBusy(false); }
   };
 
+  if (loadErr && !sum) return (
+    <div className={cn('mt-[18px]', CARD)}>
+      <h3 className="mb-2 text-[length:var(--fs-md)] font-semibold">{uiT('ui.m.groupSyncStatus')}</h3>
+      <QueryErrorInline text={loadErr} onRetry={retry} />
+    </div>
+  );
   if (sum === undefined) return <div className="mt-[18px]"><Spinner /></div>;
 
   const zeroMatch = !!sum && sum.stats.totalAlias > 0 && sum.stats.matchRatio === 0;

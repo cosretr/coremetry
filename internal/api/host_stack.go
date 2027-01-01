@@ -157,6 +157,9 @@ type HostAttention struct {
 	// DiskRead — bu sunucunun disk doluluğu okundu. false = disk "temiz" değil,
 	// bilinmiyor (metrik gelmedi ya da hostAttentionHostCap'in dışında kaldı).
 	DiskRead bool `json:"diskRead"`
+	// ServicesUnread — Windows servisleri okunamadı: Items'ta duran servis
+	// olmaması "hepsi çalışıyor" demek değildir.
+	ServicesUnread bool `json:"servicesUnread,omitempty"`
 }
 
 func (s *Server) getHostStack(w http.ResponseWriter, r *http.Request) {
@@ -202,7 +205,11 @@ func (s *Server) getHostAttention(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.serveCached(w, r, hostAttentionKey(src, from, to), hostAttentionTTL, func(ctx context.Context) (any, error) {
-		return buildHostAttention(ctx, src, to)
+		rows, err := buildHostAttention(ctx, src, to)
+		if err == nil && slices.ContainsFunc(rows, func(a HostAttention) bool { return a.ServicesUnread }) {
+			return uncacheable(rows), nil
+		}
+		return rows, err
 	})
 }
 
@@ -495,7 +502,14 @@ func buildHostAttention(ctx context.Context, src metricSource, to time.Time) ([]
 		}
 	}
 	out := foldHostAttention(state, sites, win, fs)
-	return addFailedServices(ctx, rd, out), nil
+	out, err = addFailedServices(ctx, rd, out)
+	if err != nil {
+		log.Printf("[hosts] attention: Windows services could not be read: %v", err)
+		for i := range out {
+			out[i].ServicesUnread = out[i].Kind == "windows"
+		}
+	}
+	return out, nil
 }
 
 // foldHostAttention — SAF: liste satırları, host adına göre sıralı.

@@ -1070,6 +1070,8 @@ func (s *Server) guidedServiceReportBundle(ctx context.Context, emit func(string
 		}
 		if probErr == nil { // 2026-12-19: P1/P2 sayımı satır sırasından bağımsız
 			probOpen = s.openProblemsForVerdict(p1, guidedProblemFilter(svc, env, 10), probs, probTotal)
+		} else {
+			probOpen.Unread = true
 		}
 	}()
 	go func() {
