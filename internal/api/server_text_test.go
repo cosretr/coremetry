@@ -314,6 +314,8 @@ var requestErrorKnown = map[string]string{
 	"log exception groups okunamadı":                                  "nedenle birleşir: err.logExc (TestRequestErrorMsgs)",
 	"ortam / cluster süzgeçli okuma başarısız":                        "nedenle birleşir: err.scopedRead (TestRequestErrorMsgs)",
 	"yeni motor açılamaz: x açık Problem kimlik dizinine sığmıyor":    "yönetici: Problem motoru ayarı",
+	"days 1, 7, 14 ya da 30 olmalı":                                   "yönetici: Problem motoru dışa aktarması",
+	"bir dışa aktarma sürüyor; bitince yeniden deneyin":               "yönetici: Problem motoru dışa aktarması",
 	"token ya da token referansı gerekli":                             "yönetici: cluster API denemesi",
 	"token referansı bu API podunda çözülemedi":                       "yönetici: cluster API denemesi",
 	"API sunucusu adresi kayıtlı olandan farklı; kayıtlı token yeni adrese gönderilmez, token'ı yeniden girin": "yönetici: cluster API denemesi",

@@ -4507,6 +4507,9 @@ export const api = {
     request<ProblemEngineSetting>('/api/admin/problem-engine', {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(s),
     }),
+  // Motoru çevrimdışı yeniden koşmak için tek dosya (cmd/problem-replay okur); dakika sürebilir.
+  exportProblemEngine: (days: 1 | 7 | 14 | 30) =>
+    downloadFile(`/api/admin/problem-engine/export?days=${days}`, 'coremetry-problem-motoru.json.gz'),
   // Maintenance windows — admin-only CRUD. While active,
   // notifications matching (service, severity) are silenced;
   // problems still open + auto-resolve as usual so the

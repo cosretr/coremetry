@@ -8,11 +8,11 @@ import type { ProblemEngineReport } from '@/lib/types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const m = vi.hoisted(() => ({ mode: vi.fn(), report: vi.fn(), save: vi.fn(), confirm: vi.fn() }));
+const m = vi.hoisted(() => ({ mode: vi.fn(), report: vi.fn(), save: vi.fn(), confirm: vi.fn(), file: vi.fn() }));
 vi.mock('@/components/coremetry/Confirm', () => ({ useConfirm: () => m.confirm }));
 vi.mock('@/lib/api', async orig => {
   const real = await orig<typeof import('@/lib/api')>();
-  return { ...real, api: { ...real.api, problemEngine: m.mode, problemEngineReport: m.report, saveProblemEngine: m.save } };
+  return { ...real, api: { ...real.api, problemEngine: m.mode, problemEngineReport: m.report, saveProblemEngine: m.save, exportProblemEngine: m.file } };
 });
 import { ProblemEngineTab, coverageSentence, engineSummary, liveSentence } from './ProblemEngineTab';
 import { switchBlockers, transitionSentences } from './ProblemEngineTransition';
@@ -63,6 +63,20 @@ describe('ProblemEngineTab', () => {
     await act(async () => { box.click(); });
     await vi.waitFor(() => { expect(m.save.mock.calls[0]?.[0]).toEqual({ mode: 'off' }); });
     await vi.waitFor(() => { expect(box.getAttribute('aria-checked')).toBe('false'); });
+  });
+
+  it('dışa aktarma: dönem seçilir, hata ekranda söylenir', async () => {
+    m.mode.mockResolvedValue({ mode: 'on' });
+    m.report.mockResolvedValue(REPORT);
+    m.file.mockRejectedValue(new Error('HTTP 409: bir dışa aktarma sürüyor'));
+    const el = await mount();
+    const btn = [...el.querySelectorAll('button')].find(b => b.textContent === 'Export')!;
+    await act(async () => { btn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    const items = [...document.querySelectorAll('[role="menuitem"]')];
+    expect(items.map(i => i.textContent)).toEqual(['Last day', 'Last 7 days', 'Last 14 days', 'Last 30 days']);
+    await act(async () => { (items[2] as HTMLElement).click(); });
+    await vi.waitFor(() => { expect(m.file.mock.calls[0]?.[0]).toBe(14); });
+    await vi.waitFor(() => { expect(el.querySelector('[role="alert"]')?.textContent).toContain('bir dışa aktarma sürüyor'); });
   });
 
   const COVERAGE: NonNullable<ProblemEngineReport['coverage']> = {

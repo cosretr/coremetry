@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { Button } from '@/components/shadcn/button';
 import { CheckboxField } from '@/components/coremetry/Field';
-import { useT } from '@/lib/i18n';
+import { tf, useLang, useT } from '@/lib/i18n';
 import { useConfirm } from '@/components/coremetry/Confirm';
 import { CollapsedSection } from '@/components/coremetry/CollapsedSection';
 import { KeyValue } from '@/components/coremetry/KeyValue';
 import { StatusBadge } from '@/components/coremetry/StatusBadge';
 import { SectionHead } from '@/components/coremetry/SectionHead';
 import { DataTable, type ColumnDef, type DataTableStateInput } from '@/components/coremetry/DataTable';
-import { apiErrorText } from '@/lib/api';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/coremetry/overlay';
+import { api, apiErrorText } from '@/lib/api';
+import { useMutation } from '@tanstack/react-query';
 import { useProblemEngine } from '@/lib/queries/problemEngine';
 import type { ProblemEngineCoverage, ProblemEngineOldRow, ProblemEngineReport, ProblemEngineRow } from '@/lib/types';
 import { tsCompact, tsLong } from '@/lib/utils';
@@ -115,10 +117,33 @@ function oldCell(r: ProblemEngineOldRow, col: ColumnDef<ProblemEngineOldRow>) {
   }
 }
 
+const EXPORT_DAYS = [1, 7, 14, 30] as const;
+
+function ExportMenu({ busy, onPick }: { busy: boolean; onPick: (days: typeof EXPORT_DAYS[number]) => void }) {
+  const tr = useT();
+  const lang = useLang();
+  const [open, setOpen] = useState(false);
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger asChild>
+        <Button className="ml-auto" variant="outline" size="sm" disabled={busy} aria-busy={busy} title={tr('problemEngine.export.hint')}>
+          {tr(busy ? 'problemEngine.export.busy' : 'problemEngine.export')}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {EXPORT_DAYS.map(n => (
+          <DropdownMenuItem key={n} onSelect={() => onPick(n)}>{tf(n === 1 ? 'problemEngine.export.day' : 'problemEngine.export.days', lang, { n })}</DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 export function ProblemEngineTab() {
   const { mode, report, save } = useProblemEngine();
   const confirm = useConfirm();
   const tr = useT();
+  const file = useMutation({ mutationFn: api.exportProblemEngine });
   const live = mode.data?.mode === 'on';
   const on = live || mode.data?.mode === 'shadow';
   const own = !!mode.data && mode.data.detect !== 'legacy';
@@ -179,12 +204,18 @@ export function ProblemEngineTab() {
           <CheckboxField label={tr('problemEngine.notify')} hint={tr(notify ? 'problemEngine.notify.on' : 'problemEngine.notify.off')}
             checked={notify} disabled={save.isPending} onCheckedChange={v => { void switchNotify(v); }} />
         )}
-        <Button className="ml-auto" variant="outline" size="sm" disabled={report.isFetching}
+        <ExportMenu busy={file.isPending} onPick={d => file.mutate(d)} />
+        <Button variant="outline" size="sm" disabled={report.isFetching}
           onClick={() => { void report.refetch(); }}>Yenile</Button>
       </div>
       {(mode.isError || save.isError) && (
         <div role="alert" className="mb-3 text-[length:var(--fs-sm)] text-(--err)">
           {apiErrorText(save.error ?? mode.error, 'Ayar okunamadı')}
+        </div>
+      )}
+      {file.isError && (
+        <div role="alert" className="mb-3 text-[length:var(--fs-sm)] text-(--err)">
+          {apiErrorText(file.error, tr('problemEngine.export.failed'))}
         </div>
       )}
       {r && (
