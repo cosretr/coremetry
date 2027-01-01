@@ -85,8 +85,9 @@ func TestDBStmtTrendGrain10s(t *testing.T) {
 		want        DBStmtTrendGrain
 	}{
 		{"15 dk canlı", old, 15 * time.Minute, 0, ten},
-		{"tam 3 sa (dahil)", old, 3 * time.Hour, 0, ten},
-		{"3 sa + 1 sn → 1m", old, 3*time.Hour + time.Second, 0, fine},
+		{"tam 1 sa (dahil)", old, time.Hour, 0, ten},
+		{"1 sa + 1 sn → 1m", old, time.Hour + time.Second, 0, fine},
+		{"3 sa → 1m", old, 3 * time.Hour, 0, fine},
 		{"başı 24 sa'ten eski → 1m", old, time.Hour, 24 * time.Hour, fine},
 		{"10s yok (DDL ertelendi) → 1m", time.Time{}, time.Hour, 0, fine},
 		{"10s pencereden geç başlıyor → 1m", now.Add(-30 * time.Minute), time.Hour, 0, fine},
@@ -96,7 +97,7 @@ func TestDBStmtTrendGrain10s(t *testing.T) {
 			t.Errorf("%s: %+v, beklenen %+v", c.name, g, c.want)
 		}
 	}
-	// 3 sa = 1080 kova (+1 hizalama payı) LIMIT'in altında.
+	// 1 sa = 360 kova (+1 hizalama payı) LIMIT'in altında.
 	if n := int(trend10sMaxWindow/(10*time.Second)) + 1; n >= 1200 || !strings.Contains(dbStmtTrendSQLFrom(dbStmtTrendTable10s, ""), "LIMIT 1200") {
 		t.Fatalf("10s yolu %d kova — LIMIT 1200 kesebilir", n)
 	}

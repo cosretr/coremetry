@@ -161,8 +161,9 @@ func TestOutboundTrendGrainFor(t *testing.T) {
 		sec      int
 	}{
 		{"canlı 15 dk, kapsıyor", fine, now.Add(-15 * time.Minute), now, true, outboundTable10s, 10},
-		{"canlı tam 3 sa dahil", fine, now.Add(-3 * time.Hour), now, true, outboundTable10s, 10},
-		{"3 sa + 1 sn → 1m", fine, now.Add(-3*time.Hour - time.Second), now, true, outboundTableFine, 60},
+		{"canlı tam 1 sa dahil", fine, now.Add(-time.Hour), now, true, outboundTable10s, 10},
+		{"1 sa + 1 sn → 1m", fine, now.Add(-time.Hour - time.Second), now, true, outboundTableFine, 60},
+		{"3 sa → 1m", fine, now.Add(-3 * time.Hour), now, true, outboundTableFine, 60},
 		{"kapsamıyor → 1m", fine, now.Add(-15 * time.Minute), now, false, outboundTableFine, 60},
 		{"başı tam 24 sa önce dahil", fine, now.Add(-24 * time.Hour), now.Add(-23 * time.Hour), true, outboundTable10s, 10},
 		{"başı 24 sa + 1 sn önce → 1m", fine, now.Add(-24*time.Hour - time.Second), now.Add(-23 * time.Hour), true, outboundTableFine, 60},

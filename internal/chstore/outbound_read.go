@@ -70,7 +70,7 @@ const (
 
 // v0.10.2673 — 10 sn kademesi (operatör kararı 2026-12-20, "grafikler daha
 // güzel gözüksün, metrik kadar iyi"; db_summary_10s emsali). Üst sınır
-// trend_density.go'da ortak; seyrek host 1 dk'ya döner.
+// trend_density.go'da ortak.
 const outboundTrend10sMaxWindow = trend10sMaxWindow
 
 // outboundTrend10sSafeAge — 10 sn tablosunun GARANTİLİ kapsama tabanı: TTL
@@ -749,8 +749,8 @@ func (s *Store) GetOutboundHostDetail(ctx context.Context, plan OutboundPlan, ho
 		return nil, err
 	}
 
-	// Trend — v0.10.2673: kendi kademesi (≤ 3 sa canlı pencerede 10 sn; seyrek
-	// host planın kendi kovasıyla okunur: çağrı sayısı yukarıdaki özetten).
+	// Trend — v0.10.2673: kendi kademesi (≤ 1 sa canlı pencerede 10 sn;
+	// aksi planın kendi kovası).
 	// Başlangıç TREND kovasına hizalanır; özetin 1 dk hizası 10 sn seriye
 	// pencere öncesi kova sokmasın.
 	tg := plan.TrendGrain()
@@ -758,9 +758,6 @@ func (s *Store) GetOutboundHostDetail(ctx context.Context, plan OutboundPlan, ho
 		tg = OutboundGrain{Table: table, BucketSec: plan.BucketSec}
 	}
 	d.SettledToSec = ChartSettledSec(q.From, q.To, time.Now())
-	if tg.Table == outboundTable10s && trend10sTooSparse(sm.Calls, q.From, q.To) {
-		tg = OutboundGrain{Table: table, BucketSec: plan.BucketSec}
-	}
 	d.TrendSource, d.TrendBucketSec = tg.Table, tg.BucketSec
 	tStart := q.From.Truncate(time.Duration(tg.BucketSec) * time.Second)
 	targs := outboundArgs(host, nil, "", tStart, q.To, q.Env, "")

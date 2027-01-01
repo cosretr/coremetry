@@ -273,7 +273,7 @@ func dbStmtTrendTableOf(table string) string {
 	return dbStmtTrendTableCoarse
 }
 
-// dbStmtTrend10sEligible — SAF: pencere 10 sn kademesinin boyunda (≤ 3 sa,
+// dbStmtTrend10sEligible — SAF: pencere 10 sn kademesinin boyunda (≤ 1 sa,
 // trend_density.go) ve garantili ufkunda mı (TTL 2 gün, dbTrend10sAgeOK).
 func dbStmtTrend10sEligible(from, to, now time.Time) bool {
 	w := to.Sub(from)
@@ -282,7 +282,7 @@ func dbStmtTrend10sEligible(from, to, now time.Time) bool {
 
 // dbStmtTrendGrainFor — SAF seçici (tablo testi dbstmt_trend_1m_test.go).
 //
-//	pencere ≤ 3 sa VE başı son 24 sa içinde VE 10s tablo kapsıyor
+//	pencere ≤ 1 sa VE başı son 24 sa içinde VE 10s tablo kapsıyor
 //	                                                  → 10s tablo, 10 sn kova
 //	pencere ≤ 6 sa VE 1m tablo pencere başını kapsıyor → 1m tablo, 60 sn kova
 //	aksi hâlde → 5m tablo, dbStmtTrendBucketSec (≥ 300 sn)
@@ -353,28 +353,13 @@ func dbStmtTrendSQLFrom(table, where string) string {
 //
 // v0.10.1525 — g kaynağı seçer (DBStmtTrendGrain); ızgara başı g.GrainSec'e
 // hizalı, böylece istemci aynı ızgarayı yanıttaki trendGrainSec ile kurar.
-// Dönen grenlik OKUNAN kaynaktır: 10 sn kovaya seyrek kalan ifade 1 dk
-// tablodan ikinci kez okunur (trend_density.go).
+// Dönen grenlik OKUNAN kaynaktır.
 func (s *Store) GetDBStmtTrend(ctx context.Context, q DBStmtDetailQuery, g DBStmtTrendGrain) ([]DBStmtTrendPoint, DBStmtTrendGrain, error) {
 	if dbStmtTrendTableOf(g.Table) == dbStmtTrendTableCoarse || g.GrainSec <= 0 || g.BucketSec <= 0 {
 		g = dbStmtTrendGrainFor(q.From, q.To, time.Time{}, false, false)
 	}
 	out, err := s.readDBStmtTrend(ctx, q, g)
-	if err != nil || g.Table != dbStmtTrendTable10s {
-		return out, g, err
-	}
-	var calls uint64
-	for _, p := range out {
-		calls += p.Calls
-	}
-	if !trend10sTooSparse(calls, q.From, q.To) || !s.sourceCovers(ctx, priorSrcDBStmtSummary1m, q.From.Truncate(time.Minute)) {
-		return out, g, nil
-	}
-	fg := dbStmtTrendGrainFor(q.From, q.To, time.Time{}, false, true)
-	if fine, ferr := s.readDBStmtTrend(ctx, q, fg); ferr == nil {
-		return fine, fg, nil
-	}
-	return out, g, nil // 1 dk okunamadı: eldeki 10 sn seri doğru, yalnız gürültülü
+	return out, g, err
 }
 
 // readDBStmtTrend — tek kaynağın okuması.

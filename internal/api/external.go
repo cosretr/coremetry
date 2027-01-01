@@ -215,7 +215,7 @@ func (s *Server) getExternalHostDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.q = "" // detayda arama yok — anahtar da taşımasın
-	// v0.10.2673 — detay planı trend kademesini de taşır (≤ 3 sa canlı → 10 sn).
+	// v0.10.2673 — detay planı trend kademesini de taşır (≤ 1 sa canlı → 10 sn).
 	plan := s.store.OutboundHostPlan(r.Context(), c.from, c.to)
 	key := externalKey(externalKeyInput{Kind: "host", Host: host, Env: c.env, Scope: c.scope,
 		Table: plan.Table, MV: plan.MV, TrendBucketSec: plan.TrendGrain().BucketSec, Bucket: cacheBucket(c.from, c.to)})

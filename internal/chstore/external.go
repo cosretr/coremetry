@@ -114,7 +114,7 @@ type ExternalHostDetail struct {
 	OutOfScope   bool                 `json:"outOfScope,omitempty"`
 	Summary      *ExternalHostSummary `json:"summary,omitempty"`
 	// v0.10.2673 — trend serisinin kendi kaynağı ve kovası (outbound_read.go
-	// OutboundHostPlan): ≤ 3 sa canlı pencerede outbound_summary_10s / 10;
+	// OutboundHostPlan): ≤ 1 sa canlı pencerede outbound_summary_10s / 10;
 	// aksi Source / BucketSec ile aynı. Karolar, çağıranlar, yollar Source'tan.
 	TrendSource    string `json:"trendSource,omitempty"`
 	TrendBucketSec int    `json:"trendBucketSec,omitempty"`
