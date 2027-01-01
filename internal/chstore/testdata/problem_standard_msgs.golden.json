@@ -1212,6 +1212,45 @@
  },
  {
   "field": "headline",
+  "tr": "svc-a: veritabanında olmayan tablo sorgulanıyor (SHOP.ORDERS), 5 istekte",
+  "msg": {
+   "k": "h.dbMissingObj",
+   "a": {
+    "code": "ORA-00942",
+    "kindK": "dbk.table",
+    "n": "5",
+    "obj": "SHOP.ORDERS",
+    "sp": "svc-a: ",
+    "win": "30"
+   }
+  }
+ },
+ {
+  "field": "headline",
+  "tr": "svc-a: veritabanında olmayan kolon sorgulanıyor, 1 istekte",
+  "msg": {
+   "k": "h.dbMissing",
+   "a": {
+    "code": "ORA-00904",
+    "kindK": "dbk.column",
+    "n": "1",
+    "sp": "svc-a: ",
+    "win": "30"
+   }
+  }
+ },
+ {
+  "field": "headline",
+  "tr": "svc-a: veritabanında olmayan nesne sorgulanıyor",
+  "msg": {
+   "k": "h.dbMissingShort",
+   "a": {
+    "sp": "svc-a: "
+   }
+  }
+ },
+ {
+  "field": "headline",
   "tr": "svc-a: uygulamanın belleği bitti",
   "msg": {
    "k": "h.appOomShort",

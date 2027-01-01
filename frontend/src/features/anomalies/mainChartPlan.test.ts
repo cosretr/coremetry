@@ -25,6 +25,7 @@ describe('mainChartPlans', () => {
     ['dış metrik serisi', p('anomaly:ext:grafana:q1', 'ext:grafana/node-1', 'ext'), 'other', null, ['extSeries']],
     ['dış kaynak erişilemiyor: ölçü yok', p('anomaly:ext-down:grafana', 'ext:grafana', 'ext'), 'other', null, []],
     ['serbest VM metriği: tahmin yok', p('rule-3', 'orders-api', 'vm:jvm_heap'), 'other', red, []],
+    ['olmayan tablo: istekler ve hatalar', p('exception:db-object-missing', 'orders-api', 'exception.db_object_missing'), 'exception', red, ['red:errors']],
     ['izleyici', p('monitor:42', 'Login akışı', ''), 'other', null, []],
   ];
   it.each(cases)('%s', (_n, prob, family, scope, want) => {

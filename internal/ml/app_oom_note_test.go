@@ -33,11 +33,21 @@ func TestAddAppOOMNotes(t *testing.T) {
 		{"bitti", nil, false, noted, "P2"},
 	} {
 		in := []svcProblemIn{{Service: "orders", Metric: chstore.MLOOMMetric, Desc: owner.Description}, {Service: "x", Metric: "p50_ms", Desc: "d"}}
+		in[0].RTAlt = map[string]svcRTAlt{"p90_ms": {Desc: "a"}}
 		addAppOOMNotes(in, c.evs, c.unread, []chstore.Problem{c.open}, now)
 		p := owner
 		p.Description = in[0].Desc
 		if got, why, _ := chstore.PreviewProblemPriorityMsg(p, 0, chstore.DefaultProblemPriority()); got != c.want {
 			t.Errorf("%s: %s (%s) %q", c.name, got, why, p.Description)
+		}
+		// Satırın ölçüsü hata oranına dönse de öncelik kalır.
+		q := p
+		q.Metric, q.Value, q.Threshold = "error_rate", 6, 5
+		if got, _, _ := chstore.PreviewProblemPriorityMsg(q, 0, chstore.DefaultProblemPriority()); c.want == "P1" && got != "P1" {
+			t.Errorf("%s: ölçü değişince %s", c.name, got)
+		}
+		if (in[0].RTAlt["p90_ms"].Desc != "a") != (c.want == "P1") {
+			t.Errorf("%s: yedek ölçünün açıklaması %q", c.name, in[0].RTAlt["p90_ms"].Desc)
 		}
 		if in[1].Desc != "d" || chstore.StripRequestSplit(p.Description) != owner.Description {
 			t.Errorf("%s: manşet bozuldu: %q", c.name, chstore.StripRequestSplit(p.Description))

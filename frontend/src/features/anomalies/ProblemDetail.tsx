@@ -72,7 +72,7 @@ import { Sect, SectLook, SignalLink, DeployBox, DetailMeta, type DetailMetaItem 
 import { exceptionOpenForLine, problemWhenLine } from './detailSummary';
 import { ProblemMeasureSection } from './ProblemMeasureSection'; // v0.10.2510
 import { ProblemMainMeasure } from './ProblemMainMeasure';
-import { APP_OOM_RULE, withDeploy, type ChartFacts, type MainChartPlan } from './mainChartPlan';
+import { APP_OOM_RULE, DB_MISSING_RULE, withDeploy, type ChartFacts, type MainChartPlan } from './mainChartPlan';
 import { problemPlainInput, topCause, topEffect, topTodo, topWhen } from './problemTopText';
 import { plainProblem } from '@/lib/problemPlain';
 import { CardLink, FactList, ProblemFolds, ProblemTopCard, ReadFailed } from '@/components/coremetry/problems/ProblemTopCard';
@@ -1233,6 +1233,7 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
     : dbHealthLinks ? [{ to: dbHealthLinks.databaseHref, label: 'pp.d.page.db' }]
       : diskHost(problem) ? [{ to: `/entity?id=${encodeURIComponent(`host:${diskHost(problem)}`)}`, label: 'pp.d.page.host' }]
         : lag ? [{ to: lag.messagingHref, label: 'pp.d.page.queue' }, { to: serviceHref(problem.service, { range: probWindow }), label: 'pp.d.page.service' }]
+          : problem.ruleId === DB_MISSING_RULE ? [{ to: `/problems?service=${encodeURIComponent(problem.service)}&q=${encodeURIComponent(String(std?.headlineMsg?.a?.code ?? 'SQL'))}&minOcc=0`, label: 'pp.d.page.errors' }, { to: serviceHref(problem.service, { range: probWindow }), label: 'pp.d.page.service' }]
           : problem.ruleId === APP_OOM_RULE ? [{ to: `/problems?service=${encodeURIComponent(problem.service)}&q=OutOfMemory&minOcc=0`, label: 'pp.d.page.oomErrors' }, { to: serviceHref(problem.service, { range: probWindow }), label: 'pp.d.page.service' }]
           : subject === 'service' && problem.service && !(problem.ruleId ?? '').startsWith('monitor:') ? [{ to: serviceHref(problem.service, { range: probWindow }), label: 'pp.d.page.service' }]
             : isExternal && extPage ? [{ to: extPage, label: 'pp.d.page.ext' }] : [];

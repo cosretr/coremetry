@@ -27,6 +27,9 @@ export type MainChartPlan =
 /** Uygulamanın bellek hatası (Go chstore.RuleAppOOM). */
 export const APP_OOM_RULE = 'exception:out-of-memory';
 
+/** Veritabanında olmayan nesne (Go chstore.RuleDBMissing). */
+export const DB_MISSING_RULE = 'exception:db-object-missing';
+
 /** SAF: hatanın görüldüğü pod'lar ya da sunucular (başlık anahtarından; kesilen ad yazılmaz). */
 export function appOomPlaces(std: ProblemStandard | null | undefined): string[] {
   const names = std?.headlineMsg?.a?.names;
@@ -75,7 +78,7 @@ export function mainChartPlans(p: PlanProblem, plain: Pick<PlainProblem, 'family
   }
   if (/^kafka_producer/.test(metric)) return [{ kind: 'kafka', service: svc, panel: 'errors' }];
   if (fam === 'lag') return [...own, { kind: 'kafka', service: svc, panel: 'lag' }];
-  if (red && errors) return [{ kind: 'red', signal: 'errors' }, ...own];
+  if (red && (errors || id === DB_MISSING_RULE)) return [{ kind: 'red', signal: 'errors' }, ...own];
   if (red && fam === 'slow') return [...own, { kind: 'red', signal: 'latency' }];
   if (red && fam === 'traffic') return [...own, { kind: 'red', signal: 'rate' }];
   if (own.length) return own;

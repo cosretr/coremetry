@@ -41,9 +41,42 @@ func appOOMRow(f chstore.AppOOMFacts) chstore.Problem {
 	return p
 }
 
+// dbMissingRow — veritabanında olmayan nesne (chstore/db_missing.go): aynı
+// açma / tazeleme / kapatma yolu, OOMKilled birleşmesi yok.
+func dbMissingRow(f chstore.AppOOMFacts) chstore.Problem {
+	p := appOOMRow(f)
+	p.ID, p.RuleID, p.RuleName, p.Metric = "db-missing:"+f.Service, chstore.RuleDBMissing, chstore.DBMissingRuleName, chstore.DBMissingMetric
+	p.Description, p.Severity, p.Pod = chstore.DBMissingSentence(f), "warning", ""
+	if chstore.DBMissingSevere(f) {
+		p.Severity = "critical"
+	}
+	return p
+}
+
+// appOOMOwners — SAF: servis → bellek hatasının ekleneceği açık Problem. Üyelik
+// ölçüden önce gelir: OOMKilled satırının ölçüsü sonradan hata oranına
+// dönebilir, aynı satırdır. evs: app_oom ve pod_oom olayları.
+func appOOMOwners(snap *chstore.OpenProblems, evs []chstore.MLEvent, nowNs int64) map[string]*chstore.Problem {
+	owners := map[string]*chstore.Problem{}
+	for _, p := range snap.All() {
+		if p.Metric == chstore.MLOOMMetric {
+			owners[p.Service] = p
+		}
+	}
+	for _, ev := range evs {
+		if owners[ev.Service] != nil || ev.Detector != chstore.MLDetMemberAppOOM && !chstore.MLEventOpen(ev, nowNs) {
+			continue
+		}
+		if p := snap.ByID(chstore.MLEventProblemID(ev)); p != nil && p.Service == ev.Service && chstore.IsMLSvcProblem(p.RuleID) {
+			owners[ev.Service] = p
+		}
+	}
+	return owners
+}
+
 // planAppOOM — SAF. open: servis → bu kuralın açık satırı; killed: servis → açık
 // OOMKilled Problem'i; joined: servis → ona daha önce eklenmiş olay.
-func planAppOOM(hits map[string][]chstore.AppOOMHit, open, killed map[string]*chstore.Problem, joined map[string]chstore.MLEvent, now time.Time) appOOMPlan {
+func planAppOOM(mk func(chstore.AppOOMFacts) chstore.Problem, hits map[string][]chstore.ExcGroup, open, killed map[string]*chstore.Problem, joined map[string]chstore.MLEvent, now time.Time) appOOMPlan {
 	var out appOOMPlan
 	nowNs := now.UnixNano()
 	for svc, hs := range hits {
@@ -57,10 +90,10 @@ func planAppOOM(hits map[string][]chstore.AppOOMHit, open, killed map[string]*ch
 		if !ok {
 			continue
 		}
-		row := appOOMRow(f)
+		row := mk(f)
 		if own != nil {
 			row = *own
-			fresh := appOOMRow(f)
+			fresh := mk(f)
 			row.Value, row.Description, row.Pod = fresh.Value, fresh.Description, fresh.Pod
 			if fresh.Severity == "critical" {
 				row.Severity = "critical"
@@ -68,7 +101,7 @@ func planAppOOM(hits map[string][]chstore.AppOOMHit, open, killed map[string]*ch
 		}
 		if owner != nil {
 			start := row.StartedAt
-			if ev, ok := joined[svc]; ok && own == nil && ev.StartedAt < start {
+			if ev, ok := joined[svc]; ok && own == nil && ev.Stage != chstore.MLStageClosed && ev.StartedAt < start {
 				start = ev.StartedAt
 			}
 			out.Events = append(out.Events, chstore.NewMemberEvent(chstore.MLDetMemberAppOOM, row, *owner, start, nowNs, false))
@@ -88,6 +121,16 @@ func planAppOOM(hits map[string][]chstore.AppOOMHit, open, killed map[string]*ch
 			out.Refresh = append(out.Refresh, row)
 		}
 	}
+	// Eklenen hata bitti: olayı kapat ki sahibi fazladan açık tutmasın.
+	for svc, ev := range joined {
+		if killed[svc] == nil || ev.Stage == chstore.MLStageClosed {
+			continue
+		}
+		if _, ok := chstore.SummarizeAppOOM(svc, hits[svc], 0); !ok {
+			ev.Stage = chstore.MLStageClosed
+			out.Events = append(out.Events, ev)
+		}
+	}
 	for svc, own := range open {
 		if _, ok := chstore.SummarizeAppOOM(svc, hits[svc], 0); ok {
 			continue
@@ -105,15 +148,12 @@ func (e *Evaluator) evaluateAppOOM(ctx context.Context, snap *chstore.OpenProble
 		return // açık satırlar okunamadı: var olanın üstüne yazılmaz
 	}
 	now := time.Now()
-	open, killed := map[string]*chstore.Problem{}, map[string]*chstore.Problem{}
+	open := map[string]*chstore.Problem{}
 	var services []string
 	for _, p := range snap.All() {
-		switch {
-		case p.RuleID == chstore.RuleAppOOM:
+		if p.RuleID == chstore.RuleAppOOM {
 			open[p.Service] = p
 			services = append(services, p.Service)
-		case p.Metric == chstore.MLOOMMetric:
-			killed[p.Service] = p
 		}
 	}
 	hits, err := e.store.FindAppOOM(ctx, now, services)
@@ -122,22 +162,52 @@ func (e *Evaluator) evaluateAppOOM(ctx context.Context, snap *chstore.OpenProble
 		e.markUnreadRule(chstore.RuleAppOOM, chstore.HoldUnread)
 		return
 	}
-	if len(hits) == 0 && len(open) == 0 {
-		return
-	}
-	evs, err := e.store.ListMLEvents(ctx, chstore.MLEventsFilter{Detector: chstore.MLDetMemberAppOOM, Since: now.Add(-chstore.AppOOMWindow - 10*time.Minute), Limit: 2000, Members: true})
-	if err != nil {
-		log.Printf("[evaluator] bellek hatası olayları okunamadı: %v", err)
-		e.markUnreadRule(chstore.RuleAppOOM, chstore.HoldUnread)
-		return
+	var evs []chstore.MLEvent
+	for _, det := range []string{chstore.MLDetMemberAppOOM, chstore.MLDetPodOOM} {
+		if det == chstore.MLDetPodOOM && len(hits) == 0 {
+			break // yeni hata yok: sahip aranmaz
+		}
+		l, err := e.store.ListMLEvents(ctx, chstore.MLEventsFilter{Detector: det, Since: now.Add(-chstore.AppOOMWindow - 10*time.Minute), Limit: 2000, Members: true})
+		if err != nil {
+			log.Printf("[evaluator] bellek hatası olayları okunamadı (%s): %v", det, err)
+			e.markUnreadRule(chstore.RuleAppOOM, chstore.HoldUnread)
+			return
+		}
+		evs = append(evs, l...)
 	}
 	joined := map[string]chstore.MLEvent{}
 	for _, ev := range evs {
+		if ev.Detector != chstore.MLDetMemberAppOOM {
+			continue
+		}
 		if cur, ok := joined[ev.Service]; !ok || ev.LastSeen > cur.LastSeen {
 			joined[ev.Service] = ev
 		}
 	}
-	e.applyAppOOM(ctx, planAppOOM(hits, open, killed, joined, now))
+	e.applyAppOOM(ctx, planAppOOM(appOOMRow, hits, open, appOOMOwners(snap, evs, now.UnixNano()), joined, now))
+}
+
+// evaluateDBMissing — tik geçişi: veritabanında olmayan tablo / kolon.
+func (e *Evaluator) evaluateDBMissing(ctx context.Context, snap *chstore.OpenProblems) {
+	if snap == nil {
+		return
+	}
+	now := time.Now()
+	open := map[string]*chstore.Problem{}
+	var services []string
+	for _, p := range snap.All() {
+		if p.RuleID == chstore.RuleDBMissing {
+			open[p.Service] = p
+			services = append(services, p.Service)
+		}
+	}
+	hits, err := e.store.FindDBMissing(ctx, now, services)
+	if err != nil {
+		log.Printf("[evaluator] olmayan tablo hataları okunamadı: %v", err)
+		e.markUnreadRule(chstore.RuleDBMissing, chstore.HoldUnread)
+		return
+	}
+	e.applyAppOOM(ctx, planAppOOM(dbMissingRow, hits, open, nil, nil, now))
 }
 
 func (e *Evaluator) applyAppOOM(ctx context.Context, plan appOOMPlan) {
@@ -159,7 +229,7 @@ func (e *Evaluator) applyAppOOM(ctx context.Context, plan appOOMPlan) {
 	for _, p := range plan.Open {
 		if write(p) {
 			e.countOpened()
-			log.Printf("[evaluator] PROBLEM OPENED (%s): %s", chstore.AppOOMMetric, p.Description)
+			log.Printf("[evaluator] PROBLEM OPENED (%s): %s", p.Metric, p.Description)
 			if e.notifier != nil {
 				go e.notifier.SendProblemAlert(context.Background(), p)
 			}
@@ -176,7 +246,7 @@ func (e *Evaluator) applyAppOOM(ctx context.Context, plan appOOMPlan) {
 	for _, p := range plan.Resolve {
 		if !failed[p.Service] && write(p) {
 			e.countResolved()
-			log.Printf("[evaluator] PROBLEM RESOLVED (%s): %s", chstore.AppOOMMetric, p.ID)
+			log.Printf("[evaluator] PROBLEM RESOLVED (%s): %s", p.Metric, p.ID)
 		}
 	}
 }

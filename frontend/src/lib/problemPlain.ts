@@ -163,6 +163,8 @@ function engineBody(p: PlainInput, say: Say, lang: Lang): Body {
   if (m) return { title: say('nodeNotReady', { s: m[1] }) + affects, normal: '', family: 'other' };
   m = /^(.+) erişilemiyor$/.exec(core);
   if (m) return { title: say('unreachable', { s: m[1] }) + affects, normal: '', family: 'other', unknownCause: true };
+  m = /^(.+) veritabanında olmayan bir nesneyi sorguluyor$/.exec(core);
+  if (m) return { title: say('dbMissing.any', { s: m[1] }) + affects, normal: '', family: 'exception' };
   m = /^(.+) uygulamasının belleği bitti$/.exec(core);
   if (m) return { title: say('appOom', { s: m[1] }) + affects, normal: '', family: 'exception' };
   m = SHARED.exec(core);
@@ -285,6 +287,10 @@ function headlineBody(p: PlainInput, say: Say, lang: Lang): Body | null {
     case 'h.storm': return { title: say('storm', { n: n(a.cNum) ?? 0 }), normal: '', family: 'exception' };
     case 'h.shared': return { title: say('shared', { s: sub, n: n(a.cNum) ?? 0 }), normal: '', family: 'exception' };
     case 'h.fatal': return { title: say('fatal', { s: sub }), normal: '', family: 'exception' };
+    case 'h.dbMissing': case 'h.dbMissingObj':
+      return { title: say(str(a.kindK).replace('dbk.', 'dbMissing.'), { s: svc }), family: 'exception',
+        normal: say(k === 'h.dbMissingObj' ? 'dbMissingSub' : 'dbMissingSubAny', { o: str(a.obj), c: str(a.code), win: str(a.win), n: str(a.n) }) };
+    case 'h.dbMissingShort': return { title: say('dbMissing.any', { s: svc }), normal: '', family: 'exception' };
     case 'h.appOom': case 'h.appOomPods': case 'h.appOomHosts': {
       const key = k === 'h.appOom' ? 'appOomSub' : k === 'h.appOomPods' ? 'appOomPods' : 'appOomHosts';
       return { title: say('appOom', { s: svc }), family: 'exception',

@@ -126,6 +126,11 @@ func stdGoldenMatrix() []stdGoldenRow {
 		f.Service = "svc-a"
 		ap("app-oom-"+f.Kind, p(RuleAppOOM, AppOOMRuleName, AppOOMMetric, float64(f.Requests), AppOOMRepeat, AppOOMSentence(f)), StdFacts{Now: now})
 	}
+	for _, f := range []AppOOMFacts{{Kind: "table ORA-00942", Object: "SHOP.ORDERS", Requests: 5, EntryRequests: 4}, {Kind: "column ORA-00904", Requests: 1}} {
+		f.Service = "svc-a"
+		ap("db-missing-"+f.Kind, p(RuleDBMissing, DBMissingRuleName, DBMissingMetric, float64(f.Requests), AppOOMRepeat, DBMissingSentence(f)), StdFacts{Now: now})
+	}
+	ap("db-missing-short", p(RuleDBMissing, DBMissingRuleName, DBMissingMetric, 1, AppOOMRepeat, "x"), StdFacts{Now: now})
 	ap("app-oom-short", p(RuleAppOOM, AppOOMRuleName, AppOOMMetric, 1, AppOOMRepeat, "x"), StdFacts{Now: now})
 	ap("fatal", p("exception:fatal-infrastructure:x", "fatal", "", 12, 0, ""), StdFacts{Now: now})
 	exg := p(ExceptionGroupRulePrefix+"fp-1", "Exception · ErrorType-1", "", 0, 0, "ErrorType-1 — 42 occurrence · x")

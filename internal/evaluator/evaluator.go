@@ -708,7 +708,8 @@ func (e *Evaluator) evaluateAll(ctx context.Context) (int, error) {
 	// geçmez" sınıfı: tek oluşum bile anında P1. Aynı openSnap, ek okuma
 	// yok.
 	e.evaluateFatalExceptions(ctx, openSnap)
-	e.evaluateAppOOM(ctx, openSnap) // uygulamanın bellek hatası (OutOfMemoryError)
+	e.evaluateDBMissing(ctx, openSnap) // veritabanında olmayan tablo / kolon (ORA-00942 …)
+	e.evaluateAppOOM(ctx, openSnap)    // uygulamanın bellek hatası (OutOfMemoryError)
 
 	// v0.9.1279 — SELF-HEALTH ailesi (Dynatrace-parite #8). "İzleme
 	// sistemi kendisi öldü ve kimse bilmedi" sınıfı: ingest durması,

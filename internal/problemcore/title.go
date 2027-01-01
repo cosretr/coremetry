@@ -22,6 +22,8 @@ func measureName(m string) string {
 		return "bekleyen kayıt"
 	case MLagCut:
 		return "kuyruk okuması"
+	case MDBMissing:
+		return "olmayan veritabanı nesnesi"
 	case MOOM, MAppOOM:
 		return "bellek yetersizliği"
 	case MNodeCPU:
@@ -173,6 +175,8 @@ func sentence(e *Event) string {
 		return who + " çağırdığı bir adresi bulamıyor"
 	case e.Measure == MHostService:
 		return shortName(e.Entity) + " sunucusunda bir servis durdu"
+	case e.Measure == MDBMissing:
+		return who + " veritabanında olmayan bir nesneyi sorguluyor"
 	case e.Measure == MAppOOM:
 		return who + " uygulamasının belleği bitti"
 	case e.Measure == MOOM && e.Class == ClsError:

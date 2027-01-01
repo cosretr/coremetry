@@ -62,8 +62,8 @@ func TestCHSmokeAppOOM(t *testing.T) {
 		t.Errorf("yok sayılan %d, açık Problem'in servisi %d", len(got[muted]), len(got[quiet]))
 	}
 	// k8s kolonu olmayan kurulum.
-	old, err := st.appOOMHits(ctx, []string{java, net}, now.Add(-AppOOMWindow), now, nil, false)
-	if err != nil || len(old[java]) != 3 || old[java][0].Pod != "win-01" {
+	old, err := st.excHits(ctx, appOOMSpec, []string{java, net}, now.Add(-AppOOMWindow), now, nil, false)
+	if err != nil || len(old[java]) != 2 || old[java][0].Pod != "win-01" {
 		t.Errorf("kolonsuz kurulum: %v %+v", err, old[java])
 	}
 }

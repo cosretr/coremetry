@@ -81,8 +81,11 @@ func basePriority(evs []*Event) (prio, reason string) {
 		if e.Measure == MAppOOM && e.Sure && opens(e) {
 			return "P1", "uygulamanın belleği birden çok kez bitti"
 		}
+		if e.Measure == MDBMissing && e.Sure && opens(e) {
+			return "P1", "istekler olmayan bir veritabanı nesnesi yüzünden hata alıyor"
+		}
 		dep := isDep(e)
-		if e.Class == ClsError && e.Measure != MAppOOM && !dep && e.Kind != "db" && e.Kind != "ext" {
+		if e.Class == ClsError && e.Measure != MAppOOM && e.Measure != MDBMissing && !dep && e.Kind != "db" && e.Kind != "ext" {
 			switch {
 			case !SevereErrors(e.Failed, e.Observed) && !e.Sure:
 			case e.Failed >= p1Failed:

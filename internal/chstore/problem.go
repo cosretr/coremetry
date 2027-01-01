@@ -501,10 +501,16 @@ func computePriorityMsg(p Problem, nowNs int64, cfg ProblemPriorityConfig) (stri
 		return "P3", LagDailyPatternText(d), stdM("prio.lagPattern", "d", strconv.Itoa(d))
 	}
 	// v0.10.2476 — OOMKilled Problem'i: kendi kuralı (oran merdiveni değil).
+	if prio, why, m, ok := appOOMNotePriority(p); ok {
+		return prio, why, m
+	}
 	if prio, why, m, ok := oomProblemPriority(p, nowNs, cfg); ok {
 		return prio, why, m
 	}
 	if prio, why, m, ok := appOOMProblemPriority(p); ok {
+		return prio, why, m
+	}
+	if prio, why, m, ok := dbMissingProblemPriority(p); ok {
 		return prio, why, m
 	}
 	// v0.10.2515 — bellek sızıntısı Problem'i: kendi kuralı (P3 / P2, asla P1).

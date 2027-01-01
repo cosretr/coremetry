@@ -340,6 +340,8 @@ func classifyProblem(p Problem) stdKindInfo {
 		k.relation = true
 	case strings.HasPrefix(id, "exception:fatal-infrastructure"):
 		k.family, k.kind, k.dwell, k.source = StdFamilyException, "exception_fatal", "na", StdSourceException
+	case id == RuleDBMissing:
+		k.family, k.kind, k.dwell, k.source = StdFamilyException, "db_missing", "na", StdSourceException
 	case id == RuleAppOOM:
 		k.family, k.kind, k.dwell, k.source = StdFamilyException, "app_oom", "na", StdSourceException
 	case strings.HasPrefix(id, ExceptionGroupRulePrefix):
@@ -744,7 +746,7 @@ func problemImpact(p Problem, k stdKindInfo, f StdFacts, ratio float64) StdImpac
 			}
 		}
 		im.Known = true
-	case "app_oom":
+	case "app_oom", "db_missing":
 		im.Primary = StdMeasure{Text: trNum(p.Value) + " istek", Value: p.Value, Msg: stdM("imp.appOom", "n", trNum(p.Value))}
 		im.Known = true
 	case "exception_fatal":
@@ -957,6 +959,8 @@ func problemHeadline(p Problem, k stdKindInfo, im StdImpact) (string, *StdMsg) {
 		return sp + "paylaşılan bağımlılık hatası — " + trNum(p.Value) + " serviste aynı anda", stdM("h.shared", "sp", sp, "cNum", p.Value)
 	case "app_oom":
 		return appOOMHeadline(p)
+	case "db_missing":
+		return dbMissingHeadline(p)
 	case "exception_fatal":
 		return sp + "ölümcül altyapı hatası", stdM("h.fatal", "sp", sp)
 	case "exception_group", "exception_group.http", "exception_group.oracle":

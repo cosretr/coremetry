@@ -330,7 +330,7 @@ export function detailPrioReasonMsg(reason: string | undefined | null, std: Prob
 // (rule.user, monitor, incident), Oracle branding etiketi ve zaten İngilizce
 // yerleşik adlar (Anomaly · …, DB health · …) aynen; ML / grup terfi adı
 // serbest metin → orig.
-const TITLE_KINDS = new Set(['exception_storm', 'exception_shared', 'exception_fatal', 'app_oom', 'exception_group.http',
+const TITLE_KINDS = new Set(['exception_storm', 'exception_shared', 'exception_fatal', 'app_oom', 'db_missing', 'exception_group.http',
   'anomaly.ext_down', 'anomaly.ext_cap', 'anomaly_cluster.ext', 'svc_slowdown', 'svc_slowdown.collapse', 'host_service']);
 const SELF_TITLE: [string, string][] = [['self-ingest-stall', 'ingest'], ['self-spool-depth', 'spool'], ['self-disk-eta', 'disk'], ['self-channel-broken', 'channel'], ['self-redis-evict', 'redis'], ['self-problem-engine', 'engine']];
 
