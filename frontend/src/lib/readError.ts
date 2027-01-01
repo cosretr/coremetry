@@ -1,0 +1,43 @@
+// readError — okunamayan listenin düz cümlesi + altındaki ham hata. SAF.
+// Ana listeler (DataTableState / QueryError `error`) aynı dört cümleyi
+// söyler: zaman aşımı, yetki, bağlantı, genel. Ham metin silinmez, küçülür.
+import { apiErrorText } from './apiErrorText';
+import { t, type Lang } from './i18n';
+
+export type ReadErrorKind = 'timeout' | 'auth' | 'network' | 'other';
+
+const TIMEOUT = /tim(?:e|ed)[ -]?out|deadline exceeded|max_execution_time|code: 159|zaman aşımı|içinde yanıtlanmadı/i;
+/** Sunucu ulaşıldı ama arkasındaki depoya gidemedi: kullanıcının bağlantısı değil. */
+const BACKEND = /dial tcp|connection refused|no such host/i;
+/** fetch'in tarayıcıya göre değişen "hiç ulaşılamadı" metinleri. */
+const UNREACHED = /failed to fetch|networkerror|load failed|err_(?:network|internet|connection)/i;
+const PROXY_BODY = /^\s*$|<html|bad gateway|service unavailable|no healthy upstream|application is not available/i;
+
+const textOf = (err: unknown): string => (err instanceof Error ? err.message : typeof err === 'string' ? err : '');
+const statusOf = (text: string): number => Number(/^HTTP (\d{3})/.exec(text)?.[1] ?? 0);
+
+export function readErrorKind(err: unknown): ReadErrorKind {
+  const text = textOf(err);
+  const status = statusOf(text);
+  if (status === 401 || status === 403 || (err as Error | null)?.name === 'UnauthorizedError') return 'auth';
+  if (status === 408 || status === 504) return 'timeout';
+  if (BACKEND.test(text)) return 'other';
+  if (TIMEOUT.test(text)) return 'timeout';
+  // Aradaki vekil sunucunun kendi 502/503 sayfası: Coremetry'ye ulaşılamadı. Uygulamanın kendi cümlesi genel hatadır.
+  if ((status === 502 || status === 503) && PROXY_BODY.test(text.slice(9))) return 'network';
+  return status === 0 && UNREACHED.test(text) ? 'network' : 'other';
+}
+
+/** Kullanıcının okuyacağı cümle. `noRange`: sayfada kısaltılacak zaman aralığı yok. */
+export function readErrorMessage(err: unknown, lang: Lang, noRange = false): string {
+  const kind = readErrorKind(err);
+  return t(`readErr.${kind}${kind === 'timeout' && noRange ? '.noRange' : ''}`, lang);
+}
+
+/** Küçük yazılan ham hata: durum kodu + sunucunun metni (JSON ve HTML kabuğu olmadan). */
+export function readErrorRaw(err: unknown): string {
+  const text = textOf(err);
+  const status = statusOf(text);
+  const body = apiErrorText(text, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  return [status ? `HTTP ${status}` : '', body].filter(Boolean).join(': ').slice(0, 400);
+}

@@ -24,6 +24,7 @@ import { CoveragePanel } from '@/pages/clusters/CoveragePanel'; // kapsama harit
 import { MultiLineChart } from '@/components/MultiLineChart';
 import { Topbar } from '@/components/Topbar';
 import { Spinner, Empty } from '@/components/Spinner';
+import { QueryError } from '@/components/QueryError';
 import { Button } from '@/components/shadcn/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/shadcn/tabs';
 import { NativeSelect, NativeSelectOption } from '@/components/shadcn/native-select';
@@ -696,30 +697,32 @@ export default function ClustersPage() {
       {msg} {t('clusters.staleNote', lang)}
     </div>
   );
+  const readFailed = (rq: { error: unknown; refetch: () => unknown }) =>
+    ({ kind: 'error' as const, error: rq.error, onRetry: () => void rq.refetch() });
   const nodeState: DataTableStateInput<ClusterNodeRow> =
     nodeQs[0]?.isPending ? { kind: 'loading' }
-    : nodeErr ? { kind: 'error', message: NODE_ERR }
+    : nodeErr ? readFailed(nodeQs[0])
     : qLower && nodeAny ? { kind: 'no-match', ...clearQ }
     : { kind: 'empty', message: t('clusters.empty.node', lang) };
   const depState: DataTableStateInput<ClusterDeploymentRow> =
     depQ.isPending ? { kind: 'loading' }
-    : depQ.isError ? { kind: 'error', message: DEP_ERR }
+    : depQ.isError ? readFailed(depQ)
     : qLower && depAny ? { kind: 'no-match', ...clearQ }
     : { kind: 'empty', message: t('clusters.empty.dep', lang) };
   const nsState: DataTableStateInput<ClusterNamespaceRow> =
     nsQs[0]?.isPending ? { kind: 'loading' }
-    : nsErr ? { kind: 'error', message: t('clusters.err.ns', lang) }
+    : nsErr ? readFailed(nsQs[0])
     : qLower && nsAny ? { kind: 'no-match', ...clearQ }
     : nsFilter && nsAny ? { kind: 'no-match', onClearFilters: clearNs, returnFocusRef: qRef }
     : { kind: 'empty', message: t('clusters.empty.ns', lang) };
   const nsPodState: DataTableStateInput<ClusterPodRow> =
     podQs[0]?.isPending ? { kind: 'loading' }
-    : podErr ? { kind: 'error', message: POD_ERR }
+    : podErr ? readFailed(podQs[0])
     : depFilter ? { kind: 'no-match', message: tf('clusters.nomatch.depPods', lang, { dep: depFilter }), onClearFilters: clearDep }
     : { kind: 'empty', message: tf('clusters.empty.nsPods', lang, { ns: nsFilter }) };
   const podState: DataTableStateInput<ClusterPodRow> =
     podQs[0]?.isPending || podSearching ? { kind: 'loading' }
-    : podErr ? { kind: 'error', message: POD_ERR }
+    : podErr ? readFailed(podQs[0])
     : depFilter ? { kind: 'no-match', message: tf('clusters.nomatch.depPods', lang, { dep: depFilter }), onClearFilters: clearDep }
     : svcFilter ? {
       kind: 'no-match',
@@ -735,7 +738,8 @@ export default function ClustersPage() {
       <Topbar title={t('nav.clusters', lang)} range={range} onRangeChange={setRange} />
       <PageShell>
         {sourcesQ.isPending && <Spinner />}
-        {!sourcesQ.isPending && sources.length === 0 && (
+        {sourcesQ.isError && !sourcesQ.data && <QueryError error={sourcesQ.error} noRange onRetry={() => void sourcesQ.refetch()} />}
+        {sourcesQ.data && sources.length === 0 && (
           <Empty icon="◇" title={t('clustersP.none', lang)}>
             {t('clustersP.noneA', lang)}{' '}
             <Link to="/settings/clusters">{t('clustersP.settingsLink', lang)}</Link>
@@ -761,7 +765,11 @@ export default function ClustersPage() {
             <CoveragePanel ownSearch />
           </>
         )}
-        {!isDetail && sources.length > 0 && section !== 'coverage' && (
+        {/* Filo okuması bütünüyle düştüyse kartlar "yanıt vermiyor" demez: okunamayan biziz. */}
+        {fleetQ.isError && !fleetQ.data && section !== 'coverage' && (
+          <QueryError error={fleetQ.error} noRange onRetry={() => void fleetQ.refetch()} />
+        )}
+        {!isDetail && sources.length > 0 && section !== 'coverage' && !(fleetQ.isError && !fleetQ.data) && (
           <NamespaceSearch>
             <div className="cl-fleet row row-between gap-3">
               <span role="status">

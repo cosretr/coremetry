@@ -56,7 +56,7 @@ export default function ServicesPage() {
     : data === null ? {
         kind: 'error',
         onRetry: p.retry,
-        message: tf('ui.g.theServiceListCouldNot', lang, { e: p.loadErr ? `: ${p.loadErr}` : '' }),
+        error: p.loadErr,
       }
     : data.length > 0 || serverFiltered ? {
         kind: 'no-match',

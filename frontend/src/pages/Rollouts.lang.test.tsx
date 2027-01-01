@@ -155,10 +155,10 @@ describe('Rollouts / çekmece / GitOps — İngilizce arayüz (v0.10.2304)', () 
     const bad = r.text.split('\n').filter(l => !SHARED.includes(l) && (TR_CHARS.test(l) || TR_WORDS.test(l)));
     expect(bad).toEqual([]);
     for (const en of ['Live', 'Summary', 'Change', 'Image (old → new)', 'Status', 'Note', 'Generation',
-      'Could not load the rollout list: HTTP 502', 'The reconciler saw no new revision', 'The KSM detector saw no generation increase',
+      'The list could not be read.', 'The reconciler saw no new revision', 'The KSM detector saw no generation increase',
       'Deploys is off', 'Enable', 'The list was truncated on the server', 'Hidden platform namespaces: ',
       'overrides this hiding', 'detector last run', 'Workloads with the most rollbacks', 'rate 25.0%', 'Avg. duration',
-      'Could not load statistics', 'Transition', 'Timeline', 'Service health — before/after deploy (1)', 'previous: ', 'new: ',
+      'Transition', 'Timeline', 'Service health — before/after deploy (1)', 'previous: ', 'new: ',
       'Started (new ReplicaSet)', 'Completed (old version taken out)', 'Argo returned to a previously synced revision',
       'confidence 80%', 'manual sync · op', 'history 4 syncs', ' · reason ProgressDeadlineExceeded', 'Error% b/a', '1.0%',
       "Could not resolve this revision's service", 'Argo CD applications', '1 application', 'query failed',
@@ -188,10 +188,10 @@ describe('Rollouts / çekmece / GitOps — Türkçe arayüzde metin aynen (v0.10
     h.lang = 'tr';
     const r = await all();
     for (const tr of ['Canlı', 'Toplu', 'Değişiklik', 'İmaj (eski → yeni)', 'Durum', 'Not', 'Nesil',
-      'Rollout listesi yüklenemedi: HTTP 502', 'Reconciler aktif kümeye giren yeni revizyon görmedi', 'KSM dedektörü bu pencerede nesil artışı görmedi',
+      'Liste okunamadı.', 'Reconciler aktif kümeye giren yeni revizyon görmedi', 'KSM dedektörü bu pencerede nesil artışı görmedi',
       'Deploy’lar kapalı', 'Etkinleştir', 'Liste sunucuda kesildi (limit 200) — pencereyi daralt.', "Gizlenen platform namespace'leri: ",
       ' — açık namespace süzgeci «ns-sys-1» bu gizlemeyi geçersiz kılıyor', 'dedektör son koşu', "En çok rollback alan workload'lar", 'oran %25.0', 'Ort. süre',
-      'İstatistik yüklenemedi', 'Geçiş', 'Zaman çizelgesi', 'Servis sağlığı — deploy öncesi/sonrası (1)', 'önceki: ', 'yeni: ',
+      'Geçiş', 'Zaman çizelgesi', 'Servis sağlığı — deploy öncesi/sonrası (1)', 'önceki: ', 'yeni: ',
       'Başladı (yeni ReplicaSet)', 'Completed (eski sürüm devreden çıktı)', 'güven %80', 'elle sync · op', 'geçmiş 4 senkron', ' · neden ProgressDeadlineExceeded',
       'Hata% ö/s', '%1,0', 'Bu revizyonun servisi çözülemedi — MV bu revizyon için servis kaydı taşımıyor', 'Argo CD uygulamaları', '1 uygulama',
       "aynı namespace'te eşleşmeyen 2", 'sorgu başarısız', 'sonuç 50 uygulamada kesildi', 'Remote Cluster kaydına eşlenemeyen span cluster değerleri atlandı: dc-x',

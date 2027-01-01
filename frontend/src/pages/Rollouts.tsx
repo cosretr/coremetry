@@ -40,6 +40,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Topbar } from '@/components/Topbar';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { Spinner, Empty } from '@/components/Spinner';
+import { QueryError } from '@/components/QueryError';
 import { Badge, Button, Field, StatTile } from '@/components/ui';
 import {
   useDataTable, DataTableColgroup, DataTableHead, DataTableCell, DataTableState,
@@ -192,7 +193,7 @@ export default function RolloutsPage() {
   const showLiveRows = !listQ.isPending && !err && rows.length > 0;
   const liveState: Omit<DataTableStateProps<WorkloadRollout>, 'dt'> =
     listQ.isPending ? { kind: 'loading' }
-    : err ? { kind: 'error', message: tf('ro.listErr', lang, { e: err.message }) }
+    : err ? { kind: 'error', error: err, onRetry: () => void listQ.refetch() }
     : liveFiltered ? { kind: 'no-match', ...(layerNote ? { message: tf('ro.noMatchNote', lang, { note: layerNote }) } : {}) }
     : { kind: 'empty', message: tf('ro.emptyLive', lang, { why: layerNote ?? t(v2 ? 'ro.emptyLive.v2' : 'ro.emptyLive.v1', lang) }) };
   const enable = async () => {
@@ -338,7 +339,7 @@ export default function RolloutsPage() {
             </div>
           </>
         ) : (
-          statsQ.isPending ? <Spinner /> : err ? <Empty icon="!" title={t('ro.statsErr', lang)}>{err.message}</Empty> : !statsQ.data || statsQ.data.total === 0 ? (
+          statsQ.isPending ? <Spinner /> : err ? <QueryError error={err} onRetry={() => void statsQ.refetch()} /> : !statsQ.data || statsQ.data.total === 0 ? (
             <Empty icon="∅" title={t('ro.emptyWindow', lang)} />
           ) : (
             <StatsPanel st={statsQ.data} clusterName={clusterName} />

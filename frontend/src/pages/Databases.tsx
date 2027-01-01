@@ -8,6 +8,7 @@ import { HelpTip } from '@/components/coremetry/HelpTip';
 import { Input } from '@/components/shadcn/input';
 import type { Lang } from '@/lib/i18n';
 import { Topbar } from '@/components/Topbar';
+import { QueryError } from '@/components/QueryError';
 import { TableSkeleton } from '@/components/Skeleton';
 import { Button } from '@/components/ui/Button';
 import { DependenciesTable, type DepRow } from '@/components/DependenciesTable';
@@ -187,7 +188,7 @@ export default function DatabasesPage() {
   // için boş sanılmasın diye hata satırı.
   const stmtState: Omit<DataTableStateProps<SlowQueryRow>, 'dt'> =
     stmtsQ.isPending ? { kind: 'loading', skeletonRows: 5 }
-    : stmtsQ.isError ? { kind: 'error' }
+    : stmtsQ.isError ? { kind: 'error', error: stmtsQ.error, onRetry: () => void stmtsQ.refetch() }
     : (dbsys || dbname || dbcaller) ? { kind: 'no-match', message: tKey('dbList.stmt.empty', lang), onClearFilters: clearFilters }
     : { kind: 'empty', message: tKey('dbList.stmt.empty', lang) };
 
@@ -446,9 +447,9 @@ export default function DatabasesPage() {
         {spanNotice && <HonestyStrip>{spanNotice.text}</HonestyStrip>}
         {receiverNotice?.kind === 'declares-limit' && <HonestyStrip>{receiverNotice.text}</HonestyStrip>}
         {q.isPending && <TableSkeleton rows={8} cols={11} wideFirst />}
-        {q.isError && (
-          <div className="dep-prob-note">{tKey('dbList.loadFailed', lang)}</div>
-        )}
+        {q.isError && (ov
+          ? <div className="dep-prob-note">{tKey('dbList.loadFailed', lang)}</div>
+          : <QueryError error={q.error} onRetry={() => void q.refetch()} />)}
         {ov && (
           <>
             {/* v0.10.1027 — işaret kümesi eksik olabilir (tarama tavanı). */}

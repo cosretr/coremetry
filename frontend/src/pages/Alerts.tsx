@@ -335,13 +335,13 @@ export default function AlertsPage() {
   const newRuleCta = canEdit && (
     <Button variant="primary" onClick={() => setShowForm(true)}>{tn('alertsP.newRule')}</Button>
   );
-  const rulesErr = rulesQ.error instanceof Error ? rulesQ.error.message : '';
   const tableState: Omit<DataTableStateProps<AlertRuleRow>, 'dt'> =
     rules === undefined ? { kind: 'loading' }
     : rules === null ? {
         kind: 'error',
         onRetry: () => void rulesQ.refetch(),
-        message: tf('alertsP.loadError', lang, { err: rulesErr ? `: ${rulesErr}` : '' }),
+        error: rulesQ.error, noRange: true,
+        detail: <p className="read-err-raw">{t('alertsP.loadErrorNote', lang)}</p>,
       }
     : ruleKind !== 'all' && (rulesAll?.length ?? 0) > 0 ? {
         kind: 'no-match',

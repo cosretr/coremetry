@@ -123,7 +123,7 @@ describe('/logs durumları tablonun içinde (v0.10.967)', () => {
     await mountLogs('/logs');
     const r = stateRow();
     expect(r?.dataset.dtState).toBe('error');
-    expect(r?.textContent).toContain('Log sorgusu çalışmadı');
+    expect(r?.textContent).toContain('Liste okunamadı.');
     expect(r?.textContent).toContain('parse_exception: unbalanced quote at 1:5');
     expect(r?.textContent).toContain('level:error AND service.name:"checkout"');
     expect(buttonIn(r, 'Filtreleri temizle')).toBeDefined();

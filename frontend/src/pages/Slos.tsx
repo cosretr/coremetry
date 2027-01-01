@@ -81,7 +81,7 @@ export default function SLOsPage() {
   const rs = readState(items);
   const tableState: Omit<DataTableStateProps<SLORow>, 'dt'> =
     rs === 'loading' ? { kind: 'loading' }
-    : rs === 'error' ? { kind: 'error', onRetry: () => void slosQ.refetch() }
+    : rs === 'error' ? { kind: 'error', error: slosQ.error, noRange: true, onRetry: () => void slosQ.refetch() }
     : {
         kind: 'empty',
         message: t(isAdmin ? 'ui.g.noSLOsDefinedCreateOne' : 'ui.g.noSLOsDefinedAskAn', lang),

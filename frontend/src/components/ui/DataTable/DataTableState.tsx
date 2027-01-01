@@ -4,6 +4,7 @@ import { LinkButton } from '../LinkButton';
 import { QueryErrorInline } from '@/components/QueryError';
 import { Skeleton } from '@/components/Skeleton';
 import { t as tr, useLang } from '@/lib/i18n';
+import { readErrorMessage, readErrorRaw } from '@/lib/readError';
 // v0.10.939 (tablo standardı T12) — genişliği bilinmeyen kolonun colgroup'ta
 // aldığı px; iskelet orantısı colgroup'u taklit ettiği için AYNI sabit
 // (eskiden burada elle kopyası vardı — iki değer ayrışırsa iskelet kayar).
@@ -97,6 +98,14 @@ interface DataTableStateBase {
    * yok"; hata türünde sunucunun metni). loading'de durum etiketi olur.
    */
   message?: string;
+  /**
+   * error: isteğin hatası. Satır, hatanın türüne göre düz cümle söyler (zaman
+   * aşımı / yetki / bağlantı / genel, lib/readError) ve ham metni altına küçük
+   * yazar. `message` verilirse cümle odur, ham metin yine altta kalır.
+   */
+  error?: unknown;
+  /** error: sayfada kısaltılacak zaman aralığı yok (cümle aralıktan söz etmez). */
+  noRange?: boolean;
   /**
    * v0.10.967 (P-1) — empty / no-match / error: türün kendi içeriğinin
    * arkasına, aynı hücrede basılan sayfa içeriği: CTA düğmesi, `<Link>`,
@@ -278,7 +287,7 @@ function hasContent(node: ReactNode): boolean {
 }
 
 export function DataTableState<T>(props: DataTableStateProps<T> | DataTableStateStaticProps) {
-  const { kind, message, detail, detailKey, onClearFilters, onRetry, skeletonRows = 8, returnFocusRef } = props;
+  const { kind, message, error, noRange, detail, detailKey, onClearFilters, onRetry, skeletonRows = 8, returnFocusRef } = props;
   // v0.10.2258 — varsayılan metinler arayüz dilinde (TR katalog = DATA_TABLE_STATE_TEXT).
   const lang = useLang();
   const t = (k: string) => tr(k, lang);
@@ -335,13 +344,18 @@ export function DataTableState<T>(props: DataTableStateProps<T> | DataTableState
   // (başlıktaki gerekçe). Anahtara girerse detail'in gelip gitmesi hâlâ
   // çizilen Retry / "Filtreleri temizle"yi yeniden bağlar ve odağı kaçırır.
   const withDetail = hasContent(detail);
+  const raw = kind === 'error' ? readErrorRaw(error) : '';
   return (
     <tr data-dt-state={kind}>
       <td colSpan={span} className="dt-state">
         <StateBody key={`${kind}:${hasAction ? 'action' : 'none'}`}
           onFocusOrphaned={onFocusOrphaned}>
           {kind === 'error' && (
-            <QueryErrorInline text={message ?? t('dataTable.state.error')} onRetry={onRetry} />
+            <>
+              <QueryErrorInline onRetry={onRetry}
+                text={message ?? (error ? readErrorMessage(error, lang, noRange) : t('dataTable.state.error'))} />
+              {raw && <p className="read-err-raw mono">{raw}</p>}
+            </>
           )}
           {kind === 'empty' && <span>{message ?? t('dataTable.state.empty')}</span>}
           {kind === 'no-match' && (

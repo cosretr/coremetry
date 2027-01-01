@@ -1397,7 +1397,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
   // kalır. Koşullar ve sıra eskisiyle aynı: `data`/`agg` undefined yalnız
   // İLK yüklemede (yenilemede satırlar solgun kalır), hata anında ikisi de
   // null'a iner (bayat satır hatanın üstünde kalmaz). Eski kutuların
-  // CTA'ları `detail` yuvasında: sunucu metni, "↻ Retry" (aynı nonce),
+  // CTA'ları `detail` yuvasında: "↻ Retry" (aynı nonce),
   // TracesEmptyDetail teşhisleri (Aggregate düğmesi, system stats ve teşhis
   // linkleri), anahtar önerisi düğmesi. Boş liste "eşleşme yok" DEĞİL:
   // süzgeçsiz evrenin dolu olduğunu bilmiyoruz; ayrımı teşhis satırı yapar.
@@ -1406,9 +1406,8 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
     data === undefined ? { kind: 'loading', skeletonRows: 10 }
     : data === null || listErr ? {
       kind: 'error',
-      message: tl('trc.list.err', lang),
+      error: listErr,
       onRetry: retry,
-      detail: serverErrorText(listErr),
     }
     : {
       kind: 'empty',
@@ -1437,7 +1436,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
       // v0.10.1505 — başlık hatanın sınıfını söyler (zaman aşımı / bellek / geçersiz / genel).
       message: aggErrorHeadline(aggErr, lang),
       onRetry: retry,
-      detail: serverErrorText(aggErr),
+      error: aggErr,
     }
     : attrSuggestion ? {
       kind: 'empty',
@@ -2225,16 +2224,6 @@ export default function TracesPage() {
       <TracesPageInner key={key.key} onSelfWrite={onSelfWrite} />
     </Suspense>
   );
-}
-
-// v0.10.967 — liste hatasının sunucu metni (eski "Query failed" kutusunun
-// mono satırı, aynı biçim); durum satırının `detail` yuvasına iner. Metin
-// yoksa hiçbir şey (detail basılmaz). Toplu görünümün QueryError metni de
-// aynı satırla basılır — iki hata tek dil.
-function serverErrorText(msg: string | null) {
-  return msg
-    ? <p className="mono trl-errmsg">{msg}</p>
-    : null;
 }
 
 // TracesEmptyDetail — distinguishes "aged out of raw spans (MV still has it)"

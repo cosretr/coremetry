@@ -198,7 +198,7 @@ export function DiscoverTab({ from, to, cluster, caps, canEdit }: DiscoverTabPro
             getRowHref={r => `/metrics${openInExplorerSearch(sp, r)}`}
             sort={{ initial: stats ? { id: 'series', dir: 'desc' } : { id: 'name', dir: 'asc' } }}
             state={card.isLoading || names.isLoading ? { kind: 'loading' }
-              : names.isError && !stats ? { kind: 'error', onRetry: () => void names.refetch(), message: t('mx.x.listFail', lang) }
+              : names.isError && !stats ? { kind: 'error', onRetry: () => void names.refetch(), error: names.error }
                 : p.q || p.kind !== 'all' || p.match || p.service ? { kind: 'no-match', message: t('mx.x.noMatchRelax', lang) }
                   : { kind: 'empty', message: t('mx.x.noMetricApps', lang) }}
             renderCell={(r, c) => {

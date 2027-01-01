@@ -795,11 +795,6 @@ export default function EndpointsPage() {
     funnelMethod || funnelStatus ? clearFunnels : null,
   ].filter((f): f is () => void => f !== null);
   const funnelOnly = filterClears.length === 1 && !!(funnelMethod || funnelStatus);
-  // v0.10.1359 — metrik kipinde hata metni PromQL okumasından (VM yapılandırılmamışsa
-  // sunucunun 400 cümlesi: "metricsrc=vm — VictoriaMetrics yapılandırılmamış …").
-  const errDetail = metricMode
-    ? (metricErr?.message ? tf('ep.metricErr', lang, { e: metricErr.message }) : '')
-    : rowsQ.error instanceof Error && rowsQ.error.message ? rowsQ.error.message : '';
   const tableState: Omit<DataTableStateProps<EndpointRow>, 'dt' | 'leading'> =
     // v0.10.1359 — metrik kipi servis ister (filo geneli PromQL yok).
     metricMode && !service ? {
@@ -809,7 +804,8 @@ export default function EndpointsPage() {
     : rows === undefined ? { kind: 'loading' }
     : rows === null ? {
       kind: 'error',
-      message: errDetail ? `${t('ep.listErr', lang)}: ${errDetail}` : undefined,
+      error: metricMode ? metricErr : rowsQ.error,
+      onRetry: () => { if (metricMode) { metricRes.retry(); grpcRes.retry(); } else void rowsQ.refetch(); },
     }
     : filterClears.length > 0 ? {
       kind: 'no-match',

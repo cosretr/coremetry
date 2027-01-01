@@ -127,7 +127,7 @@ describe('/logs akışlı yükleme göstergesi (v0.10.1834)', () => {
     expect(summary().textContent).toBe('⊘ iptal edildi');
     expect(cancelBtn()).toBeNull();
     m.logsHang = false;
-    const retry = [...host!.querySelectorAll('button')].find(b => /Retry|Yeniden/i.test(b.textContent ?? '')) as HTMLButtonElement;
+    const retry = [...host!.querySelectorAll('button')].find(b => /Retry|Tekrar/i.test(b.textContent ?? '')) as HTMLButtonElement;
     expect(retry).toBeTruthy();
     const before = m.logsCalls;
     await act(async () => { retry.click(); });

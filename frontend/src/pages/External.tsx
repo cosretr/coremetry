@@ -182,7 +182,7 @@ export default function ExternalPage() {
   // İÇİNDE, başlık durur. Boş satır hangi özniteliklerin okunduğunu söyler.
   const state: DataTableStateInput<ExternalRow> =
     listQ.isPending ? { kind: 'loading', skeletonRows: 8 }
-    : listQ.isError ? { kind: 'error', message: t('outb.loadFailed', lang) }
+    : listQ.isError ? { kind: 'error', error: listQ.error, onRetry: () => void listQ.refetch() }
     : q ? { kind: 'no-match', message: t('outb.noMatch', lang), onClearFilters: () => { setQDraft(''); setP({ q: '' }); } }
     : { kind: 'empty', message: t('outb.empty', lang) };
 

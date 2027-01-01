@@ -255,7 +255,8 @@ export default function MessagingPage() {
     q.isPending ? { kind: 'loading', skeletonRows: 8 }
     : q.isError ? {
         kind: 'error',
-        message: t('msg.err', lang),
+        error: q.error,
+        onRetry: () => void q.refetch(),
       }
     : {
         kind: 'empty',

@@ -182,7 +182,8 @@ describe('Rollouts Canlı — durumlar tablonun içinde', () => {
     const el = mount('/rollouts');
     const row = liveTable(el).querySelector('tbody tr[data-dt-state="error"]');
     expect(row, 'hata satırı bayat satırlar yüzünden görünmüyor').not.toBeNull();
-    expect(row!.textContent).toContain('Rollout listesi yüklenemedi: HTTP 502: upstream');
+    expect(row!.textContent).toContain('Liste okunamadı. Bu, kayıt yok demek değil; tekrar deneyin.');
+    expect(row!.textContent).toContain('HTTP 502: upstream');
     expect(dataRows(liveTable(el))).toHaveLength(0);
   });
 

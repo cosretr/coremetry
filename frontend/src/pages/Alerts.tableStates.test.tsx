@@ -142,7 +142,7 @@ describe('/alerts — durumlar tablonun içinde (v0.10.967)', () => {
     const row = stateRow(el)!;
     expect(row.dataset.dtState).toBe('error');
     expect(row.textContent).toContain('upstream 502');
-    expect(row.textContent).toContain('boş kural kümesi değil');
+    expect(row.textContent).toContain('yerine yenisini oluşturmayın');
     // Hata dalında boş-durum CTA'sı YOK (v0.9.858).
     expect(row.textContent).not.toContain('+ Yeni kural');
     const before = m.calls;

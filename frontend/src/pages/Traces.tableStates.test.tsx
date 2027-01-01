@@ -145,7 +145,7 @@ describe('/traces liste durumları tablonun içinde (v0.10.967)', () => {
     await mountTraces('/traces');
     const r = stateRow(listTable());
     expect(r?.dataset.dtState).toBe('error');
-    expect(r?.textContent).toContain('Trace sorgusu hata verdi ya da zaman aşımına uğradı');
+    expect(r?.textContent).toContain('Liste okunamadı.');
     expect(r?.textContent).toContain('code: 241, Memory limit exceeded');
     const retry = buttonIn(r, 'Retry');
     expect(retry).toBeDefined();

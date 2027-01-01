@@ -61,7 +61,8 @@ import { useAuth } from '@/components/AuthProvider';
 import { t, tf, useLang, useT, uiTIn } from '@/lib/i18n';
 import type { LogsResponse, LogsNoticeFlags, LogRow, TimeRange, LogsQueryHistoryEntry, LogsDisplay, LoadPhase } from '@/lib/types';
 import { LogsQueryBar } from './logs/LogsQueryBar';
-import { parseLogQueryError, logQueryErrorMessage } from '@/lib/logQueryError';
+import { parseLogQueryError } from '@/lib/logQueryError';
+import { readErrorKind } from '@/lib/readError';
 import { readLogsQueryHistory, recordLogsQuery } from '@/lib/logsQueryHistory';
 import { LOGS_DEFAULT_DISPLAY, readLogsDisplay, writeLogsDisplay, pageSlice } from '@/lib/logsDisplay';
 import { traceHref } from '@/lib/traceHref'; // v0.10.1968 — trace çipi trace sayfasına
@@ -1415,18 +1416,20 @@ function LogsInner() {
       kind: 'error',
       // v0.10.1818 — sözdizimi reddi artık 400 {error, pos, detail}: başlık
       // operatör cümlesi, kutuda arka ucun gerekçe cümlesi (ham JSON değil).
-      message: logQueryErrorMessage(staticQ.error, t('logs.x.queryFailed', uiLang)),
+      // Başka hata: türüne göre düz cümle, ham metin altta (lib/readError).
+      message: queryErr?.error,
+      error: queryErr ? undefined : staticQ.error,
       onRetry: () => void staticQ.refetch(),
       detail: (
         <div style={{ color: 'var(--text2)' }}>
-          {staticQ.error instanceof Error && staticQ.error.message && (
+          {queryErr && (
             <div className="mono" style={{
               marginTop: 8, padding: '6px 9px', fontSize: 11.5,
               background: 'var(--bg2)', border: '1px solid var(--border)',
               borderRadius: 6, color: 'var(--err)', whiteSpace: 'pre-wrap',
               overflowWrap: 'anywhere',
             }}>
-              {queryErr ? [queryErr.detail, queryErr.raw].filter(Boolean).join('\n') || queryErr.error : staticQ.error.message}
+              {[queryErr.detail, queryErr.raw].filter(Boolean).join('\n') || queryErr.error}
             </div>
           )}
           <div style={{ marginTop: 8 }}>
@@ -1436,7 +1439,7 @@ function LogsInner() {
                 onClick={() => setSortKeys(sortKeys.filter(k => k.field !== queryErr.field))}>
                 {tf('logs.x.removeSort', uiLang, { field: queryErr.field })}
               </Button>
-            ) : (<>
+            ) : readErrorKind(staticQ.error) === 'other' && (<>
             {uiTIn(uiLang, 'ui.m.mostOftenTheSearchTextIsnt')}<code>level:error AND service.name:"checkout"</code>{uiTIn(uiLang, 'ui.m.orClearTheSearchBoxTo')}
             </>)}
           </div>

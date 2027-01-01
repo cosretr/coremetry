@@ -259,7 +259,7 @@ export default function HostsPage() {
   // v0.10.954 — tablo standardı T12: yükleniyor / hata / boş tablonun İÇİNDE, başlık durur.
   const tableState: Omit<DataTableStateProps<Row>, 'dt'> =
     q.isPending ? { kind: 'loading' }
-    : q.isError && !q.data ? { kind: 'error', message: tf('hosts.readErr', lang, { err: apiErrorText(q.error, t('dataTable.state.error', lang)) }) }
+    : q.isError && !q.data ? { kind: 'error', error: q.error, onRetry: () => void q.refetch() }
     : total > 0 ? { kind: 'no-match', message: t('hosts.noMatch', lang), onClearFilters: clear }
     : { kind: 'empty', message: t('hosts.empty', lang) };
 

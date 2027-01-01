@@ -187,7 +187,7 @@ describe('/services — durumlar tablonun içinde (v0.10.967)', () => {
     const row = stateRow(el)!;
     expect(row.dataset.dtState).toBe('error');
     expect(row.textContent).toContain('upstream 503');
-    expect(row.textContent).toContain('collector tarafında arama');
+    expect(row.textContent).toContain('Bu, kayıt yok demek değil');
     expect(row.textContent).not.toContain('OTEL_EXPORTER_OTLP_ENDPOINT');
     const before = m.calls.length;
     m.fail = false; m.rows = [svc('checkout')];

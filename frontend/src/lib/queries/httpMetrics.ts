@@ -21,6 +21,8 @@ export interface HttpPromqlResult {
   data: Record<string, SpanMetricSeries[] | null | undefined>;
   pending: (id: string) => boolean;
   error: (id: string) => Error | null;
+  /** Düşen sorguları yeniden koşar. */
+  retry: () => void;
   /** Gösterilen sonuç önceki sorgudan (yenisi yolda). */
   stale: boolean;
 }
@@ -52,6 +54,7 @@ export function useHttpPromql(
     data,
     pending: id => { const i = idx.get(id); return i === undefined ? false : !!results[i]?.isPending; },
     error: id => { const i = idx.get(id); return i === undefined ? null : ((results[i]?.error as Error | null) ?? null); },
+    retry: () => results.forEach(r => { if (r.isError) void r.refetch(); }),
     stale: enabled && results.some(r => r.isPlaceholderData),
   };
 }

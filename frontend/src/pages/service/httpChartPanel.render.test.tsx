@@ -86,7 +86,7 @@ describe('Endpoint metrik kipi panelleri (v0.10.1355)', () => {
     latByRoute: [dense('http_request_method="GET"', 0.0045)],
     statusCodes: [],
   };
-  const res: HttpPromqlResult = { data, pending: () => false, error: () => null, stale: false };
+  const res: HttpPromqlResult = { data, pending: () => false, error: () => null, retry: () => {}, stale: false };
 
   it('tüm zaman serisi panelleri 0-tabanlı; hata panelleri dolgu serisi alır; not yalnız yüzdelik panelinde', () => {
     const h = mount(<MetricCharts res={res} windowSec={WINDOW} latQ="p95" onLatQ={() => {}} />);

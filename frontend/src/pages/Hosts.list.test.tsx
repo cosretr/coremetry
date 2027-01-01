@@ -92,7 +92,7 @@ describe('/hosts listesi', () => {
   it('liste okunamazsa sunucunun verdiği neden yazılır', async () => {
     m.listErr = 'HTTP 502: {"error":"upstream metrics backend: response larger than 8 MiB"}';
     await mount();
-    expect(el!.querySelector('[data-dt-state="error"]')?.textContent).toContain('Reason given by the server: upstream metrics backend: response larger than 8 MiB');
+    expect(el!.querySelector('[data-dt-state="error"]')?.textContent).toContain('HTTP 502: upstream metrics backend: response larger than 8 MiB');
   });
 
   it('eldeki son liste gösterilirken satırlar ve yaşı görünür', async () => {
