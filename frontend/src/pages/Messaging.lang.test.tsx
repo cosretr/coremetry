@@ -11,6 +11,8 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { createRoot, type Root } from 'react-dom/client';
 import { act, type ReactNode } from 'react';
 import { BrowserRouter } from 'react-router';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ConfirmProvider } from '@/components/ui/ConfirmDialog';
 import MessagingPage from './Messaging';
@@ -19,7 +21,7 @@ import { ServiceMessagingTab } from './service/ServiceMessagingTab';
 import { kafkaPanels, kafkaSectionTitle, KAFKA_SECTIONS } from '@/lib/kafkaMetrics';
 import { kafkaTopicPanels } from '@/lib/kafkaTopicMetrics';
 import { t } from '@/lib/i18n';
-import { servicePodCount } from './messaging/servicePodCount';
+import { CALLER_ROWS_CAP, servicePodCount } from './messaging/servicePodCount';
 import { opLabelTR, opMissingTitle, OP_MISSING_LABEL, OP_MISSING_TITLE } from '@/features/dependencies/msgOperations';
 
 const m = vi.hoisted(() => ({ lang: 'en' as 'en' | 'tr', kafka: true, overviewFail: false, detailCalls: 0, role: 'viewer', vmError: '', vmCalls: 0 }));
@@ -344,9 +346,16 @@ describe('Kafka metriği yokken topic sayfası', () => {
   });
 });
 
+it('topic başlığındaki tavan sunucunun LIMIT değeriyle aynı', () => {
+  const src = readFileSync(resolve(__dirname, '../../../internal/chstore/dependencies.go'), 'utf8');
+  const q = src.slice(src.indexOf('GROUP BY service_name, pod, role'));
+  expect(Number(/LIMIT (\d+)/.exec(q)![1])).toBe(CALLER_ROWS_CAP);
+});
 it('servicePodCount: servis ve pod ayrı sayılır, EN tekil', () => {
   const rows = [['a', 'a-1'], ['a', 'a-2'], ['b', 'b-1'], ['b', '']].map(([service, pod]) => ({ service, pod }));
   expect(servicePodCount(rows, 'tr')).toBe('2 servis, 3 pod');
   expect(servicePodCount(rows.slice(0, 1), 'en')).toBe('1 service, 1 pod');
   expect(servicePodCount([], 'tr')).toBe('0 servis');
+  // Liste sunucu tavanına dayandıysa sayı kesin değil, alt sınırdır.
+  expect(servicePodCount(rows, 'tr', true)).toBe('2+ servis, 3+ pod');
 });

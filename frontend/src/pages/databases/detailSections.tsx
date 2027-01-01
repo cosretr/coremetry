@@ -680,7 +680,8 @@ function StatementsTable({ refObj, rows, pending, error, err, onRetry, hrefOf, l
   const cols = useMemo(() => dbDetailStmtCols(lang, lens, allDbs), [lang, lens, allDbs]);
   const lensRows = useMemo(() => dbStmtLensRows(rows, lens), [rows, lens]);
   const dt = useDataTable<SlowQueryRow>({
-    storageKey: lens === 'total' ? 'database-detail-statements' : `database-detail-statements-${lens}`, columns: cols,
+    // Veritabanı sütunlu hali ayrı anahtar: o sütuna göre sıra, sütunu olmayan sayfaya taşınmasın.
+    storageKey: `database-detail-statements${allDbs ? '-alldb' : ''}${lens === 'total' ? '' : `-${lens}`}`, columns: cols,
     rows: lensRows ?? [], initialSort: { id: DB_STMT_LENS_SORT[lens], dir: 'desc' },
   });
   // v0.10.954 — tablo standardı T12: yükleniyor / hata / boş tablonun
@@ -794,17 +795,24 @@ export function dbStmtLensRows(rows: SlowQueryRow[] | undefined, lens: DbStmtLen
   if (!rows || lens !== 'errors') return rows;
   return rows.filter(r => r.errorCount > 0);
 }
-function dbDetailStmtCols(lang: Lang, lens: DbStmtLens, allDbs: boolean): ColumnDef<SlowQueryRow>[] {
-  return [
+export function dbDetailStmtCols(lang: Lang, lens: DbStmtLens, allDbs: boolean): ColumnDef<SlowQueryRow>[] {
+  const cols: ColumnDef<SlowQueryRow>[] = [
     { id: 'statement', label: tKey('dbList.stmt.col.statement', lang), sortValue: r => r.statement, naturalDir: 'asc', flex: true },
-    ...(allDbs ? [{ id: 'dbName', label: tKey('dbDetail.stmt.col.db', lang), sortValue: (r: SlowQueryRow) => r.dbName, naturalDir: 'asc', width: 120 } as ColumnDef<SlowQueryRow>] : []),
+    ...(allDbs ? [{ id: 'dbName', label: tKey('dbDetail.stmt.col.db', lang), sortValue: (r: SlowQueryRow) => r.dbName, naturalDir: 'asc' } as ColumnDef<SlowQueryRow>] : []),
     { id: 'calls',     label: tKey('dbList.stmt.col.calls', lang),     sortValue: r => r.count,     numeric: true, width: 80 },
     ...(lens === 'errors' ? [{ id: 'errors', label: tKey('dbDetail.stmt.col.errors', lang), sortValue: (r: SlowQueryRow) => r.errorCount, numeric: true, width: 80 } as ColumnDef<SlowQueryRow>] : []),
     { id: 'p95',       label: 'P95',       sortValue: r => r.p95Ms,     numeric: true, width: 90 },
     ...(lens === 'p99' ? [{ id: 'p99', label: 'P99', sortValue: (r: SlowQueryRow) => r.p99Ms, numeric: true, width: 90 } as ColumnDef<SlowQueryRow>] : []),
     { id: 'total',     label: tKey('dbList.stmt.col.total', lang),     sortValue: r => r.totalMs,   numeric: true, width: 90 },
   ];
+  // Eklenen sütun 1280'de (464 px kart) Çağrı ve P95'i katlıyordu: öteki sütunlar
+  // içeriği kadar yer tutar, kalan ifadenindir; tabanlarda altı sütun da sığar.
+  return allDbs ? cols.map(c => ({ ...c, ...ALL_DB_PX[c.id] })) : cols;
 }
+const ALL_DB_PX: Record<string, { width?: number; minWidth: number }> = {
+  statement: { minWidth: 100 }, dbName: { width: 96, minWidth: 88 }, calls: { width: 66, minWidth: 64 },
+  errors: { width: 66, minWidth: 64 }, p95: { width: 72, minWidth: 64 }, p99: { width: 72, minWidth: 64 }, total: { width: 84, minWidth: 82 },
+};
 
 // v0.10.943 (tablo standardı dilim 3) — hücre görünümü kolon bayraklarında;
 // pod 11px yerine renkle ikincil (S3), sayılar arayüz fontunda (S2).

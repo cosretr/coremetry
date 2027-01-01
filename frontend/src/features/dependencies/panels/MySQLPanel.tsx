@@ -11,10 +11,10 @@ import {
 // MySQLPanel — drill-down for one MySQL/MariaDB instance.
 // Split out of the DependenciesTable monolith (v0.8.252 refactor)
 // verbatim.
-export function MySQLPanel({ instance, system = 'mysql', range, onZoom, onZoomReset }: {
+export function MySQLPanel({ instance, system, range, onZoom, onZoomReset }: {
   instance: string; range: TimeRange;
-  /** Trace süzgecinin db.system değeri (mysql / mariadb). */
-  system?: string;
+  /** Trace süzgecinin db.system değeri (mysql / mariadb); varsayılanı yok, mariadb sessizce mysql sayılmasın. */
+  system: string;
   onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
   onZoomReset?: () => void;
 }) {

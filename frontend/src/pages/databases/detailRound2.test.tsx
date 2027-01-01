@@ -13,9 +13,10 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import {
   DatabaseIdentityHeader, DatabaseStatementsSection, DatabaseSignalStrip, DatabaseCallersSection,
-  dbStmtLensRows,
+  dbDetailStmtCols, dbStmtLensRows,
 } from './detailSections';
 import type { DBCallerBreakdown, DBDetail, SlowQueryRow, TimeRange } from '@/lib/types';
+import { fitFloor } from '@/lib/dataTable';
 import type { DatabaseRef } from './databaseParam';
 
 const m = vi.hoisted(() => ({ lang: 'en' as 'en' | 'tr' }));
@@ -202,4 +203,13 @@ it('"Tüm sorgular": düğme ve karttaki bağlantı aynı adrese, aynı aralıkl
   expect(hrefs).toHaveLength(2);
   expect(new Set(hrefs).size).toBe(1);
   expect(Object.fromEntries(qp(hrefs[0]))).toEqual({ dbsys: 'oracle', dbname: 'ORDERS', range: '6h', env: 'prod' });
+});
+
+it('Veritabanı sütunu gelince hiçbir sütun katlanmaz: tabanlar 1280 kartına (464 px) sığar', () => {
+  for (const lens of ['total', 'errors', 'p99'] as const) {
+    const cols = dbDetailStmtCols('tr', lens, true);
+    expect(cols.map(c => c.id)).toContain('dbName');
+    expect(cols.reduce((n, c) => n + fitFloor(c, 120), 0)).toBeLessThanOrEqual(464);
+  }
+  expect(dbDetailStmtCols('tr', 'total', false).every(c => c.minWidth === undefined)).toBe(true);
 });

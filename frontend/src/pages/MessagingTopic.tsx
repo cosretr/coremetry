@@ -36,7 +36,7 @@ import { useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTabl
 import { CallerSection } from '@/features/dependencies/CallerSection';
 import { KafkaTopicMetrics } from '@/features/dependencies/KafkaTopicMetrics'; // v0.10.1539
 import { kindSeries } from '@/features/dependencies/msgSeries';
-import { opLabelTR, isOpMissing, msgOperationRows, opMissingTitle } from '@/features/dependencies/msgOperations';
+import { opLabelTR, isOpMissing, missingOpLast, msgOperationRows, opMissingTitle } from '@/features/dependencies/msgOperations';
 import { useMessagingTopicDetail } from '@/lib/queries/messaging';
 import { messagingTracesHref } from '@/lib/pivotHref';
 import { traceHref } from '@/lib/traceHref';
@@ -51,7 +51,7 @@ import { heavyWindowWhileLive } from '@/lib/autoRefresh';
 import { isClockRunning, useRefreshSettings } from '@/lib/useAutoRefresh';
 import { useUrlEnv } from '@/lib/useUrlEnv';
 import { parseTopicRef, parseTopicTab, MSG_TOPIC_DEFAULT_TAB, type MsgTopicTab } from './messaging/topicHref';
-import { servicePodCount } from './messaging/servicePodCount';
+import { CALLER_ROWS_CAP, servicePodCount } from './messaging/servicePodCount';
 import { HelpTip } from '@/components/coremetry/HelpTip';
 import type { DBCallerBreakdown, DBOpStat, MsgOperationStat, TimeRange } from '@/lib/types';
 import { QueryErrorInline } from '@/components/QueryError';
@@ -138,7 +138,7 @@ export default function MessagingTopicPage() {
   const producers = callers.filter(c => c.role === 'producer');
   const consumers = callers.filter(c => c.role === 'consumer');
   const others = callers.filter(c => c.role && c.role !== 'producer' && c.role !== 'consumer');
-  const who = (rows: DBCallerBreakdown[]) => servicePodCount(rows, lang);
+  const who = (rows: DBCallerBreakdown[]) => servicePodCount(rows, lang, callers.length >= CALLER_ROWS_CAP);
   const msgOps = msgOperationRows(d?.operations);
   const topOps = d?.topOps ?? [];
   const e2e = d?.e2e;
@@ -350,7 +350,7 @@ function OperationsTable({ rows }: { rows: MsgOperationStat[] }) {
           <tbody>
             {dt.sortedRows.length === 0 ? (
               <DataTableState dt={dt} kind="empty" message={t('mt.ops.empty', lang)} />
-            ) : dt.sortedRows.map((o, i) => {
+            ) : missingOpLast(dt.sortedRows).map((o, i) => {
               const missing = isOpMissing(o.operation);
               return (
                 <tr key={`${o.operation}|${i}`} className="cv-row">

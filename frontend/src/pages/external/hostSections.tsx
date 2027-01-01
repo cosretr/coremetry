@@ -117,10 +117,10 @@ export interface HostPathsControls {
   onSort: () => void;
 }
 
-/** `group`: /external/group — aynı tablo + "Hedef" sütunu, kendi depolama / URL anahtarı. */
 /** Ham span okumasının yol tavanı (sunucu). */
 const RAW_PATHS_CAP = 100;
 
+/** `group`: /external/group — aynı tablo + "Hedef" sütunu, kendi depolama / URL anahtarı. */
 export function HostPathsTable({ rows, pending, failed, focusPath, rowHref, controls, notes, rawWindow, group = false }: {
   rows: ExternalPathRow[] | undefined;
   pending: boolean;

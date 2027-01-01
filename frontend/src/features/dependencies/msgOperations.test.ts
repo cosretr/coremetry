@@ -1,7 +1,7 @@
 // msgOperations.test.ts — v0.10.563. '' = "SDK yaymıyor", 0 çağrı DEĞİL;
 // bilinen semconv sözcükleri ÇEVRİLMEZ; null/undefined zarf boş diziye düşer.
 import { describe, it, expect } from 'vitest';
-import { opLabelTR, isOpMissing, msgOperationRows, OP_MISSING_LABEL } from './msgOperations';
+import { opLabelTR, isOpMissing, missingOpLast, msgOperationRows, OP_MISSING_LABEL } from './msgOperations';
 import type { MsgOperationStat } from '@/lib/types';
 
 describe('opLabelTR', () => {
@@ -46,4 +46,9 @@ describe('msgOperationRows', () => {
   it('boş dizi ile "alan yok" ayrımı ÇAĞIRANDA kalmaz — ikisi de []', () => {
     expect(msgOperationRows([])).toEqual([]);
   });
+});
+
+it('missingOpLast: adı gelmeyen satır en çok çağrılı olsa da sonda, kalanın sırası aynen', () => {
+  const rows = ['', 'receive', 'publish'].map(operation => ({ operation }) as MsgOperationStat);
+  expect(missingOpLast(rows).map(r => r.operation)).toEqual(['receive', 'publish', '']);
 });
