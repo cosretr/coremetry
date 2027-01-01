@@ -73,7 +73,10 @@
 .trio-redrow__cell { min-width: 0; }
 @media (max-width: 1024px) { .trio-redrow { grid-template-columns: minmax(0, 1fr); } }
 
-/* sekmeler + gövde */
+/* sekmeler + gövde — alt görünüm anahtarı sekme satırının sağında, kayan çubuğun DIŞINDA; sığmazsa alta iner */
+.trio-tabrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; min-width: 0; }
+.trio-tabrow .trio-tabs { min-width: 0; }
+.trio-tabrow .tab-count { margin-left: 5px; color: var(--text3); font-weight: 400; font-variant-numeric: tabular-nums; }
 .trio-cnt { margin-left: 5px; font-weight: 600; background: var(--err-bg); color: var(--err); border-radius: 999px; padding: 0 6px; }
 .trio-tb { display: flex; flex-direction: column; gap: var(--sp-5); min-width: 0; }
 .trio-tb--surface { background: var(--bg1); border: 1px solid var(--border); }

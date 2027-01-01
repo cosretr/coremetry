@@ -3,7 +3,7 @@
 // etiketi olmadığından şerit /api/entity-trio/pod (bu servisin span'leri).
 // Genel: operasyonlar (mevcut uç), endpoint tablosu, pod tablosu (endpoint
 // çipi varsa pod × endpoint: /api/endpoints/split).
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -351,9 +351,11 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
   // kapsamlı /traces'e gider (aynı pencere / ortam). Ham parametre: sekme codec'i onu tanımaz.
   const legacyTraces = rawSp.get('tab') === 'traces';
   // Klasik v0.10.2436: eski ?tab=details&op=X derin bağlantısı Operations sekmesine, o operasyona süzülü açılır.
-  const opOnMetrics = state.tab === 'metrik' && !!rawSp.get('op');
+  // Yalnız DIŞARIDAN gelişte: sayfadayken ?op= süzgeci açıkken Metrik'e (ve alt görünümlerine) geçilebilir.
+  const [arrivedOnOp] = useState(() => state.tab === 'metrik' && !!rawSp.get('op'));
+  const opMoved = useRef(false);
   const opHref = nav.href({ tab: 'operasyon' });
-  useEffect(() => { if (opOnMetrics) nav.go(opHref, true); }, [opOnMetrics, nav, opHref]);
+  useEffect(() => { if (arrivedOnOp && !opMoved.current) { opMoved.current = true; nav.go(opHref, true); } }, [arrivedOnOp, nav, opHref]);
   // v0.10.2529 (operatör: "Cluster kısmında bir cluster yazıyor") — başlık meta satırı: ilk pod'un
   // cluster'ı değil, kapsamdaki TÜM cluster'lar (sayfanın okuduğu pod listesi = varlık modeli);
   // pod çipi / ?cluster= kapsamı tek cluster'a daraltır. Namespace etiketli, aynı kapsamdan.

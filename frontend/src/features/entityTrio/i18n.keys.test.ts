@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { TR } from '@/lib/i18n.tr';
 import { EN } from '@/lib/i18n.en';
-import { ALL_TABS } from './model';
+import { ALL_TABS, SERVICE_GROUPS } from './model';
 
 // v0.10.2498 — yeni görünümün metinleri repo kataloglarında (`trio.*`). useS anahtarı
 // düz metin aldığı için (derleme zamanı birleşim tipi yok) kaynak taraması pinler:
@@ -33,6 +33,7 @@ describe('entityTrio katalog anahtarları', () => {
   it('dinamik aileler eksiksiz: sekmeler, türler, liste adları, kaynak nedenleri', () => {
     const dyn = [
       ...ALL_TABS.map(t => `tab.${t}`),
+      ...SERVICE_GROUPS.filter(g => g.length > 1).map(g => `view.${g[0]}`),
       ...['service', 'endpoint', 'pod'].flatMap(k => [`kind.${k}`, `kindl.${k}`, `list.${k}`]),
       ...['forced', 'rpc', 'no-pod-label', 'pod-svc', 'family-pending', 'family-spans', 'metric-empty', 'metric'].map(w => `src.why.${w}`),
     ];

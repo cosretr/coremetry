@@ -4,7 +4,7 @@
 // şeridi → İstek · Hata · Süre şeridi (ortak imleç) → sabit sıralı sekmeler →
 // sekme gövdesi → yan panel (satır ayrıntısı, veri kaynakları; trace → /trace).
 import { RED_CHART_HEIGHT } from '@/lib/chart/redChart';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Topbar } from '@/components/Topbar';
 import { PageShell } from '@/components/coremetry/PageShell';
@@ -26,7 +26,7 @@ import { clusterHref, namespaceHref } from '@/lib/entityHref';
 import type { TimeRange, Problem } from '@/lib/types';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import { dbTrendPanelTitle } from '@/pages/databases/trendBucket';
-import { refName, TABS_BY_KIND, type Kind, type Ref, type TrioTab } from './model';
+import { refName, tabGroups, type Kind, type Ref, type TrioTab } from './model';
 import type { TrioNav } from './nav';
 import type { Health } from './health';
 import type { RedSeries } from './data';
@@ -506,11 +506,10 @@ export function TrioFrame(p: FrameProps) {
   const [env] = useUrlEnv(); // ortam seçicisi bu sayfada uygulanır (envApplies)
   const { nav } = p;
   const { state } = nav;
-  const tabs = TABS_BY_KIND[state.kind].filter(k => !p.hiddenTabs?.includes(k)).map(k => ({
-    key: k,
-    label: <>{s(`tab.${k}` as TrioKey)}{k === 'problem' && p.problemCount > 0 && <span className="trio-cnt">{p.problemCount}</span>}
-      {k !== 'problem' && (p.tabCounts?.[k] ?? 0) > 0 && <span className="tab-count">{p.tabCounts![k]}</span>}</>,
-  }));
+  const groups = tabGroups(state.kind, p.hiddenTabs);
+  const views = groups.find(g => g.includes(state.tab)) ?? groups[0];
+  const openTab = (tab: TrioTab) => nav.go(nav.href({ tab, panel: '' }));
+  const count = (k: TrioTab) => (p.tabCounts?.[k] ?? 0) > 0 && <span className="tab-count" title={`${s(`tab.${k}` as TrioKey)}: ${p.tabCounts![k]}`}>{p.tabCounts![k]}</span>;
   // Klasik başlıklar: "Servis · ad", "Pod · ad"; endpoint yalnız sayfa adı.
   const pageName = tn(PAGE_KEY[state.kind]);
   const topbarTitle = state.kind === 'endpoint' ? pageName : `${pageName} · ${p.head.name}`;
@@ -549,12 +548,27 @@ export function TrioFrame(p: FrameProps) {
           {p.lead}
           {p.problemStrip ?? <ProblemStrip nav={nav} problems={p.head.health.state === 'open' ? p.head.health.problems : []} />}
           {p.aboveTabs}
-          <div className="trio-tabs" ref={tabsRef}>
-          <Tabs value={state.tab} onValueChange={tab => nav.go(nav.href({ tab: tab as TrioTab, panel: '' }))}>
-            <TabsList variant="line" aria-label={s('tabs.aria', { kind: s(`kind.${state.kind}` as TrioKey) })}>
-              {tabs.map(t => <TabsTrigger key={t.key} value={t.key}>{t.label}</TabsTrigger>)}
-            </TabsList>
-          </Tabs>
+          <div className="trio-tabrow">
+            <div className="trio-tabs" ref={tabsRef}>
+              <Tabs value={views[0]} onValueChange={tab => openTab(tab as TrioTab)}>
+                <TabsList variant="line" aria-label={s('tabs.aria', { kind: s(`kind.${state.kind}` as TrioKey) })}>
+                  {groups.map(g => (
+                    // Radix seçili sekmeye tıkta olay üretmez: grubun ilk görünümüne dönüş buradan.
+                    <TabsTrigger key={g[0]} value={g[0]} onClick={() => { if (g === views && state.tab !== g[0]) openTab(g[0]); }}>
+                      {s(`tab.${g[0]}` as TrioKey)}
+                      {g[0] === 'problem' && p.problemCount > 0 && <span className="trio-cnt">{p.problemCount}</span>}
+                      {g.map(k => <Fragment key={k}>{count(k)}</Fragment>)}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
+            </div>
+            {views.length > 1 && (
+              // manual: ok tuşu yalnız odağı taşır; her alt görünüm kendi okumalarını başlatır.
+              <SegmentedControl<TrioTab> aria-label={s('views.aria', { tab: s(`tab.${views[0]}` as TrioKey) })} activation="manual" value={state.tab}
+                options={views.map((k, i) => ({ value: k, label: <>{s((i === 0 ? `view.${k}` : `tab.${k}`) as TrioKey)}{count(k)}</> }))}
+                onChange={k => { if (k !== state.tab) openTab(k); }} />
+            )}
           </div>
           {p.belowTabs}
           {/* Klasik düzen (operatör 2026-11-28): başlık → sekmeler → gövde; RED şeridi yalnız Genel'in başında. */}
