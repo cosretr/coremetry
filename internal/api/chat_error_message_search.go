@@ -161,7 +161,7 @@ func errSearchText(v errSearchView, nMsgs int) string {
 	r := v.Res
 	if r.Total == 0 {
 		b.WriteString(head + "\n")
-		b.WriteString("Eşleşen hata mesajı yok (span hata mesajları tarandı). Bu okuma yalnız span hatalarıdır; loglar ayrı (search_logs).\n")
+		b.WriteString("Eşleşen hata mesajı yok (span hata mesajları tarandı). Bu okuma yalnız span hatalarıdır; loglar ayrı (search_logs). Bu sonuç hata olmadığını göstermez, yalnız aranan metnin mesajlarda geçmediğini gösterir; hata sayısı sayaçtan okunur.\n")
 		if v.ClampedToS > 0 {
 			fmt.Fprintf(&b, "Not: pencere %s ile sınırlı (ham span okuması).\n", fmtAgoTR(v.ClampedToS))
 		}
