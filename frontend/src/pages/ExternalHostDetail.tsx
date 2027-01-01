@@ -1,5 +1,6 @@
 import { ErrRate } from '@/components/coremetry/ErrRate';
 import { MsCell } from '@/components/coremetry/MsCell';
+import { callerCols } from '@/pages/external/callerCols';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
@@ -15,7 +16,7 @@ import { useEntity, useEntityEnabled } from '@/lib/queries';
 import { entityLiveness } from '@/lib/entityHref';
 import { externalTracesHref, externalExploreLinks, externalHostRoot, externalPathNeedle } from '@/lib/pivotHref';
 import { spanChartHref, type SpanChartAgg } from '@/pages/explore/spanChartHref';
-import { t, tf, useLang, useT, type Lang } from '@/lib/i18n';
+import { t, tf, useLang, useT } from '@/lib/i18n';
 import { count, fixed } from '@/lib/format/number';
 import { percent } from '@/lib/format/percent';
 import { errorTone } from '@/lib/format/tone';
@@ -23,7 +24,7 @@ import { duration, durationSec } from '@/lib/format/duration';
 import { Topbar } from '@/components/Topbar';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { SectionHead } from '@/components/coremetry/SectionHead';
-import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
+import { DataTable } from '@/components/coremetry/DataTable';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { Button } from '@/components/shadcn/button';
 import { Spinner, Empty } from '@/components/Spinner';
@@ -71,18 +72,6 @@ import './external/ExternalHostDetail.css';
 // adresi liste sayfasında buraya yönlenir. Sayfa yalnız okur: viewer
 // aynısını görür. Polling yok (liste ile aynı; global saat listesinde değil).
 const PATHS_SORT_KEY = 's_external-host-paths';
-
-const callerCols = (lang: Lang): ColumnDef<ExternalCaller>[] => [
-  { id: 'service',   label: t('extd.col.service', lang), sortValue: c => c.service,   naturalDir: 'asc', flex: true, minWidth: 180, priority: 1, mono: true },
-  { id: 'calls',     label: t('extd.col.calls', lang),   sortValue: c => c.calls,     numeric: true, naturalDir: 'desc', width: 100, minWidth: 70, priority: 2 },
-  { id: 'errorRate', label: t('extd.col.errRate', lang), sortValue: c => c.errorRate, numeric: true, naturalDir: 'desc', width: 96, minWidth: 96, priority: 2,
-    tone: c => errorTone(c.errorRate) ?? 'faint' },
-  { id: 'avgMs',     label: t('extd.col.avg', lang),     sortValue: c => c.avgMs,     numeric: true, naturalDir: 'desc', width: 100, minWidth: 70, priority: 3 },
-  { id: 'p50Ms',     label: 'P50',                       sortValue: c => c.p50Ms ?? 0, numeric: true, naturalDir: 'desc', width: 90, minWidth: 68, priority: 3 },
-  { id: 'p95Ms',     label: 'P95',                       sortValue: c => c.p95Ms ?? 0, numeric: true, naturalDir: 'desc', width: 90, minWidth: 68, priority: 3 },
-  { id: 'p99Ms',     label: t('extd.col.p99', lang),     sortValue: c => c.p99Ms,     numeric: true, naturalDir: 'desc', width: 100, minWidth: 70, priority: 2,
-    tone: c => (c.p99Ms > 1000 ? 'err' : undefined) },
-];
 
 export default function ExternalHostDetailPage() {
   const tn = useT();

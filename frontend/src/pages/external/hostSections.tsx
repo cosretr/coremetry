@@ -96,16 +96,16 @@ export function HostTrendCharts({ points, bucketSec, range, fromSec, toSec, sett
 
 function pathCols(lang: Lang, targets: boolean): ColumnDef<ExternalPathRow>[] {
   return [
-    { id: 'path', label: t('extPaths.path', lang), sortValue: r => r.path, naturalDir: 'asc', flex: true, minWidth: 200, mono: true, priority: 1 },
+    { id: 'path', label: t('extPaths.path', lang), sortValue: r => r.path, naturalDir: 'asc', flex: true, minWidth: 192, mono: true, priority: 1 },
     { id: 'methods', label: t('outb.col.methods', lang), width: 110, minWidth: 70, priority: 3 },
     ...(targets ? [{ id: 'targets', label: t('outb.col.targets', lang), sortValue: (r: ExternalPathRow) => r.targets ?? 0, numeric: true, naturalDir: 'desc' as const, width: 80, minWidth: 64, priority: 2 }] : []),
-    { id: 'calls', label: t('extd.col.calls', lang), sortValue: r => r.calls, numeric: true, naturalDir: 'desc', width: 90, minWidth: 64, priority: 2 },
+    { id: 'calls', label: t('extd.col.calls', lang), sortValue: r => r.calls, numeric: true, naturalDir: 'desc', width: 90, minWidth: 68, priority: 2 },
     { id: 'errorRate', label: t('extd.col.errRate', lang), sortValue: r => r.errorRate, numeric: true, naturalDir: 'desc', width: 80, headPx: 96, minWidth: 60, priority: 2,
       tone: r => errorTone(r.errorRate) },
-    { id: 'avgMs', label: t('extd.col.avg', lang), sortValue: r => r.avgMs ?? 0, numeric: true, naturalDir: 'desc', width: 80, minWidth: 68, priority: 3 },
-    { id: 'p50Ms', label: 'P50', sortValue: r => r.p50Ms ?? 0, numeric: true, naturalDir: 'desc', width: 80, minWidth: 68, priority: 3 },
-    { id: 'p95Ms', label: 'P95', sortValue: r => r.p95Ms ?? 0, numeric: true, naturalDir: 'desc', width: 80, minWidth: 68, priority: 3 },
-    { id: 'p99Ms', label: t('extd.col.p99', lang), sortValue: r => r.p99Ms, numeric: true, naturalDir: 'desc', width: 80, minWidth: 68, priority: 2 },
+    { id: 'avgMs', label: t('extd.col.avg', lang), sortValue: r => r.avgMs ?? 0, numeric: true, naturalDir: 'desc', width: 80, minWidth: 72, priority: 3 },
+    { id: 'p50Ms', label: 'P50', sortValue: r => r.p50Ms ?? 0, numeric: true, naturalDir: 'desc', width: 80, minWidth: 72, priority: 3 },
+    { id: 'p95Ms', label: 'P95', sortValue: r => r.p95Ms ?? 0, numeric: true, naturalDir: 'desc', width: 80, minWidth: 72, priority: 3 },
+    { id: 'p99Ms', label: t('extd.col.p99', lang), sortValue: r => r.p99Ms, numeric: true, naturalDir: 'desc', width: 80, minWidth: 72, priority: 2 },
   ];
 }
 

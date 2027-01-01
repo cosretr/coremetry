@@ -70,7 +70,7 @@ import './external/ExternalHostDetail.css';
 // tabanı kırpmaz: yer yoksa düşük öncelikli sütun gizlenir ("+N sütun").
 function extCols(lang: Lang): ColumnDef<ExternalRow>[] {
   return [
-    { id: 'host',      label: t('outb.col.host', lang),     sortValue: r => r.display || r.host, naturalDir: 'asc', flex: true, minWidth: 280, mono: true, priority: 1 },
+    { id: 'host',      label: t('outb.col.host', lang),     sortValue: r => r.display || r.host, naturalDir: 'asc', flex: true, minWidth: 272, mono: true, priority: 1 },
     { id: 'calls',     label: t('extd.col.calls', lang),    sortValue: r => r.calls,     numeric: true, width: 96, minWidth: 90, priority: 2 },
     { id: 'rpm',       label: t('extd.tile.reqMin', lang),  sortValue: r => r.calls,     numeric: true, width: 84, minWidth: 78, priority: 3 },
     { id: 'errorRate', label: t('extd.col.errRate', lang),  sortValue: r => r.errorRate, numeric: true, width: 80, headPx: 96, minWidth: 74, priority: 2,

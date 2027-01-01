@@ -38,9 +38,9 @@ export function duration(ms: number | null | undefined, lang: Lang): string {
   return `${localize(s, lang)} ${lang === 'tr' ? u.tr : u.en}`;
 }
 
-/** Yuvarlanmış sürenin ipucu: tam milisaniye, en çok 3 ondalık ("3.716,2 ms"). */
+/** Yuvarlanmış sürenin ipucu: tam milisaniye ("3.716,2 ms"); 1 ms altında ns'ye kadar ("0,000171 ms"). */
 export function durationExact(ms: number | null | undefined, lang: Lang): string | undefined {
-  return isNum(ms) ? `${upTo(ms, 3, lang)} ms` : undefined;
+  return isNum(ms) ? `${upTo(ms, Math.abs(ms) < 1 ? 6 : 3, lang)} ms` : undefined;
 }
 
 /** Nanosaniye girişli kardeşi (span süreleri). */

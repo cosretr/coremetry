@@ -169,6 +169,9 @@ describe('Rollouts Toplu — statik top-N tabloları (P-2)', () => {
     expect(el.textContent).toContain("bitenlerin %11,1'i (1/9)");
     expect(el.querySelector('[title="Completed + Rolled back"]')).not.toBeNull();
     act(() => { root?.unmount(); }); host?.remove();
+    h.stats = { data: { ...STATS, completed: 3999, rolledBack: 1, rollbackRate: 1 / 4000 }, isPending: false, error: null };
+    expect(mount('/rollouts?tab=stats').textContent).toContain('(1/4.000)'); // kısaltılmaz
+    act(() => { root?.unmount(); }); host?.remove();
     h.stats = { data: { ...STATS, completed: 0, rolledBack: 0 }, isPending: false, error: null };
     expect(mount('/rollouts?tab=stats').textContent).not.toContain('bitenlerin');
   });

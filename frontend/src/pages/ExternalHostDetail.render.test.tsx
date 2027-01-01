@@ -58,6 +58,8 @@ vi.mock('@/pages/endpoints/MetricTile', () => ({
 
 import ExternalHostDetailPage from '@/pages/ExternalHostDetail';
 import ExternalPage from '@/pages/External';
+import { fitFloor } from '@/lib/dataTable';
+import { callerCols } from './external/callerCols';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 class NoopResizeObserver { observe() {} unobserve() {} disconnect() {} }
@@ -192,6 +194,12 @@ describe('/external/host — çekmece işlev eşliği', () => {
     expect(m.calls.host.at(-1)).toEqual([HOST, expect.any(Number), expect.any(Number), { env: 'prod', scope: 'all' }, expect.anything()]);
     expect(m.calls.paths.at(-1)).toMatchObject({ env: 'prod', scope: 'all' });
     expect(h.querySelectorAll('.dep-strip').length).toBe(2);
+  });
+
+  it('çağıranlar: 768 px ekranda (606 px) hiçbir sütun menüye geçmez, süreler sığar', () => {
+    const min = Object.fromEntries(callerCols('tr').map(c => [c.id, fitFloor(c, 120)]));
+    expect(Object.values(min).reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(606);
+    for (const id of ['avgMs', 'p50Ms', 'p95Ms', 'p99Ms']) expect(min[id], id).toBeGreaterThanOrEqual(72); // "60,3 ms" (tarayıcı ölçümü)
   });
 
   it('çağıran servisler tablosu: başlık sayısı, sütunlar, servis entity bağlantısı (pencere taşır)', async () => {

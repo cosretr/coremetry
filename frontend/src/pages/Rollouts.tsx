@@ -49,6 +49,7 @@ import {
 } from '@/components/ui/DataTable';
 import { useUrlRange } from '@/lib/useUrlRange';
 import { timeRangeToNs, fmtFixed } from '@/lib/utils';
+import { count } from '@/lib/format/number';
 import { percent } from '@/lib/format/percent';
 import { trPossNum } from '@/lib/trSuffix';
 import { fmtNum, fmtDateTime, fmtDurShort, tsCompact } from '@/lib/utils';
@@ -385,7 +386,7 @@ function StatsPanel({ st, clusterName }: { st: NonNullable<ReturnType<typeof use
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
         <StatTile label="Rollout"><span className="mono">{fmtNum(st.total)}</span> <span className="field-hint">{tf('ro.perDay', lang, { n: fmtFixed(st.perDay, 1) })}</span></StatTile>
         <StatTile label={statusLabel('completed')}><span className="mono">{fmtNum(st.completed)}</span></StatTile>
-        <StatTile label={statusLabel('rolled_back')} tone={st.rolledBack > 0 ? 'err' : undefined}><span className="mono">{fmtNum(st.rolledBack)}</span> {finished > 0 && <span className="field-hint" title={`${statusLabel('completed')} + ${statusLabel('rolled_back')}`}>{tf('ro.rate', lang, { v: lang === 'tr' ? trPossNum(rate) : rate, a: fmtNum(st.rolledBack), b: fmtNum(finished) })}</span>}</StatTile>
+        <StatTile label={statusLabel('rolled_back')} tone={st.rolledBack > 0 ? 'err' : undefined}><span className="mono">{fmtNum(st.rolledBack)}</span> {finished > 0 && <span className="field-hint" title={`${statusLabel('completed')} + ${statusLabel('rolled_back')}`}>{tf('ro.rate', lang, { v: lang === 'tr' ? trPossNum(rate) : rate, a: count(st.rolledBack, lang), b: count(finished, lang) })}</span>}</StatTile>
         <StatTile label={statusLabel('superseded')}><span className="mono">{fmtNum(st.superseded)}</span></StatTile>
         <StatTile label={statusLabel('in_progress')}><span className="mono">{fmtNum(st.inProgress)}</span></StatTile>
         <StatTile label={statusLabel('stalled')} tone={st.stalled > 0 ? 'warn' : undefined}><span className="mono">{fmtNum(st.stalled)}</span></StatTile>
