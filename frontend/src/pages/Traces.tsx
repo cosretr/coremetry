@@ -569,7 +569,9 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
       // would wipe the Topbar picker's ?env= on any local state write
       // (v0.8.383; the useUrlEnv localStorage mirror would survive, but
       // the URL must stay the shareable source of truth).
-      ['env',      env],
+      // Açıkça boş `env=` (bütün ortamlar) korunur; silinseydi sonraki çizim
+      // hatırlanan ortam seçimine geri dönerdi.
+      ...(env === '' && new URLSearchParams(window.location.search).get('env') === '' ? [] : [['env', env] as [string, string]]),
       ['view',     view !== 'list' ? view : ''],
       ['viz',      viz !== 'volume' ? viz : ''],
       ['rt',       stripStat !== STRIP_STAT_DEFAULT ? stripStat : ''],

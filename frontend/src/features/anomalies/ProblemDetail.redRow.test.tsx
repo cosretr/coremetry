@@ -138,8 +138,31 @@ describe('yan istek satırı — kapsam', () => {
   });
   it('hata oranı Problem\'i: servis kapsamı, ana sinyal hata oranı', async () => {
     m.std = errStd;
+    m.events = { problemId: 'p-err', total: 1, detectors: 1, items: [{ detector: 'svc_error_rate', eventId: 'ev-2', startedAt: T, lastSeen: T, observed: 4.2, baseline: 0.3, direction: 'up', live: true }] };
     await mount(errProblem);
     expect(m.rows.at(-1)).toEqual({ service: 'payments', ep: null, main: 'errors' });
+  });
+  // Ana grafik çizilmeyen türde Problem'in kendi sinyali satırda ÇİZİLİR (eskiden hiçbir yerde yoktu).
+  it.each([
+    ['ML, üye olay yok', errProblem, errStd],
+    ['eski dedektör, hata oranı', { ...errProblem, id: 'p-old', ruleId: 'anomaly:payments:error_rate' }, null],
+    ['eski dedektör, p99', { ...errProblem, id: 'p-old2', ruleId: 'anomaly:payments:p99_ms', metric: 'p99_ms', value: 900, threshold: 300 }, null],
+    ['yeni motor', { ...errProblem, id: 'p-pm', ruleId: 'pm:error' }, null],
+  ] as const)('ana grafik yoksa üç sinyal de çizilir: %s', async (_n, p, s) => {
+    m.std = s;
+    await mount(p as Problem);
+    expect(m.rows.at(-1)).toMatchObject({ service: 'payments', main: null });
+  });
+  it('HTTP route kuralı: satır rotanın grafiklerini çizer', async () => {
+    m.std = null;
+    await mount({ ...errProblem, id: 'p-route', ruleId: 'a1b2c3', metric: 'http_route_p99_ms', value: 900, threshold: 300,
+      description: 'Yavaş rota — payments /v1/pay: route p99 900 ms, threshold > 300 ms over 300s window (90 calls, 1 errors) · /endpoint?service=payments&path=/v1/pay' } as Problem);
+    expect(m.rows.at(-1)).toMatchObject({ ep: { method: '', path: '/v1/pay' }, main: null });
+  });
+  it('izleyici Problem\'i: izleyici adı servis değil, satır yok', async () => {
+    m.std = null;
+    await mount({ ...errProblem, id: 'p-mon', ruleId: 'monitor:m1', service: 'Ana sayfa', metric: 'uptime', value: 0, threshold: 1 } as Problem);
+    expect(m.rows).toHaveLength(0);
   });
   it.each([
     ['veritabanı', dbProblem, null],
@@ -163,6 +186,30 @@ describe('alarm kuralı Problem\'i: yan satır kural grafiğinin aralığında (
     // Her çizimde AYNI pencere (sorgu anahtarı değişmez → tek istek).
     expect([...new Set(m.wins.map(w => JSON.stringify(w)))]).toEqual([JSON.stringify({ fromNs: 2e18, toNs: 2e18 + 7200e9 })]);
     expect(m.rows.at(-1)).toEqual({ service: 'checkout', ep: null, main: 'latency' });
+  });
+});
+
+describe("ilgili bütün trace'ler bağlantısı", () => {
+  it('grafiğin altında, kapalı bölüm açmadan görünen gerçek bağlantı; kapalı bölümdekiler durur', async () => {
+    m.lang = 'tr'; m.std = rtStd;
+    m.events = { problemId: 'p-rt', total: 1, detectors: 1, items: [{ detector: 'op_latency', eventId: 'ev-1', startedAt: T, lastSeen: T, observed: 1250, baseline: 375, direction: 'up', live: true }] };
+    const el = await mount(rtProblem);
+    const a = el.querySelector<HTMLAnchorElement>('[data-testid="pd-traces"] a')!;
+    expect(a.textContent).toContain("Yavaş trace'lerin tümünü gör");
+    expect(a.getAttribute('href')).toMatch(/^\/traces\?/);
+    expect(a.closest('details, .pb-sect')).toBeNull();
+    const after = (x: string, y: Element) => el.querySelector(x)!.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(after('[data-testid="ml-event-course"]', a)).toBeTruthy();
+    expect(a.compareDocumentPosition(el.querySelector('[data-testid="box-what"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const tech = [...el.querySelectorAll<HTMLButtonElement>('button[aria-expanded="false"]')].find(x => x.textContent?.includes('Teknik kanıt'))!;
+    await act(async () => { tech.click(); });
+    await settle();
+    expect([...el.querySelectorAll('a')].filter(x => x.textContent?.startsWith("⋮ Hatalı trace'ler"))).toHaveLength(1);
+  });
+  it('veritabanı kapasitesi: bağlantı yok', async () => {
+    m.std = null;
+    const el = await mount({ ...dbProblem, ruleId: 'db-capacity:oracle-sessions', metric: 'db.capacity' } as Problem);
+    expect(el.querySelector('[data-testid="pd-traces"]')).toBeNull();
   });
 });
 

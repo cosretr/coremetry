@@ -57,14 +57,26 @@ export function mainRedSignal(p: Pick<Problem, 'metric'>, std: ProblemStandard |
   return null;
 }
 
-/** SAF: yan satırın kapsamı; satır çizilmeyecekse null. */
-export function problemRedScope(p: Pick<Problem, 'service' | 'kind' | 'metric'>, std: ProblemStandard | null | undefined, plain: Pick<PlainWhat, 'signal' | 'stat'> | null): RedScope | null {
-  const service = (p.service ?? '').trim();
-  if (!service || subjectKind(service, p.kind) !== 'service') return null;
+// HTTP route kuralının açıklaması rotayı sonunda taşır (Go describeRouteTargetProblem).
+const ROUTE_RULE_TAIL = / · \/endpoint\?service=.*?&path=(\S+)\s*$/;
+
+/** SAF: Problem'in adlandırdığı uç nokta / operasyon; yoksa null. */
+export function problemEndpoint(p: Pick<Problem, 'metric'> & Partial<Pick<Problem, 'description'>>, std: ProblemStandard | null | undefined): RedScope['ep'] {
+  if (std?.lag) return null;
   const opArg = std?.headlineMsg?.a?.op;
   const op = (typeof opArg === 'string' && opArg) || std?.operation || '';
+  const route = (p.metric ?? '').startsWith('http_route_') ? ROUTE_RULE_TAIL.exec(p.description ?? '')?.[1] : undefined;
+  return epFromOperation(op || route || '');
+}
+
+/** SAF: yan satırın kapsamı; satır çizilmeyecekse null. */
+export function problemRedScope(p: Pick<Problem, 'service' | 'kind' | 'metric'> & Partial<Pick<Problem, 'ruleId' | 'description'>>, std: ProblemStandard | null | undefined, plain: Pick<PlainWhat, 'signal' | 'stat'> | null): RedScope | null {
+  const service = (p.service ?? '').trim();
+  if (!service || subjectKind(service, p.kind) !== 'service') return null;
+  // İzleyici Problem'inin öznesi izleyicinin adı, servis değil: üç boş grafik çıkardı.
+  if ((p.ruleId ?? '').startsWith('monitor:')) return null;
   const stat = plain?.stat;
-  return { service, ep: std?.lag ? null : epFromOperation(op), main: mainRedSignal(p, std, plain), ...(stat ? { stat } : {}) };
+  return { service, ep: problemEndpoint(p, std), main: mainRedSignal(p, std, plain), ...(stat ? { stat } : {}) };
 }
 
 /** SAF (v0.10.2515): kaynak cümlesi — düz, tek cümle; span'de neden kısa parantezde,

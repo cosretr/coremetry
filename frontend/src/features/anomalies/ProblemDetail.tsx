@@ -36,6 +36,7 @@ import { occBars, occMarks, occRawStep, occSpanText, occSummary } from './occBar
 import { StackTrace } from '@/components/StackTrace'; // v0.10.735
 import { useStackFrameLinks } from '@/lib/queries'; // v0.10.735
 import { useAlertRuleSeries } from '@/lib/queries'; // v0.10.1091
+import { useProblemEvents, useProblemSourceEvent } from '@/lib/queries/problems';
 import { representativeStack, frameLinksRef } from './stackSource'; // v0.10.1048
 import { ExternalEvidencePanel } from './ExternalEvidencePanel';
 import { ProblemInsightStrip } from './ProblemInsightStrip'; // v0.10.562
@@ -67,13 +68,15 @@ import { ProblemLogEvidence } from '@/features/anomalies/ProblemLogEvidence'; //
 import { operationTracesHref } from '@/lib/pivotHref';
 import { ExceptionSampleRow } from './ExceptionSampleRow'; // v0.10.1104
 import { openableFirst } from './sampleTrace';
-import { subjectKind, derivedTeamTitle, isAnomalyProblem, isAnomalyDetectorRule, isEngineProblem } from '../../lib/problemSubject';
+import { PROMOTED_ANOMALY_RULE_PREFIX, subjectKind, derivedTeamTitle, isAnomalyProblem, isAnomalyDetectorRule, isEngineProblem } from '../../lib/problemSubject';
 import { Sect, SignalLink, DeployBox, DetailTitle, DetailMeta, type DetailMetaItem } from './detailSections'; // v0.10.1032; başlık/üst veri v0.10.2126
 import { exceptionOpenForLine, problemWhenLine } from './detailSummary';
 import { problemDetailTitle } from './problemTitle'; // v0.10.2487 — liste + detay tek çift; v0.10.2510 detay kırpılmaz
 import { ProblemTitleText } from './ProblemTitleText';
 import { ProblemMeasureSection } from './ProblemMeasureSection'; // v0.10.2510
 import { problemRedScope } from './problemRedScope'; // v0.10.2512
+import { problemTraces, problemTracesScope, problemTracesWindow } from './problemTraces';
+import { requestsCapable } from '@/components/coremetry/anomalies/mlRequests';
 import { panelWindow } from '@/components/coremetry/anomalies/mlSourcePanel';
 import { alertWhoText, alertCause, isMLAnomalyProblem, alertPlainWhat, plainWhen, alertDetailLines, alertWhatPlainText, alertWhoPlainText } from './alertDetailBoxes'; // v0.10.2127 (S7) // v0.10.1032; problemWhenLine v0.10.1054
 import { ProblemCpuThrottleSection } from './ProblemCpuThrottleSection'; // CPU throttle dilim 3
@@ -1218,7 +1221,7 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
   // v0.10.2512 — düz cümle (istatistik + saklı normal) ve yan satırın kapsamı / penceresi (canlı panelle aynı kural).
   const plainTop = alertPlainWhat(problem, std, lang);
   const hs = hostServiceProblem(problem, lang); // öznesi sunucu: istek grafiği, log ve trace bağlantısı çizilmez
-  const redScope = hs ? null : problemRedScope(problem, std, plainTop);
+  const redBase = hs ? null : problemRedScope(problem, std, plainTop);
   // ML Problem'inde ana grafik aralığını bildirene dek (ya da grafik yok diyene dek) satır beklenir: tek istek.
   // Aralık Problem kimliğine bağlı tutulur (başka Problem'e geçişte eski aralık kullanılmaz;
   // sıfırlama effect'i çocuğun bildiriminden SONRA koşup onu silerdi).
@@ -1227,6 +1230,13 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
   const mainRange = mainRangeOf && mainRangeOf.id === problem.id ? mainRangeOf.r : undefined;
   // v0.10.2515 — alarm kuralı grafiği de kendi aralığını bildirir (yan satır aynı aralığı çizer).
   const waitMain = (isMLAnomalyProblem(problem.ruleId) || hasAlertMetricChart(problem)) && mainRange === undefined;
+  // Yan satır yalnız ana grafik GERÇEKTEN çizildiyse o sinyali atlar: ana grafiği
+  // olmayan türde (eski dedektör, yeni motor, uç nokta kuralı, silinmiş kural)
+  // Problem'in kendi sinyali hiçbir yerde görünmüyordu.
+  const eventsQ = useProblemEvents(problem.id); // istek grafiğiyle aynı anahtar, ek istek yok
+  const requestsDrawn = eventsQ.data?.items?.some(it => requestsCapable(it.record)) ?? false;
+  const redScope = redBase && { ...redBase, main: mainRange ? redBase.main : requestsDrawn ? 'errors' as const : null };
+  const waitRow = waitMain || (!!redBase?.main && eventsQ.isPending);
   const liveNow = isProblemLive(problem);
   const redWindow = useMemo(() => mainRange ?? panelWindow(chartWindow.fromNs, chartWindow.toNs, liveNow, Date.now() * 1e6),
     [mainRange, chartWindow.fromNs, chartWindow.toNs, liveNow]);
@@ -1273,6 +1283,10 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
     isSvcSlowdownRule(problem.ruleId) && hasAlertMetricChart(problem) ? alertSeriesArgs(problem) : null,
     { live: isProblemLive(problem) });
   const svcSlowLinks = svcSlowdownPivots(problem, probWindow, svcSlowSeries.data?.threshold);
+  // Terfi Problem'inin kaynak olayı operasyonu adlandırır (desen grafiğiyle aynı sorgu).
+  const sourceEvent = useProblemSourceEvent(problem.id, (problem.ruleId ?? '').startsWith(PROMOTED_ANOMALY_RULE_PREFIX)).data?.sourceEvent;
+  const traces = problemTraces(problem, problemTracesWindow(problem, probWindow),
+    { std, plain: plainTop, source: sourceEvent, slowMinMs: svcSlowLinks?.slowMinMs });
   // v0.10.898 — dış SERİ Problem'i özne melezken (kind=service, gerçek servis) de
   // dış kanıt panelini alır (ruleID öneki tip sistemi; sentezleyici bu anchor'ı atlar).
   const isExtSeries = isExternal || (problem.ruleId ?? '').startsWith('anomaly:ext:');
@@ -1348,10 +1362,16 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
       <PromotedLogPatternCount problem={problem} />
       <ProblemMeasureSection problem={problem} window={chartWindow} live={isProblemLive(problem)} stat={plainTop?.stat} normalMs={plainTop?.normalMs} onRange={setMainRange} />
       <ProblemCpuThrottleSection problem={problem} />
+      {traces && (
+        <div data-testid="pd-traces">
+          <Link to={traces.href} className="pd-act-link">{tl(`pd.traces.${traces.kind}`, lang)} →</Link>{' '}
+          <span className="pd-pivot-note">{problemTracesScope(traces, lang)}</span>
+        </div>
+      )}
       {/* v0.10.2512 — yan satır: servisin (ya da uç noktanın) yanıt süresi · hata oranı ·
           istek hızı; ana grafiğin sinyali tekrar çizilmez. Öznesi servis olmayan
           Problem'de mount edilmez (istek yok). */}
-      {redScope && !waitMain && (
+      {redScope && !waitRow && (
         <Suspense fallback={null}>
           <ProblemRedRow scope={redScope} window={redWindow} problemFromNs={chartWindow.fromNs} problemToNs={chartWindow.toNs} std={std} />
         </Suspense>
