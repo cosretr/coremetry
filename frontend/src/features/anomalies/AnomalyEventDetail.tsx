@@ -42,6 +42,8 @@ import { LegacyLogChart, ServiceRedChart } from '@/components/coremetry/anomalie
 import { serviceRedAggFor } from '@/components/coremetry/anomalies/mlSourcePanel';
 import { OrigLang } from './OrigLang'; // v0.10.2302
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { QueryErrorInline } from '@/components/QueryError';
+import { unreadParts } from '@/lib/unreadParts';
 
 // AnomalyEventDetail — anomali olayının TAM SAYFA detayı (v0.10.1032).
 //
@@ -362,8 +364,10 @@ function AnomalyMeta({ service, win }: { service: string; win: { fromNs: number;
 // v0.10.2051 — satır sunucunun birleştirmesinden (/api/anomalies/unified?event=,
 // liste ile AYNI kural; istemci birleştirmesi kaldırıldı).
 function AnomalyEvidenceRows({ event }: { event: AnomalyEvent }) {
-  const row = useUnifiedAnomalyRow(event.id).data?.row ?? null;
+  const rowQ = useUnifiedAnomalyRow(event.id);
+  const row = rowQ.data?.row ?? null;
   const lang = useLang();
+  const unread = unreadParts([[t('unread.evidence', lang), rowQ]], lang);
   const others = (row?.legacy ?? []).filter(e => e.id !== event.id);
   // v0.10.2038 — aynı tür + aynı kalıp TEK satır (örnekler alt alta, en çok 2);
   // log türünde kanıt cümleyi tekrar etmez, kalıp tam ve kopyalanabilir.
@@ -375,7 +379,8 @@ function AnomalyEvidenceRows({ event }: { event: AnomalyEvent }) {
       source: evidenceSource(m.detector, m.signal, m.evidence, lang),
     })),
   ];
-  return (
+  return (<>
+    {unread && <QueryErrorInline {...unread} />}
     <ul data-testid="anomaly-evidence-rows" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
       {items.map(it => (
         <li key={it.key} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'baseline', fontSize: 13 }}>
@@ -396,7 +401,7 @@ function AnomalyEvidenceRows({ event }: { event: AnomalyEvent }) {
         </li>
       ))}
     </ul>
-  );
+  </>);
 }
 
 function NoServiceNote() {

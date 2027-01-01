@@ -351,19 +351,19 @@ export function ServiceRedChart({ service, agg, label, startedAt, lastSeen, open
   note?: string;
 }) {
   const [win] = useState(() => panelWindow(startedAt, lastSeen, open, Date.now() * 1e6));
-  const [data, setData] = useState<{ series: SpanMetricSeries[]; unit: string; metric: boolean } | null | undefined>(undefined);
+  const [data, setData] = useState<{ series: SpanMetricSeries[]; unit: string; metric: boolean; lost?: boolean } | null | undefined>(undefined);
   const lang = useLang();
   useEffect(() => {
     const ctl = new AbortController();
     const run = async () => {
-      const resp = await api.serviceMetricRED(service, win.fromNs, win.toNs, 120, { rateWindow: RATE_WINDOW_FLOOR_S }).catch(() => null);
+      const resp = await api.serviceMetricRED(service, win.fromNs, win.toNs, 120, { rateWindow: RATE_WINDOW_FLOOR_S }).catch(() => undefined);
       const ms = resp?.metricExists ? metricRedSeries(resp, agg) : [];
       if (ms.some(s => (s.points ?? []).length)) return { series: ms, unit: metricRedUnit(resp, agg), metric: true };
       const d = await api.spanMetricBatch({
         from: win.fromNs, to: win.toNs, maxDataPoints: 120, rateWindow: RATE_WINDOW_FLOOR_S, dsl: entryLatencyDSL(service),
         aggs: [{ name: 'v', agg, ...(agg === 'p99' || agg === 'p50' ? { field: 'duration_ms' } : {}) }],
       }, ctl.signal);
-      return { series: d.series?.v ?? [], unit: metricRedUnit(null, agg), metric: false };
+      return { series: d.series?.v ?? [], unit: metricRedUnit(null, agg), metric: false, lost: resp === undefined };
     };
     run().then(r => { if (!ctl.signal.aborted) setData(r); })
       .catch((e: unknown) => { if (!isCanceled(e)) setData(null); });
@@ -371,8 +371,8 @@ export function ServiceRedChart({ service, agg, label, startedAt, lastSeen, open
   }, [service, agg, win]);
   const regions = useMemo(() => detectedRegion(startedAt, lastSeen, lang),
     [startedAt, lastSeen, lang]);
-  if (data === null) return <Gap>{fallback}</Gap>;
-  if (data && !data.series.some(s => (s.points ?? []).length)) return <Gap reason={tl('mlx.reason.noRed', lang)}>{fallback}</Gap>;
+  if (data === null) return <Gap reason={tl('mlx.reason.failed', lang)}>{fallback}</Gap>;
+  if (data && !data.series.some(s => (s.points ?? []).length)) return <Gap reason={tl(data.lost ? 'mlx.reason.failed' : 'mlx.reason.noRed', lang)}>{fallback}</Gap>;
   const marks = marksText(open, startedAt, lastSeen, lang) + (note ? ` · ${note}` : '');
   const range = { preset: 'custom' as const, fromMs: Math.floor(win.fromNs / 1e6), toMs: Math.ceil(win.toNs / 1e6) };
   const source = tl(data?.metric ? 'mlx.src.redMetric' : 'mlx.src.redSpans', lang);

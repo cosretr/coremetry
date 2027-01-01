@@ -22,6 +22,8 @@ import { familyOf, nearest, roseTogether } from '@/lib/metricsExplorer/related';
 import { parseRunError } from '@/lib/metricsExplorer/run';
 import { isHeavy, sharedMax, tileQuery, tileRequest, tileSeries, tileTimes, tileWindow } from '@/lib/metricsExplorer/tiles';
 import { cardinalityOptions, tileRunOptions } from './tileRun';
+import { isUnread } from '@/lib/unreadParts';
+import { QueryErrorInline } from '@/components/QueryError';
 
 const FAMILY_MAX = 12;
 const LIST_MAX = 48;
@@ -106,6 +108,8 @@ export function RelatedPanel({ query: q, from, to, cluster }: RelatedPanelProps)
         </h3>
         {rose.length > 0
           ? <MiniChartGrid label={title}>{width => rose.map(x => draw(x)(width))}</MiniChartGrid>
+          // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
+          : isUnread(serviceQ) ? <QueryErrorInline text={tf('readErr.parts', lang, { list: t('unread.metricNames', lang) })} onRetry={() => { void serviceQ.refetch(); }} />
           : pending === 0 && !serviceQ.isLoading && <Empty compact icon={null} title={t('mxRel.noneRose', lang)} />}
       </div>
     );

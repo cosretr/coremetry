@@ -88,6 +88,7 @@ import { isAdditiveUnit } from '@/lib/chart/legendStats';
 import { fmtSmart } from '@/lib/chartFmt';
 import { serverText } from '@/lib/serverText';
 import { fmtInt } from '@/lib/format/number';
+import { QueryError } from '@/components/QueryError';
 
 // Explore (explore-v2 Phase 2) — the metric result mode is now the
 // multi-query builder: up to four queries A–D (span signals or catalogue
@@ -339,6 +340,7 @@ function ExploreInner({ onSelfWrite }: {
   // v0.9.1202 — metrik-histogram ısı haritasının "neden boş" notu (VM
   // Faz 2 note alanı: "_bucket serisi bulunamadı — histogram olmayabilir").
   const [heatmapNote, setHeatmapNote] = useState<string | null>(null);
+  const [heatmapErr, setHeatmapErr] = useState<unknown>(null);
   // busy — veri EKRANDA kalırken süren okuma (v0.9.939, C2 keep-previous).
   // `undefined` ilk yükleme, `busy` yenileme; ikisi ayrı sorular ve tek
   // bayrakla anlatılamaz.
@@ -636,11 +638,12 @@ function ExploreInner({ onSelfWrite }: {
       })
         .then(h => {
           if (!g.ok()) return;
+          setHeatmapErr(null);
           setHeatmap(h ? histogramResultToHeatmap(h, a.unit) : null);
           setHeatmapNote(serverText(h?.note, h?.meta?.noteMsg) ?? null);
           setBusy(false);
         })
-        .catch(() => { if (!g.ok()) return; setHeatmap(null); setHeatmapNote(null); setBusy(false); });
+        .catch((e: unknown) => { if (!g.ok()) return; setHeatmap(null); setHeatmapErr(e); setHeatmapNote(null); setBusy(false); });
       return g.cancel;
     }
     setHeatmapNote(null);
@@ -651,8 +654,8 @@ function ExploreInner({ onSelfWrite }: {
       from, to, buckets: heatmapBuckets,
       clusterRule: clusterRuleParam(JSON.stringify(fs), a.dsl),
     }, g.signal)
-      .then(h => { if (!g.ok()) return; setHeatmap(h ?? null); setBusy(false); })
-      .catch(() => { if (!g.ok()) return; setHeatmap(null); setBusy(false); });
+      .then(h => { if (!g.ok()) return; setHeatmapErr(null); setHeatmap(h ?? null); setBusy(false); })
+      .catch((e: unknown) => { if (!g.ok()) return; setHeatmap(null); setHeatmapErr(e); setBusy(false); });
     return g.cancel;
     // debounced/exploreRange BİLEREK dep değil: ikisinin de heatmap'e
     // giden parçaları heatmapSig'in İÇİNDE ve effect gövdesi her koşuda
@@ -1414,7 +1417,8 @@ name ~ checkout`}
         {resultMode === 'metric' && debounced.viz === 'heatmap' && (
           <>
             {heatmap === undefined && <Spinner />}
-            {heatmap === null && (
+            {heatmap === null && heatmapErr != null && <QueryError error={heatmapErr} data />}
+            {heatmap === null && heatmapErr == null && (
               <Empty icon="◎" title={tn('exploreP.noData')}>
                 {heatmapNote ?? tn('exploreP.noDataHint')}
               </Empty>

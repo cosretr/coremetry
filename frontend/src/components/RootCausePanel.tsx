@@ -188,7 +188,7 @@ export function RootCausePanel({ problemId, service, window: win, onLoaded }: {
       {/* 3. Blast radius. */}
       {blast && (
         <Section title={uiT('ui.m.blastRadius')}
-                 subtitle={uiT('ui.m.callerAlreadyCascading', { a: blast.totalCallers, b: blast.totalCallers === 1 ? '' : 's', c: blast.cascadingCallers })}>
+                 subtitle={blast.problemsFailed ? tf('unread.cascade', lang, { n: blast.totalCallers }) : uiT('ui.m.callerAlreadyCascading', { a: blast.totalCallers, b: blast.totalCallers === 1 ? '' : 's', c: blast.cascadingCallers })}>
           {/* v0.10.1495 (operatör: "0.0% hatalı 25 çağıran — ilişki söylenmeli") —
               bağın türü ve hata sütununun anlamı tablonun üstünde. */}
           <div style={{ fontSize: 11, color: 'var(--text3)', marginBottom: 4 }} data-blast-relation>

@@ -21,6 +21,7 @@ import { useServicesPage, PAGE_SIZE } from './services/useServicesPage';
 import { useServicesFilters } from './services/ServicesFilters';
 import { ServiceRow, type SparkAgg } from './services/ServiceRow';
 import { serverTexts } from '@/lib/serverText';
+import { QueryErrorInline } from '@/components/QueryError';
 
 export default function ServicesPage() {
   const lang = useLang();
@@ -116,6 +117,9 @@ export default function ServicesPage() {
           sonraki okumada sökülünce arama kutusu odağı ve yazılan tuşları yitiriyordu. */}
       <ListPage controls={controlsShown} {...slots} viewOptions={data != null && slots.viewOptions}
         resultInfo={shown.length > 0 && <ServicesResultCount shown={shown.length} total={total} />}>
+        {data != null && p.sideMissing.length > 0 && (
+          <QueryErrorInline text={tf('readErr.parts', lang, { list: p.sideMissing.map(k => t(k, lang)).join(', ') })} onRetry={p.retry} />
+        )}
         <div className="table-wrap soft-wait" data-tour="services-table"
           aria-busy={p.refreshing}>
           <table {...dt.tableProps}>

@@ -10,6 +10,8 @@ import { serverText } from '@/lib/serverText';
 import { dashboardHref } from '@/lib/dashboardHref';
 import { useT, t, useLang, uiT } from '@/lib/i18n';
 import type { DashboardPanelSkip, Panel } from '@/lib/types';
+import { QueryErrorInline } from '@/components/QueryError';
+import { unreadParts } from '@/lib/unreadParts';
 
 // PinToDashboardModal (v0.8.419, DE4) — target picker for an Explore
 // query pinned as a live dashboard panel. Fetch-on-open only (the
@@ -42,6 +44,7 @@ export function PinToDashboardModal({ panels, onClose, origin, defaultName }: {
     staleTime: 30_000,
   });
   const dashboards = useMemo(() => listQ.data ?? [], [listQ.data]);
+  const unread = unreadParts([[t('unread.dashboards', lang), listQ]], lang);
   const single = panels.length === 1;
 
   const [target, setTarget] = useState<string>('new');
@@ -123,6 +126,7 @@ export function PinToDashboardModal({ panels, onClose, origin, defaultName }: {
               </ul>
             </div>
           )}
+          {unread && <QueryErrorInline {...unread} />}
           {listQ.isLoading ? <Spinner /> : (
             <SelectField label={t('ui.g.targetDashboard', lang)} value={target}
               onChange={e => setTarget(e.target.value)}>

@@ -75,6 +75,8 @@ import { t as tl, tf, useLang, useT, uiT } from '@/lib/i18n'; // v0.10.2283 — 
 import { uiRich } from '@/lib/i18nRich';
 import { TeamCell, AssigneePill, GraphClusterMembers, ImpactCell, SinceCell, ConfidenceCell, EvidenceCell, ClosedWhen } from './inbox/InboxCells';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { QueryErrorInline } from '@/components/QueryError';
+import { failedParts } from '@/lib/unreadParts';
 
 
 // exception ailesi — httperror satırları da exception payload'u taşır
@@ -521,6 +523,7 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
   // enough that the old, unfiltered rows just sat there and the operator
   // reasonably concluded "the owner filter does not work". Stale data may be
   // shown; it may not masquerade as the answer.
+  const unread = failedParts(inboxQ.data?.failed, { anomalies: tl('unread.anomalies', lang), counts: tl('unread.counts', lang), teams: tl('unread.teams', lang) }, inboxQ.refetch, lang);
   const showingStale = inboxQ.isPlaceholderData && inboxQ.isFetching;
   // v0.10.2122 (S2) — üst sayım cümlesi; "şimdi" yanıt geldiğinde sabitlenir
   // (render başına değişmez, yalnız metin — sorgu anahtarına girmez).
@@ -1158,6 +1161,7 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
             multi-line exception message + team chips), which breaks the
             VirtualTable uniform-row assumption. content-visibility keeps the
             >100-row paint cheap while letting each row size to its content. */}
+        {unread && <QueryErrorInline {...unread} text={tf('unread.listPartial', lang, { text: unread.text })} />}
         <div className="table-wrap soft-wait"
           aria-busy={showingStale}>
           <table {...dt.tableProps}>

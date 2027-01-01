@@ -40,6 +40,8 @@ import { ClosedSection, HostChartCards, ProblemLine, SentenceLine, type ChartFra
 import { useOpenProblems } from './openProblems';
 import { HostServicesSection } from './HostServicesSection';
 import { HostDiskTable, HostEventsSection, HostIISMore, HostIISSection, HostWindowsSection } from './HostStackSections';
+import { QueryError, QueryErrorInline } from '@/components/QueryError';
+import { isUnread, unreadParts } from '@/lib/unreadParts';
 
 const svcCols = (lang: Lang, toNs: number): ColumnDef<HostServiceItem>[] => [
   { id: 'service', label: t('hostpage.col.service', lang), sortValue: s => s.service, naturalDir: 'asc', flex: true, minWidth: 180 },
@@ -101,6 +103,11 @@ export function HostServerView({ name, at, range, windowNs, onZoom, onZoomReset,
 
   if (entQ.isPending || detailQ.isPending) return <Spinner />;
   // Sekmede sunucu zaten biliniyor (eşlemeden geldi): dar pencerede de gövde çizilir.
+  const unread = unreadParts([[t('unread.hostInfo', lang), entQ]], lang);
+  // Okuma düştüyse "böyle bir sunucu yok" denmez.
+  if (!embedded && !ent && !hostHasData(detail) && (detailQ.isError || isUnread(entQ))) {
+    return <QueryError error={detailQ.error ?? entQ.error} data onRetry={() => { void detailQ.refetch(); void entQ.refetch(); }} />;
+  }
   if (!embedded && !ent && !hostHasData(detail)) {
     return (
       <Empty icon="—" title={t('hostpage.notFound', lang)}>
@@ -109,11 +116,12 @@ export function HostServerView({ name, at, range, windowNs, onZoom, onZoomReset,
       </Empty>
     );
   }
-  return (
+  return (<>
+    {unread && <QueryErrorInline {...unread} />}
     <HostBody name={name} detail={detail} stack={stackQ.data} stackFailed={stackQ.isError}
       winServices={wsvcQ.data} winServicesState={!windows ? 'none' : wsvcQ.isPending ? 'reading' : wsvcQ.isError ? 'failed' : 'read'} fromNs={from} ent={ent}
       services={services} range={range} toNs={to} onZoom={onZoom} onZoomReset={onZoomReset} embedded={embedded} podSaid={podSaid} />
-  );
+  </>);
 }
 
 function HostBody({ name, detail, stack, stackFailed, winServices, winServicesState, fromNs, ent, services, range, toNs, onZoom, onZoomReset, embedded, podSaid }: {

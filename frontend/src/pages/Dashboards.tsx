@@ -20,6 +20,8 @@ import { PageControls } from '@/components/coremetry/PageControls';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { agoLang, t, tf, useLang, type Lang } from '@/lib/i18n';
 import { seedDescription } from '@/lib/dashboardSeedText';
+import { QueryErrorInline } from '@/components/QueryError';
+import { unreadParts } from '@/lib/unreadParts';
 
 // STAR_PAGE (v0.9.780) — yıldızlar saved_views'te yaşıyor, YENİ ŞEMA YOK
 // (CLAUDE.md: kullanıcı-kaydı state için saved_views). Satır başına
@@ -203,6 +205,7 @@ export default function DashboardsPage() {
   // Shared sortable + resizable table with operator-speed keyboard nav
   // (j/k move, Enter/o open, "/" focuses the filter). Called
   // unconditionally (hooks rule) with [] while loading.
+  const unread = unreadParts([[t('unread.stars', lang), starsQ], [t('unread.editors', lang), editorsQ], [t('unread.recent', lang), recentQ]], lang);
   const columns = useMemo(() => dashCols({ starMap, editors, recent }, lang), [starMap, editors, recent, lang]);
   const rowActions = useDashboardRowActions(isAdmin, items ?? []);
 
@@ -271,6 +274,7 @@ export default function DashboardsPage() {
             kurulum yazma eylemi → yalnız editor+. */}
         {isAdmin && <TemplateGallery />}
 
+        {unread && <QueryErrorInline {...unread} />}
         {chips.length > 0 || params.fav || starMap.size > 0 ? (
           <DashboardListFilters chips={chips} selected={params.tags} fav={params.fav}
             onToggleTag={tag => setParams({ tags: toggleTag(params.tags, tag) })}

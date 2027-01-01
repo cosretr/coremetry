@@ -22,6 +22,8 @@ import { ML_DETECTOR_TR, mlDetectorLabel } from '@/lib/mlDetectorLabels';
 import { t as tr, tf, useLang, fmtPctLang, type Lang } from '@/lib/i18n';
 import { fmtDurShort, fmtFixed } from '@/lib/utils';
 import { count as fmtCount } from '@/lib/format/number';
+import { QueryErrorInline } from '@/components/QueryError';
+import { unreadParts } from '@/lib/unreadParts';
 
 // v0.10.2392 — etki kuralı geri oynatma: yalnız admin, tembel parça (bundle bütçesi).
 const ImpactReplaySection = lazy(() => import('./ImpactReplay'));
@@ -370,12 +372,14 @@ export function MLTab({ signal = '', onSignal }: { signal?: MLSignal; onSignal?:
   const sc = useMLScorecard();
   const lang = useLang();
   const isAdmin = useAuthRole() === 'admin';
+  const unread = unreadParts([[tr('unread.ml', lang), sc]], lang);
   return (
     <div data-testid="ml-tab" className="flex flex-col gap-3">
       {onSignal && (
         <SegmentedControl<MLSignal> value={signal} onChange={onSignal} aria-label={tr('anomalies.signal.aria', lang)} size="sm"
           options={[{ value: '', label: tr('anomalies.signal.all', lang) }, { value: 'log', label: 'Log' }, { value: 'trace', label: 'Trace' }, { value: 'metric', label: tr('signalKind.metric', lang) }]} />
       )}
+      {unread && <QueryErrorInline {...unread} />}
       {sc.data && (() => {
         const sum = mlStatusSummary(sc.data, signal, Math.floor(Date.now() / 1000), lang);
         return (

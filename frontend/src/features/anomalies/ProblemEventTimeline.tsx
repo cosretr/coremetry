@@ -5,7 +5,7 @@
 // kanıt"ta (ProblemEventEvidence — aynı sorgu anahtarı, ikinci istek yok).
 //
 // Ek bilgidir: yüklenirken yer tutucu / spinner YOK, üyesi olmayan Problem'de
-// (ve hata durumunda) hiçbir şey çizilmez — sayfa bugünkü gibi kalır. Metin
+// hiçbir şey çizilmez; okuma düştüyse tek satır "okunamadı". Metin
 // SAF yardımcıdan (./problemEvents); bileşen yalnız çizer. Viewer görür.
 import { useMemo } from 'react';
 import { Link } from 'react-router';
@@ -13,15 +13,17 @@ import { fmtClock } from '@/lib/utils';
 import { useProblemEvents } from '@/lib/queries/problems';
 import { Sect } from './detailSections';
 import { problemEventLines, splitEventLines, type ProblemEventLine } from './problemEvents';
+import { QueryErrorInline } from '@/components/QueryError';
+import { unreadParts } from '@/lib/unreadParts';
 import { t, tf, useLang } from '@/lib/i18n'; // v0.10.2286 — metinler arayüz dilinde (TR aynı)
 
 // Saat operatörün tarayıcı diliminde, "14:02" (fmtClock = sayfanın tek saat biçimi).
 const clockHM = (ns: number) => fmtClock(ns / 1e6).slice(0, 5);
 
-function useEventLines(problemId: string): ProblemEventLine[] {
+function useEventLines(problemId: string): { lines: ProblemEventLine[]; q: ReturnType<typeof useProblemEvents> } {
   const q = useProblemEvents(problemId);
   const lang = useLang();
-  return useMemo(() => problemEventLines(q.data?.items, clockHM, lang), [q.data, lang]);
+  return { lines: useMemo(() => problemEventLines(q.data?.items, clockHM, lang), [q.data, lang]), q };
 }
 
 function EventLine({ line, raw }: { line: ProblemEventLine; raw?: boolean }) {
@@ -35,8 +37,10 @@ function EventLine({ line, raw }: { line: ProblemEventLine; raw?: boolean }) {
 
 /** "Ne oluyor" altındaki kısa çizelge (≤ EVENT_LINES_SHOWN satır). */
 export function ProblemEventTimeline({ problemId }: { problemId: string }) {
-  const lines = useEventLines(problemId);
+  const { lines, q } = useEventLines(problemId);
   const lang = useLang();
+  const unread = unreadParts([[t('pev.title', lang), q]], lang);
+  if (unread && lines.length === 0) return <QueryErrorInline {...unread} />;
   if (lines.length === 0) return null;
   const { head, rest } = splitEventLines(lines);
   return (
@@ -49,7 +53,7 @@ export function ProblemEventTimeline({ problemId }: { problemId: string }) {
 
 /** "Teknik kanıt" içindeki tam liste (ham değerlerle). Üye yoksa bölüm yok. */
 export function ProblemEventEvidence({ problemId }: { problemId: string }) {
-  const lines = useEventLines(problemId);
+  const { lines } = useEventLines(problemId);
   const lang = useLang();
   if (lines.length === 0) return null;
   return (

@@ -72,7 +72,7 @@ export function withPendingTries(res: AnnotationsResponse, prev: HistoryAnswer |
 /** SAF: sürüyor · okunamadı · tamam. */
 export function changesState(a: HistoryAnswer | undefined): 'pending' | 'failed' | 'ok' {
   if (a?.changesPending && a.pendingTries < PENDING_MAX) return 'pending';
-  return a?.changesPending || a?.changesFailed ? 'failed' : 'ok';
+  return a?.changesPending || a?.changesFailed || a?.failed?.length ? 'failed' : 'ok';
 }
 
 /** Yalnız servis özneli Problem'de istek atar (`enabled` = öznesi sunucu değil). */
@@ -85,7 +85,7 @@ export function useProblemHistory(p: HistoryProblem, enabled: boolean) {
     queryFn: async ({ client }) => {
       const prev = client.getQueryData<HistoryAnswer>(queryKey);
       // Sunucu hatalı yanıtı 30 sn saklar; yeniden deneme onu atlar.
-      return withPendingTries(await api.annotations(p.service, fromNs, toNs, !!prev?.changesFailed, true), prev);
+      return withPendingTries(await api.annotations(p.service, fromNs, toNs, !!(prev?.changesFailed || prev?.failed?.length), true), prev);
     },
     staleTime: 60_000,
     retry: 1,

@@ -11,6 +11,7 @@ import { Spinner } from '@/components/Spinner';
 import { metricCatalogueHref } from '@/pages/explore/urlCodec';
 import { buildDetailsMetricPanels, type DetailsPanelSpec } from './detailsMetricPanels';
 import { t, useLang } from '@/lib/i18n';
+import { unreadParts } from '@/lib/unreadParts';
 
 // DetailsMetricsSection — v0.9.784. Service /details sekmesinin OTLP
 // metrik satırı.
@@ -65,7 +66,7 @@ export function useDetailsMetricPanels(service: string, enabled = true) {
     () => buildDetailsMetricPanels(q.data?.names ?? [], lang),
     [q.data, lang],
   );
-  return { panels, isLoading: q.isPending && enabled && !!service };
+  return { panels, isLoading: q.isPending && enabled && !!service, unread: unreadParts([[t('svc.unread.metricList', lang), q]], lang) };
 }
 
 export function DetailsMetricsSection({ service, rangeNs, onZoom, onZoomReset }: {

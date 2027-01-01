@@ -23,18 +23,21 @@ export function ServiceCatalogPill({ service }: { service: string }) {
   const { user } = useAuth();
   const isEditor = user?.role === 'admin' || user?.role === 'editor';
   const [meta, setMeta] = useState<ServiceMetadata | null | undefined>(undefined);
+  const [failed, setFailed] = useState(false);
   const [editing, setEditing] = useState(false);
 
   useEffect(() => {
     if (!service) return;
     setMeta(undefined);
+    setFailed(false);
     api.serviceMetadata(service)
       .then(m => setMeta(m ?? null))
-      .catch(() => setMeta(null));
+      .catch(() => { setMeta(null); setFailed(true); });
   }, [service]);
 
   if (meta === undefined) return null; // hide while loading
-  if (meta === null) return null;      // failed silently — non-critical
+  if (failed) return <span className="cell-warn">{uiT('readErr.short', { name: uiT('unread.catalog') })}</span>;
+  if (meta === null) return null;
 
   // Empty state — no curation yet. Render a tiny CTA for
   // editors only; viewers see nothing (the rest of the page

@@ -14,6 +14,8 @@ import { PodAllColumnsContext } from './podAllColumns';
 import type { ColumnModel } from '@/lib/columnModel';
 import type { DataTableColumn } from '@/lib/dataTable';
 import type { TimeRange } from '@/lib/types';
+import { QueryErrorInline } from '@/components/QueryError';
+import { isUnread, unreadParts } from '@/lib/unreadParts';
 
 // ServicePodsTab (v0.9.158) — eski "Metrics" sekmesi "Pods" olarak yeniden
 // adlandırıldı ve operatör isteğiyle pod-merkezli her şey buraya toplandı.
@@ -128,10 +130,12 @@ export function ServicePodInventory({ service, range, cluster, onZoom, onZoomRes
       kind: 'error',
       message: tf(th.podErrors.length > 1 ? 'svcinfra.pods.readErr.other' : 'svcinfra.pods.readErr.one', lang, { list: th.podErrors.join(', ') }),
     }
+    : isUnread(entityQ) ? { kind: 'error', error: entityQ.error, onRetry: () => { void entityQ.refetch(); } }
     : { kind: 'empty', message: t('svcinfra.empty', lang), detail: podsDiag };
 
   // v0.10.2367 — iş yükü ucu bu cluster için hata verdiyse kırmızı durum yok:
   // sessiz tek satır not, tablo ve sayfanın geri kalanı çizilir.
+  const unread = unreadParts([[t('svc.unread.pods', lang), entityQ]], lang);
   const depFailed = (th.depErrors ?? []).includes(cluster);
   // 2026-11-21 — runtime tespiti JMX'i sürer (.NET servis satırında JVM paneli yok).
   const { family: rtFamily, pending: rtPending } = useRuntimeFamily(service);
@@ -142,6 +146,7 @@ export function ServicePodInventory({ service, range, cluster, onZoom, onZoomRes
   const otelJvm = rtProf.data?.profile?.runtime === 'jvm' && (rtProf.data.profile.signals ?? []).some(s => s.signal === 'heap_used');
   return (
     <>
+      {rows.length > 0 && unread && <QueryErrorInline {...unread} />}
       {depFailed && (
         <p className="field-hint" data-testid="workload-info-note">
           {t('svcinfra.pods.depFailed', lang)}

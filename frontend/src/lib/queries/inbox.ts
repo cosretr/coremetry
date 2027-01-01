@@ -6,6 +6,8 @@ import type { InboxCountResponse, InboxItem, SubjectLane } from '@/lib/types';
 // v0.9.221 — one page of the triage queue. `total` is the pre-cap count, so
 // the UI can say "200 of 912" instead of implying it showed everything.
 export type InboxPage = {
+  /** Okunamayan bölümler: teams | counts | anomalies (liste eksik). */
+  failed?: string[];
   items: InboxItem[];
   total: number;
   limit: number;

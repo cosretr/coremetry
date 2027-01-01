@@ -27,6 +27,7 @@ import { PriorityBadge } from '@/components/ui/PriorityBadge';
 import { useIncidentsEnabled } from '@/components/AuthProvider'; // v0.10.1827
 import type { InboxItem, Problem } from '@/lib/types';
 import { t, tf, useLang, type Lang, stateText } from '@/lib/i18n';
+import { QueryErrorInline } from '@/components/QueryError';
 import { prioReasonTitle } from '@/lib/problemStandardView'; // v0.10.2303 — öncelik ipucu EN anahtardan
 
 // v0.10.2312 — tür etiketi arayüz dilinde, çizimde çözülür (EN katalog modül
@@ -125,12 +126,14 @@ export function ServiceOpenProblemsLink({ service, worst, count }: {
   );
 }
 
-export function ServiceAttentionStrip({ service, fallbackProblems, sloHref }: {
+export function ServiceAttentionStrip({ service, fallbackProblems, sloHref, unreadShown }: {
   service: string;
   // Bundle'ın problem dilimi — yalnız Inbox okuması başarısız olunca.
   fallbackProblems: Problem[];
   // v0.10.2721 — SLO tablosu başka sekmedeyse onun adresi; verilmezse aynı sayfadaki #svc-slos.
   sloHref?: string;
+  // Sayfa Problem okumasının düştüğünü zaten söylüyorsa şerit ikinci uyarı çizmez.
+  unreadShown?: boolean;
 }) {
   const lang = useLang();
   // v0.10.1827 — Incidents emekliyken incident satırı yok (sunucu da üretmez).
@@ -178,6 +181,11 @@ export function ServiceAttentionStrip({ service, fallbackProblems, sloHref }: {
     </Link>
   );
 
+  // Inbox okunamadıysa boş şerit "açık konu yok" diye okunmaz.
+  const unread = q.isError || !!q.data?.failed?.some(k => k !== 'teams');
+  if (rows.length === 0 && unread && !unreadShown) {
+    return <QueryErrorInline text={tf('readErr.short', lang, { name: t('unread.openItems', lang) })} onRetry={() => { void q.refetch(); }} />;
+  }
   if (rows.length === 0) {
     if (!sloNote && !signalsNote) return null;
     return <div className="svc-att-thin">{sloNote}{sloNote && signalsNote && <span className="svc-att-sep">·</span>}{signalsNote}</div>;

@@ -94,6 +94,7 @@ function OpList({ groups, current, onPick }: { groups: FilterPartOp[][]; current
 function useSuggestions(field: string, q: string, suggest: FilterValuePickerProps['suggest']) {
   const [rows, setRows] = useState<ValueOption[]>([]);
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
   // `suggest` kimliği üst bileşenin her çiziminde değişir: bağımlılık olursa her
   // çizim isteği iptal edip yeniden atar (Logs'ta her biri ES araması). Yalnız
   // alan ya da yazılan metin değişince sorulur.
@@ -103,22 +104,23 @@ function useSuggestions(field: string, q: string, suggest: FilterValuePickerProp
     if (!enabled || !field) { setRows([]); return; }
     const ac = new AbortController();
     setLoading(true);
+    setFailed(false);
     const t = window.setTimeout(() => {
       ask(q.trim(), ac.signal)
         .then(r => { if (!ac.signal.aborted) setRows(r); })
-        .catch(() => { if (!ac.signal.aborted) setRows([]); })
+        .catch(() => { if (!ac.signal.aborted) { setRows([]); setFailed(true); } })
         .finally(() => { if (!ac.signal.aborted) setLoading(false); });
     }, SUGGEST_DEBOUNCE_MS);
     return () => { ac.abort(); window.clearTimeout(t); };
   }, [field, q, enabled]);
-  return { rows, loading };
+  return { rows, loading, failed };
 }
 
 function ValueList(p: FilterValuePickerProps) {
   const lang = useLang();
   const [q, setQ] = useState('');
   const [nav, setNav] = useState(false);
-  const { rows, loading } = useSuggestions(p.field, q, p.suggest);
+  const { rows, loading, failed } = useSuggestions(p.field, q, p.suggest);
   const values = p.draft.values;
   const t = q.trim().toLowerCase();
   const options = useMemo(() => {
@@ -190,7 +192,7 @@ function ValueList(p: FilterValuePickerProps) {
           </CommandGroup>
           {!showTyped && !typedSel.length && !options.length && (
             <div className="px-3 py-4 text-center text-xs text-muted-foreground">
-              {loading ? tl('fb.value.loading', lang) : tl('fb.value.none', lang)}
+              {tl(loading ? 'fb.value.loading' : failed ? 'unread.suggest' : 'fb.value.none', lang)}
             </div>
           )}
         </CommandList>

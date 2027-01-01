@@ -19,6 +19,8 @@ import {
 import { stmtShortId } from '@/lib/filterQuery';
 import type { DBStmtDetail } from '@/lib/types';
 import { t, tf, useLang } from '@/lib/i18n';
+import { QueryErrorInline } from '@/components/QueryError';
+import { failedParts } from '@/lib/unreadParts';
 
 // /databases/statement — the full-page statement detail (v0.9.1374).
 //
@@ -76,6 +78,8 @@ export default function StatementDetailPage() {
   } : null);
   const detail: DBStmtDetail | null | undefined =
     !refObj ? null : detailQ.isPending ? undefined : detailQ.isError ? null : detailQ.data;
+
+  const unread = failedParts(detail?.failed, { prior: t('unread.prior', lang), baseline: t('unread.baseline', lang) }, detailQ.refetch, lang);
 
   if (!refObj) {
     return (
@@ -176,6 +180,7 @@ export default function StatementDetailPage() {
 
         {detail && (
           <>
+            {unread && <QueryErrorInline {...unread} />}
             <StmtSummarySection detail={detail} compare={compare} />
             {/* v0.10.1058 — standart zaman grafiği; brush sayfanın
                 ?range='ini yazar (URL tek doğruluk kaynağı). */}

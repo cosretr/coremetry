@@ -32,6 +32,9 @@ export function AffectedEntitiesList({ problemId, service, window: win }: {
   if (q.data && service && q.data.topologyKnown === false) notes.push(t('affected.topoUnknown'));
   if (q.data?.podScoped) notes.push(t('affected.podScoped'));
   if (q.data?.clustersUnverified) notes.push(t('affected.clustersUnverified'));
+  const failed = q.data?.failed ?? [];
+  if (failed.includes('callerProblems')) notes.push(t('unread.callerProblems'));
+  if (failed.includes('pods')) notes.push(t('unread.pods'));
   return (
     <div style={{ marginBottom: 12 }} data-affected>
       <div style={{ fontSize: 11, color: 'var(--text3)', marginBottom: 4, textTransform: 'uppercase', letterSpacing: 0.4 }}>
@@ -39,7 +42,8 @@ export function AffectedEntitiesList({ problemId, service, window: win }: {
       </div>
       {q.isPending && <Spinner />}
       {q.isError && <ReadFailed text={t('affected.error')} onRetry={() => { void q.refetch(); }} />}
-      {q.data && ents.length === 0 && (
+      {q.data && ents.length === 0 && failed.includes('callers') && <ReadFailed text={t('affected.error')} onRetry={() => { void q.refetch(); }} />}
+      {q.data && ents.length === 0 && !failed.includes('callers') && (
         <div style={{ fontSize: 12, color: 'var(--text3)' }}>— {service ? t('affected.empty.service') : t('affected.empty.subject')}</div>
       )}
       {ents.length > 0 && (

@@ -31,6 +31,8 @@ import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { ColumnsMenu } from '@/components/coremetry/ColumnsMenu';
 import { duration } from '@/lib/format/duration'; // 2026-12-18 (Databases tur 1, D5)
 import { percent } from '@/lib/format/percent';
+import { QueryErrorInline } from '@/components/QueryError';
+import { unreadParts } from '@/lib/unreadParts';
 
 // Row is the shape both /databases and /messaging hand to this
 // component. We type-erase the row-specific labelling (Instance
@@ -624,6 +626,7 @@ export function DependenciesTable({
     [trendsOn, trendsQ.isPending, trendsQ.data, kind]);
   // 2026-12-18 (tur 2, madde 6) — trend okuması satır tavanına dayandı: trendi
   // olmayan satır "bu pencerede trend yok" değil "tavan" der.
+  const trendsUnread = unreadParts([[t('unread.trendCols', lang), trendsQ]], lang);
   const trendsCapped = trendsQ.data?.capped === true;
 
 
@@ -695,6 +698,7 @@ export function DependenciesTable({
 
       {/* v0.10.943 (tablo standardı dilim 3) — sayı hücreleri `num` (arayüz
           fontu, S2); ikincil hücreler 11px yerine renkle (S3). */}
+      {trendsUnread && <QueryErrorInline {...trendsUnread} />}
       <div className="table-wrap soft-wait" aria-busy={busy}>
         <table {...dt.tableProps}>
           <DataTableColgroup dt={dt} leading={[24]} />

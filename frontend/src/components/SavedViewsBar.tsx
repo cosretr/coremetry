@@ -69,6 +69,7 @@ export function SavedViewsBar({ page, right, variant = 'bar', size, viewQuery, l
   const isAdmin = user?.role === 'admin';
 
   const [views, setViews] = useState<SavedView[] | undefined>(undefined);
+  const [failed, setFailed] = useState(false);
   const menuAnchorRef = useRef<HTMLButtonElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [showSaver, setShowSaver] = useState(false);
@@ -88,7 +89,8 @@ export function SavedViewsBar({ page, right, variant = 'bar', size, viewQuery, l
   });
 
   useEffect(() => {
-    api.savedViews(page).then(v => setViews(v ?? [])).catch(() => setViews([]));
+    setFailed(false);
+    api.savedViews(page).then(v => setViews(v ?? [])).catch(() => { setViews([]); setFailed(true); });
   }, [page]);
 
   // Recompute "is current URL identical to view V?" on every nav.
@@ -189,6 +191,7 @@ export function SavedViewsBar({ page, right, variant = 'bar', size, viewQuery, l
     }
   };
 
+  const noneText = failed ? tf('readErr.short', lang, { name: tl('unread.views', lang) }) : tl('savedV.none', lang);
   if (variant === 'compact') {
     const activeView = ordered.find(v => v.id === activeViewId);
     const modifiedView = !activeView && lastAppliedViewId
@@ -219,7 +222,7 @@ export function SavedViewsBar({ page, right, variant = 'bar', size, viewQuery, l
             <div className="ld-menu-head">{ready.savedTitle}</div>
           </>}
           {views !== undefined && ordered.length === 0 && (
-            <div className="ld-saved-empty">{tl('savedV.none', lang)}</div>
+            <div className="ld-saved-empty">{noneText}</div>
           )}
           {ordered.map((v, i) => {
             const isActive = activeViewId === v.id;
@@ -278,7 +281,7 @@ export function SavedViewsBar({ page, right, variant = 'bar', size, viewQuery, l
       <span style={{ color: 'var(--text3)', marginRight: 2 }}>{tl('savedV.label', lang)}</span>
       {views.length === 0 && (
         <span style={{ color: 'var(--text3)', fontStyle: 'italic' }}>
-          {tl('savedV.none', lang)}
+          {noneText}
         </span>
       )}
       {ordered.map((v, i) => {

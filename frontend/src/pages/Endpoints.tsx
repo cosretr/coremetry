@@ -63,6 +63,8 @@ import { stopRowClick } from '@/lib/a11y';
 import { t, tf, useLang, useT, type Lang } from '@/lib/i18n'; // v0.10.2305 — kalan Türkçe metinler arayüz dilinde (TR aynı)
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { fmtInt } from '@/lib/format/number';
+import { QueryErrorInline } from '@/components/QueryError';
+import { failedParts } from '@/lib/unreadParts';
 
 // /endpoints — operator-asked v0.5.365. Cross-service inbound
 // RED rollup keyed on http.route (templated) with url.path /
@@ -404,7 +406,7 @@ export default function EndpointsPage() {
   // v0.9.257 — keyed `${service}@${since}`. v0.10.1408 — value carries the
   // downstream total (the response caps each side at 50).
   const [depsByService, setDepsByService] = useState<Record<string, {
-    deps: import('@/lib/types').NeighborStat[]; total: number;
+    deps: import('@/lib/types').NeighborStat[]; total: number; failed?: boolean;
   }>>({});
   // Window for the dependency strip. v0.10.1408 — the endpoint reads the
   // topology_edges_5m rollup now (no raw-span sampling), so the cap follows
@@ -445,7 +447,7 @@ export default function EndpointsPage() {
           ...prev, [ck]: { deps: r?.downstream ?? [], total: r?.downstreamTotal ?? 0 },
         })))
         .catch(() => setDepsByService(prev => prev[ck] ? prev : ({
-          ...prev, [ck]: { deps: [], total: 0 },
+          ...prev, [ck]: { deps: [], total: 0, failed: true },
         })));
     }
   }, [expandedRows, dep.since, depsByService]);
@@ -738,6 +740,7 @@ export default function EndpointsPage() {
   const pool = metricMode ? (service ? metricN : 0) : rowsQ.data?.pool ?? 0;
   const poolCapped = metricMode ? (!!service && metricRows.length >= metricN) : rowsQ.data?.poolCapped === true;
   // EP-11 — liste yanıtının servis düzeyi Problem haritası (ek istek yok).
+  const unread = metricMode ? null : failedParts(rowsQ.data?.failed, { problems: t('unread.problemCounts', lang), prior: t('unread.prior', lang) }, rowsQ.refetch, lang);
   const svcProblems = metricMode ? undefined : rowsQ.data?.serviceProblems;
   useEffect(() => { setTableRows(metricMode ? metricRows : rowsQ.data?.rows ?? []); }, [metricMode, metricRows, rowsQ.data]);
 
@@ -984,6 +987,7 @@ export default function EndpointsPage() {
 
         {/* v0.10.362 — Operator-reported: "request errored" sebepsizdi;
             sunucunun hata metni (süre aşımı / VM hatası) hata satırında. */}
+        {unread && <QueryErrorInline {...unread} />}
         <div className="table-wrap soft-wait" aria-busy={rowsStale}>
           <table {...dt.tableProps}>
             <DataTableColgroup dt={dt} leading={[22]} />
@@ -1365,7 +1369,7 @@ function DependencyStrip({ service, window: win, capped, entry, range }: {
   // it can never drift from the data the way the old hardcoded "1h" did.
   window: string;
   capped: boolean;
-  entry?: { deps: import('@/lib/types').NeighborStat[]; total: number };
+  entry?: { deps: import('@/lib/types').NeighborStat[]; total: number; failed?: boolean };
 }) {
   const lang = useLang();
   if (entry === undefined) {
@@ -1380,7 +1384,7 @@ function DependencyStrip({ service, window: win, capped, entry, range }: {
   if (deps.length === 0) {
     return (
       <span style={{ fontSize: 11, color: 'var(--text3)' }}>
-        {tf('ep.dep.none', lang, { s: service, w: win })}
+        {entry.failed ? tf('readErr.parts', lang, { list: t('unread.deps', lang) }) : tf('ep.dep.none', lang, { s: service, w: win })}
       </span>
     );
   }

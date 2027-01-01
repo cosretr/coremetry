@@ -29,6 +29,7 @@ export function ColumnManager({ cols, onAdd, inline = false }: {
   useLang(); // uiT kanca değil: dil değişince yeniden çiz
   const [open, setOpen] = useState(false);
   const [keys, setKeys] = useState<string[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState('');
   const ref = useRef<HTMLDivElement>(null);
 
@@ -55,7 +56,7 @@ export function ColumnManager({ cols, onAdd, inline = false }: {
         ];
         setKeys([...new Set([...seed, ...live])].sort());
       })
-      .catch(() => setKeys([]));
+      .catch(() => { setKeys([]); setFailed(true); });
   }, [open, keys]);
 
   useEffect(() => {
@@ -145,7 +146,8 @@ export function ColumnManager({ cols, onAdd, inline = false }: {
                     çalışmayacağı bir durumda "Press Enter" yazmıyoruz
                     (geçersiz karakterli anahtar, ör. boşluk içeren). */}
                 {!query.trim()
-                  ? uiT('ui.m.noMoreAttributeKeysToAdd')
+                  ? failed ? uiT('unread.suggest')
+                  : uiT('ui.m.noMoreAttributeKeysToAdd')
                   : canAddCustom
                     ? uiT('ui.m.noKeysMatchPressEnterTo', { a: query })
                     : uiT('ui.m.noKeysMatchACustomColumn', { a: query })}

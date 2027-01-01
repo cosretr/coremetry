@@ -29,7 +29,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
     api: {
       ...(mod.api as Record<string, unknown>),
       hostProblems: async () => m.problems,
-      entity: async () => { if (!m.entity) throw new Error('404 not found'); return m.entity; },
+      entity: async () => { if (!m.entity) throw new Error('HTTP 404: not found'); return m.entity; },
       hostDetail: async () => m.detail,
       hostStack: async () => m.stack,
       hostServices: async () => { m.servicesAsked++; return m.services; },

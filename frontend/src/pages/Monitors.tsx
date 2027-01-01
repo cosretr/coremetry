@@ -10,12 +10,13 @@ import {
 } from '@/lib/queries';
 import { tsLong, fmtMs, fmtPct } from '@/lib/utils';
 import type { Monitor, MonitorRow, MonitorStats, MonitorType } from '@/lib/types';
-import { QueryError } from '@/components/QueryError';
+import { QueryErrorInline, QueryError } from '@/components/QueryError';
 import { readState } from '@/lib/readState';
 import { PageControls } from '@/components/coremetry/PageControls';
 import { PageShell } from '@/components/coremetry/PageShell';
-import { useT, t, useLang, uiT, stateText } from '@/lib/i18n';
+import { tf, useT, t, useLang, uiT, stateText } from '@/lib/i18n';
 import { uiRich } from '@/lib/i18nRich';
+import { failedParts, isUnread } from '@/lib/unreadParts';
 
 // /monitors — synthetic uptime + heartbeat dashboard.
 //
@@ -41,6 +42,7 @@ export default function MonitorsPage() {
   const monitorsQ = useMonitors();
   const items = monitorsQ.isLoading ? undefined : monitorsQ.isError ? null : monitorsQ.data ?? [];
   const deleteMonitor = useDeleteMonitor();
+  const unread = failedParts(items?.some(m => m.statsFailed) ? ['stats'] : undefined, { stats: t('unread.monitors', lang) }, monitorsQ.refetch, lang);
 
   return (
     <>
@@ -71,6 +73,7 @@ export default function MonitorsPage() {
         )}
         {items && items.length > 0 && (
           <div className="status-grid">
+            {unread && <QueryErrorInline {...unread} />}
             {items.map(m => (
               <MonitorCard key={m.id} m={m} isAdmin={isAdmin} deleting={deleteMonitor.isPending}
                 onEdit={() => setEditing(m)}
@@ -182,7 +185,7 @@ function MonitorCard({ m, isAdmin, deleting, onEdit, onDelete, onTimeline, showT
         <span style={{ color: 'var(--text3)', fontSize: 11 }} title={uiT('ui.m.lastChecked', { a: lastChecked })}>
           {uiT('ui.m.everyT', { a: fmtMs(m.intervalSec * 1000) })}
         </span>
-        <span className={`status-pill status-pill-${cls}`}>{status === 'unknown' ? uiT('ui.m.pending') : stateText(status, true)}</span>
+        <span className={`status-pill status-pill-${cls}`}>{status === 'unknown' ? (m.statsFailed ? uiT('unread.value') : uiT('ui.m.pending')) : stateText(status, true)}</span>
         <Button variant="secondary" size="sm" onClick={onTimeline}>
           {showTimeline ? '▲' : uiT('ui.m.history')}
         </Button>
@@ -252,7 +255,10 @@ function CertDaysChip({ days, warnDays }: { days: number; warnDays: number }) {
 }
 
 function Timeline({ monitorId }: { monitorId: string }) {
-  const rows = useMonitorTimeline(monitorId, 60).data ?? [];
+  const q = useMonitorTimeline(monitorId, 60);
+  const lang = useLang();
+  const rows = q.data ?? [];
+  if (isUnread(q)) return <span className="cell-warn">{tf('readErr.short', lang, { name: t('unread.monitorHistory', lang) })}</span>;
   if (rows.length === 0) return <span style={{ fontSize: 11, color: 'var(--text3)' }}>{uiT('ui.m.noHistoryYet')}</span>;
   // Status-bar style — 60 little blocks, leftmost = oldest, rightmost = newest.
   const ordered = [...rows].reverse();

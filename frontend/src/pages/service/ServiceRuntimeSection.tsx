@@ -25,6 +25,8 @@ import { useRuntimeFamily, useRuntimeProfile, useRuntimeScope, type RuntimeFamil
 import { useServicePods } from './useServicePods';
 import { timeRangeToNs } from '@/lib/utils';
 import type { TimeRange } from '@/lib/types';
+import { QueryErrorInline } from '@/components/QueryError';
+import { unreadParts } from '@/lib/unreadParts';
 
 const DotnetRuntimePanel = lazy(() => import('./DotnetRuntimePanel'));
 // Ortak süreç sinyalleri (dosya tanıtıcısı / HttpClient / Kafka) JVM / Go /
@@ -127,7 +129,7 @@ function RuntimeSectionBody({ service, range, onZoom, onZoomReset }: SectionProp
   const lang = useLang();
   // Sayfanın çözülmüş penceresi (unix ns) — RQ anahtarları hizalı; bare JSX'te değil.
   const th = useMemo(() => timeRangeToNs(range), [range]);
-  const { family, pending: famPending, language } = useRuntimeFamily(service);
+  const { family, pending: famPending, language, unread: famUnread } = useRuntimeFamily(service);
   // Profil (sunucu 60 s önbellekli, panel aynı RQ anahtarını okur): .NET kuşağı
   // rozeti, Go / Python'un kendi ailesi var mı, ortak süreç sinyalleri.
   const profQ = useRuntimeProfile(service, !famPending);
@@ -153,6 +155,7 @@ function RuntimeSectionBody({ service, range, onZoom, onZoomReset }: SectionProp
       <RuntimePoolCards service={service} from={th.from} to={th.to} onZoom={onZoom} onZoomReset={onZoomReset} />
     </Suspense>
   ) : undefined;
+  const unread = unreadParts([[t('svc.unread.runtime', lang), famUnread ?? profQ]], lang);
   return (
     <>
       <SectionHead id="runtime-sec" title="Runtime" 
@@ -165,6 +168,7 @@ function RuntimeSectionBody({ service, range, onZoom, onZoomReset }: SectionProp
           ].filter(Boolean).join(' · ')} />
         </>}
         actions={<PinnedPod />} />
+      {unread && <QueryErrorInline {...unread} />}
       {scopeNote && <div className="kc-line" data-testid="rt-scope-note">◌ {scopeNote}</div>}
       {missing && family && (
         <div className="kc-line" data-testid="rt-missing">

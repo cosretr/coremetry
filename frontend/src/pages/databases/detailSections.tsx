@@ -365,11 +365,13 @@ function TrendCard({ exploreHref, ...p }: ComponentProps<typeof CorePanelMultiLa
  * bridgeNullRuns; SIKI doktrinin bu iki panele özgü gevşetmesi, DECISIONS
  * 2026-12-18). Süre paneli Avg · P99.
  */
-export function DatabaseTrendCards({ trend, seconds, pending, xRange, onZoom, onZoomReset, exploreHref }: {
+export function DatabaseTrendCards({ trend, seconds, pending, error, xRange, onZoom, onZoomReset, exploreHref }: {
   trend: DBDetailTrend | null | undefined;
   /** ≤ 10 dk pencerenin 1 saniyelik istek / hata sayısı; yoksa trend çizilir. */
   seconds?: SecondTrend | null;
   pending: boolean;
+  /** Okuma düştü: "veri yok" değil, hata yazılır. */
+  error?: string;
   xRange: { from: number; to: number };
   /** 2026-12-21 (operatör) — alan seçimi sayfanın aralığını daraltır, çift tık bir adım geri (Overview ile aynı). */
   onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
@@ -418,6 +420,7 @@ export function DatabaseTrendCards({ trend, seconds, pending, xRange, onZoom, on
               // the crosshair correlates the three.
               syncKey={msSyncKey('database-detail')}
               loading={empty && pending}
+              error={empty ? error : undefined}
               emptyReason={empty ? tKey('dbDetail.chart.empty', lang) : undefined}
               items={p.items} />
           </Suspense>
@@ -471,8 +474,11 @@ export function DatabaseTrendCards({ trend, seconds, pending, xRange, onZoom, on
  * tek gövdeye inmesi yine de bir mockup kararı, mekanik birleştirme
  * değil.
  */
-export function DatabaseCallersSection({ callers, range, env, refObj }: {
+export function DatabaseCallersSection({ callers, failed, onRetry, range, env, refObj }: {
   callers: DBCallerBreakdown[];
+  /** Çağıran okuması düştü: boş tablo "çağıran yok" demez. */
+  failed?: boolean;
+  onRetry?: () => unknown;
   /** 2026-12-18 (tur 2, madde 5) — satırın trace pivotu bu kimlikle süzer. */
   refObj?: DatabaseRef;
   // v0.9.967 — the page window, so a caller pill opens the service on the
@@ -502,8 +508,8 @@ export function DatabaseCallersSection({ callers, range, env, refObj }: {
           <tbody>
             {/* v0.10.954 — tablo standardı T12: boş durum tablonun İÇİNDE, başlık durur. */}
             {dt.sortedRows.length === 0 ? (
-              <DataTableState dt={dt} kind="empty"
-                message={tKey('dbDetail.callers.empty', lang)} />
+              <DataTableState dt={dt} {...(failed ? { kind: 'error', onRetry: () => { void onRetry?.(); } } as const
+                : { kind: 'empty', message: tKey('dbDetail.callers.empty', lang) } as const)} />
             ) : (all ? dt.sortedRows : dt.sortedRows.slice(0, CALLERS_SHOW)).map((c, i) => {
               const impact = c.spanCount * c.avgDurationMs;
               return (

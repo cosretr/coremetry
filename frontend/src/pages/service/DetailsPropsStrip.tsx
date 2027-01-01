@@ -17,6 +17,8 @@ import { percent } from '@/lib/format/percent';
 import { bytes } from '@/lib/format/bytes';
 import { useServiceHosts } from './ServiceHostInfra';
 import { k8sInstanceCount } from '@/features/entityTrio/hostStack';
+import { QueryErrorInline } from '@/components/QueryError';
+import { unreadParts } from '@/lib/unreadParts';
 
 // DetailsPropsStrip — v0.8.370 (operator-approved mockup): the
 // Dynatrace "Properties and tags" counterpart on the Details tab.
@@ -92,12 +94,15 @@ export function DetailsPropsStrip({ service, range }: { service: string; range: 
     ? [proc.cpuPct > 0 ? `CPU ${percent(proc.cpuPct, lang, { from: 'pct' })}` : '', proc.memBytes > 0 ? bytes(proc.memBytes, lang) : ''].filter(Boolean).join(' · ')
     : '';
 
-  if (!tech && !version && !lastRollout && pods === 0 && hosts.length === 0) return null;
+  // Okunamayan parça satırını kaybeder; "yok" sanılmasın.
+  const unread = unreadParts([[tl('svc.unread.runtime'), runtimeQ], [tl('svc.unread.deploys'), rolloutsQ], [tl('svc.unread.deploys'), gitopsQ], [tl('svc.unread.pods'), instancesQ]], lang);
+  const note = unread && <QueryErrorInline {...unread} />;
+  if (!tech && !version && !lastRollout && pods === 0 && hosts.length === 0) return note;
 
   // v0.10.2133 (servis sekmeleri S2, mockup operatör onayı 2026-11-13) —
   // çerçeveli çip şeridi yerine DÜZ etiket-değer (coremetry/KeyValue);
   // içerik ve kaynaklar aynı (K5, v0.10.1257), satır içi stil yok.
-  return (
+  return (<>
     <KeyValue className="ov-mb" aria-label={t('ui.t.serviceProperties', lang)}>
       {tech && <KeyValueRow k={uiT('ui.m.technology2')} v={tech} />}
       {version && (
@@ -138,7 +143,8 @@ export function DetailsPropsStrip({ service, range }: { service: string; range: 
       {hosts.length > 0 && rt?.os && <KeyValueRow k={tl('svcprops.os')} v={rt.os} />}
       {procText && <KeyValueRow k={tl('svcprops.process')} v={procText} />}
     </KeyValue>
-  );
+    {note}
+  </>);
 }
 
 // reopenDeploys — v0.10.2133: adres zaten #deploys iken tık hashchange

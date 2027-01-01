@@ -82,6 +82,7 @@ const TraceStepsPanel = lazy(() => import('./trace/TraceStepsPanel'));
 const TraceGroupedWaterfall = lazy(() => import('./trace/TraceGroupedWaterfall'));
 import { clearTraceAiContext, publishTraceAiContext, traceChatContext } from '@/lib/traceAiContext'; // v0.10.944
 import { serverText } from '@/lib/serverText';
+import { isUnread } from '@/lib/unreadParts';
 
 function TraceDetailInner() {
   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
@@ -1121,7 +1122,7 @@ function LinkedTraceChips({ id, pageRange, full }: { id: string; pageRange: Time
   // v0.9.470 (dürüstlük A18) — yön başına 100 tavanı: len==cap tavan
   // işaretidir; batch fan-in'de gerçek producer listede olmayabilir.
   const linksCapped = (q.data?.outgoing?.length ?? 0) >= 100 || (q.data?.incoming?.length ?? 0) >= 100;
-  if (rows.length === 0) return null;
+  if (rows.length === 0) return isUnread(q) ? <span role="listitem" className="idchip">{t('readErr.short').replace('{name}', t('unread.links'))}</span> : null;
   return (
     <>
       {rows.map(r => (

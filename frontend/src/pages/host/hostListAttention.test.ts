@@ -44,6 +44,12 @@ describe('rowAttention', () => {
     expect(first.cat).toBe(cat);
   });
 
+  it('Windows hizmetleri okunamadıysa söyler, temiz saymaz', () => {
+    const at = (servicesUnread?: boolean) => miss(run({ hosts: [host('web-01')], attention: [{ host: 'web-01', kind: 'windows', items: [], diskRead: true, servicesUnread }] }).first);
+    expect(at(true)).toContain('services');
+    expect(at()).not.toContain('services');
+  });
+
   it('biten batch pod’u dikkat istemez; servis problemi ve sunucu yine görünür', () => {
     const off = { up: false, lastSeen: TO - 7200e9, batch: true, services: ['shop-orders'] };
     const { first, rows } = run({ hosts: [host('job-x', off)] });

@@ -310,7 +310,8 @@ export function FailingTracesSection({ detail }: { detail: EndpointDetail }) {
               </Link>
             )}
           </span>
-        ) : undefined
+          // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
+        ) : detail.failed?.includes('exemplars') ? <span className="cell-muted">{tf('readErr.short', lang, { name: t('unread.exemplars', lang) })}</span> : undefined
       }>{t('ep.fail.title', lang)}</PanelTitle>
     }>
       <div className="table-wrap">

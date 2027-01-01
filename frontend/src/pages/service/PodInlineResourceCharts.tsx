@@ -20,6 +20,8 @@ import { api } from '@/lib/api';
 import { MetricArea } from '@/pages/clusters/MetricArea';
 import type { ClusterNamedSeries } from '@/lib/types';
 import { t, useLang, uiT } from '@/lib/i18n';
+import { QueryErrorInline } from '@/components/QueryError';
+import { unreadParts } from '@/lib/unreadParts';
 
 // keepPod — byPod serilerinden YALNIZ bu pod'unkini süzer.
 //
@@ -84,6 +86,8 @@ export function PodInlineResourceCharts({ cluster, ns, deploy, pod, cFrom, cTo, 
   // cümle. Bu pod Thanos'ta hiç görünmüyor olabilir (yeni pod, farklı
   // cluster, cAdvisor kapalı) ve bunu söylemek, dört boş grafik
   // çizmekten bilgilendirici.
+  const unread = unreadParts([['CPU', cpuQ], [t('ui.m.memory', lang), memQ], [t('ui.m.networkInBS', lang), inQ], [t('ui.m.networkOutBS', lang), outQ]], lang);
+  if (!any && unread) return <QueryErrorInline {...unread} />;
   if (!any) {
     return (
       <div style={{ fontSize: 12, color: 'var(--text3)' }}>
@@ -92,12 +96,13 @@ export function PodInlineResourceCharts({ cluster, ns, deploy, pod, cFrom, cTo, 
     );
   }
 
-  return (
+  return (<>
+    {unread && <QueryErrorInline {...unread} />}
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
       <MetricArea lang={lang} title={uiT('ui.m.cpuCores')} series={cpu} seriesName="CPU" height={150} onZoom={onZoom} onZoomReset={onZoomReset} />
       <MetricArea lang={lang} title={uiT('ui.m.memory')} unit="bytes" series={mem} seriesName="Memory" height={150} onZoom={onZoom} onZoomReset={onZoomReset} />
       <MetricArea lang={lang} title={uiT('ui.m.networkInBS')} unit="bytes" series={nin} seriesName="In" height={150} onZoom={onZoom} onZoomReset={onZoomReset} />
       <MetricArea lang={lang} title={uiT('ui.m.networkOutBS')} unit="bytes" series={nout} seriesName="Out" height={150} onZoom={onZoom} onZoomReset={onZoomReset} />
     </div>
-  );
+  </>);
 }

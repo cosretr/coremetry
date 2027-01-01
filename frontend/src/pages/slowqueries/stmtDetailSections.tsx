@@ -330,7 +330,7 @@ export function StmtExemplarsSection({ detail, range }: {
       <SectionTitle>{t('stmtD.sect.exemplars', lang)}</SectionTitle>
       {!ex && (
         <div style={{ fontSize: 11, color: 'var(--text3)' }}>
-          {t('stmtD.exNone', lang)}
+          {t(detail.failed?.includes('exemplars') ? 'unread.value' : 'stmtD.exNone', lang)}
         </div>
       )}
       <div style={{ display: 'flex', gap: 16, fontSize: 12, flexWrap: 'wrap',

@@ -25,7 +25,10 @@ import { urlSpec, zParam, z, useUrlParams } from '@/lib/urlSchema';
 import { DatabaseErrorsSection } from '@/pages/databases/DatabaseErrorsSection';
 import type { DBDetail, SlowQueryRow } from '@/lib/types';
 import { PageShell } from '@/components/coremetry/PageShell';
-import { useT } from '@/lib/i18n';
+import { useLang, useT } from '@/lib/i18n';
+import { failedParts, isUnread } from '@/lib/unreadParts';
+import { readErrorMessage } from '@/lib/readError';
+import { QueryErrorInline } from '@/components/QueryError';
 
 // 2026-12-18 (Databases tur 2, madde 4) — ifade kartının merceği URL'de
 // (?stmtLens=errors|p99; varsayılan "total" yazılmaz): paylaşılan bağlantı
@@ -81,6 +84,7 @@ const DB_DETAIL_URL_SPEC = urlSpec({
 // anda AÇILAMAZ; bölümler yine de kabuk hakkında hiçbir şey bilmiyor ki
 // gerekirse iki ayrı kabuğa sarılabilsinler.
 export default function DatabaseDetailPage() {
+  const lang = useLang();
   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
   const [params] = useSearchParams();
   const search = params.toString();
@@ -184,6 +188,7 @@ export default function DatabaseDetailPage() {
 
   const d: DBDetail | null | undefined =
     detailQ.isPending ? undefined : detailQ.isError ? null : detailQ.data;
+  const unread = failedParts(d?.failed, { prior: tn('unread.prior') }, detailQ.refetch, lang);
 
   return (
     <>
@@ -206,18 +211,20 @@ export default function DatabaseDetailPage() {
         {d === undefined && <Spinner />}
         {d === null && (
           <Empty icon="⚠" title={tn('dbDetail.failed')}>
-            {tn('dbDetail.failedBody')}
+            {readErrorMessage(detailQ.error, lang, false, true)}
             {' '}<Link to={navHref('/databases', search)}>{tn('dbDetail.backList')} →</Link>
           </Empty>
         )}
 
         {d && (
           <>
+            {unread && <QueryErrorInline {...unread} />}
             <DatabaseSignalStrip d={d} refObj={refObj} range={range} />
 
             {/* Üç seri — tek veritabanının trend ucundan; başlık kova
                 genişliğini söyler (1 dk / 5 dk, v0.10.1095). */}
             <DatabaseTrendCards trend={trendQ.data} seconds={seconds} pending={trendQ.isPending} xRange={xRange}
+              error={isUnread(trendQ) ? readErrorMessage(trendQ.error, lang, false, true) : undefined}
               exploreHref={aggs => spanChartHref({ aggs, root: dbFilterRoot(refObj), range })}
               onZoom={handleZoom} onZoomReset={handleZoomReset} />
 
@@ -225,7 +232,7 @@ export default function DatabaseDetailPage() {
               display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
               gap: 12,
             }}>
-              <DatabaseCallersSection callers={d.callers ?? []} range={range} env={env} refObj={refObj} />
+              <DatabaseCallersSection callers={d.callers ?? []} failed={d.failed?.includes('callers')} onRetry={detailQ.refetch} range={range} env={env} refObj={refObj} />
 
               {/* TOP STATEMENTS — v0.9.846 moved up into the grid, taking
                   the cell "Waits & locks" used to hold. The operator does

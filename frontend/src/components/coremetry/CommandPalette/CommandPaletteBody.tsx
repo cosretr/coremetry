@@ -89,7 +89,7 @@ export function CommandPaletteBody({ open, onOpenChange, openSeq, takeBufferedQu
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname, locationSearch, copilot?.enabled, openSeq]);
   const [query, setQuery] = useState('');
-  const { services, searching } = usePaletteServices(query, open);
+  const { services, searching, failed } = usePaletteServices(query, open);
   const endpoints = usePaletteEndpoints(query, open, locationSearch);
   const oracleOps = usePaletteOracleOps(query, open, locationSearch);
   const extHosts = usePaletteExternalHosts(query, open, locationSearch); // v0.10.2671
@@ -314,7 +314,7 @@ export function CommandPaletteBody({ open, onOpenChange, openSeq, takeBufferedQu
       })),
     }));
     queryProp = { value: query, onChange: setQuery, placeholder: t('palette.placeholder') };
-    empty = t('palette.empty');
+    empty = t(failed ? 'unread.search' : 'palette.empty');
   }
 
   return (

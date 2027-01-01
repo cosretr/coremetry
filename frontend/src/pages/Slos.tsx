@@ -21,6 +21,7 @@ import { useT, useLang, tf, t, uiT } from '@/lib/i18n';
 import { multiplier, fixed } from '@/lib/format/number'; // v0.10.2487
 import { AiGeneratedMark } from '@/components/ai/AiGeneratedMark'; // wave 3 — AI içeriği etiketi
 import { serverText } from '@/lib/serverText';
+import { isUnread } from '@/lib/unreadParts';
 
 // v0.6.44 — sortable columns on /slos. Forecast + 7d trend stay
 // non-sortable because their values are loaded asynchronously per
@@ -172,7 +173,10 @@ export default function SLOsPage() {
                     {/* v0.10.801 — Honeycomb "No Events": olaysız SLO ne sağlıklı ne ihlal. */}
                     {o.status?.noData
                       ? <span className="badge b-gray" title={serverText(o.status.hint, o.status.hintMsg, lang)}>{t('ui.t.noEvents', lang)}</span>
-                      : o.status?.healthy
+                      // Durumu okunamayan SLO "ihlal" değildir.
+                      // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
+                      : !o.status ? (o.statusFailed ? <span className="badge b-gray">{t('unread.statusFailed', lang)}</span> : '—')
+                      : o.status.healthy
                         // v0.10.929 (K5) — sağlıklı SLO nötr; renk yalnız Breached'te.
                         ? <span className="badge b-gray">{uiT('ui.m.healthy')}</span>
                         : <span className="badge b-err">{uiT('ui.m.breached')}</span>}
@@ -370,7 +374,7 @@ function BurnBadge({ rate }: { rate: number }) {
 function ForecastChip({ sloId }: { sloId: string }) {
   const lang = useLang();
   // v0.10.854 — ham useEffect → useQuery: dedup + staleTime (sunucu TTL 60 s) + sıralamada iptal.
-  const { data } = useQuery({
+  const forecastQ = useQuery({
     queryKey: ['slo-forecast', sloId],
     queryFn: () => api.sloForecast(sloId),
     staleTime: 60_000,
@@ -380,6 +384,8 @@ function ForecastChip({ sloId }: { sloId: string }) {
     refetchOnWindowFocus: false,
     retry: false,
   });
+  const data = forecastQ.data;
+  if (isUnread(forecastQ)) return <span className="cell-warn">{t('trio.e.error', lang)}</span>;
   if (!data) return <span style={{ color: 'var(--text3)' }}>…</span>;
   if (data.safeBurn) {
     // v0.10.929 (K5) — güvenli yanma normal hâl: "OK" nötr rozet.

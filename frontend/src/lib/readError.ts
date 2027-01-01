@@ -28,9 +28,10 @@ export function readErrorKind(err: unknown): ReadErrorKind {
   return status === 0 && UNREACHED.test(text) ? 'network' : 'other';
 }
 
-/** Kullanıcının okuyacağı cümle. `noRange`: sayfada kısaltılacak zaman aralığı yok. */
-export function readErrorMessage(err: unknown, lang: Lang, noRange = false): string {
+/** Kullanıcının okuyacağı cümle. `noRange`: sayfada kısaltılacak zaman aralığı yok. `data`: liste değil, grafik ya da tek kayıt. */
+export function readErrorMessage(err: unknown, lang: Lang, noRange = false, data = false): string {
   const kind = readErrorKind(err);
+  if (kind === 'other' && data) return t('readErr.data', lang);
   return t(`readErr.${kind}${kind === 'timeout' && noRange ? '.noRange' : ''}`, lang);
 }
 

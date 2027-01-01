@@ -54,7 +54,7 @@ export const eventsSince = (fromHour: number, nowMs: number): `${number}h` =>
 export function useAnomalyEvents(enabled = true, scope?: { service: string; fromNs: number }) {
   const fromHour = scope ? Math.floor(scope.fromNs / HOUR_NS) : 0;
   // v0.9.465 — zarf; null gövde boş-dürüst zarfa normalize edilir.
-  return useQuery<{ items: AnomalyEvent[]; activeTotal: number; clearedTotal: number; truncated: boolean }>({
+  return useQuery<{ items: AnomalyEvent[]; activeTotal: number; clearedTotal: number; truncated: boolean; failed?: string[] }>({
     queryKey: scope ? keys.anomalies.serviceEvents(scope.service, fromHour) : keys.anomalies.events,
     queryFn: async () => (await (scope ? api.anomalyEvents(eventsSince(fromHour, Date.now()), 200, scope.service) : api.anomalyEvents())) ?? { items: [], activeTotal: 0, clearedTotal: 0, truncated: false },
     enabled,

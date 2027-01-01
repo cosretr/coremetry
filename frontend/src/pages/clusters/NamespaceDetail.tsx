@@ -24,6 +24,8 @@ import {
   workloadLimits, workloadCpuText, workloadMemText, workloadStatusWord, type Tone,
 } from './nsDetailModel';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { QueryErrorInline } from '@/components/QueryError';
+import { unreadParts } from '@/lib/unreadParts';
 
 // NamespaceDetail — Clusters namespace detayı SAYFA GÖRÜNÜMÜ (Clusters S9,
 // plan docs/frontend/clusters-shadcn-plan.md §0 D7, §9; onaylı "Namespace"
@@ -97,6 +99,8 @@ export function NamespaceDetail({
     queryFn: () => api.clusterAlerts(cluster),
     staleTime: 60_000, retry: 1, enabled: open.has('alerts'), meta: LIVE_META,
   });
+  const summaryUnread = unreadParts([[t('unread.nsSummary', lang), detailQ]], lang);
+  const alertsUnread = unreadParts([[t('unread.alerts', lang), alertsQ]], lang);
   const nsAlerts = useMemo(() => (alertsQ.data?.alerts ?? []).filter(a => a.namespace === namespace), [alertsQ.data, namespace]);
 
   const podsByName = useMemo(() => new Map(pods.map(p => [p.pod, p])), [pods]);
@@ -162,6 +166,7 @@ export function NamespaceDetail({
         {sentence && <span className="cl-ns-sentence">{sentence}</span>}
       </div>
 
+      {summaryUnread && <QueryErrorInline {...summaryUnread} />}
       {boxes.length > 0 && (
         <div className="cl-ov-boxes">
           {boxes.map(b => (
@@ -247,6 +252,8 @@ export function NamespaceDetail({
         <CollapsedSection id="cl-ns-alerts" title={t('clusters.ns.alerts', lang)} summary={t('clusters.ns.alertsSummary', lang)}
           open={open.has('alerts')} onOpenChange={setSectionOpen('alerts')}>
           {alertsQ.isPending ? <Spinner />
+            // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
+            : alertsUnread ? <QueryErrorInline {...alertsUnread} />
             : nsAlerts.length > 0 ? <AlertsPanel alerts={nsAlerts} />
             : <p className="cl-ov-note">{t('clusters.ns.noAlerts', lang)}</p>}
         </CollapsedSection>

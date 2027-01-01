@@ -327,6 +327,8 @@ export default function MessagingPage() {
         )}
         {spanNotice && <div className="dep-strip"><span>{spanNotice.text}</span></div>}
         {problemsQ.data?.truncated && <div className="dep-strip"><span>{t('msg.probTruncated', lang)}</span></div>}
+        {problemsQ.data?.failed?.includes('lag') && <div className="dep-prob-note">{tf('readErr.short', lang, { name: t('unread.lag', lang) })}</div>}
+        {compare && ov?.priorFailed && <div className="dep-prob-note">{tf('readErr.short', lang, { name: t('unread.prior', lang) })}</div>}
         {problemsLoadFailed && <div className="dep-prob-note">{t('msg.probFailed', lang)}</div>}
         {q.isError && list.length > 0 && (
           <Empty icon="⚠" title={t('msg.errTitle', lang)}>

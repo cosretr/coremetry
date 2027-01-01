@@ -13,6 +13,7 @@ import { api } from '@/lib/api';
 import { toast } from '@/lib/toast';
 import type { DashboardSummary, Panel } from '@/lib/types';
 import { t, tf, useLang, uiT } from '@/lib/i18n';
+import { QueryErrorInline } from '@/components/QueryError';
 
 export interface AddToDashboardDialogProps {
   open: boolean;
@@ -25,14 +26,15 @@ export function AddToDashboardDialog({ open, onOpenChange, buildPanels }: AddToD
   const lang = useLang();
   const navigate = useNavigate();
   const [list, setList] = useState<DashboardSummary[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [target, setTarget] = useState('new');
   const [name, setName] = useState('');
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     if (!open) return;
     let live = true;
-    setList(null); setTarget('new'); setName('');
-    api.listDashboards().then(d => { if (live) setList(d ?? []); }).catch(() => { if (live) setList([]); });
+    setList(null); setFailed(false); setTarget('new'); setName('');
+    api.listDashboards().then(d => { if (live) setList(d ?? []); }).catch(() => { if (live) { setList([]); setFailed(true); } });
     return () => { live = false; };
   }, [open]);
 
@@ -74,6 +76,7 @@ export function AddToDashboardDialog({ open, onOpenChange, buildPanels }: AddToD
               {(list ?? []).map(d => <NativeSelectOption key={d.id} value={d.id}>{d.name}</NativeSelectOption>)}
             </NativeSelect>
           </label>
+          {failed && <QueryErrorInline text={tf('readErr.parts', lang, { list: t('unread.dashboards', lang) })} />}
           {target === 'new' && (
             <label className="flex flex-col gap-1 text-sm">
               {t('mx.x.newDashName', lang)}
