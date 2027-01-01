@@ -312,8 +312,8 @@ export function TimeRangePicker({ value, onChange }: {
             <div className="trp-presets">
               <div className="trp-section-title">{t('trp.quickRanges')}</div>
               {/* v0.10.924 — buton bütünlüğü Faz 2: `.trp-preset` ham düğmeleri
-                  yerine Button ghost; seçili aralık `accent` (CompareToggle
-                  emsali) + aria-current. Ref + ok tuşu gezinmesi aynen. */}
+                  yerine Button ghost; seçili aralık `accent` +
+                  aria-current. Ref + ok tuşu gezinmesi aynen. */}
               {QUICK_PRESETS.map((p, i) => (
                 <Button key={p} size="sm"
                   variant={value.preset === p ? 'accent' : 'ghost'}

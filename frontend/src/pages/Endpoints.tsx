@@ -878,8 +878,7 @@ export default function EndpointsPage() {
         // v0.5.405 — fix-me-first: calls × p99 × (1+errorRate) sıralaması.
         actions={(
           <Button
-            variant={dt.sort.id === 'impact' ? 'accent' : 'secondary'}
-            aria-pressed={dt.sort.id === 'impact'}
+            variant="secondary" active={dt.sort.id === 'impact'}
             onClick={() => dt.setSort({ id: 'impact', dir: 'desc' })}
             title={t('ep.impact.title', lang)}
             leftIcon={<Zap size={12} strokeWidth={1.75} />}>
