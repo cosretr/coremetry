@@ -30,7 +30,7 @@ import { readErrorMessage, readErrorRaw } from '@/lib/readError';
 //
 // `onRetry` is optional but strongly preferred — an error state with no way
 // forward is only marginally better than a wrong empty state.
-export function QueryError({ title, message, error, noRange, onRetry, children }: {
+export function QueryError({ title, message, error, noRange, data, onRetry, children }: {
   /** Defaults to the Traces wording; override when a page has a better noun. */
   title?: string;
   /** Server/exception text. Rendered verbatim — operators paste these. */
@@ -38,12 +38,14 @@ export function QueryError({ title, message, error, noRange, onRetry, children }
   /** İsteğin hatası: başlık hatanın türüne göre düz cümle, ham metin altta (lib/readError). */
   error?: unknown;
   noRange?: boolean;
+  /** Liste değil, grafik ya da tek kayıt okunuyordu. */
+  data?: boolean;
   onRetry?: () => void;
   children?: React.ReactNode;
 }) {
   const lang = useLang(); // uiT kanca değil: dil değişince yeniden çiz
   return (
-    <Empty icon="⚠" title={title ?? (error ? readErrorMessage(error, lang, noRange) : uiT('ui.m.queryFailed'))}
+    <Empty icon="⚠" title={title ?? (error ? readErrorMessage(error, lang, noRange, data) : uiT('ui.m.queryFailed'))}
       action={onRetry ? <Button variant="secondary" size="sm" onClick={onRetry}>{uiT('ui.m.retry')}</Button> : undefined}>
       <span>
         {children ?? (error ? null : uiT('ui.m.theQueryErroredOrTimedOut'))}
