@@ -76,6 +76,17 @@ describe('TraceWaterfall × adın yanında süre', () => {
   });
 });
 
+// Operatör (2027-01-01): cetvelde geçen süre ana yazı, saat yalnız başta ve sonda.
+describe('TraceWaterfall × zaman cetveli', () => {
+  it('beş çizgide süre, iki uçta saat; aradakinin saati ipucunda', () => {
+    act(() => { root.render(<TraceWaterfall spans={[span({ spanId: 'r', startTime: 0, endTime: 100_000_000 })]} selectedId={null} onSelect={() => {}} />); });
+    const ticks = Array.from(host.querySelectorAll<HTMLElement>('.wf-tick-label'));
+    expect(ticks.map(t => t.firstElementChild!.textContent)).toEqual(['0 ms', '25 ms', '50 ms', '75 ms', '100 ms']);
+    expect(ticks.map(t => !!t.querySelector('.wf-tick-abs'))).toEqual([true, false, false, false, true]);
+    expect(ticks[2].title).toMatch(/\d\d:\d\d:\d\d/);
+  });
+});
+
 // Operatör (2026-12-17): küme adı çağrı tipiyle yan yana aynı gri yazıydı, ayırt edilmiyordu.
 describe('TraceWaterfall × küme ve servis çizgisi', () => {
   it('küme servis adının ipucunda; renkli çizgi yalnız servis girişinde', () => {

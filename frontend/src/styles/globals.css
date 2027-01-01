@@ -2665,10 +2665,11 @@ a.dep-prob-mark:hover { text-decoration: none; }
 .wf-resizer-row {
   width: 6px; flex-shrink: 0; pointer-events: none;
 }
-.wf-tick-label { position: absolute; top: 50%; transform: translate(-50%, -50%); font-size: 10px; color: var(--text2); font-family: var(--font-mono); white-space: nowrap; pointer-events: none; }
-/* Dar cetvel: saatler üst üste binmesin; önce ara saatler, sonra ara çizgi yazıları düşer. */
+.wf-tick-label { position: absolute; top: 50%; transform: translate(-50%, -50%); font-size: 12px; font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.wf-header .wf-vline { top: auto; height: 6px; }
+.wf-tick-abs { font-size: 11px; font-weight: 400; color: var(--text3); }
+/* Dar cetvel: önce saatler, sonra ara çizgi yazıları düşer. */
 .wf-header .wf-col-bar { container-type: inline-size; }
-@container (max-width: 520px) { .wf-col-bar > span:not(:first-child, :last-child) .wf-tick-abs { visibility: hidden; } }
 @container (max-width: 300px) { .wf-col-bar > span:not(:first-child, :last-child) .wf-tick-label { display: none !important; } .wf-col-bar > span .wf-tick-abs { display: none; } }
 .wf-vline { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--divider); pointer-events: none; }
 /* ── Waterfall row, Tempo-style ──────────────────────────────────────── */

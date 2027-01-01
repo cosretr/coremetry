@@ -783,17 +783,10 @@ export function TraceWaterfall({
                                          : 'center',
                                lineHeight: 1.1 }}
                       title={uiT('ui.m.absoluteOffset', { a: fmtClock(minT + offsetNs), b: fmtNs(offsetNs) })}>
-                  {/* Absolute wall-clock — small, top line.
-                      Operators correlate with logs / dashboards
-                      that all show real time, not "+150ms". */}
-                  <span className="wf-tick-abs" style={{ fontSize: 10, opacity: 0.7,
-                                 fontVariantNumeric: 'tabular-nums' }}>
-                    {fmtClock(minT + offsetNs)}
-                  </span>
-                  {/* Relative offset — primary label, same look
-                      as before so the bar-layout scan still
-                      anchors on it. */}
+                  {/* Geçen süre ana yazı; saat yalnız uçlarda (arada aynı saat tekrar ediyordu,
+                      ara çizgilerde ipucunda). */}
                   <span>{fmtNs(offsetNs)}</span>
+                  {(t === 0 || t === 1) && <span className="wf-tick-abs">{fmtClock(minT + offsetNs)}</span>}
                 </span>
                 {t > 0 && <div className="wf-vline" style={{ left: `${t * 100}%` }} />}
               </span>

@@ -259,7 +259,7 @@ export function LogTable({
    *  satırda tam zaman, çekirdek alanlar, alan süzme kutusu ve açık duran kaynak
    *  alanları. Yalnız /logs verir; tabloyu kullanan diğer yüzeyler değişmez. */
   discover?: boolean;
-  /** Trace'in log sekmesi: geniş servis sütunu, hatada kırmızı şerit ve rozet. */
+  /** Trace'in log sekmesi: milisaniyeli zaman, geniş servis sütunu, hatada kırmızı şerit ve rozet. */
   framed?: boolean;
   /** "Alan var" süzgeci (açılan satırın alan eylemi). */
   onFieldExists?: (key: string) => void;
@@ -388,7 +388,7 @@ export function LogTable({
   // keeps its width across add/remove. The Trace column joins the set
   // only when its deep-link column is shown.
   const dtColumns = useMemo<DataTableColumn<LogRow>[]>(() => [
-    { id: 'time', label: 'Time', width: discover ? 168 : 150, keepWidth: true, priority: 1 },
+    { id: 'time', label: 'Time', width: discover || framed ? 168 : 150, keepWidth: true, priority: 1 },
     ...colIds.map(id => id === 'message'
       ? { id: 'message', label: 'Message', width: 480, minWidth: 290, flex: true, priority: 1 }
       : { id, label: COL_LABELS[id] ?? id, width: framed && id === 'service' ? 225 : COL_WIDTHS[id] ?? 140, minWidth: COL_MIN[id] ?? 110, priority: logColumnPriority(id, colIds) }),
@@ -655,7 +655,7 @@ function LogRow({
              off-screen log rows — the table > 100 rows hard constraint
              (v0.7.79). v0.10.945 (T6) — tahmin tek sınıftan: `cv-row`. */
           className={`cv-row${selected ? ' row-selected' : ''}${l.severity >= 17 ? ' log-error' : l.severity >= 13 ? ' log-warn' : ''}${framed && (ex || l.severity >= 17) ? ' log-bad' : ''}`}>
-        <td className="mono" title={discover ? tsLongMs(l.timestamp) : tsLong(l.timestamp)}>{discover ? tsCompactMs(l.timestamp) : tsCompact(l.timestamp)}</td>
+        <td className="mono" title={discover || framed ? tsLongMs(l.timestamp) : tsLong(l.timestamp)}>{discover || framed ? tsCompactMs(l.timestamp) : tsCompact(l.timestamp)}</td>
         {colIds.map(id => {
           if (id === 'message') {
             return (

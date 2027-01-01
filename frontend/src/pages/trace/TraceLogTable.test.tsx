@@ -63,10 +63,11 @@ describe('TraceLogTable (v0.10.1940)', () => {
     expect(m.logs).toBe(0);
   });
 
-  // Operatör, 2027-01-01: hata bir bakışta görünsün.
-  it('kırmızı şerit yalnız hata ya da exception taşıyan satırda', async () => {
+  // Operatör, 2027-01-01: aynı saniyedeki satırların sırası okunsun; hata bir bakışta görünsün.
+  it('zaman milisaniyeli; kırmızı şerit yalnız hata ya da exception taşıyan satırda', async () => {
     const warn = { ...OOM, id: 3, severity: 9, severityText: 'INFO' };
-    await mount([OOM, row(2), warn]);
+    await mount([{ ...OOM, timestamp: TS + 123e6 }, row(2), warn]);
+    expect(trs()[0].querySelector('td')!.textContent).toMatch(/:\d\d\.123$/);
     expect(trs().map(r => r.classList.contains('log-bad'))).toEqual([true, false, true]);
   });
 
