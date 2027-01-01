@@ -71,7 +71,7 @@ func (s *Server) LoadExceptionTriage(ctx context.Context) {
 // getExceptionTriage returns the live triage windows. Hiç kaydedilmemiş
 // bir kurulum v0.9.775 varsayılanlarını görür.
 func (s *Server) getExceptionTriage(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, s.store.GetExceptionTriage(r.Context()))
+	settingReply(w)(s.store.ReadExceptionTriage(r.Context()))
 }
 
 // putExceptionTriage validates + persists the windows and swaps the

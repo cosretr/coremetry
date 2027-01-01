@@ -62,15 +62,26 @@ const problemEscalationKey = "problem_escalation"
 // The whole struct is replaced only when the row is absent or
 // unparseable; Normalize below touches the numbers only.
 func (s *Store) GetProblemEscalation(ctx context.Context) ProblemEscalationConfig {
+	c, _ := s.ReadProblemEscalation(ctx)
+	return c
+}
+
+// ReadProblemEscalation — GetProblemEscalation'in okuma hatasını SÖYLEYEN hâli. Ayar formu bunu kullanır:
+// okunamayan ayar varsayılan gibi gösterilip kaydedilirse kayıtlının üstüne
+// yazılırdı. Hatada değer yine yumuşak düşüş değeridir.
+func (s *Store) ReadProblemEscalation(ctx context.Context) (ProblemEscalationConfig, error) {
 	raw, err := s.GetSetting(ctx, problemEscalationKey)
-	if err != nil || len(raw) == 0 {
-		return DefaultProblemEscalation()
+	if err != nil {
+		return DefaultProblemEscalation(), err
+	}
+	if len(raw) == 0 {
+		return DefaultProblemEscalation(), nil
 	}
 	var c ProblemEscalationConfig
 	if err := json.Unmarshal(raw, &c); err != nil {
-		return DefaultProblemEscalation()
+		return DefaultProblemEscalation(), nil
 	}
-	return NormalizeProblemEscalation(c)
+	return NormalizeProblemEscalation(c), nil
 }
 
 // NormalizeProblemEscalation patches absent / nonsensical numeric

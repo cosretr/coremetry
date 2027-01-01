@@ -1758,14 +1758,14 @@ func (s *Server) getServices(w http.ResponseWriter, r *http.Request) {
 	// switch in a session into one CH round-trip per (page,
 	// filter, range). Refresh button on the page can ?refresh=1.
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
-		nameMatch := s.resolveServiceListName(ctx, nameMatch) // v0.10.2685
+		fails, nameMatch := newReadFailures("services"), s.resolveServiceListName(ctx, nameMatch) // v0.10.2685
 		// Team/namespace filters → service-name allowlist (catalog ∪
 		// namespace membership from entity_seen_5m; services_namespace.go).
-		serviceIn, filtered, ferr := s.servicesFilterAllowlist(ctx, from, to, cluster, ownerTeam, sreTeam, namespace, servicesTech(q))
+		serviceIn, filtered, ferr := s.servicesFilterAllowlist(ctx, from, to, cluster, ownerTeam, sreTeam, namespace, servicesTech(q), fails)
 		if ferr != nil {
 			return nil, ferr
 		} else if filtered && len(serviceIn) == 0 { // nothing matches — skip the spans query
-			return map[string]any{"services": []chstore.ServiceSummary{}, "hasMore": false, "offset": offset, "limit": limit}, nil
+			return fails.wrapMap(map[string]any{"services": []chstore.ServiceSummary{}, "hasMore": false, "offset": offset, "limit": limit}), nil
 		}
 		// Fetch limit+1 so we can report hasMore without paying a
 		// separate count(DISTINCT) — at 10k+ services a count is
@@ -1828,7 +1828,7 @@ func (s *Server) getServices(w http.ResponseWriter, r *http.Request) {
 					Limit: len(names), Cluster: cluster, Env: env,
 				})
 			}
-			if perr == nil {
+			if !fails.note("prior", perr) {
 				mergePriorServices(rows, priorRows)
 			}
 		}
@@ -1836,13 +1836,10 @@ func (s *Server) getServices(w http.ResponseWriter, r *http.Request) {
 			rows = sortServicesByP99Delta(rows, limit, dir)
 		}
 		rows, hasMore, total := s.servicesPageWithServers(ctx, rows, hasMore, serverRowsQuery{Since: since, From: from, To: to, Name: nameMatch, ServiceIn: serviceIn,
-			Filtered: filtered, Cluster: cluster, Env: env, Display: display, UseMV: useMV, Limit: limit, Offset: offset, WithTotal: withTotal, NoServers: deltaSort})
+			Filtered: filtered, Cluster: cluster, Env: env, Display: display, UseMV: useMV, Limit: limit, Offset: offset, WithTotal: withTotal, NoServers: deltaSort, Fails: fails})
 		// v0.10.2488 — health per service from open problems only (A2).
 		// problemHealth; single FINAL scan bounded by status=open.
-		counts, perr := s.openProblemCountsCached(ctx)
-		if perr == nil {
-			applyOpenProblemCounts(rows, counts) // health_dot.go (+ en yüksek öncelik)
-		}
+		s.applyOpenProblems(ctx, rows, fails) // health_dot.go (+ en yüksek öncelik)
 		// v0.9.1317 (entity-model A2) — lifecycle pair onto the same page.
 		// This rides the existing response rather than a second endpoint:
 		// the rows are already here, already cached, and already enriched
@@ -1850,8 +1847,8 @@ func (s *Server) getServices(w http.ResponseWriter, r *http.Request) {
 		// cost is a map lookup per row. A dedicated /api/services/seen
 		// would have re-paginated the same service list to deliver one
 		// column, and the page would have to join them client-side.
-		s.applyServiceSeen(ctx, rows)
-		s.applyServiceNamespaceCounts(ctx, rows, namespace, from, to) // v0.10.1140 — "metrics are totals" badge
+		s.applyServiceSeen(ctx, rows, fails)
+		s.applyServiceNamespaceCounts(ctx, rows, namespace, from, to, fails) // v0.10.1140 — "metrics are totals" badge
 		resp := map[string]any{
 			"services": rows,
 			"hasMore":  hasMore,
@@ -1861,7 +1858,7 @@ func (s *Server) getServices(w http.ResponseWriter, r *http.Request) {
 		if total != nil { // v0.7.44 — opt-in distinct-service count for the First/Last pager; MV path only
 			resp["total"] = *total
 		}
-		return resp, nil
+		return fails.wrapMap(resp), nil
 	})
 }
 
@@ -2047,7 +2044,7 @@ func (s *Server) getCacheStats(w http.ResponseWriter, r *http.Request) {
 // information leak in multi-tenant deployments).
 func (s *Server) getCardinality(w http.ResponseWriter, r *http.Request) {
 	s.serveCached(w, r, "cardinality", 5*time.Minute, func(ctx context.Context) (any, error) {
-		return s.store.GetCardinality(ctx)
+		return cardinalityBody(s.store.GetCardinality(ctx)) // read_failures.go
 	})
 }
 
@@ -2232,7 +2229,7 @@ func (s *Server) getServiceMetadata(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "service name required", http.StatusBadRequest)
 		return
 	}
-	m, err := s.store.GetServiceMetadata(r.Context(), name)
+	m, err := s.store.GetServiceMetadataStrict(r.Context(), name)
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -2261,11 +2258,14 @@ func (s *Server) putServiceMetadata(w http.ResponseWriter, r *http.Request) {
 	}
 	m.Service = name
 	// Preserve the deriver-managed provenance columns — the PUT body doesn't
-	// carry owner_team_auto/sre_team_auto, so copy them from the existing row.
-	// Otherwise an unrelated edit (e.g. description) would zero them and
-	// accidentally pin the auto-derived team, blocking future rename propagation
-	// (v0.8.100).
-	if existing, _ := s.store.GetServiceMetadata(r.Context(), name); existing != nil {
+	// carry them, so copy from the existing row. Otherwise an unrelated edit would
+	// zero them and pin the auto-derived team (v0.8.100).
+	existing, err := s.store.GetServiceMetadataStrict(r.Context(), name)
+	if err != nil {
+		settingUnread(w, err) // read_failures.go
+		return
+	}
+	if existing != nil {
 		m.OwnerTeamAuto = existing.OwnerTeamAuto
 		m.SRETeamAuto = existing.SRETeamAuto
 		// v0.8.438 — namespace_auto da aynı sınıf: PUT gövdesi taşımaz
@@ -2547,7 +2547,7 @@ func (s *Server) getServiceBlastRadius(w http.ResponseWriter, r *http.Request) {
 		// pencere artık çağıran tarafta kurulur (kök-neden yolu problem
 		// penceresini geçer, buradaki "şu an" anlamı değişmedi).
 		now := time.Now()
-		return s.store.GetServiceBlastRadius(ctx, name, now.Add(-since), now)
+		return blastRadiusBody(s.store.GetServiceBlastRadius(ctx, name, now.Add(-since), now))
 	})
 }
 
@@ -4711,22 +4711,6 @@ func (s *Server) changeOwnPassword(w http.ResponseWriter, r *http.Request) {
 
 // ── SMTP + notification channels (admin only) ───────────────────────────────
 
-// maskedSMTP returns the persisted settings with the password redacted —
-// the GET endpoint must never echo the real password back to the browser
-// (it'd be visible to anyone with browser dev tools open).
-func maskedSMTP(s notify.SMTPSettings) map[string]any {
-	masked := ""
-	if s.Password != "" {
-		masked = "********"
-	}
-	return map[string]any{
-		"host": s.Host, "port": s.Port, "username": s.Username,
-		"password": masked, "from": s.From, "fromName": s.FromName,
-		"startTLS": s.StartTLS, "skipVerify": s.SkipVerify,
-		"configured": s.Configured(),
-	}
-}
-
 // Team routing (v0.8.429) — the team_contacts settings blob drives the
 // automatic problem-open → owner/SRE team e-mail path in internal/notify.
 // Plain addresses (not credentials): echoed back verbatim, full details
@@ -4762,35 +4746,6 @@ func (s *Server) putTeamContacts(w http.ResponseWriter, r *http.Request) {
 	})
 	s.audit(r, "settings.teamcontacts.update", "settings", chstore.TeamContactsKey, string(details))
 	writeJSON(w, body)
-}
-
-func (s *Server) getSMTPSettings(w http.ResponseWriter, r *http.Request) {
-	cfg := s.notify.SMTP(r.Context())
-	writeJSON(w, maskedSMTP(cfg))
-}
-
-func (s *Server) putSMTPSettings(w http.ResponseWriter, r *http.Request) {
-	var body notify.SMTPSettings
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		http.Error(w, "invalid body", http.StatusBadRequest)
-		return
-	}
-	// Empty / sentinel password = "keep the existing one" so admins can
-	// edit the host/port without re-entering credentials each time.
-	if body.Password == "" || body.Password == "********" {
-		body.Password = s.notify.SMTP(r.Context()).Password
-	}
-	if err := s.notify.SaveSMTP(r.Context(), body); err != nil {
-		writeErr(w, err)
-		return
-	}
-	// Password never enters audit_log — only the connection shape.
-	details, _ := json.Marshal(map[string]any{
-		"host": body.Host, "port": body.Port, "username": body.Username,
-		"from": body.From, "startTLS": body.StartTLS,
-	})
-	s.audit(r, "settings.smtp.update", "settings", "smtp", string(details))
-	writeJSON(w, maskedSMTP(body))
 }
 
 func (s *Server) testSMTPSettings(w http.ResponseWriter, r *http.Request) {
@@ -6161,7 +6116,7 @@ func (s *Server) putRetention(w http.ResponseWriter, r *http.Request) {
 // (GC pause 2000/3000ms — operatör ölçütü "2-3 saniye"); evaluator her
 // tick taze okur, PUT bir sonraki tick'te devrede.
 func (s *Server) getRuntimeAlerts(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, s.store.GetRuntimeAlerts(r.Context()))
+	settingReply(w)(s.store.ReadRuntimeAlerts(r.Context()))
 }
 
 func (s *Server) putRuntimeAlerts(w http.ResponseWriter, r *http.Request) {
@@ -6206,7 +6161,7 @@ func (s *Server) putRuntimeAlerts(w http.ResponseWriter, r *http.Request) {
 // döndürülebilir olmalıydı: dönmeyen bir vida vida değildir ve
 // SaveSelfHealth'i çağıran hiçbir yol olmasaydı ölü kod olurdu.
 func (s *Server) getSelfHealth(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, s.store.GetSelfHealth(r.Context()))
+	settingReply(w)(s.store.ReadSelfHealth(r.Context()))
 }
 
 func (s *Server) putSelfHealth(w http.ResponseWriter, r *http.Request) {
@@ -6239,7 +6194,7 @@ func (s *Server) putSelfHealth(w http.ResponseWriter, r *http.Request) {
 		fmt.Sprintf(`{"enabled":%v,"ingestStallMin":%d,"spoolMaxFiles":%d,"spoolMaxBytes":%d,"diskEtaDays":%v,"channelConsecFails":%d,"diskEta":%v}`,
 			c.SelfHealthOn(), c.IngestStallMin, c.SpoolMaxFiles, c.SpoolMaxBytes,
 			c.DiskEtaDays, c.ChannelConsecFails, c.DiskEtaOn())) // v0.10.1031
-	writeJSON(w, s.store.GetSelfHealth(r.Context()))
+	writeJSON(w, chstore.NormalizeSelfHealth(c)) // kaydedilen
 }
 
 // getAnomalyPromotion returns the live anomaly auto-promotion
@@ -6247,7 +6202,7 @@ func (s *Server) putSelfHealth(w http.ResponseWriter, r *http.Request) {
 // flag). Defaults are baked in chstore so a never-edited
 // install gets the v0.5.59 behaviour back from the GET.
 func (s *Server) getAnomalyPromotion(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, s.store.GetAnomalyPromotion(r.Context()))
+	settingReply(w)(s.store.ReadAnomalyPromotion(r.Context()))
 }
 
 // putAnomalyPromotion validates + persists a new config and
@@ -6293,7 +6248,7 @@ func (s *Server) putAnomalyPromotion(w http.ResponseWriter, r *http.Request) {
 // drives escalateStaleProblems. Defaults live in chstore so a
 // never-edited install reports the pre-v0.9.248 15min/30min ladder.
 func (s *Server) getProblemEscalation(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, s.store.GetProblemEscalation(r.Context()))
+	settingReply(w)(s.store.ReadProblemEscalation(r.Context()))
 }
 
 // putProblemEscalation validates + persists the escalation windows.
@@ -7173,36 +7128,12 @@ func (s *Server) listProblems(w http.ResponseWriter, r *http.Request) {
 		// after a LIMIT answers over a slice, and the rows the operator asked
 		// for may never have entered the window.
 		//
-		// Resolution failures leave the filter OFF rather than narrowing to
-		// nothing: a catalog blip must not silently empty the page.
+		// A catalog / cluster-map read failure is an error, not an empty page
+		// (problems_read_filters.go narrowProblemScan).
 		scan := f
 		scan.Limit = sqlLimit
-		if ownerTeam != "" || sreTeam != "" {
-			if mds, err := s.store.ListServiceMetadata(ctx); err == nil {
-				scan.Services = servicesForTeam(s.teamAliasesCtx(ctx), mds, ownerTeam, sreTeam)
-				// v0.9.1345 — db özneleri bu listede OLAMAZ (liste servis
-				// adlarından kuruluyor, onların `service` alanı bir
-				// DBSubjectID). Sahiplikleri artık TÜRETİLİYOR, o yüzden
-				// SQL daraltmasından geçmeliler; kesin eşleştirmeyi
-				// aşağıdaki matchesTeamFilter geçişi yapıyor. Bu satır
-				// olmadan satırın çipi "core-banking" yazarken
-				// owner=core-banking süzgeci onu SESSİZCE gizlerdi.
-				scan.ServicesAllowDBSubjects = true
-			}
-		}
-		if clusterFilter != "" {
-			if cm, err := s.store.GetServiceClusterMap(ctx, time.Hour); err == nil {
-				inCluster := make([]string, 0, 32)
-				for svc, cs := range cm {
-					for _, c := range cs {
-						if c == clusterFilter {
-							inCluster = append(inCluster, svc)
-							break
-						}
-					}
-				}
-				scan.Services = intersectServices(scan.Services, inCluster)
-			}
+		if err := s.narrowProblemScan(ctx, &scan, ownerTeam, sreTeam, clusterFilter); err != nil {
+			return nil, err
 		}
 		probs, err := s.store.ListProblems(ctx, scan)
 		scanTruncated := err == nil && len(probs) >= sqlLimit
@@ -8066,7 +7997,7 @@ func (s *Server) collectStatus(ctx context.Context) systemStatus {
 	}
 
 	probes := []func() componentStatus{chProbe, cacheProbe, logsProbe}
-	out := make([]componentStatus, len(probes))
+	out := unansweredProbes("ClickHouse", "Cache (Redis)", "Logs backend") // api_status_probe.go
 	// Hard ceiling on the whole probe pass — each individual
 	// probe has its own 2s context timeout, but a misbehaving
 	// driver could still hang. Without a parent deadline the
@@ -8085,7 +8016,7 @@ func (s *Server) collectStatus(ctx context.Context) systemStatus {
 	// Select on probeCtx.Done so a caller disconnect / parent
 	// cancel returns the partial result we have rather than
 	// stalling on a probe that won't finish. Slots not received
-	// stay at zero-value (Name=""), which the caller filters out.
+	// keep the unansweredProbes row (outage), never "operational".
 	received := 0
 	for received < len(probes) {
 		select {

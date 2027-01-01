@@ -431,7 +431,8 @@ type serverRowsQuery struct {
 	UseMV         bool
 	Limit, Offset int
 	WithTotal     bool
-	NoServers     bool // önceki pencereyle kıyas sırası: span'i olmayanın farkı yok
+	NoServers     bool          // önceki pencereyle kıyas sırası: span'i olmayanın farkı yok
+	Fails         *readFailures // okunamayan bölümler (nil olabilir)
 }
 
 // serverRows — SAF: süzgeçlerden geçen sunucu servisleri → satır, ad sırası.
@@ -509,8 +510,7 @@ func (s *Server) servicesPageWithServers(ctx context.Context, page []chstore.Ser
 	tail := serverRows(s.serverServicesUntil(ctx, q.To), q)
 	if len(tail) > 0 {
 		withSpans, err := s.serverRowsWithSpans(ctx, tail, q)
-		if err != nil {
-			log.Printf("[server-services] span'li adlar okunamadı: %v", err)
+		if q.Fails.note("servers", err) { // span'li adlar okunamadı
 			tail = nil
 		} else {
 			tail = rowsOutside(withSpans, tail)

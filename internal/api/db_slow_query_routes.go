@@ -20,7 +20,7 @@ func (s *Server) registerDBSlowQueryRoutes(mux *http.ServeMux) {
 }
 
 func (s *Server) getDBSlowQuery(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, s.store.GetDBSlowQuery(r.Context()))
+	settingReply(w)(s.store.LoadDBSlowQuery(r.Context()))
 }
 
 // validateDBSlowQuery — saf; sınırlar operatör hatasını erken yakalar.

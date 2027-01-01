@@ -218,6 +218,13 @@ func corrTemplateHasTime(tpl string) bool {
 // Hata hâlinde boş harita — link çizilmez. Kırık bir link, link
 // yokluğundan kötüdür.
 func (s *Server) correlationLinkTemplates(ctx context.Context) correlationTemplates {
+	tpls, _ := s.readCorrelationLinkTemplates(ctx)
+	return tpls
+}
+
+// readCorrelationLinkTemplates — okuma hatasını SÖYLEYEN hâli; ayar formu
+// bunu kullanır (boş form kaydedilirse şablonlar silinirdi).
+func (s *Server) readCorrelationLinkTemplates(ctx context.Context) (correlationTemplates, error) {
 	// v0.10.35 — NIL KORUMASI. Şablon okuması v0.10.35'te deliverExplain'e
 	// de bağlandı (15 explain ucu) ve o yol store'suz kurulan Server'larla
 	// da çağrılıyor; korumasız hâli testte nil deref ile PANİKLİYORDU.
@@ -227,17 +234,17 @@ func (s *Server) correlationLinkTemplates(ctx context.Context) correlationTempla
 	// (TestDeliverExplainStreamFrameSequence) yakaladı. Şablon yoksa link
 	// de yok: bu yolun zaten sessiz-düşüş sözleşmesi var.
 	if s == nil || s.store == nil {
-		return nil
+		return nil, nil
 	}
 	b, err := s.store.GetSetting(ctx, correlationLinkSettingKey)
 	if err != nil || len(b) == 0 {
-		return nil
+		return nil, err
 	}
 	var tpls correlationTemplates
 	if json.Unmarshal(b, &tpls) != nil {
-		return nil
+		return nil, nil
 	}
-	return tpls
+	return tpls, nil
 }
 
 // ── Admin ayarı ─────────────────────────────────────────────────────────────
@@ -246,23 +253,39 @@ func (s *Server) correlationLinkTemplates(ctx context.Context) correlationTempla
 // AYRI system_settings anahtarı (bkz. reqid/settings.go gerekçesi): şablon
 // blob'u düz bir map ve ona alan eklemek şablonları kaybetme riski.
 func (s *Server) reqidTZSetting(ctx context.Context) string {
+	tz, _ := s.readReqidTZ(ctx)
+	return tz
+}
+
+// readReqidTZ — okuma hatasını SÖYLEYEN hâli (ayar formu).
+func (s *Server) readReqidTZ(ctx context.Context) (string, error) {
 	b, err := s.store.GetSetting(ctx, reqid.SettingKey)
 	if err != nil {
-		return ""
+		return "", err
 	}
-	return reqid.DecodeSettings(b).TZ
+	return reqid.DecodeSettings(b).TZ, nil
 }
 
 func (s *Server) getCorrelationLinkSetting(w http.ResponseWriter, r *http.Request) {
+	tpls, err := s.readCorrelationLinkTemplates(r.Context())
+	if err != nil {
+		settingUnread(w, err)
+		return
+	}
+	tz, err := s.readReqidTZ(r.Context())
+	if err != nil {
+		settingUnread(w, err)
+		return
+	}
 	writeJSON(w, map[string]any{
-		"templates":   s.correlationLinkTemplates(r.Context()),
+		"templates":   tpls,
 		"placeholder": correlationLinkPlaceholder,
 		"envs":        append([]string{"default"}, correlationEnvSuffixes...),
 		// v0.9.1142 — opsiyonel zaman yer tutucuları + kimliğin saat
 		// dilimi. Liste SUNUCUDAN geliyor ki FE ipucu metni ile gerçek
 		// çözümleyici ayrışmasın.
 		"timePlaceholders": corrTimePlaceholders,
-		"reqidTz":          s.reqidTZSetting(r.Context()),
+		"reqidTz":          tz,
 		"reqidTzDefault":   reqid.DefaultTZ,
 	})
 }

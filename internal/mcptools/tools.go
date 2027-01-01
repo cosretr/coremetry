@@ -185,6 +185,7 @@ package mcptools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -829,14 +830,15 @@ func registerResources(srv *mcp.Server, d Deps) {
 		Reader: func(ctx context.Context, _ string) (string, error) {
 			from, _ := rangeWindow(ctx, 3600)
 			// v0.10.2081 — ML olayları da (chstore.ListAnomalyFeed, kind "ml:<dedektör>").
-			rows, err := d.Store.ListAnomalyFeed(ctx, chstore.ListAnomalyEventsFilter{
+			rows, err := d.Store.ListAnomalyFeedStrict(ctx, chstore.ListAnomalyEventsFilter{
 				SinceNs: from.UnixNano(),
 				Limit:   100,
 			})
-			if err != nil {
+			partial := errors.Is(err, chstore.ErrAnomalyFeedPartial)
+			if err != nil && !partial {
 				return "", err
 			}
-			return marshalJSON(map[string]any{"anomalies": rows, "count": len(rows)})
+			return marshalJSON(stampAnomalyPartial(map[string]any{"anomalies": rows, "count": len(rows)}, partial))
 		},
 	})
 
@@ -863,12 +865,9 @@ func registerResources(srv *mcp.Server, d Deps) {
 			if len(rows) == 0 {
 				return marshalJSON(map[string]any{"found": false, "service": name})
 			}
-			probs, _ := d.Store.CountProblems(ctx, chstore.ProblemFilter{Service: name}.Ongoing())
-			return marshalJSON(map[string]any{
-				"found":         true,
-				"summary":       rows[0],
-				"open_problems": probs,
-			})
+			res := map[string]any{"found": true, "summary": rows[0]}
+			stampOpenProblems(ctx, d, res, chstore.ProblemFilter{Service: name})
+			return marshalJSON(res)
 		},
 	})
 
@@ -1307,8 +1306,8 @@ func getServiceHealthTool(d Deps) mcp.Tool {
 				// v0.10.2451 — span'siz metrik servisi VAR (env'siz: env daraltmasında
 				// found=false "bu ortamda yok" anlamını korur; metrik kataloğu env'siz).
 				if mo := metricOnlyService(ctx, d, name); mo != "" && a.Env == "" {
-					probs, _ := d.Store.CountProblems(ctx, chstore.ProblemFilter{Service: mo}.Ongoing())
-					res := metricOnlyHealth(mo, probs)
+					res := metricOnlyHealth(mo, 0)
+					stampOpenProblems(ctx, d, res, chstore.ProblemFilter{Service: mo})
 					if mo != a.Service {
 						res["matched_name"] = mo
 					}
@@ -1320,15 +1319,11 @@ func getServiceHealthTool(d Deps) mcp.Tool {
 				}
 				return res, nil
 			}
-			probs, _ := d.Store.CountProblems(ctx, chstore.ProblemFilter{
+			res := map[string]any{"found": true, "summary": rows[0]}
+			stampOpenProblems(ctx, d, res, chstore.ProblemFilter{
 				Service: name,
 				Env:     a.Env, // v0.8.398 — service-scoped env semantics (env_members.go)
-			}.Ongoing())
-			res := map[string]any{
-				"found":         true,
-				"summary":       rows[0],
-				"open_problems": probs,
-			}
+			})
 			if name != a.Service {
 				res["matched_name"] = name
 			}
@@ -1501,8 +1496,9 @@ func listAnomaliesTool(d Deps) mcp.Tool {
 			// süzme sınıfı — boş sonuç "bu serviste yok" demek değildi).
 			es := resolveEnvMembers(ctx, d, a.Env)
 			// v0.10.2081 — ML olayları da (chstore.ListAnomalyFeed; açıklama zaten "ML detectors" diyordu).
-			rows, err := d.Store.ListAnomalyFeed(ctx, anomalyToolFilter(from.UnixNano(), lim, a.Service, es))
-			if err != nil {
+			rows, err := d.Store.ListAnomalyFeedStrict(ctx, anomalyToolFilter(from.UnixNano(), lim, a.Service, es))
+			partial := errors.Is(err, chstore.ErrAnomalyFeedPartial)
+			if err != nil && !partial {
 				return nil, err
 			}
 			res := map[string]any{"anomalies": rows, "count": len(rows), "has_more": len(rows) >= lim} // v0.10.407 — sayfa doluysa "hepsi bu" değil (CoSRE denetimi M3)
@@ -1510,9 +1506,18 @@ func listAnomaliesTool(d Deps) mcp.Tool {
 				res = withFieldLabels(res, "peakRatio", "currentRatio") // v0.10.2480 (G)
 			}
 			es.stamp(res)
-			return res, nil
+			return stampAnomalyPartial(res, partial), nil
 		},
 	}
+}
+
+// stampAnomalyPartial — SAF: ML olayları okunamadıysa cevap "anomali yok"
+// diye okunmasın.
+func stampAnomalyPartial(out map[string]any, partial bool) map[string]any {
+	if partial {
+		out["ml_events_unread"] = true
+	}
+	return out
 }
 
 // anomalyToolFilter — list_anomalies'in store filtresi (saf, tablo testli):

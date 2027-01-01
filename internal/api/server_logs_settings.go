@@ -38,6 +38,8 @@ type serverLogsRetentionInfo struct {
 	Value       string `json:"value"` // "3d"; kayıt yoksa varsayılan
 	IsDefault   bool   `json:"isDefault"`
 	DefaultDays int    `json:"defaultDays"`
+	// Failed — saklama süresi okunamadı; Value varsayılandır, kayıtlı değer değil.
+	Failed bool `json:"failed,omitempty"`
 }
 
 type serverLogsTableInfo struct {
@@ -95,7 +97,10 @@ func (s *Server) serverLogsResponse(ctx context.Context, st serverLogsStore, cur
 	if s.logs != nil {
 		resp.LogsBackend = s.logs.Backend()
 	}
-	if sp, err := st.GetRetention(ctx); err == nil && sp.ServerLogs != "" {
+	if sp, err := st.GetRetention(ctx); err != nil {
+		log.Printf("[server-logs] saklama süresi okunamadı: %v", err)
+		resp.Retention.Failed = true
+	} else if sp.ServerLogs != "" {
 		resp.Retention.Value, resp.Retention.IsDefault = sp.ServerLogs, false
 	}
 	if t, err := st.ServerLogsTableStatus(ctx); err != nil {

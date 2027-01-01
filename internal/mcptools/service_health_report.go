@@ -1083,7 +1083,7 @@ func hrSourcesFrom(d Deps, service, env string) hrSources {
 		return st.CountProblems(ctx, chstore.ProblemFilter{Service: service, Env: env}.Ongoing())
 	}
 	s.anomalies = func(ctx context.Context, from time.Time) ([]chstore.AnomalyEvent, error) {
-		return st.ListAnomalyFeed(ctx, anomalyToolFilter(from.UnixNano(), hrAnomalyLimit, service, envScope{}))
+		return st.ListAnomalyFeedStrict(ctx, anomalyToolFilter(from.UnixNano(), hrAnomalyLimit, service, envScope{}))
 	}
 	s.deploys = func(ctx context.Context, from, to time.Time) ([]chstore.Deploy, bool, error) {
 		return st.BaselineDeploys(ctx, service, from, to)

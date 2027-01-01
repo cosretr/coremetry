@@ -305,21 +305,29 @@ func rollupAttrlessBlocked(ex *CompiledMetricExclusions, metric string) bool {
 // geçici bir CH tökezlemesi grafikleri sessizce DEĞİŞTİREMEZ, boş sete
 // düşer (GetExceptionTriage'ın duruşu).
 func (s *Store) GetMetricExclusions(ctx context.Context) MetricExclusions {
+	c, _ := s.ReadMetricExclusions(ctx)
+	return c
+}
+
+// ReadMetricExclusions — GetMetricExclusions'in okuma hatasını SÖYLEYEN hâli. Ayar formu bunu kullanır:
+// okunamayan ayar varsayılan gibi gösterilip kaydedilirse kayıtlının üstüne
+// yazılırdı. Hatada değer yine yumuşak düşüş değeridir.
+func (s *Store) ReadMetricExclusions(ctx context.Context) (MetricExclusions, error) {
 	raw, err := s.GetSetting(ctx, metricExclusionsKey)
 	if err != nil {
-		return MetricExclusions{}
+		return MetricExclusions{}, err
 	}
 	if len(raw) == 0 {
 		// v0.10.1976 (operatör: "healthcheck geçen metrikleri default göstermesin") — ayar HİÇ
 		// kaydedilmemişse varsayılan kural; operatör Ayarlar'da silip kaydederse (boş liste de
 		// bir kayıttır) varsayılan geri gelmez.
-		return DefaultMetricExclusions()
+		return DefaultMetricExclusions(), nil
 	}
 	var c MetricExclusions
 	if err := json.Unmarshal(raw, &c); err != nil {
-		return MetricExclusions{}
+		return MetricExclusions{}, nil
 	}
-	return c
+	return c, nil
 }
 
 // DefaultMetricExclusions — v0.10.1976: hiç kaydedilmemiş kurulumda healthcheck route'ları her

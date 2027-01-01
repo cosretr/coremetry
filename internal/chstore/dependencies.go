@@ -2,7 +2,6 @@ package chstore
 
 import (
 	"context"
-	"log"
 	"strconv"
 	"strings"
 	"time"
@@ -253,8 +252,10 @@ func msgTopOpsSQL(destExpr string) string {
 // frontend renders it as a three-section drawer: time-series
 // (call rate), per-(service, pod) breakdown, top operations.
 type DBDetail struct {
-	System   string `json:"system"`
-	Instance string `json:"instance"`
+	// Failed — okunamayan bölümler: callers | prior. Boş liste bu adlarda "yok" demek değildir.
+	Failed   []string `json:"failed,omitempty"`
+	System   string   `json:"system"`
+	Instance string   `json:"instance"`
 	// DBName — v0.9.821. Çekmecenin CEVAPLADIĞI soru artık üçlü kimlikte:
 	// (system, instance, db_name). Boş = "bu instance'ın tüm
 	// veritabanları" (eski davranış, eski derin linkler için korunuyor)
@@ -415,9 +416,7 @@ func (s *Store) attachDBDetailPrior(
 		return
 	}
 	prior, perr := s.dbDetailAggregate(ctx, pFrom, pTo, system, mvInstance, mvNameSQL, mvNameArgs)
-	if perr != nil {
-		log.Printf("[chstore] db detail prior window read failed (system=%s instance=%s): %v — deltas hidden", system, mvInstance, perr)
-	}
+	noteSection(&out.Failed, "database detayı", "prior", perr) // delta çizilmez, cevap nedenini söyler
 	applyDBDetailPrior(out, prior, perr, PriorCoverage(from, to, now))
 }
 
@@ -544,7 +543,8 @@ func (s *Store) GetDatabaseDetail(
 		SETTINGS max_execution_time = 8`, bucketStart, "db_caller_summary_5m"),
 		aggArgs...)
 	if err != nil {
-		return out, nil // partial result fine — overview-only mode
+		noteSection(&out.Failed, "database detayı", "callers", err)
+		return out, nil // overview-only mode; the flag says so
 	}
 	defer rows.Close()
 	for rows.Next() {
@@ -570,7 +570,7 @@ func (s *Store) GetDatabaseDetail(
 		}
 		out.Callers = append(out.Callers, b)
 	}
-	LogCutRows("database detayı: çağıranlar", rows.Err())
+	noteSection(&out.Failed, "database detayı", "callers", rows.Err())
 
 	// 2026-12-18 (D3) — "Top operations" ham taraması (substring(db_statement,
 	// 1, 80) GROUP BY, 15 sn bütçe) KALDIRILDI; bkz. DBDetail.TopOps. Aşağıda
@@ -611,9 +611,11 @@ func (s *Store) GetDatabaseDetail(
 // carry a SQL-equivalent; the operation (send / receive /
 // process) plus the destination already discriminates work.
 type MessagingDetail struct {
-	System      string `json:"system"`
-	Cluster     string `json:"cluster"`
-	Destination string `json:"destination"`
+	// Failed — okunamayan bölümler: callers | e2e | operations | topOps. Boş liste bu adlarda "yok" demek değildir.
+	Failed      []string `json:"failed,omitempty"`
+	System      string   `json:"system"`
+	Cluster     string   `json:"cluster"`
+	Destination string   `json:"destination"`
 	// AssumedCluster — v0.9.973. The caller sent NO cluster and the handler
 	// filled in "(default)". Set by the API layer, never by this store: only
 	// the handler knows whether the value was supplied or guessed.
@@ -741,6 +743,9 @@ func (s *Store) GetMessagingDetail(
 		SETTINGS max_execution_time = 8`, bucketStart, "messaging_caller_summary_5m"),
 		bucketStart, to, system, cluster, destination)
 	if err != nil {
+		// Aşağıdaki bölümler de okunmadı: hiçbiri "yok" diye gösterilmesin.
+		noteSection(&out.Failed, "messaging detayı", "callers", err)
+		out.Failed = append(out.Failed, "e2e", "operations", "topOps")
 		return out, nil
 	}
 	defer rows.Close()
@@ -767,19 +772,19 @@ func (s *Store) GetMessagingDetail(
 		}
 		out.Callers = append(out.Callers, b)
 	}
-	LogCutRows("messaging detayı: çağıranlar", rows.Err())
+	noteSection(&out.Failed, "messaging detayı", "callers", rows.Err())
 
 	// End-to-end produce→consume latency — v0.8.372 (Stage-2 M2).
 	// span_links-correlated, one bounded scan (messaging_e2e.go).
 	// Best-effort: an error leaves E2E nil and the drawer renders
 	// without the section — it never blocks the detail payload.
-	if e2e, err := s.getMessagingE2E(ctx, system, cluster, destination, from, to); err == nil {
+	if e2e, err := s.getMessagingE2E(ctx, system, cluster, destination, from, to); !noteSection(&out.Failed, "messaging detayı", "e2e", err) {
 		out.E2E = e2e
 	}
 
 	// Operasyon düzeyi RED — v0.10.563 (Faz 4b). MV-only okuma
 	// (messaging_operations.go); best-effort, hata çekmeceyi bloklamaz.
-	if ops, err := s.MessagingOperationRED(ctx, system, cluster, destination, from, to); err == nil && ops != nil {
+	if ops, err := s.MessagingOperationRED(ctx, system, cluster, destination, from, to); !noteSection(&out.Failed, "messaging detayı", "operations", err) && ops != nil {
 		out.Operations = ops
 	}
 
@@ -791,6 +796,7 @@ func (s *Store) GetMessagingDetail(
 	opRows, err := s.telemetryReadConn().Query(ctx, s.weighRawSQL(msgTopOpsSQL(destExpr)),
 		from, to, system, cluster, destination)
 	if err != nil {
+		noteSection(&out.Failed, "messaging detayı", "topOps", err)
 		return out, nil
 	}
 	defer opRows.Close()
@@ -801,7 +807,7 @@ func (s *Store) GetMessagingDetail(
 		}
 		out.TopOps = append(out.TopOps, op)
 	}
-	LogCutRows("messaging detayı: operasyonlar", opRows.Err())
+	noteSection(&out.Failed, "messaging detayı", "topOps", opRows.Err())
 	return out, nil
 }
 
@@ -860,7 +866,9 @@ const (
 // diyemez. Bu sayfada üç ayrı yerde kesme var (satırlar, receiver
 // keşfi, çağıranlar) ve üçü de tamamen görünmezdi.
 type DatabasesOverview struct {
-	Rows []DBInstance `json:"rows"`
+	// PriorFailed — önceki dönem okunamadı: değişim rozetleri bu yüzden yok.
+	PriorFailed bool         `json:"priorFailed,omitempty"`
+	Rows        []DBInstance `json:"rows"`
 	// RowsCapped — satır okuması tavana dayandı, liste EKSİK olabilir.
 	RowsCapped bool `json:"rowsCapped,omitempty"`
 	RowLimit   int  `json:"rowLimit,omitempty"`
@@ -1389,7 +1397,9 @@ const msgTopCallersPerDest = 5
 // sürümledi (messaging:v2:) — v0.9.443/458 dersi: eski zarf yeni
 // koda 30 sn boyunca servis edilirse sayfa boş açılır.
 type MessagingOverview struct {
-	Rows []MessagingInstance `json:"rows"`
+	// PriorFailed — önceki dönem okunamadı: değişim rozetleri bu yüzden yok.
+	PriorFailed bool                `json:"priorFailed,omitempty"`
+	Rows        []MessagingInstance `json:"rows"`
 	// RowsCapped — okuma tavana dayandı, liste EKSİK olabilir.
 	RowsCapped bool `json:"rowsCapped,omitempty"`
 	// RowLimit — tavanın kendisi; UI şeridi sayıyı hardcode etmesin.

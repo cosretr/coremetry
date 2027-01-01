@@ -447,30 +447,33 @@ func (n *Notifier) SMTP(ctx context.Context) SMTPSettings {
 		return s
 	}
 	n.mu.RUnlock()
-	return n.refreshSMTP(ctx)
+	s, _ := n.ReadSMTP(ctx)
+	return s
 }
 
-func (n *Notifier) refreshSMTP(ctx context.Context) SMTPSettings {
+// ReadSMTP — kayıtlı ayarı taze okur ve okuma hatasını SÖYLER (ayar formu).
+// Hatada değer son iyi kopyadır; gönderim yolu (SMTP) onu kullanmayı sürdürür.
+func (n *Notifier) ReadSMTP(ctx context.Context) (SMTPSettings, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	raw, err := n.store.GetSetting(ctx, settingsKey)
 	if err != nil {
 		log.Printf("[notify] read smtp settings: %v", err)
-		return n.smtp // keep last good copy
+		return n.smtp, err // keep last good copy
 	}
 	if len(raw) == 0 {
 		n.smtp = SMTPSettings{}
 		n.smtpRead = time.Now()
-		return n.smtp
+		return n.smtp, nil
 	}
 	var s SMTPSettings
 	if err := json.Unmarshal(raw, &s); err != nil {
 		log.Printf("[notify] decode smtp settings: %v", err)
-		return n.smtp
+		return n.smtp, nil
 	}
 	n.smtp = s
 	n.smtpRead = time.Now()
-	return n.smtp
+	return n.smtp, nil
 }
 
 // SaveSMTP persists new settings and busts the in-memory cache.

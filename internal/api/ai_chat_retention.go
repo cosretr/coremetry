@@ -22,7 +22,7 @@ func (s *Server) LoadAIChatRetention(ctx context.Context) {
 }
 
 func (s *Server) getAIChatRetention(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, s.store.GetAIChatRetention(r.Context()))
+	settingReply(w)(s.store.ReadAIChatRetention(r.Context()))
 }
 
 func (s *Server) putAIChatRetention(w http.ResponseWriter, r *http.Request) {

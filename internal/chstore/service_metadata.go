@@ -352,7 +352,7 @@ func (s *Store) populateTeams(ctx context.Context, derived map[string]ServiceTea
 		// revert a concurrent operator edit AND un-pin a mid-loop manual
 		// value. The snapshot only NOMINATES candidates; the write is
 		// re-merged onto a FRESH uncached point read.
-		if fresh, err := s.GetServiceMetadata(ctx, svc); err != nil {
+		if fresh, err := s.GetServiceMetadataStrict(ctx, svc); err != nil { // okunamadı: yazma, sonraki tur dener
 			continue
 		} else if fresh != nil {
 			m2, ok2 := mergeTeams(*fresh, t)
@@ -400,7 +400,7 @@ func (s *Store) populateDeployments(ctx context.Context, derived map[string]stri
 		if !changed {
 			continue
 		}
-		if fresh, err := s.GetServiceMetadata(ctx, svc); err != nil {
+		if fresh, err := s.GetServiceMetadataStrict(ctx, svc); err != nil { // okunamadı: yazma, sonraki tur dener
 			continue
 		} else if fresh != nil {
 			refreshed, stillChanged := mergeDeployment(*fresh, dep)
@@ -453,7 +453,7 @@ func (s *Store) populateNamespaces(ctx context.Context, derived map[string]strin
 		}
 		// Fresh re-read before the whole-row write — see the identical
 		// v0.8.439 TOCTOU note in PopulateServiceTeamsFromSpans.
-		if fresh, err := s.GetServiceMetadata(ctx, svc); err != nil {
+		if fresh, err := s.GetServiceMetadataStrict(ctx, svc); err != nil { // okunamadı: yazma, sonraki tur dener
 			continue
 		} else if fresh != nil {
 			m2, ok2 := mergeNamespace(*fresh, ns)

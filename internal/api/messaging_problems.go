@@ -61,6 +61,9 @@ type msgProblemsResponse struct {
 	// Subjects — QueueSubjectID → özet.
 	Subjects  map[string]msgProblemSummary `json:"subjects"`
 	Truncated bool                         `json:"truncated"`
+	// Failed — "lag": gecikme olaylarının öznesi okunamadı, kuyruk satırındaki
+	// açık Problem işareti eksik olabilir.
+	Failed []string `json:"failed,omitempty"`
 }
 
 // queueSubjectOfProblem — SAF: problemin kuyruk öznesi ya da "". Service
@@ -156,6 +159,11 @@ func (s *Server) getMessagingProblems(w http.ResponseWriter, r *http.Request) {
 			msgProblemsEventErrLogged.Store(false)
 		}
 		subjects, truncated := summarizeQueueProblems(probs, events, s.dbProblemNoiseSet(ctx), chstore.ProblemScanCeiling)
-		return msgProblemsResponse{Subjects: subjects, Truncated: truncated}, nil
+		resp := msgProblemsResponse{Subjects: subjects, Truncated: truncated}
+		if err != nil {
+			resp.Failed = []string{"lag"}
+			return uncacheable(resp), nil
+		}
+		return resp, nil
 	})
 }

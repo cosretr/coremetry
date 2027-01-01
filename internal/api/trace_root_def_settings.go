@@ -63,7 +63,8 @@ type traceRootDefPayload struct {
 // getTraceRootDef — KAYITLI tanım (bu pod henüz yenilememiş olabilir;
 // ayar yüzeyi kaydedileni göstermeli).
 func (s *Server) getTraceRootDef(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, traceRootDefPayload{Def: string(s.store.GetTraceRootDefSetting(r.Context()))})
+	def, err := s.store.ReadTraceRootDefSetting(r.Context())
+	settingReply(w)(traceRootDefPayload{Def: string(def)}, err)
 }
 
 func (s *Server) putTraceRootDef(w http.ResponseWriter, r *http.Request) {

@@ -60,15 +60,19 @@ func stripLineComments(src string) string {
 // TestProblemsTeamFilterLetsDBSubjectsThrough — /api/problems listesi.
 func TestProblemsTeamFilterLetsDBSubjectsThrough(t *testing.T) {
 	src := stripLineComments(readSrc(t, "api.go"))
+	narrow := stripLineComments(readSrc(t, "problems_read_filters.go")) // narrowProblemScan
+	if !strings.Contains(src, "s.narrowProblemScan(ctx, &scan, ownerTeam, sreTeam, clusterFilter)") {
+		t.Fatal("listProblems narrowProblemScan'i çağırmıyor")
+	}
 
-	i := strings.Index(src, "scan.Services = servicesForTeam(")
+	i := strings.Index(narrow, "scan.Services = servicesForTeam(")
 	if i < 0 {
 		t.Fatal("listProblems takım allowlist'ini çözmüyor")
 	}
 	// Kaçış kapısı allowlist ÇÖZÜMÜYLE aynı dalda olmalı: allowlist
 	// kurulmadığında (katalog blip'i) daraltma zaten kapalıdır ve
 	// gevşetmenin anlamı yoktur.
-	window := srcWindow(src, i, 900)
+	window := srcWindow(narrow, i, 900)
 	if !strings.Contains(window, "scan.ServicesAllowDBSubjects = true") {
 		t.Error("listProblems: db özneleri için kaçış kapısı YOK — sahiplikleri " +
 			"türetildiği hâlde owner/sre süzgeci onları SQL'de eler; satırın " +

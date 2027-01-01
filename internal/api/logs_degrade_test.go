@@ -8,7 +8,7 @@ package api
 // representative handler per payload shape:
 //   - getLogs main search   → object with degraded flag (LogsResponse)
 //   - getLogsFieldStats     → object with degraded flag (LogFieldStats)
-//   - getLogsTimeseries     → bare ARRAY wire shape → degrades to []
+//   - getLogsTimeseries     → bare ARRAY wire shape, no room for a flag → 502
 
 import (
 	"context"
@@ -16,6 +16,8 @@ import (
 	"errors"
 	"net"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/cilcenk/coremetry/internal/logstore"
@@ -112,22 +114,30 @@ func TestGetLogsFieldStats_DegradesOn200(t *testing.T) {
 	}
 }
 
-func TestGetLogsTimeseries_DegradesToEmptyArray(t *testing.T) {
-	// The timeseries wire shape is a bare ARRAY (clients map over it),
-	// so the degrade payload is [] — 200 + empty chart, never a 5xx.
-	s := degradeTestServer(dialRefused())
-	w := httptest.NewRecorder()
-	s.getLogsTimeseries(w, httptest.NewRequest("GET", "/api/logs/timeseries?bucketSec=30", nil))
-
-	if w.Code != 200 {
-		t.Fatalf("status = %d, want 200 — body: %s", w.Code, w.Body.String())
-	}
-	var series []logstore.LogSeries
-	if err := json.Unmarshal(w.Body.Bytes(), &series); err != nil {
-		t.Fatalf("degraded timeseries is not an array (%v): %s", err, w.Body.String())
-	}
-	if len(series) != 0 {
-		t.Errorf("series = %d, want empty", len(series))
+// 2027-01-01 — dizi biçimi bayrak taşıyamaz: eskiden 200 + [] dönüyordu ve
+// histogram "bu aralıkta log yok" diyordu. Yavaş / erişilemeyen depo artık
+// hata; adres hiçbir cevapta yok. Gerçekten boş cevap 200 kalır.
+func TestGetLogsTimeseries_UnreadIsNotEmpty(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		err  error
+		code int
+	}{
+		{"depo erişilemez", dialRefused(), 502},
+		{"gerçekten boş", nil, 200},
+	} {
+		s := degradeTestServer(c.err)
+		w := httptest.NewRecorder()
+		s.getLogsTimeseries(w, httptest.NewRequest("GET", "/api/logs/timeseries?bucketSec=30", nil))
+		if w.Code != c.code {
+			t.Errorf("%s: status = %d, want %d — body: %s", c.name, w.Code, c.code, w.Body.String())
+		}
+		if strings.Contains(w.Body.String(), "connection refused") {
+			t.Errorf("%s: ham hata cevaba sızdı: %s", c.name, w.Body.String())
+		}
+		if c.code == 200 && !slices.Contains([]string{"[]", "null"}, strings.TrimSpace(w.Body.String())) {
+			t.Errorf("%s: body = %s, want boş dizi", c.name, w.Body.String())
+		}
 	}
 }
 

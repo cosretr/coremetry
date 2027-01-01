@@ -199,6 +199,9 @@ type RED struct {
 type OpenProblems struct {
 	Total  int
 	Severe int
+	// Unread — açık Problem okuması düştü: 0 "sorun yok" demek değildir.
+	// Hüküm en az Dikkat olur ve nedeni yazılır.
+	Unread bool
 }
 
 // SeverePriority — SAF: Problem önceliği hükmü Sorunlu'ya çeker mi (P1/P2).
@@ -254,6 +257,9 @@ func Service(cur, base RED, curErr error, open OpenProblems, errTraces int) (lab
 	case openProblems > 0:
 		warn = true
 		reasons = append(reasons, fmt.Sprintf("%d açık problem", openProblems))
+	case open.Unread:
+		warn = true
+		reasons = append(reasons, "açık Problem'ler okunamadı")
 	}
 	switch {
 	case crit:

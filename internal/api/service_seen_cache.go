@@ -96,12 +96,12 @@ func (s *Server) serviceSeenCached(ctx context.Context) (*serviceSeenSnapshot, e
 // returns 500 because a decorative MV is missing is broken. The MV is also
 // absent for the first minutes after an upgrade and on any install that
 // has not migrated yet, which is a routine state, not an error.
-func (s *Server) applyServiceSeen(ctx context.Context, rows []chstore.ServiceSummary) {
+func (s *Server) applyServiceSeen(ctx context.Context, rows []chstore.ServiceSummary, fails *readFailures) {
 	if len(rows) == 0 {
 		return
 	}
 	snap, err := s.serviceSeenCached(ctx)
-	if err != nil || snap == nil || len(snap.byService) == 0 {
+	if fails.note("seen", err) || snap == nil || len(snap.byService) == 0 {
 		return
 	}
 	for i := range rows {

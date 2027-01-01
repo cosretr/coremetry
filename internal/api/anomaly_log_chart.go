@@ -122,7 +122,7 @@ func (s *Server) getAnomalyLogChart(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			if mapped := logstore.MapBackendSlow(err, tctx, ctx); errors.Is(mapped, logstore.ErrBackendSlow) {
 				log.Printf("[anomaly] log chart degraded (backend=%s, svc=%q): %v", s.logs.Backend(), svc, err)
-				return []logstore.LogSeries{}, nil
+				return nil, errLogBackendSlow() // boş dizi "log yok" demekti ve önbelleğe giriyordu
 			}
 			return nil, fmt.Errorf("%w: log chart: %v", errUpstream, err)
 		}

@@ -213,15 +213,26 @@ type tracesLongWaitBlob struct {
 
 // GetLongWaitCapSetting — KAYITLI tavan (yoksa / okunamazsa LongWaitSec).
 func (s *Store) GetLongWaitCapSetting(ctx context.Context) int {
+	c, _ := s.ReadLongWaitCapSetting(ctx)
+	return c
+}
+
+// ReadLongWaitCapSetting — GetLongWaitCapSetting'in okuma hatasını SÖYLEYEN hâli. Ayar formu bunu kullanır:
+// okunamayan ayar varsayılan gibi gösterilip kaydedilirse kayıtlının üstüne
+// yazılırdı. Hatada değer yine yumuşak düşüş değeridir.
+func (s *Store) ReadLongWaitCapSetting(ctx context.Context) (int, error) {
 	raw, err := s.GetSetting(ctx, tracesLongWaitKey)
-	if err != nil || len(raw) == 0 {
-		return LongWaitSec
+	if err != nil {
+		return LongWaitSec, err
+	}
+	if len(raw) == 0 {
+		return LongWaitSec, nil
 	}
 	var b tracesLongWaitBlob
 	if json.Unmarshal(raw, &b) != nil {
-		return LongWaitSec
+		return LongWaitSec, nil
 	}
-	return ClampLongWaitCap(b.MaxSec)
+	return ClampLongWaitCap(b.MaxSec), nil
 }
 
 // SaveLongWaitCapSetting — system_settings'e yazar (yeni şema YOK).

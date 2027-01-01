@@ -51,6 +51,9 @@ type endpointsListResponse struct {
 	// Problem'i olanların servis düzeyi işareti (Services listesiyle aynı
 	// kaynak ve ton). Satır başına istek yok: liste yanıtının içinde gelir.
 	ServiceProblems map[string]endpointServiceProblems `json:"serviceProblems,omitempty"`
+	// Failed — okunamayan bölümler: "problems" (işaret yok) | "prior" (trend
+	// yok; p99Delta sırası da yapılamadı).
+	Failed []string `json:"failed,omitempty"`
 }
 
 // endpointsPriorQuery — SAF (2026-12-18, EP-4): the compare=prior read for
@@ -208,7 +211,8 @@ func (s *Server) getEndpoints(w http.ResponseWriter, r *http.Request) {
 		}
 		// EP-11 — servis düzeyi açık Problem işareti; paylaşılan 30 sn'lik
 		// harita (sıcakken ek tarama yok). Okunamazsa işaret yok, liste düşmez.
-		if counts, perr := s.openProblemCountsCached(ctx); perr == nil {
+		fails := newReadFailures("endpoints")
+		if counts, perr := s.openProblemCountsCached(ctx); !fails.note("problems", perr) {
 			svcs := make([]string, 0, 16)
 			seen := map[string]struct{}{}
 			for _, r := range rows {
@@ -221,8 +225,9 @@ func (s *Server) getEndpoints(w http.ResponseWriter, r *http.Request) {
 				resp.ServiceProblems = sp
 			}
 		}
+		resp.Failed = fails.list()
 		if !compare || len(rows) == 0 {
-			return resp, nil
+			return fails.wrap(resp), nil
 		}
 		// Prior window: chstore.EndpointsPriorWindow (v0.10.1028) — MV yolunda
 		// ortak kova yok + eşit kova sayısı, ham yolda birebir süre kayması.
@@ -232,7 +237,7 @@ func (s *Server) getEndpoints(w http.ResponseWriter, r *http.Request) {
 		// anahtarları (endpointsPriorQuery); dakikada en çok bir kez okunur
 		// (endpoints_refresh.go).
 		priorRows, err := s.endpointsPriorRows(ctx, eq, rows)
-		if err != nil {
+		if fails.note("prior", err) {
 			// Prior failure is non-fatal — return current rows
 			// without trends rather than 500'ing the page. Delta
 			// sıralaması prior'suz yapılamaz: havuz satırları
@@ -241,8 +246,8 @@ func (s *Server) getEndpoints(w http.ResponseWriter, r *http.Request) {
 			if deltaSort && limit > 0 && len(rows) > limit {
 				rows = rows[:limit]
 			}
-			resp.Rows = rows
-			return resp, nil
+			resp.Rows, resp.Failed = rows, fails.list()
+			return fails.wrap(resp), nil
 		}
 		// Index prior by (service, path) so we don't do an O(N²)
 		// linear scan when merging.
@@ -263,6 +268,6 @@ func (s *Server) getEndpoints(w http.ResponseWriter, r *http.Request) {
 			rows = sortEndpointsByP99Delta(rows, limit)
 		}
 		resp.Rows = rows
-		return resp, nil
+		return fails.wrap(resp), nil
 	})
 }

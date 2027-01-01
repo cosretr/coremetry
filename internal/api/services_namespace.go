@@ -26,7 +26,6 @@ package api
 import (
 	"context"
 	"fmt"
-	"log"
 	"sort"
 	"strings"
 	"time"
@@ -106,7 +105,7 @@ func servicesAllowlist(catalog map[string]chstore.ServiceMetadata, seen []string
 // filtered=true ve boş liste → çağıran boş sayfa döner (spans sorgusu yok).
 // v0.10.2618 — tech: teknoloji süzgeci (services_tech.go); takım / namespace
 // listesiyle kesişir.
-func (s *Server) servicesFilterAllowlist(ctx context.Context, from, to time.Time, cluster, ownerTeam, sreTeam, namespace string, tech []string) (serviceIn []string, filtered bool, err error) {
+func (s *Server) servicesFilterAllowlist(ctx context.Context, from, to time.Time, cluster, ownerTeam, sreTeam, namespace string, tech []string, fails *readFailures) (serviceIn []string, filtered bool, err error) {
 	if ownerTeam == "" && sreTeam == "" && namespace == "" {
 		if len(tech) == 0 {
 			return nil, false, nil
@@ -119,9 +118,8 @@ func (s *Server) servicesFilterAllowlist(ctx context.Context, from, to time.Time
 	}
 	var seen []string
 	if namespace != "" {
-		if seen, err = s.store.ServicesSeenInNamespace(ctx, namespace, cluster, from, to); err != nil {
-			log.Printf("[services] namespace üyeliği okunamadı, katalog-yalnız: %v", err)
-			seen = nil
+		if seen, err = s.store.ServicesSeenInNamespace(ctx, namespace, cluster, from, to); fails.note("namespace", err) {
+			seen = nil // katalog-yalnız: liste eksik olabilir, yanıt bunu söyler
 		}
 	}
 	base := servicesAllowlist(catalog, seen, ownerTeam, sreTeam, namespace)
@@ -143,7 +141,7 @@ func applyNamespaceCounts(rows []chstore.ServiceSummary, counts map[string]int) 
 // applyServiceNamespaceCounts — namespace süzgeci açıkken sayfadaki
 // servislerin kaç namespace'te koştuğu (sınırlı: sayfa ≤500 ad, ORDER BY
 // öneki okuması). Süzgeç yoksa sorgu YOK; hata yumuşak (rozet çıkmaz).
-func (s *Server) applyServiceNamespaceCounts(ctx context.Context, rows []chstore.ServiceSummary, namespace string, from, to time.Time) {
+func (s *Server) applyServiceNamespaceCounts(ctx context.Context, rows []chstore.ServiceSummary, namespace string, from, to time.Time, fails *readFailures) {
 	if namespace == "" || len(rows) == 0 {
 		return
 	}
@@ -152,7 +150,7 @@ func (s *Server) applyServiceNamespaceCounts(ctx context.Context, rows []chstore
 		names[i] = rows[i].Name
 	}
 	counts, err := s.store.ServiceNamespaceCounts(ctx, names, from, to)
-	if err != nil {
+	if fails.note("namespaceCounts", err) {
 		return
 	}
 	applyNamespaceCounts(rows, counts)

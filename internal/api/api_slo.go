@@ -40,6 +40,8 @@ func (s *Server) listSLOs(w http.ResponseWriter, r *http.Request) {
 		type row struct {
 			chstore.SLO
 			Status *chstore.SLOStatus `json:"status,omitempty"`
+			// StatusFailed — durum hesaplanamadı; "hedef tutuyor" demek değildir.
+			StatusFailed bool `json:"statusFailed,omitempty"`
 		}
 		// v0.9.578 (operator-reported, prod) — SINIRLI PARALEL + TEK LOG.
 		//
@@ -61,8 +63,10 @@ func (s *Server) listSLOs(w http.ResponseWriter, r *http.Request) {
 		var wg sync.WaitGroup
 		sem := make(chan struct{}, sloStatusConcurrency)
 		var errOnce sync.Once
+		for i, o := range out { // süre dolsa da her satır adıyla döner (eskiden kalanlar boş SLO'ydu)
+			rows[i] = row{SLO: o, StatusFailed: true}
+		}
 		for i, o := range out {
-			rows[i] = row{SLO: o}
 			if ctx.Err() != nil {
 				break
 			}
@@ -83,10 +87,15 @@ func (s *Server) listSLOs(w http.ResponseWriter, r *http.Request) {
 					})
 					return
 				}
-				rows[i].Status = st
+				rows[i].Status, rows[i].StatusFailed = st, false
 			}(i, o)
 		}
 		wg.Wait()
+		for i := range rows {
+			if rows[i].StatusFailed {
+				return uncacheable(rows), nil
+			}
+		}
 		return rows, nil
 	})
 }

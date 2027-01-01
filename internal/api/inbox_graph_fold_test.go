@@ -331,7 +331,7 @@ func TestInboxGraphFoldWiring(t *testing.T) {
 		t.Fatalf("sıra: servis / arama daraltması → incident katlaması → graf katlaması → sayaçlar → standart → köken (%d %d %d %d %d %d %d)",
 			svc, search, inc, fold, counts, std, origin)
 	}
-	for _, want := range []string{"inboxGraphKeySuffix(graphMerge)", "}, graphMerge), engineOn, hideOld, oldHidden), nil", "graphMerge := chstore.ProblemGraphMergeOn()"} {
+	for _, want := range []string{"inboxGraphKeySuffix(graphMerge)", "}, graphMerge), engineOn, hideOld, oldHidden)), nil", "graphMerge := chstore.ProblemGraphMergeOn()"} {
 		if !strings.Contains(src, want) {
 			t.Fatalf("inbox.go: %q yok", want)
 		}

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -73,6 +74,7 @@ func (s *Server) getAnnotations(w http.ResponseWriter, r *http.Request) {
 			items           []AnnotationItem
 			pending, failed bool
 		}
+		fails := newReadFailures("annotations")
 		results := make([]src, 4)
 		done := make(chan int, 4)
 
@@ -93,7 +95,7 @@ func (s *Server) getAnnotations(w http.ResponseWriter, r *http.Request) {
 		// (b) alarm tetik/çözülme — yeni pencere okuması (çözülmüşler dahil).
 		go func() {
 			var its []AnnotationItem
-			if probs, err := s.store.ListProblemWindowEvents(ctx, service, from, to); err == nil {
+			if probs, err := s.store.ListProblemWindowEvents(ctx, service, from, to); !fails.note("problems", err) {
 				for _, p := range probs {
 					title := p.RuleName
 					if title == "" {
@@ -131,7 +133,8 @@ func (s *Server) getAnnotations(w http.ResponseWriter, r *http.Request) {
 				f.Services = []string{service}
 			}
 			// v0.10.2081 — ML olayları da (chstore.ListAnomalyFeed).
-			if evs, err := s.store.ListAnomalyFeed(ctx, f); err == nil {
+			evs, err := s.store.ListAnomalyFeedStrict(ctx, f)
+			if !fails.note("anomalies", err) || errors.Is(err, chstore.ErrAnomalyFeedPartial) {
 				for _, e := range evs {
 					its = append(its, anomalyAnnotation(e))
 				}
@@ -146,7 +149,7 @@ func (s *Server) getAnnotations(w http.ResponseWriter, r *http.Request) {
 			var its []AnnotationItem
 			if evs, err := s.store.ListEvents(ctx, chstore.EventFilter{
 				From: from, To: to, Limit: annotationCap,
-			}); err == nil {
+			}); !fails.note("events", err) {
 				for _, e := range evs {
 					if service != "" && e.Service != "" && e.Service != service {
 						continue
@@ -175,17 +178,22 @@ func (s *Server) getAnnotations(w http.ResponseWriter, r *http.Request) {
 			items = items[:annotationCap]
 			truncated = true
 		}
-		return annotationsBody(items, truncated, results[0].pending, results[0].failed), nil
+		return annotationsBody(items, truncated, results[0].pending, results[0].failed, fails.list()), nil
 	})
 }
 
 // annotationsBody — SAF: yanıt gövdesi. Deploy okuması sürerken önbelleğe
 // yazılmaz: yoksa sonraki istek 30 sn boyunca deploysuz yanıtı alırdı. Hatalı
 // yanıt yazılır (ağır rollout sorgusu her istekte yinelenmesin); refresh=1 aşar.
-func annotationsBody(items []AnnotationItem, truncated, pending, failed bool) any {
+//
+// unread — okunamayan öteki kaynaklar: "problems" | "anomalies" | "events".
+func annotationsBody(items []AnnotationItem, truncated, pending, failed bool, unread []string) any {
 	body := map[string]any{"items": items, "truncated": truncated}
 	if failed {
 		body["changesFailed"] = true
+	}
+	if len(unread) > 0 {
+		body["failed"] = unread
 	}
 	if pending {
 		body["changesPending"] = true

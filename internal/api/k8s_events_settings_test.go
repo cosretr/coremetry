@@ -122,7 +122,7 @@ func TestK8sEventsSettingsReadStates(t *testing.T) {
 				t.Fatalf("%d %v", w.Code, err)
 			}
 			if out.Table.Checked != c.checked || out.StatsChecked != c.statsChecked || out.Reader.Known ||
-				len(out.Clusters) != 2+max(0, c.stats-1) || f.statsRead != c.reads || out.Retention != (k8sEventsRetention{serverLogsRetentionInfo{"14d", true, 14}, true}) {
+				len(out.Clusters) != 2+max(0, c.stats-1) || f.statsRead != c.reads || out.Retention != (k8sEventsRetention{serverLogsRetentionInfo{"14d", true, 14, false}, true}) {
 				t.Errorf("%s", w.Body)
 			}
 		})

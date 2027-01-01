@@ -22,6 +22,7 @@ package chstore
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"slices"
 	"sort"
@@ -233,6 +234,21 @@ func mlFeedFilter(f ListAnomalyEventsFilter, now time.Time) (MLEventsFilter, boo
 // davranış); ML okuma hatası loglanır ve yalnız eski satırlar döner —
 // ML kesintisi yüzeyi boşaltmaz.
 func (s *Store) ListAnomalyFeed(ctx context.Context, f ListAnomalyEventsFilter) ([]AnomalyEvent, error) {
+	rows, err := s.ListAnomalyFeedStrict(ctx, f)
+	if errors.Is(err, ErrAnomalyFeedPartial) {
+		return rows, nil
+	}
+	return rows, err
+}
+
+// ErrAnomalyFeedPartial — ML olayları okunamadı; dönen satırlar yalnız eski
+// olaylar. Olayların çoğu ML'den geldiği için bu cevap "anomali yok" sayılmaz.
+var ErrAnomalyFeedPartial = errors.New("ML anomaly events could not be read")
+
+// ListAnomalyFeedStrict — ListAnomalyFeed'in eksik okumayı SÖYLEYEN hâli:
+// ML okuması düşerse eski satırlar + ErrAnomalyFeedPartial. "Yok" diye
+// konuşan yüzeyler (CoSRE, Inbox, raporlar) bunu kullanır.
+func (s *Store) ListAnomalyFeedStrict(ctx context.Context, f ListAnomalyEventsFilter) ([]AnomalyEvent, error) {
 	if f.MaxExecSec == 0 {
 		f.MaxExecSec = feedExecSec
 	}
@@ -248,7 +264,7 @@ func (s *Store) ListAnomalyFeed(ctx context.Context, f ListAnomalyEventsFilter) 
 	ml, err := s.ListMLEvents(ctx, mf)
 	if err != nil {
 		log.Printf("[anomaly-feed] ML olayları okunamadı (yalnız eski satırlar): %v", err)
-		return legacy, nil
+		return legacy, ErrAnomalyFeedPartial
 	}
 	return MergeAnomalyFeed(legacy, ml, f, now.UnixNano()), nil
 }

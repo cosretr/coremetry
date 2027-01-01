@@ -47,7 +47,7 @@ func (s *Server) LoadAnomalyTracked(ctx context.Context) {
 // KAYDEDİLENİ göstermeli — operatör ne yazdığını görsün, isteğinin
 // hangi pod'a düştüğünü değil (v0.9.797 ile aynı gerekçe).
 func (s *Server) getAnomalyTracked(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, s.store.GetAnomalyTracked(r.Context()))
+	settingReply(w)(s.store.ReadAnomalyTracked(r.Context()))
 }
 
 // putAnomalyTracked validates + persists the set and swaps the
