@@ -147,11 +147,13 @@ export function usePodStory(a: PodStoryArgs) {
     return memNow || usage !== 'app' ? shown : [...own, ...shown.slice(2)];
   })();
 
-  // Yeniden başlama biliniyor ama anı yok: olay listesi bunu sessizce atlamaz.
+  // Yeniden başlama biliniyor ama anı yok: olay listesi bunu sessizce atlamaz. 'notSeen':
+  // işaretler okundu, aralıkta yok (daha eski ya da geniş adımda kaçmış).
   const restartTotal = restartsOf(row, a.containers) ?? 0;
   const restartsWait = a.rowPending || (placed && (detailQ.isPending || detailQ.isPlaceholderData));
   const untimedRestarts = restartTotal > 0 && !restartsWait && !detailQ.data?.restarts?.length
-    ? { n: restartTotal, reason: termOf(row, a.containers), failed: detailQ.isError || !!detailQ.data?.restartsFailed } : undefined;
+    ? { n: restartTotal, reason: termOf(row, a.containers), why: detailQ.isError || detailQ.data?.restartsFailed ? 'failed' as const
+      : (row?.restarts ?? 0) > 0 && detailQ.data ? 'notSeen' as const : 'unknown' as const } : undefined;
 
   return {
     source, usage, lead, word, headParts, tiles, nowMs, services, appState, appPending: appQ.isPending, appFailed: appQ.isError,

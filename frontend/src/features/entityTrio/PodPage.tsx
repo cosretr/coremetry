@@ -227,14 +227,18 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
 
   const clusterName = detail?.cluster?.name || resolved.cluster || cid || key.cluster;
   const nodeTo = nodeHref(detail?.entity.clusterId, node, w.range);
+  // Ad yoksa nedeni: okunuyor, okunamadı ya da kaynakta yok.
+  const recordWait = (entityOn && pathsQ.isPending) || (!!entityId && entQ.isPending);
+  const recordFailed = clustersFailed || (entityOn && isUnread(pathsQ)) || isUnread(entQ);
+  const whyNone = (pending: boolean, failed: boolean) => (pending ? '…' : s(failed ? 'e.error' : 'stack.notReported'));
   const stack: StackLine[] = [
-    { kind: 'node', label: s('stack.node'), value: !node ? s('stack.unknown')
+    { kind: 'node', label: s('stack.node'), value: !node ? whyNone(recordWait || seenQ.isPending || (!row && thanosPending), recordFailed || seenQ.isError || (!row && (sourcesQ.isError || cpQs.some(q => q.isError))))
       : nodeTo ? <Link to={nodeTo} className="mono">{node}</Link> : <span className="mono">{node}</span> },
-    { kind: 'workload', label: s('stack.workload'), value: !podMeta.workload ? s('stack.unknown')
+    { kind: 'workload', label: s('stack.workload'), value: !podMeta.workload ? whyNone(recordWait, recordFailed)
       : podMeta.workload.href ? <Link to={podMeta.workload.href} className="mono">{podMeta.workload.label}</Link> : <span className="mono">{podMeta.workload.label}</span> },
     { kind: 'pod', label: s('stack.pod'), value: <span className="mono">{key.pod}</span>, here: true },
     { kind: 'service', label: s('stack.service'), value: services.length === 1 ? <Link to={nav.hopHref('service', services[0])}>{services[0]}</Link> : s('stack.nSvcs', { n: services.length }) },
-    { kind: 'endpoint', label: s('stack.endpoint'), value: epScope ? <Link to={nav.hopHref('endpoint', epScope)} className="mono">{epLabel(epScope)}</Link> : s('stack.unknown') },
+    { kind: 'endpoint', label: s('stack.endpoint'), value: epScope ? <Link to={nav.hopHref('endpoint', epScope)} className="mono">{epLabel(epScope)}</Link> : s('stack.noEp') },
   ];
 
   const timedEvents = useMemo(() => {
@@ -248,7 +252,7 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
   }, [firstSpan, lastSpan, ann.items, allServices, s, restarts, row, detail, workload]);
   const noTime = story.untimedRestarts;
   const derivedEvents: DerivedEvent[] = noTime ? [{
-    ns: null, when: s(noTime.failed ? 'ev.timeUnread' : 'ev.timeUnknown'), onRetry: noTime.failed ? () => { void story.refetchDetail(); } : undefined,
+    ns: null, when: s(noTime.why === 'failed' ? 'ev.timeUnread' : noTime.why === 'notSeen' ? 'ev.notSeen' : 'ev.timeUnknown'), onRetry: noTime.why === 'failed' ? () => { void story.refetchDetail(); } : undefined,
     what: s('ev.restarted', { n: count(noTime.n, lang) }), detail: noTime.reason,
   }, ...timedEvents] : timedEvents;
 

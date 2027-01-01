@@ -278,13 +278,22 @@ describe('pod sayfası — birbiriyle çelişmeyen sayılar', () => {
     m.over.clusterPods = restarted;
     m.over.clusterPodDetail = () => ({ trend: trend() });
     let el = await mount();
-    expect(row(el)?.textContent).toContain('zamanı bilinmiyor');
+    expect(row(el)?.textContent).toContain('bu aralıkta görülmedi');
+    expect(el.textContent).toContain('toplam; bu aralıkta görülmedi');
+    expect(el.textContent).not.toContain('bu aralık okunamadı');
     expect(row(el)?.querySelector('button')).toBeNull();
     act(() => root?.unmount()); host?.remove();
     m.over.clusterPodDetail = () => ({ trend: trend(), restarts: [sec(1)] });
     el = await mount();
     expect(row(el)).toBeUndefined();
     expect([...el.querySelectorAll('td')].filter(d => d.textContent === 'Restart').length).toBe(1);
+  });
+
+  it('sayı yalnız konteyner kaydından geliyorsa an için "bilinmiyor" yazar', async () => {
+    m.over.clusterPods = () => ({ cluster: 'c-1', count: 0, pods: [] });
+    m.over.entityContainers = () => ({ entity: '', containers: [{ name: 'app', ready: true, readyKnown: true, restarts: 2 }] });
+    const el = await mount();
+    expect(row(el)?.textContent).toMatch(/^zamanı bilinmiyorYeniden başladı \(toplam 2\)/);
   });
 
   it('boş workload listesi nedenini söyler; üstteki listenin neyi saydığı yazılı', async () => {
@@ -294,6 +303,25 @@ describe('pod sayfası — birbiriyle çelişmeyen sayılar', () => {
     expect(el.textContent).toContain("aynı servisin bu namespace'teki pod'ları, bu pod dahil");
     expect(el.textContent).toContain("Bu workload'un başka pod'u yok; üstteki liste servise göre.");
     expect(el.textContent).not.toContain('0 pod');
+  });
+});
+
+describe('pod sayfası — yığın', () => {
+  const line = (el: HTMLElement, label: string) => [...el.querySelectorAll('.trio-vstack li')].find(l => l.querySelector('.trio-vstack__k')?.textContent === label)!.querySelector('.trio-vstack__v')!.textContent;
+  const URL = `/pod?cluster=kume-a&namespace=shop&pod=${POD}&range=1h&tab=relations`;
+  const noNode = () => ({ cluster: 'c-1', count: 1, pods: [{ cluster: 'c-1', namespace: 'shop', pod: POD, cpuCores: 0.3, memBytes: GiB, phase: 'Running', restarts: 0 }] });
+  it('ad kaynakta yoksa "bilinmiyor" yerine nedeni yazar', async () => {
+    const ent = m.over.entity;
+    m.over.clusterPods = noNode;
+    m.over.entity = () => ({ ...(ent() as object), node: '', parents: [] });
+    const el = await mount(URL);
+    expect([line(el, 'Node'), line(el, 'Workload'), line(el, 'Endpoint')]).toEqual(['pod verisinde yazmıyor', 'pod verisinde yazmıyor', 'seçilmedi']);
+  });
+  it('kayıt okunamadıysa "yazmıyor" denmez', async () => {
+    m.over.clusterPods = noNode;
+    m.over.entity = () => { throw new Error('x'); };
+    const el = await mount(URL);
+    expect([line(el, 'Node'), line(el, 'Workload')]).toEqual(['Okunamadı', 'Okunamadı']);
   });
 });
 
@@ -312,7 +340,7 @@ describe('endpoint sayfası — yığın', () => {
   it('kayıtta yoksa satır kalır ve nedeni yazar', async () => {
     m.over.endpointSplit = () => ({ values: [{ value: POD, calls: 10, errorRate: 0, avgMs: 5 }] });
     const el = await mount(URL, 'endpoint');
-    expect(line(el, 'Node').textContent).toContain("bu pod'ların verisinde yazmıyor");
-    expect(line(el, 'Workload').textContent).toContain("bu pod'ların verisinde yazmıyor");
+    expect(line(el, 'Node').textContent).toContain('pod verisinde yazmıyor');
+    expect(line(el, 'Workload').textContent).toContain('pod verisinde yazmıyor');
   });
 });
