@@ -55,61 +55,104 @@ const deployFailTTL = 30 * time.Second
 func (s *Server) serviceDeploysNonBlocking(
 	ctx context.Context, svc string, from, to time.Time,
 ) []chstore.Deploy {
-	deps, _ := s.serviceDeploysWithState(ctx, svc, from, to, false)
+	deps, _ := s.serviceDeploysWithState(ctx, svc, from, to, false, 0)
 	return deps
 }
 
 // serviceDeploysWithState — aynı okuma + durumu. retry: kullanıcı "yeniden
-// dene" dedi, hatırlanan hata yok sayılır.
+// dene" dedi, hatırlanan hata yok sayılır. wait: okuma bu süre içinde biterse
+// sonucu aynı yanıtta döner; 0 = hiç bekleme (bundle sözleşmesi).
 func (s *Server) serviceDeploysWithState(
-	ctx context.Context, svc string, from, to time.Time, retry bool,
+	ctx context.Context, svc string, from, to time.Time, retry bool, wait time.Duration,
 ) ([]chstore.Deploy, deploysState) {
 	key := fmt.Sprintf("svc-deploys:v1:svc=%s:w=%s", svc, deployWindowBucket(from, to))
-	return s.deploysFromCacheOrFill(ctx, key, retry, func(fctx context.Context) ([]chstore.Deploy, error) {
+	return cachedOrFill(ctx, s, key, deployCacheTTL, wait, retry, func(fctx context.Context) ([]chstore.Deploy, error) {
 		return s.store.GetServiceDeploys(fctx, svc, from, to)
 	})
 }
 
-func (s *Server) deploysFromCacheOrFill(
-	ctx context.Context, key string, retry bool, read func(context.Context) ([]chstore.Deploy, error),
-) ([]chstore.Deploy, deploysState) {
+// rolloutFillTTL — rollout listesi deploy'dan kısa saklanır: süren bir çıkışın
+// pod sayıları dakikalar içinde değişir.
+const rolloutFillTTL = 2 * time.Minute
+
+// serviceRolloutsWithState — serviceRolloutsFor + aynı arka plan okuması. Pod
+// değişimi ham spans'tan okunur ve prod'da saniyeler sürer; "sürüyor" yanıtından
+// sonraki her soruş taramayı baştan başlatmasın (2027-01-01).
+func (s *Server) serviceRolloutsWithState(
+	ctx context.Context, svc string, from, to time.Time, retry bool, wait time.Duration,
+) (*chstore.RolloutsResult, deploysState) {
+	key := fmt.Sprintf("svc-rollouts:v1:svc=%s:src=%s:w=%s", svc, s.serviceRolloutsSrc(), deployWindowBucket(from, to))
+	return cachedOrFill(ctx, s, key, rolloutFillTTL, wait, retry, func(fctx context.Context) (*chstore.RolloutsResult, error) {
+		return s.serviceRolloutsFor(fctx, svc, from, to)
+	})
+}
+
+// cachedOrFill — önbellekten, yoksa istekten bağımsız arka plan okumasından.
+func cachedOrFill[T any](
+	ctx context.Context, s *Server, key string, ttl, wait time.Duration, retry bool, read func(context.Context) (T, error),
+) (T, deploysState) {
+	var zero T
 	if raw, ok, err := s.cache.Get(ctx, key); err == nil && ok && len(raw) > 0 {
-		var deps []chstore.Deploy
-		if json.Unmarshal(raw, &deps) == nil {
-			return deps, deploysReady
+		var v T
+		if json.Unmarshal(raw, &v) == nil {
+			return v, deploysReady
 		}
 	}
 	failKey := key + ":fail"
 	if !retry {
 		if _, failed, err := s.cache.Get(ctx, failKey); err == nil && failed {
-			return nil, deploysFailed
+			return zero, deploysFailed
 		}
 	}
+	type result struct {
+		v   any
+		err error
+	}
+	done := make(chan result, 1)
 	go func() {
 		// singleflight under the cache key: one service watched by
 		// several operators (or polled by one tab) must not fan out
 		// into N concurrent 48h scans.
-		_, _, _ = s.sf.Do("fill:"+key, func() (any, error) {
-			// Fresh context — the request that triggered this fill has
+		v, err, _ := s.sf.Do("fill:"+key, func() (any, error) {
+			// Fresh context — the request that triggered this fill may have
 			// already returned, so the request context is cancelled.
 			fctx, cancel := context.WithTimeout(context.Background(), deployFillBudget)
 			defer cancel()
-			deps, err := read(fctx)
+			v, err := read(fctx)
+			// fctx süresi dolmuş olabilir: önbellek kendi bağlamıyla yazılır.
+			mctx, mcancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer mcancel()
 			if err != nil {
-				log.Printf("[svc-deploys] fill %s: %v", key, err)
-				// fctx süresi dolmuş olabilir: işaret kendi bağlamıyla yazılır.
-				mctx, mcancel := context.WithTimeout(context.Background(), 2*time.Second)
-				defer mcancel()
+				log.Printf("[svc-changes] fill %s: %v", key, err)
 				_ = s.cache.Set(mctx, failKey, []byte("1"), deployFailTTL)
 				return nil, err
 			}
-			body, err := json.Marshal(deps)
+			body, err := json.Marshal(v)
 			if err != nil {
-				log.Printf("[svc-deploys] marshal %s: %v", key, err)
+				log.Printf("[svc-changes] marshal %s: %v", key, err)
 				return nil, err
 			}
-			return nil, s.cache.Set(fctx, key, body, deployCacheTTL)
+			if err := s.cache.Set(mctx, key, body, ttl); err != nil {
+				log.Printf("[svc-changes] cache %s: %v", key, err)
+			}
+			return v, nil
 		})
+		done <- result{v, err}
 	}()
-	return nil, deploysPending
+	if wait <= 0 {
+		return zero, deploysPending
+	}
+	t := time.NewTimer(wait)
+	defer t.Stop()
+	select {
+	case r := <-done:
+		if r.err != nil {
+			return zero, deploysFailed
+		}
+		v, _ := r.v.(T)
+		return v, deploysReady
+	case <-t.C:
+	case <-ctx.Done():
+	}
+	return zero, deploysPending
 }

@@ -57,16 +57,19 @@ func TestDeploysFromCacheOrFillStates(t *testing.T) {
 		return nil, nil
 	}
 
-	if d, st := s.deploysFromCacheOrFill(ctx, "k", false, bad); st != deploysPending || d != nil {
+	fill := func(retry bool, read func(context.Context) ([]chstore.Deploy, error)) ([]chstore.Deploy, deploysState) {
+		return cachedOrFill(ctx, s, "k", time.Minute, 0, retry, read)
+	}
+	if d, st := fill(false, bad); st != deploysPending || d != nil {
 		t.Fatalf("soğuk: %v %v", d, st)
 	}
 	waitKey(t, c, "k:fail")
-	if _, st := s.deploysFromCacheOrFill(ctx, "k", false, never); st != deploysFailed {
+	if _, st := fill(false, never); st != deploysFailed {
 		t.Fatalf("hata hatırlanmalı: %v", st)
 	}
 	// Aynı singleflight yuvası boşalana dek yeniden dene.
 	for end := time.Now().Add(5 * time.Second); ; time.Sleep(2 * time.Millisecond) {
-		d, st := s.deploysFromCacheOrFill(ctx, "k", true, good)
+		d, st := fill(true, good)
 		if st == deploysReady {
 			if len(d) != 1 || d[0].Version != "v2" {
 				t.Fatalf("hazır: %v", d)
@@ -78,8 +81,40 @@ func TestDeploysFromCacheOrFillStates(t *testing.T) {
 		}
 	}
 	// Başarılı okuma, süresi dolmamış hata işaretinden önce gelir.
-	if _, st := s.deploysFromCacheOrFill(ctx, "k", false, never); st != deploysReady {
+	if _, st := fill(false, never); st != deploysReady {
 		t.Fatalf("başarıdan sonra: %v", st)
+	}
+}
+
+// v1.0.55 — hızlı okuma ilk yanıtta gelir; yavaş okuma beklemeyi aşınca "sürüyor"
+// der ve sonraki soruş onu baştan başlatmaz (kutu 33 sn'ye kadar bekliyordu).
+func TestCachedOrFillWait(t *testing.T) {
+	ctx := context.Background()
+	for _, c := range []struct {
+		name string
+		err  error
+		want deploysState
+	}{{"hazır", nil, deploysReady}, {"hata", errors.New("timeout"), deploysFailed}} {
+		s := &Server{cache: &deployFillCache{kv: map[string][]byte{}}}
+		v, st := cachedOrFill(ctx, s, "k", time.Minute, 5*time.Second, false, func(context.Context) (string, error) { return "v2", c.err })
+		if st != c.want || (st == deploysReady) != (v == "v2") {
+			t.Errorf("%s: %q %v", c.name, v, st)
+		}
+	}
+
+	cache := &deployFillCache{kv: map[string][]byte{}}
+	s := &Server{cache: cache}
+	release, reads := make(chan struct{}), 0
+	slow := func(context.Context) (string, error) { reads++; <-release; return "v3", nil }
+	for i := 0; i < 3; i++ {
+		if _, st := cachedOrFill(ctx, s, "k", time.Minute, 10*time.Millisecond, false, slow); st != deploysPending {
+			t.Fatalf("süren okuma: %v", st)
+		}
+	}
+	close(release)
+	waitKey(t, cache, "k")
+	if v, st := cachedOrFill(ctx, s, "k", time.Minute, 0, false, slow); v != "v3" || st != deploysReady || reads != 1 {
+		t.Fatalf("sonuç saklanmalı, tek okuma: %q %v %d", v, st, reads)
 	}
 }
 

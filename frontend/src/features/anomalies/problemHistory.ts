@@ -56,10 +56,11 @@ export function splitHistory(rows: AnnotationItem[], p: HistoryProblem) {
   };
 }
 
-/** Deploy listesi sunucuda okunurken yeniden sorma aralığı; okuma en çok 20 sn sürer. */
-export const PENDING_POLL_MS = 10_000;
-/** Bu kadar yanıtta deploy hâlâ gelmediyse sorma durur ve kutu "okunamadı" der. */
-export const PENDING_MAX = 4;
+/** Değişiklikler sunucuda okunurken yeniden sorma aralıkları: önce sık, sonra seyrek.
+ *  Toplamı sunucunun okuma tavanını (20 sn) aşar. */
+export const PENDING_WAITS_MS = [2_000, 3_000, 5_000, 10_000, 10_000];
+/** Bu kadar yanıtta hâlâ gelmediyse sorma durur ve kutu "okunamadı" der. */
+export const PENDING_MAX = PENDING_WAITS_MS.length + 1;
 
 export type HistoryAnswer = AnnotationsResponse & { pendingTries: number };
 
@@ -84,13 +85,13 @@ export function useProblemHistory(p: HistoryProblem, enabled: boolean) {
     queryFn: async ({ client }) => {
       const prev = client.getQueryData<HistoryAnswer>(queryKey);
       // Sunucu hatalı yanıtı 30 sn saklar; yeniden deneme onu atlar.
-      return withPendingTries(await api.annotations(p.service, fromNs, toNs, !!prev?.changesFailed), prev);
+      return withPendingTries(await api.annotations(p.service, fromNs, toNs, !!prev?.changesFailed, true), prev);
     },
     staleTime: 60_000,
     retry: 1,
     enabled: on,
     placeholderData: prev => prev,
-    refetchInterval: x => (x.state.status !== 'error' && changesState(x.state.data) === 'pending' ? PENDING_POLL_MS : false),
+    refetchInterval: x => (x.state.status !== 'error' && changesState(x.state.data) === 'pending' ? PENDING_WAITS_MS[x.state.data!.pendingTries - 1] : false),
   });
   const state = changesState(q.data);
   const failed = on && (q.isError || state === 'failed');

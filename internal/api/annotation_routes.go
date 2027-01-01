@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"net/url"
 	"sort"
@@ -28,7 +27,7 @@ import (
 // Beş kaynak paralel goroutine'de, her biri BEST-EFFORT (bundle sözleşmesi:
 // tek kaynak hatası şeridi düşürmez, eksik kaynak items'a girmez).
 // Değişiklik kaynakları (deploy + rollout) eksikse yanıt bunu söyler
-// (2026-12-31): changesPending = deploy okuması arka planda sürüyor, birazdan
+// (2026-12-31): changesPending = deploy ya da rollout okuması arka planda sürüyor, birazdan
 // yeniden sorulmalı; changesFailed = biri okunamadı.
 
 // AnnotationItem — şeridin tek olay modeli (beş marker mekanizmasının
@@ -47,6 +46,10 @@ type AnnotationItem struct {
 }
 
 const annotationCap = 500
+
+// changesGrace — deploy / rollout okuması bu kadar beklenir: hazır özetten okunan
+// liste ilk yanıtta gelir, ham taramaya düşen okuma sayfayı tutmaz.
+const changesGrace = 1500 * time.Millisecond
 
 // v0.10.247 — kayıt route_registry.go defteri üzerinden (api.go satırı kaldırıldı).
 func init() {
@@ -68,7 +71,14 @@ func (s *Server) getAnnotations(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// v0.10.984 — rollout kaynağı anahtarda (source=v2: rollout_events satırları).
-	key := fmt.Sprintf("annotations:v2:svc=%s:src=%s:w=%s", service, s.serviceRolloutsSrc(), cacheBucket(from, to))
+	// partial=1: çağıran changesPending görünce yeniden sorar; hazır satırlar
+	// beklemeden döner. Sormayan çağıranlar rollout okumasını sonuna dek bekler.
+	partial := q.Get("partial") == "1"
+	rolloutWait := deployFillBudget
+	if partial {
+		rolloutWait = changesGrace
+	}
+	key := fmt.Sprintf("annotations:v2:svc=%s:src=%s:w=%s:p=%t", service, s.serviceRolloutsSrc(), cacheBucket(from, to), partial)
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
 		type src struct {
 			items           []AnnotationItem
@@ -80,14 +90,20 @@ func (s *Server) getAnnotations(w http.ResponseWriter, r *http.Request) {
 
 		// (a) deploys + rollouts — mevcut okumalar.
 		go func() {
-			deps, st := s.serviceDeploysWithState(ctx, service, from, to, q.Get("refresh") == "1")
-			res, err := s.serviceRolloutsFor(ctx, service, from, to)
-			if err != nil {
-				log.Printf("[annotations] rollouts %s: %v", service, err)
-			}
+			retry := q.Get("refresh") == "1"
+			var deps []chstore.Deploy
+			var dst deploysState
+			dep := make(chan struct{})
+			go func() {
+				defer close(dep)
+				deps, dst = s.serviceDeploysWithState(ctx, service, from, to, retry, changesGrace)
+			}()
+			res, rst := s.serviceRolloutsWithState(ctx, service, from, to, retry, rolloutWait)
+			<-dep
 			results[0] = src{
 				items:   changeAnnotations(service, deps, res),
-				pending: st == deploysPending, failed: st == deploysFailed || err != nil,
+				pending: dst == deploysPending || rst == deploysPending,
+				failed:  dst == deploysFailed || rst == deploysFailed,
 			}
 			done <- 0
 		}()
