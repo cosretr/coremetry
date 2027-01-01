@@ -44,13 +44,13 @@ import { isUnread, unreadParts } from '@/lib/unreadParts';
 
 // 2026-12-14 — kolon adları arayüz dilinde (podCols(lang)); id / genişlik / sıralama aynı.
 const podCols = (lang: Lang): DataTableColumn<MergedPodRow>[] => [
-  { id: 'pod',      label: 'Pod',         sortValue: r => r.pod, naturalDir: 'asc', width: 280, minWidth: 180, stickyLeft: true },
-  { id: 'status',   label: t('svcinfra.col.status', lang), sortValue: r => (r.statusKnown ? r.phase ?? '' : ''), naturalDir: 'asc', width: 130, keepWidth: true },
-  { id: 'restarts', label: '↻ / OOM',     sortValue: r => (r.restartsUnknown ? -1 : r.restarts ?? 0), numeric: true, width: 140 },
+  { id: 'pod',      label: 'Pod',         sortValue: r => r.pod, naturalDir: 'asc', width: 280, minWidth: 226, stickyLeft: true },
+  { id: 'status',   label: t('svcinfra.col.status', lang), sortValue: r => (r.statusKnown ? r.phase ?? '' : ''), naturalDir: 'asc', width: 118, keepWidth: true },
+  { id: 'restarts', label: '↻ / OOM',     sortValue: r => (r.restartsUnknown ? -1 : r.restarts ?? 0), numeric: true, width: 92 },
   // v0.10.2622 — hazır olma süresi (Thanos satırı, kube-state-metrics); başlık dilde (ServicePodsTable).
-  { id: 'readyTime', label: t('ui.g.timeToReady', lang), sortValue: r => podReadyTimeSortValue({ readySeconds: r.thanos?.readySeconds }), numeric: true, width: 120 },
+  { id: 'readyTime', label: t('ui.g.timeToReady', lang), sortValue: r => podReadyTimeSortValue({ readySeconds: r.thanos?.readySeconds }), numeric: true, width: 138 },
   { id: 'src',      label: t('svcinfra.col.src', lang), sortValue: r => r.source, naturalDir: 'asc', width: 72 },
-  { id: 'cluster',  label: 'Cluster',     sortValue: r => r.cluster, naturalDir: 'asc', width: 120 },
+  { id: 'cluster',  label: 'Cluster',     sortValue: r => r.cluster, naturalDir: 'asc', width: 114, minWidth: 100 },
   { id: 'node',     label: 'Node',        sortValue: r => r.node ?? '', naturalDir: 'asc', width: 130 },
   { id: 'workload', label: 'Workload',    sortValue: r => r.workload?.name ?? '', naturalDir: 'asc', width: 170 },
   { id: 'cpu',      label: 'CPU',         sortValue: r => r.cpuCores ?? -1, numeric: true, width: 80 },

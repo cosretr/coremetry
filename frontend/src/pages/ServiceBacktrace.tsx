@@ -44,7 +44,7 @@ const BACKTRACE_COLS: DataTableColumn<CallerRow>[] = [
   { id: 'p95Ms',      label: 'p95',   sortValue: r => r.p95Ms,      numeric: true, naturalDir: 'desc', width: 72 },
   { id: 'p99Ms',      label: 'p99',   sortValue: r => r.p99Ms,      numeric: true, naturalDir: 'desc', width: 72 },
   { id: 'lastSeenNs', label: 'Last seen', sortValue: r => r.lastSeenNs, naturalDir: 'desc', width: 160, keepWidth: true, priority: 3 },
-  { id: 'actions',    label: '', width: 78, keepWidth: true, priority: 1, hiddenAffordPx: 0 },
+  { id: 'actions',    label: '', width: 84, keepWidth: true, priority: 1, hiddenAffordPx: 0 },
 ];
 
 function BacktraceInner() {
