@@ -96,10 +96,10 @@ export default function ProfilingPage() {
   const data: ProfileRow[] | null | undefined =
     view !== 'list' || listQ.isPending ? undefined
       : listQ.isError ? null : listQ.data ?? [];
+  const listSpan = data ? profileListSpan(data, PROFILE_LIMIT) : null;
 
   // Hotspots fetch — service is a hard requirement; skip entirely
   // without one and let the empty-state nudge the operator to pick.
-  const listSpan = data ? profileListSpan(data, PROFILE_LIMIT) : null;
   const hsEnabled = view === 'hotspots' && !!service;
   const hsQ = useProfileHotspots({
     service,

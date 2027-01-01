@@ -26,7 +26,7 @@ import { PageControls } from '@/components/coremetry/PageControls';
 const AUDIT_COLS: ColumnDef<AuditEntry>[] = [
   { id: 'time',    label: 'Time',    sortValue: e => e.time,       naturalDir: 'desc', width: 170, keepWidth: true, tone: () => 'muted' },
   { id: 'actor',   label: 'Actor',   sortValue: e => e.actorEmail, naturalDir: 'asc', width: 220 },
-  { id: 'action',  label: 'Action',  sortValue: e => e.action,     naturalDir: 'asc', width: 260, mono: true },
+  { id: 'action',  label: 'Action',  sortValue: e => e.action,     naturalDir: 'asc', width: 200, mono: true },
   { id: 'target',  label: 'Target',  sortValue: e => e.targetKind, naturalDir: 'asc', width: 200, mono: true },
   // v0.9.648 — ESNEK kolon: serbest metin, artan genişliği emsin.
   // Sabit genişlik toplamı 1280px'di ve tablo taşıyordu; details flex
@@ -317,10 +317,10 @@ function FilterClick({ value, full = value, keepLastWord, onClick }: {
 }) {
   const lang = useLang();
   const title = tf('ui.m.auditFilterBy', lang, { a: full });
-  const dot = value.lastIndexOf('.');
+  const cut = Math.max(value.lastIndexOf('.'), value.lastIndexOf('_'));
   return (
     <LinkButton onClick={onClick} underline="dotted" title={title} style={keepLastWord ? { maxWidth: '100%' } : undefined}>
-      {keepLastWord && dot > 0 ? <MiddleEllipsis text={value} tail={value.length - dot} title={title} /> : value}
+      {keepLastWord && cut > 0 ? <MiddleEllipsis text={value} tail={value.length - cut} title={title} /> : value}
     </LinkButton>
   );
 }

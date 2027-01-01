@@ -23,9 +23,14 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 const cell = (i: number) => host.querySelectorAll('tbody tr td')[i] as HTMLElement;
 
-it('dar sütunda eylemin son kelimesi kırpılmaz; tam ad ipucunda', () => {
+it('dar sütunda eylemin son kelimesi kırpılmaz', () => {
   expect(cell(2).textContent).toBe(ENTRY.action);
   expect(cell(2).querySelector('.mid-ellipsis__tail')!.textContent).toBe('.delete');
+  act(() => { audit.mockReturnValue({ isLoading: false, isError: false, data: [{ ...ENTRY, action: 'status_page.component_create' }] }); root.render(<MemoryRouter key="2"><AuditPage /></MemoryRouter>); });
+  expect(cell(2).querySelector('.mid-ellipsis__tail')!.textContent).toBe('_create'); // kaynak adı baştan okunur
+  expect(cell(2).textContent).toBe('status_page.component_create');
+});
+it('ipucu tam adı ve süzme sözünü taşır', () => {
   expect(cell(2).querySelector('button')!.title).toBe(`${ENTRY.action}\nClick to filter by this value`);
 });
 it('hedef ve IP tam değeri ipucunda; tık yine süzer', () => {

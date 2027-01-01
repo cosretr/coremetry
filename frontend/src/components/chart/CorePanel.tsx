@@ -189,9 +189,6 @@ export interface CorePanelProps {
   // sekmesi). Verilmezse v0.9.743 kararı: varsayılan kapalı. Kullanıcının
   // kayıtlı tercihi her iki durumda da kazanır.
   legendDefaultOpen?: boolean;
-  // false → lejantta Toplam sütunu yok (anlık değer zaman boyunca toplanmaz).
-  // Verilmezse birim karar verir (isAdditiveUnit).
-  legendTotal?: boolean;
   // Görünen başlık. BOŞ ya da yalnız boşluk → başlık öğesi HİÇ çizilmez
   // (v0.10.978): görsel başlığı kendi kabuğunda taşıyan çağıranlar
   // (MultiLineChart, PanelRenderer, QueryPanel, MetricQueryEditor,
@@ -417,7 +414,7 @@ function fullNameOf(frame: { meta?: { custom?: Record<string, unknown> } } | und
 }
 
 export function CorePanel({
-  title, ariaLabel, data, height = 200, roles, colors, onZoom, onZoomReset, syncKey, logScale, zeroBase, storageKey, legendDefaultOpen, legendTotal,
+  title, ariaLabel, data, height = 200, roles, colors, onZoom, onZoomReset, syncKey, logScale, zeroBase, storageKey, legendDefaultOpen,
   thresholds, regions, queryText,
   defaultHidden, xRange, note, onExpandClick, exemplars, onExemplarClick, onRegionClick, regionClickHint,
   onBucketClick, bucketClickHint, hiddenNames, hideLegend, onCursorTime, dashed, viz = 'line',
@@ -1289,7 +1286,7 @@ export function CorePanel({
   // (legendStats.isAdditiveUnit): pod'lar arası p95 latency'yi toplamak
   // anlamsız, yüzdeleri toplamak yanlış. Birimsiz panel bugünkü davranışta
   // kalır (isAdditiveUnit('') === true).
-  const sumAdditive = legendTotal !== false && isAdditiveUnit(frames[0]?.fields[1].config.unit);
+  const sumAdditive = isAdditiveUnit(frames[0]?.fields[1].config.unit);
 
   // Legend istatistikleri — GÖRÜNEN aralıktan (spec). Zoom bir sorgu
   // değil pencerelemedir; visibleRangeStats saf.

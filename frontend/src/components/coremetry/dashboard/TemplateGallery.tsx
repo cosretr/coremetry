@@ -3,7 +3,7 @@
 //
 // Tek satır, dört MetricsQL şablonu; tablo birincil kalır (audit §5.2
 // "Şablon şeridi"). Her kartta panel sayısı ve ön kontrol sonucu: gereken
-// metriklerin hepsi var / eksik sayısı (adları ipucunda) / denetlenemedi. Eksik metrik
+// metriklerin hepsi var / eksik sayısı ve adları (tam liste ipucunda) / denetlenemedi. Eksik metrik
 // kurulumu ENGELLEMEZ — operatör hangi panelin boş kalacağını bilerek alır.
 // Yalnız editor+ çizer (kurulum yazma eylemi); liste açılınca bir kez
 // okunur, polling yok (sunucu 5 dk önbellek).
@@ -82,7 +82,10 @@ export function TemplateGallery() {
                 <span className="font-semibold">{tpl.name}</span>
                 <span className="text-xs font-normal text-muted-foreground">{tpl.panelCount} panel · {templateTags(tpl, lang).join(', ')}</span>
                 {st.tone === 'warn'
-                  ? <Badge variant="outline" className="max-w-full truncate text-status-warning">{st.text}</Badge>
+                  ? <>
+                    <Badge variant="outline" className="max-w-full truncate text-status-warning">{st.text}</Badge>
+                    <span className="max-w-full truncate text-xs font-normal text-muted-foreground">{tpl.missing.join(', ')}</span>
+                  </>
                   : <span className="text-xs font-normal text-muted-foreground">{st.text}</span>}
               </Button>
             );

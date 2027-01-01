@@ -1,7 +1,7 @@
 import { queryErrorMessage, readErrorRaw } from '@/lib/readError';
 import { useKept } from '@/lib/useKept';
 import { durationSec } from '@/lib/format/duration';
-import { statWindow, type StatWindow } from './statWindow';
+import { SPAN_SETTLE_NS, statWindow, type StatWindow } from './statWindow';
 import { useEffect, useState, useMemo } from 'react';
 import { bandThresholdLines } from '@/lib/chart/thresholdLines';
 import type { PanelThresholdBand } from '@/lib/types';
@@ -977,6 +977,8 @@ function singleValueSeries(cfg: StatPanelConfig | GaugePanelConfig, from: number
       });
 }
 
+const settleOf = (cfg: StatPanelConfig | GaugePanelConfig) => cfg.source === 'spanmetric' ? SPAN_SETTLE_NS : 0;
+
 function StatPanel({ cfg, range, height, dataOverride }: {
   cfg: StatPanelConfig; range: TimeRange; height?: PanelHeight;
   dataOverride?: PanelDataOverride; // v0.10.2003 — bundle slotu (iki kat pencere)
@@ -996,7 +998,7 @@ function StatPanel({ cfg, range, height, dataOverride }: {
     const extendedFrom = from - span;
     const promise = bundledOr(dataOverride, () => singleValueSeries(cfg, extendedFrom, to));
     promise
-      .then(s => setWin(statWindow((s ?? []).flatMap(x => x.points), from, to)))
+      .then(s => setWin(statWindow((s ?? []).flatMap(x => x.points), from, to, settleOf(cfg))))
       .catch(e => setError(e.message));
   }, [JSON.stringify(cfg), range, JSON.stringify(dataOverride)]);
 
@@ -1068,9 +1070,12 @@ function StatPanel({ cfg, range, height, dataOverride }: {
             {tf('ui.m.statAvgPrior', lang, { a: formatStatValue(avg, cfg.unit, cfg.decimals), b: formatStatValue(prior, cfg.unit, cfg.decimals) })}
           </span>
           {' '}
-          {delta > 0.05 ? '▲' : delta < -0.05 ? '▼' : '·'}
-          {' '}
-          {delta > 0 ? '+' : ''}{fmtPct(delta, Math.abs(delta) >= 100 ? 0 : 1)}
+          {/* dar kutuda ok ile yüzde ayrı satıra düşmesin */}
+          <span style={{ whiteSpace: 'nowrap' }}>
+            {delta > 0.05 ? '▲' : delta < -0.05 ? '▼' : '·'}
+            {' '}
+            {delta > 0 ? '+' : ''}{fmtPct(delta, Math.abs(delta) >= 100 ? 0 : 1)}
+          </span>
         </div>
       )}
       {points.length > 1 && (
@@ -1104,7 +1109,7 @@ function GaugePanel({ cfg, range, height, dataOverride }: {
     const { from, to } = timeRangeToNs(range);
     const promise = bundledOr(dataOverride, () => singleValueSeries(cfg, from, to));
     promise
-      .then(s => setValue(statWindow((s ?? []).flatMap(x => x.points), from, to).value))
+      .then(s => setValue(statWindow((s ?? []).flatMap(x => x.points), from, to, settleOf(cfg)).value))
       .catch(e => setError(e.message));
   }, [JSON.stringify(cfg), range]);
 

@@ -1412,8 +1412,8 @@ button.xs.copy-btn { min-height: 0; }
 /* dotted = "this value is a shortcut you can click", the house hint on
    tag chips (AdminAudit). Hover promotes it to a solid underline so the
    affordance confirms itself under the pointer. */
-.btn-link.lb-dotted { text-decoration: underline dotted; }
-.btn-link.lb-dotted:hover:not(:disabled) { text-decoration: underline; }
+.btn-link.lb-dotted, .lb-dotted .mid-ellipsis > :first-child { text-decoration: underline dotted; }
+.btn-link.lb-dotted:hover:not(:disabled), .lb-dotted:hover .mid-ellipsis > :first-child { text-decoration: underline; }
 .btn-link.lb-plain:hover:not(:disabled) { text-decoration: none; }
 
 /* ── IconButton (v0.9.887) — square, glyph-only ─────────────────────

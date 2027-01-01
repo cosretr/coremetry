@@ -257,19 +257,14 @@ describe('CorePanel render duman testi (UPlotChart vi.mock ile stub)', () => {
     expect(rows[0].textContent).toMatch(/ms/);
   });
 
-  it('birimsiz lejant sayıları eksen gibi binlik ayraçlı; legendTotal={false} Toplam sütununu kaldırır', () => {
+  it('birimsiz lejant sayıları eksen gibi binlik ayraçlı; Toplam sütunu kalır', () => {
     const frames = spanSeriesToFrames([{ groupKey: ['A'], points: [
       { time: 1_000_000_000_000_000, value: 109_294_060 }, { time: 1_000_060_000_000_000, value: 117_404_425 },
     ] }], {});
-    const open = (total?: boolean) => render(
-      <CorePanel title="Heap" storageKey="smoke-total" legendDefaultOpen legendTotal={total} data={{ state: 'ready', frames }} />);
-    const el = open();
+    const el = render(
+      <CorePanel title="Heap" storageKey="smoke-total" legendDefaultOpen data={{ state: 'ready', frames }} />);
     expect(el.querySelector('tbody tr')!.textContent).toContain('117,404,425');
     expect(el.querySelector('thead')!.textContent).toContain('Total');
-    act(() => root!.unmount());
-    const off = open(false);
-    expect(off.querySelectorAll('thead th')).toHaveLength(5);
-    expect(off.querySelector('thead')!.textContent).not.toContain('Total');
   });
 
   it('loading: spinner çizilir, lejant ve grafik YOK', () => {

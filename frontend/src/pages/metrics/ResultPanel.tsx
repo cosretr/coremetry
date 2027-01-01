@@ -21,7 +21,7 @@ import { fmtSmart } from '@/lib/chartFmt';
 import { trPossessive } from '@/lib/metricMeta';
 import { MX_LIMITS, MX_STEPS, type MxLimit, type MxModel, type MxViz } from '@/lib/metricsExplorer/model';
 import { runErrorTitle } from '@/lib/metricsExplorer/run';
-import { chartUnit, rawGaugesOnly, unitText, rankText, resultRows, statusLine, truncationOf, type MxSeriesRow } from '@/lib/metricsExplorer/result';
+import { chartUnit, unitText, rankText, resultRows, statusLine, truncationOf, type MxSeriesRow } from '@/lib/metricsExplorer/result';
 import type { LatencyHeatmap as Heatmap } from '@/lib/types';
 import { ghostItemsFrom } from '@/lib/chart/compareParam';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
@@ -177,7 +177,6 @@ export function ResultPanel({ model, results, stepSec, onModel, heatmap, onSwitc
           <Suspense fallback={<Spinner />}>
             <div className={fetching && !loading ? 'opacity-60 transition-opacity' : undefined}>
               <CorePanelMulti title={uiT('ui.m.result')} height={240} storageKey="metrics-explorer:main" legendDefaultOpen
-                legendTotal={rawGaugesOnly(model, main.map(r => r.item.id)) ? false : undefined}
                 onZoom={onZoom} onZoomReset={onZoomReset}
                 viz={model.viz === 'stacked' ? 'stacked' : model.viz === 'area' ? 'area' : 'line'}
                 loading={loading && rows.length === 0}
