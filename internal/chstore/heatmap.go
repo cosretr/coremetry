@@ -139,14 +139,7 @@ func (s *Store) latencyHeatmapWhere(
 
 	// Time bucket size in seconds — pick to fit the requested
 	// number of buckets across the visible window.
-	spanSec := int64(to.Sub(from).Seconds())
-	if spanSec < int64(timeBuckets) {
-		spanSec = int64(timeBuckets)
-	}
-	stepSec := spanSec / int64(timeBuckets)
-	if stepSec < 1 {
-		stepSec = 1
-	}
+	startSec, stepSec, timeBuckets := heatmapTimeAxis(from, to, timeBuckets)
 
 	// v0.9.393 (grafik-audit Faz C) — hücre başına temsilci trace:
 	// aynı GROUP BY'a argMax(trace_id, duration) eklemek near-zero
@@ -177,7 +170,6 @@ func (s *Store) latencyHeatmapWhere(
 	// grid (frontend doesn't have to interpolate blank
 	// columns). Precompute each bucket's start in nanoseconds.
 	times := make([]int64, timeBuckets)
-	startSec := from.Unix()
 	for i := 0; i < timeBuckets; i++ {
 		times[i] = (startSec + int64(i)*stepSec) * int64(time.Second/time.Nanosecond)
 	}
@@ -232,6 +224,18 @@ func (s *Store) latencyHeatmapWhere(
 		MaxCount:     maxCnt,
 		SamplingRate: 1.0 / float64(sampleN),
 	}, rows.Err()
+}
+
+// heatmapTimeAxis — sütunlar SQL'in saate hizalı kovalarıyla (toStartOfInterval)
+// birebir: ilk sütun from'u içeren kovanın başı, son sütun to'yu içeren kova.
+// Önce eksen from'dan başlıyordu; hizasız pencerede ilk sütuna iki kova
+// düşüyor (biri diğerini eziyordu), saatler bir adıma kadar kayıyordu.
+// Adım yukarı yuvarlanır: en çok buckets+1 sütun.
+func heatmapTimeAxis(from, to time.Time, buckets int) (startSec, stepSec int64, cols int) {
+	a, b := from.Unix(), to.Unix()
+	stepSec = max(1, (b-a+int64(buckets)-1)/int64(buckets))
+	startSec = a / stepSec * stepSec
+	return startSec, stepSec, int((b-startSec)/stepSec) + 1
 }
 
 // heatmapDurationBins — log-ms kova üst sınırları.

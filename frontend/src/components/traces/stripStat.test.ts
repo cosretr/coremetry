@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { TR } from '@/lib/i18n.tr';
 import { STRIP_STATS, STRIP_STAT_DEFAULT, parseStripStat, stripStatLabel, stripStatHeaderLabel } from './stripStat';
 
 describe('stripStat', () => {
@@ -22,6 +23,7 @@ describe('stripStat', () => {
     expect(stripStatLabel('p50')).toBe('median');
     expect(stripStatLabel('avg')).toBe('average');
     expect(stripStatLabel('p95')).toBe('p95');
+    expect([TR['trc.vol.stat.avg'], TR['trc.vol.stat.p50']]).toEqual(['ortalama', 'medyan']);
     expect(stripStatHeaderLabel('p50')).toBe('MEDIAN AVG');
     expect(stripStatHeaderLabel('p99')).toBe('P99 AVG');
     expect(stripStatHeaderLabel('avg')).toBe('AVG');
@@ -36,5 +38,12 @@ describe('stripStat', () => {
     expect(src).not.toMatch(/chartTall|toggleChartTall|⌄ expand|⌃ shrink/);
     const storage = readFileSync(resolve(__dirname, '../../lib/storage.ts'), 'utf8');
     expect(storage).not.toContain('tracesChartTall');
+  });
+  it('Gecikme: nokta lejantı başlıkta değil grafiğin altında (başlık 1440 px\'te ikinci satıra taşıyordu)', () => {
+    const src = readFileSync(resolve(__dirname, '../../pages/Traces.tsx'), 'utf8');
+    const chart = src.indexOf('<LatencyScatter rows');
+    expect(chart).toBeGreaterThan(0);
+    expect(src.indexOf("tracesP.legend.hint")).toBeGreaterThan(chart);
+    expect(src.indexOf("tracesP.legend.ok")).toBeGreaterThan(chart);
   });
 });

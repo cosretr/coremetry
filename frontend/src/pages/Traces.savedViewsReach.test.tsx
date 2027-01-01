@@ -125,8 +125,8 @@ describe('/traces — varsayılan yanıt-süresi istatistiği avg (v0.10.2477; �
   it('?rt yok → seçici avg, başlık "AVG", şerit isteği avg + ince çizgi bütçesi; URL\'ye rt yazılmaz', async () => {
     await mountTraces('/traces');
     expect(checkedStat()).toBe('avg');
-    expect(document.body.textContent).not.toContain('P99 ORT.');
-    expect(document.body.textContent).not.toContain('MEDYAN ORT.');
+    expect(document.body.textContent).not.toContain('P99 ort.');
+    expect(document.body.textContent).not.toContain('medyan ort.');
     expect(m.batchAggs.length).toBeGreaterThan(0);
     expect(new Set(m.batchAggs)).toEqual(new Set(['avg']));
     // v0.10.2477 — çizgi kendi (ince) çözünürlüğünde: bütçe [120, 240].
@@ -139,7 +139,7 @@ describe('/traces — varsayılan yanıt-süresi istatistiği avg (v0.10.2477; �
   it('eski ?rt=p99 linki p99 açar ("P99 AVG", istek p99) ve URL\'de kalır', async () => {
     await mountTraces('/traces?rt=p99');
     expect(checkedStat()).toBe('p99');
-    expect(document.body.textContent).toContain('P99 ORT.');
+    expect(document.body.textContent).toContain('P99 ort.');
     expect(m.batchAggs.at(-1)).toBe('p99');
     expect(new URLSearchParams(window.location.search).get('rt')).toBe('p99');
   });
@@ -147,7 +147,7 @@ describe('/traces — varsayılan yanıt-süresi istatistiği avg (v0.10.2477; �
   it('açık ?rt=p50 / ?rt=p95 varsayılanı yener ve URL\'de kalır', async () => {
     await mountTraces('/traces?rt=p50');
     expect(checkedStat()).toBe('p50');
-    expect(document.body.textContent).toContain('MEDYAN ORT.');
+    expect(document.body.textContent).toContain('medyan ort.');
     expect(m.batchAggs.at(-1)).toBe('p50');
     expect(new URLSearchParams(window.location.search).get('rt')).toBe('p50');
     act(() => { root?.unmount(); }); host?.remove(); m.batchAggs = [];

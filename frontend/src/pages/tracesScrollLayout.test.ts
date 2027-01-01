@@ -54,7 +54,7 @@ describe('/traces şerit katlama (v0.10.724)', () => {
     // (depo adı yazılmıyor: testEnvContract storage global'i geçen test dosyasından jsdom ister)
     expect(traces).toContain("getItem(STRIP_COLLAPSED_KEY) === '1'");
     expect(traces).toContain('collapsed={stripCollapsed}');
-    expect(traces).toContain("{!stripCollapsed && viz === 'latency' && <LatencyScatter");
+    expect(traces).toContain("{!stripCollapsed && viz === 'latency' && <>");
     expect(traces).toContain('aria-expanded={!stripCollapsed}');
     // URL'e yazılmaz
     expect(traces).not.toMatch(/\[['"]strip['"],/);
