@@ -4864,23 +4864,16 @@ thead th:hover .th-remove, .th-remove:focus-visible { opacity: 1; }
 /* v0.10.1062 — "Ne yapabilirim" kartındaki kısa not satırı ("En çok: …",
    "servis adı yok"). */
 .pd-pivot-note { font-size: 12px; color: var(--text3); overflow-wrap: anywhere; }
-/* v0.10.2126 (Problems S6) — detay başlığı (öncelik · tek düz cümle) ve tek
-   satırlık üst veri (Servis · Ekip · Tür · Ne zamandır · İlgilenen). Şerit
-   değil, yapışkan değil; dar ekranda sarar. */
-.pd-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-3); margin: var(--sp-4) 0 var(--sp-2); font-weight: 600; line-height: 1.4; color: var(--text); min-width: 0; }
-.pd-title__prefix { flex: none; }
-.pd-title__sep { color: var(--text3); font-weight: 400; }
-.pd-title__text { min-width: 0; overflow-wrap: break-word; }
+/* v0.10.2126 (Problems S6) — detayın tek satırlık üst verisi; dar ekranda sarar. */
 .pd-meta { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-6); margin: 0 0 var(--sp-6); font-size: 12px; min-width: 0; }
 .pd-meta__item { display: inline-flex; align-items: baseline; gap: var(--sp-2); min-width: 0; }
 .pd-meta__item > dt { color: var(--text3); }
 .pd-meta__item > dd { margin: 0; color: var(--text2); min-width: 0; overflow-wrap: anywhere; }
 .pd-meta__none { color: var(--text3); }
 .pd-meta__when { white-space: normal; }
-/* v0.10.2127 (Problems S7) — dört kısa kutu, Teknik kanıt, kısa geçmiş. */
+/* v0.10.2127 (Problems S7) — Teknik ayrıntı ve olay sırası. */
 .pd-col { min-width: 0; }
-.pd-box-text { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text); overflow-wrap: anywhere; }
-.pd-act-link { display: inline-block; margin: 0 0 var(--sp-4); font-size: 12px; color: var(--accent2); }
+.pd-act-link { font-size: 12px; color: var(--accent2); }
 .pd-rule { display: grid; grid-template-columns: max-content 1fr; gap: var(--sp-2) var(--sp-6); margin: 0; font-size: 12px; }
 .pd-rule > dt { color: var(--text3); }
 .pd-rule > dd { margin: 0; color: var(--text2); overflow-wrap: anywhere; }

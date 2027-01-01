@@ -59,7 +59,7 @@ const CASES: [string, PlainInput, string, string, string, string][] = [
     'svc-a yavaşladı', 'Yanıt süresi 1,2 saniye. Sınır 1 saniye. Nedeni henüz belli değil.', 'svc-a is slow', 'Response takes 1.2 seconds. Limit 1 second. The cause is not known yet.'],
   ['veritabanı', { service: 'db:oracle@10.0.0.1', ruleId: 'db-health:oracle@10.0.0.1/CORE', threshold: 5, std: std('h.dbErr', { sp, vPct: 9 }) },
     "CORE veritabanı çağrılarının %9'u hata veriyor", 'Sınır %5. Nedeni henüz belli değil.', '9% of calls to database CORE are failing', 'Limit 5%. The cause is not known yet.'],
-  ['sunucu diski', { service: 'svc-a', ruleId: 'host-disk', metric: 'x', value: 92.4, threshold: 90, description: '`C:` diski %92 dolu, 12.3 GB boş · sunucu app-host-1', std: std('h.rule', { sp, name: 'Host disk' }, { kind: 'runtime.host_disk' }) },
+  ['sunucu diski', { service: 'svc-a', ruleId: 'host-disk', metric: 'x', value: 92.4, threshold: 90, description: 'C: diski %92 dolu, 12.3 GB boş · sunucu app-host-1', std: std('h.rule', { sp, name: 'Host disk' }, { kind: 'runtime.host_disk' }) },
     'app-host-1 sunucusunda C: diski dolmak üzere', 'Doluluk %92.', 'Disk C: on host app-host-1 is almost full', '92% full.'],
   ['sunucu servisi', { service: 'svc-a', ruleId: 'host-service', std: std('h.hostService', { sp: 'app-host-1: ', name: 'Spooler' }) },
     'app-host-1 sunucusunda Spooler servisi durdu', '', 'Service Spooler stopped on host app-host-1', ''],

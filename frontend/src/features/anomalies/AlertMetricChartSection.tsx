@@ -3,6 +3,8 @@ import { Spinner } from '@/components/Spinner';
 import { AlertSourceBadge } from '@/components/AlertSourceBadge';
 import { useAlertRuleSeries } from '@/lib/queries';
 import type { Problem } from '@/lib/types';
+import type { ChartTimeRegion } from '@/lib/chart/overlays';
+import { ReadFailed } from '@/components/coremetry/problems/ProblemTopCard';
 import { Sect } from './detailSections';
 import { useLang, useT } from '@/lib/i18n';
 import {
@@ -27,7 +29,10 @@ const CorePanelMultiLazy = lazy(() =>
   import('@/components/chart/corePanelEntry').then(m => ({ default: m.CorePanelMulti })));
 
 // v0.10.2515 — onRange: grafiğin aralığı (ns) yan istek satırına (aynı aralık); dizi yoksa / hata → null.
-export function AlertMetricChartSection({ problem, onRange }: { problem: Problem; onRange?: (r: { fromNs: number; toNs: number } | null) => void }) {
+// Ana grafikte (ProblemMainMeasure): düz başlık, deploy çizgisi; dizisi yoksa onNone.
+export function AlertMetricChartSection({ problem, title: plainTitle, deploy, onRange, onNone }: {
+  problem: Problem; title?: string; deploy?: ChartTimeRegion | null; onRange?: (r: { fromNs: number; toNs: number } | null) => void; onNone?: () => void;
+}) {
   // Yalnız pencereyi / çizimi değiştiren alanlar bağımlılık — yoklamayla gelen
   // yeni problem nesnesi (aynı değerler) sorgu anahtarını ve grafiği oynatmasın.
   const { ruleId, service, metric, startedAt, resolvedAt, status, threshold, comparator, severity } = problem;
@@ -42,8 +47,8 @@ export function AlertMetricChartSection({ problem, onRange }: { problem: Problem
   const series = useMemo(() => (data ? alertSeriesToSpan(data) : []), [data]);
   const xRange = useMemo(() => (data ? alertSeriesXRange(data) : null), [data]);
   const regions = useMemo(
-    () => (xRange ? [problemRegion({ startedAt, resolvedAt, status }, xRange.to, lang)] : []),
-    [xRange, startedAt, resolvedAt, status, lang]);
+    () => (xRange ? [problemRegion({ startedAt, resolvedAt, status }, xRange.to, lang), ...(deploy ? [deploy] : [])] : []),
+    [xRange, startedAt, resolvedAt, status, lang, deploy]);
   // Eşik dizisi KİMLİĞİ sabit: CorePanel eşik değişince grafiği yeniden kurar.
   // v0.10.1091 — sunucu çizgi eşiği verdiyse (sentetik kural: yaygın
   // yavaşlamada ayardaki minP99Ms) o çizilir; Problem'in threshold'u orada en
@@ -59,9 +64,11 @@ export function AlertMetricChartSection({ problem, onRange }: { problem: Problem
     if (!onRange || state === 'loading') return;
     onRange(xRange && state !== 'gone' && state !== 'error' ? { fromNs: xRange.from * 1e9, toNs: xRange.to * 1e9 } : null);
   }, [onRange, state, xRange]);
+  useEffect(() => { if (state === 'gone') onNone?.(); }, [state, onNone]);
   const t = useT();
   if (state === 'gone') return null;
-  const title = `${metric} · ${service}`;
+  if (state === 'error') return <Sect title={plainTitle ?? `${metric} · ${service}`}><ReadFailed text={alertSeriesText(lang).error} onRetry={() => { void q.refetch(); }} /></Sect>;
+  const title = plainTitle ?? `${metric} · ${service}`;
   const belowFloor = data ? alertBelowFloorCount(data) : 0;
   return (
     // v0.10.1489 — dizinin kaynağı (= değerlendiricinin kaynağı).
@@ -87,7 +94,6 @@ export function AlertMetricChartSection({ problem, onRange }: { problem: Problem
           zeroBase
           hideLegend
           loading={state === 'loading'}
-          error={state === 'error' ? alertSeriesText(lang).error : undefined}
           emptyReason={state === 'empty' ? alertSeriesText(lang).empty : undefined}
           xRange={xRange}
           regions={regions}

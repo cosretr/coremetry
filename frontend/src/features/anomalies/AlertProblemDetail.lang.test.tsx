@@ -97,9 +97,8 @@ async function mount(node: React.ReactNode): Promise<HTMLElement> {
   await settle();
   return host;
 }
-async function openTech(el: HTMLElement) {
-  const t = [...el.querySelectorAll<HTMLElement>('.pb-sect')].find(x => (x.querySelector(':scope > .h')?.textContent ?? '').match(/Technical evidence|Teknik kanıt/))!;
-  act(() => { t.querySelector<HTMLButtonElement>(':scope > .h button[aria-expanded]')!.click(); });
+async function openFolds(el: HTMLElement) {
+  for (const b of el.querySelectorAll<HTMLButtonElement>('[data-fold] h2 button')) act(() => { b.click(); });
   await settle();
 }
 const snap = (el: HTMLElement) => ({ text: el.textContent ?? '', html: el.innerHTML });
@@ -117,7 +116,7 @@ const TR_LABELS = [
   'Başkasına ata', 'Gerçek problem', 'Problem değil', 'İşareti kaldır', 'işaretlenmedi', 'Aynısı yeniden', 'Ne oluyor',
   'Kimi etkiliyor', 'Olası neden', 'Ne yapılabilir', 'değeri', 'eşik', 'Öncelik gerekçesi', 'etkileniyor', 'çağıran',
   'küme:', 'En olası', 'deploy edildi', 'güven', "Yavaş trace", 'Loglar', 'Servis sayfası', 'penceresi', 'Kısa geçmiş',
-  'Teknik kanıt', 'Görüntü kimliği', 'Triyaj', 'Kural', 'Kimlik', 'Şiddet', 'Etki', 'Ne zamandan beri', 'Güven', 'ORTA',
+  'Teknik ayrıntı', 'Etkisi', 'Ne yapmalı', 'Ne oldu', 'Görüntü kimliği', 'Triyaj', 'Kural', 'Kimlik', 'Şiddet', 'Etki', 'Ne zamandan beri', 'Güven', 'ORTA',
   'Kaynak', 'örneklenmiş', 'Neden böyle', 'Bağlam', 'önceliği etkilemez', 'Sonraki adım', 'öneri', 'hatalı istek',
   'doğrulanmış', 'Operasyonlar', 'yalnız hatalar', 'desenler', 'Log kanıtı', 'Bildirim', 'runbook bağlantısı',
   'Bu podun', 'CoSRE sohbetleri', 'konuşmalarınız', 'Bu probleme bağlı', 'Yinelenen',
@@ -127,25 +126,24 @@ const leaked = (r: { text: string; html: string }) => TR_LABELS.filter(l => r.te
 describe('Problem detayı — İngilizce arayüz (v0.10.2284)', () => {
   it('başlık, üst veri, triyaj, kutular ve Teknik kanıt: Türkçe etiket yok', async () => {
     const el = await mount(<AlertProblemDetail problem={prob()} isAdmin onBack={() => {}} onChanged={() => {}} />);
-    await openTech(el);
+    await openFolds(el);
     const r = snap(el);
     expect(leaked(r), `Türkçe etiket İngilizce arayüzde: ${leaked(r).join(' | ')}`).toEqual([]);
     for (const en of [
+      'ongoing for 1 hour', 'Impact', 'Likely cause', 'What to do', 'Technical details', 'What happened, in order', 'Record the root cause',
       'Slow checkout — svc-a: p99_ms value 812.00, threshold 500.00.',
       'Service', 'Team', 'SRE', 'Kind', 'Alert', 'When', 'Assignee', 'Started ', 'ongoing',
       "I'm on it", 'Assign to someone else…', 'Is this a real problem?', 'Real problem', 'Not a problem',
       'If the same thing comes again it falls into the same class; can be undone.',
-      'What is happening', 'Priority reason: sustained 30 min.', 'Who is affected',
+      'Priority reason: sustained 30 min.',
       'svc-a is affected (p99 812 ms) · 2 calling services: svc-c, svc-d · pod svc-a-7d9f · cluster: cluster-1.',
-      'Likely cause', 'Most likely source: svc-b. v2.3.1 was deployed 10 min before the start.', '82% confidence',
-      'What can be done', 'Slow traces', '≥ 500 ms (threshold), problem window', 'Logs (errors only)', 'Service page',
-      'Recent history', 'Technical evidence', 'Impact', '~12 failed requests/min · 2 callers (verified)', 'Confidence', 'MEDIUM',
+      '82% confidence', 'Slow traces', 'Logs (errors only)', 'Service page', '~12 failed requests/min · 2 callers (verified)', 'Confidence', 'MEDIUM',
       'Source', 'span', 'sampled', 'Why we assess it this way', 'Context', '(does not affect priority)', 'Next step',
       '(suggestion — the system changes nothing)', 'Details', '≡ Logs (errors only)', '≡ Logs (patterns)',
       'service, problem window, Patterns panel open', 'Log evidence', 'ERROR+ patterns, problem window · loads when opened',
       'Notifications', 'has a runbook link', 'CoSRE conversations',
     ]) expect(r.text, en).toContain(en);
-    for (const en of ['Display id — click to copy', 'aria-label="Triage"', 'aria-label="Problem summary"',
+    for (const en of ['Display id — click to copy', 'aria-label="Triage"',
       "This pod's JMX/runtime charts", 'Confidence: MEDIUM (measured gates only)']) expect(r.html, en).toContain(en);
   });
 
@@ -175,22 +173,20 @@ describe('Problem detayı — Türkçe arayüzde metin aynen (v0.10.2284)', () =
   it('sayfa', async () => {
     m.lang = 'tr';
     const el = await mount(<AlertProblemDetail problem={prob()} isAdmin onBack={() => {}} onChanged={() => {}} />);
-    await openTech(el);
+    await openFolds(el);
     const r = snap(el);
     for (const tr of [
       'Slow checkout — svc-a: p99_ms değeri 812.00, eşik 500.00.', 'Servis', 'Ekip', 'Tür', 'Alarm', 'Ne zamandır', 'İlgilenen',
       'başladı', 'sürüyor', 'Ben ilgileniyorum', 'Başkasına ata…', 'Gerçek problem mi?', 'Gerçek problem', 'Problem değil',
-      'Aynısı yeniden gelirse aynı sınıfa düşer; geri alınabilir.', 'Ne oluyor', 'Öncelik gerekçesi: sustained 30 min.',
-      'Kimi etkiliyor', 'svc-a etkileniyor (p99 812 ms) · çağıran 2 servis: svc-c, svc-d · pod svc-a-7d9f · küme: cluster-1.',
-      'Olası neden', 'En olası kaynak: svc-b. Başlangıçtan 10 dk önce v2.3.1 deploy edildi.', '%82 güven', 'Ne yapılabilir',
-      "Yavaş trace'ler", '≥ 500 ms (eşik), problem penceresi', 'Loglar (yalnız hatalar)', 'Servis sayfası', 'problem penceresiyle',
-      'Kısa geçmiş', 'Teknik kanıt', 'Etki', '~12 hatalı istek/dk · 2 çağıran (doğrulanmış)', 'Ne zamandan beri', 'Güven', 'ORTA',
+      'Aynısı yeniden gelirse aynı sınıfa düşer; geri alınabilir.', 'Öncelik gerekçesi: sustained 30 min.',
+      'Etkisi', 'Ne yapmalı', 'Teknik ayrıntı', 'Ne oldu, sırayla', 'Kök nedeni gir', 'svc-a etkileniyor (p99 812 ms) · çağıran 2 servis: svc-c, svc-d · pod svc-a-7d9f · küme: cluster-1.',
+      'Olası neden', '%82 güven', "Yavaş trace'ler", 'Servis sayfası', 'Etki', '~12 hatalı istek/dk · 2 çağıran (doğrulanmış)', 'Ne zamandan beri', 'Güven', 'ORTA',
       'Kaynak', 'örneklenmiş', 'Neden böyle değerlendiriyoruz', 'Bağlam', '(önceliği etkilemez)', 'Sonraki adım',
       '(öneri — sistem hiçbir şeyi değiştirmez)', 'Ayrıntılar', '≡ Logs (yalnız hatalar)', '≡ Loglar (desenler)',
       'service, problem window, Desenler paneli açık', 'Log kanıtı', 'ERROR+ desenler, problem penceresi · açılınca yüklenir',
       'Bildirim', 'runbook bağlantısı var', 'CoSRE sohbetleri',
     ]) expect(r.text, tr).toContain(tr);
-    for (const tr of ['Görüntü kimliği — kopyalamak için tıkla', 'aria-label="Triyaj"', 'aria-label="Problem özeti"',
+    for (const tr of ['Görüntü kimliği — kopyalamak için tıkla', 'aria-label="Triyaj"',
       'Bu podun JMX/runtime grafikleri', 'Güven: ORTA (yalnız ölçülmüş kapılardan)']) expect(r.html, tr).toContain(tr);
   });
 });

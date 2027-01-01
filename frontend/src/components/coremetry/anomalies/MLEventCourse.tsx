@@ -25,8 +25,10 @@ import { MLEventPlayer } from './MLEventPlayer';
 import { recordUsable } from './mlRecord';
 import { leadFromSnapshot, panelWindow, recordLead, snapNoneKey, sourcePanelFor } from './mlSourcePanel';
 
-export function MLEventCourse({ id, open, window: win, stat, normalMs, onRange }: {
+export function MLEventCourse({ id, open, window: win, stat, normalMs, deploy, onRange }: {
   id: string;
+  /** Yeni kurulumun çizgisi (kayıt grafiğinde). */
+  deploy?: ChartTimeRegion | null;
   /** v0.10.2512 — çizilen grafiğin zaman aralığı (ns; yan istek satırı aynı aralığı çizer); grafik yoksa null. */
   onRange?: (r: { fromNs: number; toNs: number } | null) => void;
   /** v0.10.2512 — cümlenin istatistiği; canlı panele düşülünce aynı istatistik çizilir ya da başlıkta söylenir. */
@@ -45,7 +47,7 @@ export function MLEventCourse({ id, open, window: win, stat, normalMs, onRange }
   const regions = useMemo<ChartTimeRegion[]>(() => [{
     fromSec: Math.floor(win.fromNs / 1e9), toSec: Math.ceil(win.toNs / 1e9),
     color: 'var(--text3)', subtle: true,
-  }], [win.fromNs, win.toNs]);
+  }, ...(deploy ? [deploy] : [])], [win.fromNs, win.toNs, deploy]);
   // v0.10.2512 — bölge etiketi çizimin üstünde değil, lejant / işaret satırında.
   const windowText = tf('pd.chart.window', lang, { t: fmtStdClock(win.fromNs) });
   // Canlı panelin işaretli bölgesi Problem penceresini de kapsar (öncü olay erken bitmiş olabilir).

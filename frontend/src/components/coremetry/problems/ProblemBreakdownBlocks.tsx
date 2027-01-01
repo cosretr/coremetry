@@ -201,11 +201,6 @@ function Dependencies({ d, t, lang, clock }: {
   );
 }
 
-/** İstek düştüğünde bölümün tek satırı (Tailwind sınıfları yalnız coremetry/ altında taranır). */
-export function ProblemBreakdownError({ t }: { t: BreakdownT }) {
-  return <div data-testid="pbd-load-error"><Empty compact icon={<SearchX size={16} strokeWidth={1.5} />} title={t('pbd.loadError')} /></div>;
-}
-
 /** Bölümün gövdesi. `deploy`: Problem satırının taşıdığı deploy gerçeği (ya da null). */
 export function ProblemBreakdownBlocks({ data, deploy, t, lang, clock }: {
   data: ProblemBreakdownResponse; deploy: DeployFact | null; t: BreakdownT; lang: Lang; clock: (ns: number) => string;

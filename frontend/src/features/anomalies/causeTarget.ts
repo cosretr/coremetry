@@ -16,6 +16,6 @@ export function causeTarget(suspect: string, win: { fromNs: number; toNs: number
     if (!host.includes('.') || host.includes('/')) return null;
     return { to: { kind: 'external', host, opts: { range: win } }, href: externalHostHref(host, { range: win }) };
   }
-  if (/^(db|queue|q|node|host):/.test(suspect)) return null;
+  if (/^(db|queue|q|node|host|rollout):/.test(suspect)) return null;
   return { to: { kind: 'subject', service: suspect, subjectKind: 'service', opts: { range: win } }, href: serviceHref(suspect, { range: win }) };
 }

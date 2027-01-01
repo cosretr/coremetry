@@ -335,15 +335,6 @@ export function alertDetailLines(p: BoxProblem, std: ProblemStandard | null | un
   return out;
 }
 
-/** "Ne oluyor" kutusu: düz cümle + başlangıç / süre; düz cümle kurulamazsa
- *  ölçü cümlesi (lag'de manşet) + başlangıç / süre. */
-export function alertWhatPlainText(p: BoxProblem & PlainProblem, std: ProblemStandard | null | undefined, plain: PlainWhat | null, lang: Lang = 'tr', nowMs: number = Date.now(), ruleNameView = ''): string {
-  // v0.10.2515 — düz cümle yoksa okunur ölçü satırı (ölçü adı + lib/format); ham biçim yalnız Ayrıntılar'da.
-  const head = isEngineProblem(p.ruleId) && p.ruleName ? `${p.ruleName}.` : plain ? plain.sentence : (std?.lag ? stdHeadlineView(std, lang).text : (detailMeasureLine(p, ruleNameView, lang) ?? alertProblemSummary(p, lang)));
-  const when = plain ? plain.when : plainWhen(p, std, lang, nowMs);
-  return when ? `${head} ${when}` : head;
-}
-
 /** "Kimi etkiliyor" (düz cümleli Problem): sayılar ilk kutuda — burada özne
  *  (lag'de consumer rolü ve topic), doğrulanmış çağıranlar, pod, kümeler. */
 export function alertWhoPlainText(p: BoxProblem, std: ProblemStandard | null | undefined, lang: Lang = 'tr'): string | null {

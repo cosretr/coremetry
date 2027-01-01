@@ -160,10 +160,10 @@ describe('AlertMetricChartSection', () => {
     expect(p.dataset.error).toBe('');
   });
 
-  it('hata: panelin İÇİNDE hata, fırlatmaz, başlık kalır', async () => {
+  it('hata: neden ve "Tekrar dene", fırlatmaz, başlık kalır', async () => {
     m.mode = 'fail';
     const el = await mount(prob());
-    expect(panel(el).dataset.error).toBe('Metrik dizisi okunamadı.');
+    expect(el.querySelector('[role="alert"]')?.textContent).toBe('Metrik dizisi okunamadı.Tekrar dene');
     expect(el.querySelector('.pb-sect .h')?.textContent).toContain('http_p99_ms · checkout-svc');
   });
 

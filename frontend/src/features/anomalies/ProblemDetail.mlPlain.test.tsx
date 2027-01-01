@@ -2,14 +2,12 @@
 //
 // v0.10.2510 — operatör (prod, iki ML Problem'i): "Bu problemler grafiksiz ve
 // çok karışık". Pin:
-//   • anomaly-auto:group:* ve anomaly-auto:svc:* Problem'inde ölçüm grafiği
-//     bölümü mount edilir ve sayfa gövdesinin ilk bloğudur ("Ne oluyor"un üstü);
-//   • "Ne oluyor" tek düz cümle + başlangıç / süre (EN ve TR);
-//   • dedektör sözlüğü (ML kural adı, p50_ms, değer / eşik, kanıt, öncelik
-//     gerekçesi) kutuda DEĞİL, altındaki KAPALI "Ayrıntılar"da;
+//   • anomaly-auto:group:* ve anomaly-auto:svc:* Problem'inde ana grafik ML
+//     kaydının kendisidir ve öncü olayı çizer;
+//   • üst kart tek düz cümle (EN ve TR); dedektör sözlüğü (ML kural adı, p50_ms,
+//     değer / eşik, kanıt, öncelik gerekçesi) yalnız kapalı "Teknik ayrıntı"da;
 //   • normal ≈ 0 iken hiçbir yerde oran yok ("7419.0x");
-//   • "Kimi etkiliyor" ilk kutunun sayılarını tekrarlamaz;
-//   • EN arayüzde kısa geçmişte Türkçe ML kural adı yok.
+//   • EN arayüzde Türkçe ML kural adı yok.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -59,7 +57,6 @@ vi.mock('@/components/coremetry/anomalies/MLEventCourse', () => ({
 }));
 
 import { AlertProblemDetail } from './ProblemDetail';
-import { problemTitle } from './problemTitle';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -128,12 +125,12 @@ async function mount(p: Problem): Promise<HTMLElement> {
   return host;
 }
 
-const box = (el: HTMLElement) => el.querySelector('[data-testid="box-what"]')?.textContent ?? '';
-const details = (el: HTMLElement) => el.querySelector<HTMLDetailsElement>('[data-testid="box-what-details"]');
-const d0 = (el: HTMLElement) => el.querySelector('[data-testid="box-what-details"]')?.textContent ?? '';
-const who = (el: HTMLElement) => el.querySelector('[data-testid="box-who"]')?.textContent ?? '';
-// Belge sırasında önce mi (Node.DOCUMENT_POSITION_FOLLOWING = 4).
-const before = (a: Element | null, b: Element | null) => !!a && !!b && !!(a.compareDocumentPosition(b) & 4);
+const top = (el: HTMLElement) => el.querySelector('[data-testid="pd-top"]')?.textContent ?? '';
+const openTech = async (el: HTMLElement) => {
+  act(() => { el.querySelector<HTMLButtonElement>('[data-fold="tech"] button[aria-expanded]')!.click(); });
+  await settle();
+  return el.querySelector<HTMLElement>('[data-fold="tech"]')!;
+};
 
 beforeEach(() => { m.lang = 'en'; });
 afterEach(() => {
@@ -145,16 +142,12 @@ afterEach(() => {
 const CASES = [
   {
     name: 'lag grubu (anomaly-auto:group:*)', p: lagProblem, std: lagStd, events: lagEvents, lead: 'ev-lag-1',
-    en: 'Consumer on topic orders-events is 7,419 messages behind; normally about 0. Started 10:06, ongoing 15 min.',
-    tr: "orders-events topic'indeki consumer 7.419 mesaj geride; normalde yaklaşık 0. Başlangıç 10:06, 15 dk sürüyor.",
-    whoEn: 'orders (consumer of topic orders-events) · cluster: cl-a, cl-b.',
+    en: 'orders cannot keep up with its queue', tr: 'orders-events kuyruğunda 7.419 kayıt bekliyor.', whoEn: 'cl-a',
     detailWords: ['Lag etki kuralının', 'Priority reason: critical.', 'ML · anomaly group — orders: consumer lag (messages) 7,419, threshold 1.'],
   },
   {
     name: 'servis yanıt süresi (anomaly-auto:svc:*)', p: rtProblem, std: rtStd, events: rtEvents, lead: 'ev-rt-1',
-    en: 'POST /pay: median response time is 1.25 s; normally 375 ms (3.3× slower). Started 10:12, ongoing 10 min.',
-    tr: 'POST /pay: medyan yanıt süresi 1,25 s; normalde 375 ms (3,3× daha yavaş). Başlangıç 10:12, 10 dk sürüyor.',
-    whoEn: 'payments is affected · cluster: cl-a.',
+    en: 'POST /pay on payments is slow', tr: 'Yanıt 375 ms yerine 1,3 saniye.', whoEn: 'payments is affected · cluster: cl-a.',
     detailWords: ['ML · service anomaly — payments: median response time 1.25 s, threshold 375 ms.', 'sürdürme koşulunu', 'Priority reason: critical, 3.3× the threshold.'],
   },
 ] as const;
@@ -162,43 +155,25 @@ const CASES = [
 describe.each(CASES)('ML Problem detayı — $name', (c) => {
   beforeEach(() => { m.std = c.std; m.events = c.events; });
 
-  it('ölçüm grafiği mount edilir, öncü olayı çizer ve gövdenin ilk bloğudur', async () => {
+  it('ana grafik ML kaydıdır ve öncü olayı çizer', async () => {
     const el = await mount(c.p);
-    const chart = el.querySelector('[data-testid="pd-measure-chart"]');
-    expect(chart).not.toBeNull();
-    expect(chart!.querySelector('[data-testid="ml-event-course"]')?.getAttribute('data-id')).toBe(c.lead);
-    expect(before(chart, el.querySelector('[data-testid="box-what"]'))).toBe(true);
+    const chart = el.querySelector('[data-testid="pd-main-chart"][data-plan="ml"]')!;
+    expect(chart.querySelector('[data-testid="ml-event-course"]')?.getAttribute('data-id')).toBe(c.lead);
   });
 
-  it('"Ne oluyor" EN: tek düz cümle + başlangıç / süre; dedektör sözlüğü kapalı Ayrıntılar\'da', async () => {
+  it('üst kart EN: düz cümle; dedektör sözlüğü yalnız Teknik ayrıntı\'da', async () => {
     const el = await mount(c.p);
-    expect(box(el)).toBe(c.en);
-    expect(box(el)).not.toMatch(/ML ·|p50_ms|threshold|VictoriaMetrics|Priority|sustain|\d+\.\dx/);
-    expect(d0(el)).not.toMatch(/p50_ms|ml_group_lag|\d\.\d\d,|\d\.00\b/);
-    const d = details(el)!;
-    expect(d).not.toBeNull();
-    expect(d.open).toBe(false);
-    for (const w of c.detailWords) expect(d.textContent).toContain(w);
-    expect(who(el)).toBe(c.whoEn);
+    expect(el.querySelector('[data-testid="pd-title"]')?.textContent).toContain(c.en);
+    expect(el.textContent).not.toMatch(/ML ·|p50_ms|ml_group_lag|threshold|VictoriaMetrics|sustain|\d+\.\dx|anomali grubu|servis anomalisi/);
+    const tech = (await openTech(el)).textContent ?? '';
+    for (const w of c.detailWords) expect(tech).toContain(w);
+    expect(tech).toContain(c.whoEn);
   });
 
-  it('"Ne oluyor" TR: düz cümle', async () => {
+  it('üst kart TR: düz cümle', async () => {
     m.lang = 'tr';
     const el = await mount(c.p);
-    expect(box(el)).toBe(c.tr);
-    expect(details(el)?.open).toBe(false);
-  });
-
-  it('EN: kısa geçmişte Türkçe ML kural adı ve [TR] işareti yok', async () => {
-    const el = await mount(c.p);
-    expect(el.textContent).not.toMatch(/anomali grubu|servis anomalisi/);
-  });
-
-  it('başlık kırpılmaz (… yok); liste satırının çifti aynen problemTitle', async () => {
-    const el = await mount(c.p);
-    expect(el.querySelector('[data-testid="pd-title"]')?.textContent).not.toContain('…');
-    // Liste satırı (Inbox) problemTitle'ı değişmeden kullanır.
-    expect(problemTitle({ ...c.p, std: c.std }, 'tr').text).toBe(c.std.headline.replace(/^payments: |^orders: /, ''));
+    expect(top(el)).toContain(c.tr);
   });
 });
 
@@ -206,6 +181,7 @@ describe('normal ≈ 0 iken oran yok', () => {
   it('lag Problem\'inde sayfanın hiçbir metninde "7419" oranı yok', async () => {
     m.std = lagStd; m.events = lagEvents;
     const el = await mount(lagProblem);
+    await openTech(el);
     expect(el.textContent).not.toMatch(/7419(\.0)?x|7,419(\.0)?×|7\.419,0×/);
   });
 });

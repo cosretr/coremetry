@@ -1,7 +1,7 @@
 // alertDetailBoxes — v0.10.2127 (Problems sadeleştirme S7). Dört kutunun
 // metni deterministik; alan yoksa kutu gizli (null), uydurma dolgu yok.
 import { describe, it, expect } from 'vitest';
-import { alertWhatText, alertWhoText, alertCause, ratioShown, detailPrioText, detailMeasureLine, alertPlainWhat, alertWhatPlainText, headMs } from './alertDetailBoxes';
+import { alertWhatText, alertWhoText, alertCause, ratioShown, detailPrioText, detailMeasureLine, alertPlainWhat, headMs } from './alertDetailBoxes';
 import type { Problem, ProblemStandard } from '@/lib/types';
 
 const base = {
@@ -215,14 +215,6 @@ describe('alertPlainWhat — OOM ve exception (v0.10.2515)', () => {
   });
 });
 
-describe('alertWhatPlainText — düz cümlesiz tür (v0.10.2515)', () => {
-  it('okunur ölçü adı + lib/format, ham anahtar yok', () => {
-    const txt = alertWhatPlainText({ ...base, startedAt: 0, status: 'open' } as never, null, null, 'en', 0, 'High error rate');
-    expect(txt.startsWith('High error rate — checkout: failure rate 12.4%, threshold 5%.')).toBe(true);
-    expect(txt).not.toMatch(/error_rate|12\.40/);
-  });
-});
-
 // v0.10.2515 — pod belleği düzenli artıyor (pod_mem_leak): sunucunun ham
 // argümanları (bayt / saniye / yüzde) lib/format ile; TR + EN; istek grafiği yok.
 describe('alertPlainWhat — bellek sızıntısı (v0.10.2515)', () => {
@@ -247,14 +239,9 @@ describe('alertPlainWhat — bellek sızıntısı (v0.10.2515)', () => {
   });
 });
 
-// Yeni Problem motorunun satırı: "Ne oluyor" motorun düz cümlesidir; `threshold` eşik değil olağan değerdir.
+// Yeni Problem motorunun satırı: `threshold` eşik değil olağan değerdir.
 describe('pm: satırı', () => {
   const pm = { ...base, ruleId: 'pm:resource', ruleName: 'checkout bağlantı havuzu doldu', metric: 'pm.pool', value: 95, threshold: 40, startedAt: 1e18, status: 'open' } as unknown as Problem;
-  it('cümle motorun başlığı, ham ölçü adı yok', () => {
-    const text = alertWhatPlainText(pm, undefined, null, 'tr', 1e12 + 60_000);
-    expect(text.startsWith('checkout bağlantı havuzu doldu.')).toBe(true);
-    expect(text).not.toContain('pm.pool');
-  });
   it('ölçü satırı "normal" der ve iç öneki göstermez', () => {
     const line = detailMeasureLine(pm, '', 'tr')!;
     expect(line).toContain('normal');

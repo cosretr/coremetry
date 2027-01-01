@@ -5,6 +5,7 @@ import { DisclosureButton } from '@/components/ui/DisclosureButton';
 import { useProblemAffected } from '@/lib/queries/problems';
 import { useT, useLang, tf } from '@/lib/i18n';
 import type { AffectedEntity } from '@/lib/types';
+import { ReadFailed } from '@/components/coremetry/problems/ProblemTopCard';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 
 // AffectedEntitiesList — v0.10.707 (Dynatrace paritesi #5, dilim 2). Problem
@@ -37,7 +38,7 @@ export function AffectedEntitiesList({ problemId, service, window: win }: {
         {t('affected.title')}{q.data ? ` (${q.data.total})` : ''}
       </div>
       {q.isPending && <Spinner />}
-      {q.isError && <div style={{ fontSize: 12, color: 'var(--err)' }}>{t('affected.error')}</div>}
+      {q.isError && <ReadFailed text={t('affected.error')} onRetry={() => { void q.refetch(); }} />}
       {q.data && ents.length === 0 && (
         <div style={{ fontSize: 12, color: 'var(--text3)' }}>— {service ? t('affected.empty.service') : t('affected.empty.subject')}</div>
       )}

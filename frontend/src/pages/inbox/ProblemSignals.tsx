@@ -11,6 +11,7 @@ import { useCallback, useState } from 'react';
 import { Link } from 'react-router';
 import { useProblemEvents } from '@/lib/queries/problems';
 import { fmtClock } from '@/lib/utils';
+import { ReadFailed } from '@/components/coremetry/problems/ProblemTopCard';
 import { t, tf, useLang } from '@/lib/i18n';
 import { problemSignalLines } from '@/features/anomalies/problemEvents';
 
@@ -42,7 +43,7 @@ export function ProblemSignalsRow({ id, open, problemId, service, href, state, c
     <tr id={id} hidden={!open} className="ib-sig-row" data-testid="problem-signals">
       <td colSpan={colSpan}>
         {q.isLoading ? <span className="cell-faint">{t('inbox.sig.loading', lang)}</span>
-          : q.isError ? <span className="cell-faint">{t('inbox.sig.error', lang)}</span>
+          : q.isError ? <ReadFailed text={t('inbox.sig.error', lang)} onRetry={() => { void q.refetch(); }} />
             : lines.length === 0 ? <span className="cell-faint">{t('inbox.sig.empty', lang)}</span>
               : (
                 <ul className="ib-sig-list" aria-label={t('inbox.sig.aria', lang)}>

@@ -242,7 +242,7 @@ describe('ProblemBreakdownSection', () => {
   it('istek düşer: tek satır "okunamadı", blok yok', async () => {
     m.fail = true;
     await mount(<ProblemBreakdownSection problem={PROBLEM} />);
-    expect(q('[data-testid="pbd-load-error"]')!.textContent).toBe('Kırılımlar okunamadı.');
+    expect(q('[data-testid="pbd-load-error"]')!.textContent).toBe('Kırılımlar okunamadı.Tekrar dene');
     expect(q('[data-testid="pbd-blocks"]')).toBeNull();
   });
 

@@ -39,10 +39,12 @@ export interface PlainProblem {
   family: PlainFamily;
   /** Cümle kurulamadı, metin sunucudan geldi (EN arayüzde TR kalabilir). */
   orig: boolean;
+  /** Hata oranının normali (yüzde) ya da yanıt süresinin normali (ms); bilinmiyorsa yok. */
+  base?: number;
 }
 
 type Vars = Record<string, string | number>;
-type Body = Pick<PlainProblem, 'title' | 'normal' | 'family'> & { orig?: boolean; unknownCause?: boolean };
+type Body = Pick<PlainProblem, 'title' | 'normal' | 'family' | 'base'> & { orig?: boolean; unknownCause?: boolean };
 
 const ok = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
@@ -95,7 +97,7 @@ type Say = ReturnType<typeof speaker>;
 
 function errorBody(say: Say, lang: Lang, s: string, op: string, v: number | undefined, n: number | undefined, affected = 0): Body {
   const title = ok(v) && v > 0 ? say(op ? 'errOp' : 'err', { s, op, v: pctOf(v, lang) }) : say(op ? 'errOpNoV' : 'errNoV', { s, op });
-  return { title: title + (affected ? say('affects', { n: affected }) : ''), normal: ok(n) && n > 0 ? say('normal', { n: pct(n, lang) }) : '', family: 'errors', unknownCause: true };
+  return { title: title + (affected ? say('affects', { n: affected }) : ''), normal: ok(n) && n > 0 ? say('normal', { n: pct(n, lang) }) : '', family: 'errors', unknownCause: true, base: ok(n) && n >= 0 ? n : undefined };
 }
 
 function slowBody(say: Say, lang: Lang, s: string, op: string, v: number | undefined, n: number | undefined, o: { tail?: boolean; affected?: number } = {}): Body {
@@ -103,7 +105,7 @@ function slowBody(say: Say, lang: Lang, s: string, op: string, v: number | undef
   const normal = !ok(v) || v <= 0 ? ''
     : ok(n) && n > 0 ? say(o.tail ? 'respTail' : 'resp', { v: plainMs(v, lang), n: plainMs(n, lang) })
       : say(o.tail ? 'respTailNoN' : 'respNoN', { v: plainMs(v, lang) });
-  return { title: say(op ? 'slowOp' : 'slow', { s, op }) + (a ? say('affects', { n: a }) : ''), normal, family: 'slow', unknownCause: true };
+  return { title: say(op ? 'slowOp' : 'slow', { s, op }) + (a ? say('affects', { n: a }) : ''), normal, family: 'slow', unknownCause: true, base: ok(n) && n > 0 ? n : undefined };
 }
 
 // ── Yeni motor satırı (`pm:`) ───────────────────────────────────────────────
@@ -231,7 +233,7 @@ function headlineBody(p: PlainInput, say: Say, lang: Lang): Body | null {
     if (peak === undefined) return errorBody(say, lang, svc, op, n(a.v), n(a.n));
     const now = n(a.v), base = n(a.n);
     const parts = [!p.resolved && ok(now) ? say('now', { v: pct(now, lang) }) : '', ok(base) && base > 0 ? say('normal', { n: pct(base, lang) }) : ''];
-    return { title: say(op ? 'errPeakOp' : 'errPeak', { s: svc, op, v: pctOf(peak, lang) }), normal: parts.filter(Boolean).join(' '), family: 'errors', unknownCause: true };
+    return { title: say(op ? 'errPeakOp' : 'errPeak', { s: svc, op, v: pctOf(peak, lang) }), normal: parts.filter(Boolean).join(' '), family: 'errors', unknownCause: true, base };
   }
   const rt = /^h\.ml(?:Ep)?Rt(Med|Slow)(?:Flat)?$/.exec(k);
   if (rt) return slowBody(say, lang, svc, op, n(a.v), n(a.n), { tail: rt[1] === 'Slow' });
@@ -337,7 +339,7 @@ function ruleBody(p: PlainInput, say: Say, lang: Lang, s: string): Body {
   const m = (p.metric ?? '').trim(), v = p.value, th = p.threshold;
   const join = (...xs: string[]) => xs.filter(Boolean).join(' ');
   if ((p.ruleId ?? '').startsWith('host-disk')) {
-    const d = /`([^`]+)` diski/.exec(p.description ?? '')?.[1];
+    const d = /(\S+) diski %/.exec((p.description ?? '').replace(/`/g, ''))?.[1];
     const host = /· sunucu (\S+)/.exec(p.description ?? '')?.[1] ?? s;
     return { title: say(d ? 'diskNamed' : 'sym.disk', { s: host, d: d ?? '' }), normal: ok(v) ? say('diskSub', { v: pct(v, lang) }) : '', family: 'disk' };
   }
@@ -390,7 +392,7 @@ export function plainProblem(p: PlainInput, lang: Lang): PlainProblem {
     b = { title: stripped(p.std?.headline || p.ruleName || ''), normal: '', family: 'other', orig: true };
   }
   const known = plainCause(p, lang, b.title);
-  return { title: b.title, normal: b.normal, family: b.family, orig: !!b.orig, cause: known || (b.unknownCause && !p.resolved ? tf('pp.causeUnknown', lang) : '') };
+  return { title: b.title, normal: b.normal, family: b.family, orig: !!b.orig, base: b.base, cause: known || (b.unknownCause && !p.resolved ? tf('pp.causeUnknown', lang) : '') };
 }
 
 /** SAF: inbox satırı → düz cümle girdisi. */
@@ -411,10 +413,15 @@ export function rowSince(it: InboxItem, lang: Lang, nowNs = Date.now() * 1e6): s
 
 /** SAF: Etki hücresi — ölçülmüş tek büyüklük; ölçülmemişse ''. */
 export function plainImpact(it: InboxItem, lang: Lang): string {
+  return plainImpactOf({ std: it.std, ruleId: it.problem?.ruleId, title: it.title, exception: it.exception }, lang);
+}
+
+/** SAF: aynı etki, satır türünden bağımsız (detay Problem'den kurar). */
+export function plainImpactOf(it: Pick<PlainInput, 'std' | 'ruleId' | 'exception'> & { title: string }, lang: Lang): string {
   const std = it.std, s = std?.impactSummary;
   const say = speaker(lang, false);
   const n = (v: number) => (v < 1 ? '<1' : count(Math.round(v), lang));
-  const affected = isEngineProblem(it.problem?.ruleId) ? splitEngineTitle(it.title).affected : 0;
+  const affected = isEngineProblem(it.ruleId) ? splitEngineTitle(it.title).affected : 0;
   const failed = s?.kind === 'errors' ? s.perMin : std?.impact.failedPerMin;
   if (ok(failed) && failed > 0) return say('imp.failed', { n: n(failed) });
   if (s?.kind === 'lag' && ok(s.backlog)) return say('imp.lag', { n: n(s.backlog) });
@@ -432,6 +439,6 @@ export function plainImpact(it: InboxItem, lang: Lang): string {
   const callers = std?.impact.callers?.length ?? 0;
   if (callers > 0) return say('imp.services', { n: callers });
   if (s?.kind === 'latency' && ok(s.perMin) && s.perMin > 0) return say('imp.requests', { n: n(s.perMin) });
-  if ((it.problem?.ruleId ?? '').startsWith('host-disk') || k === 'h.hostService' || k === 'h.iisPool' || k === 'h.iisPoolCrashes') return say('imp.hosts', { n: 1 });
+  if ((it.ruleId ?? '').startsWith('host-disk') || k === 'h.hostService' || k === 'h.iisPool' || k === 'h.iisPoolCrashes') return say('imp.hosts', { n: 1 });
   return '';
 }

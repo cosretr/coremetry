@@ -25,7 +25,6 @@ import { OrigLang } from './OrigLang'; // v0.10.2298 — LLM özeti EN arayüzde
 import { prioReasonView, detailPrioReasonMsg, problemTitleView } from '@/lib/problemStandardView'; // v0.10.2299 — manşet EN anahtardan; v0.10.2300 gerekçe + yerleşik kural adı
 import { IconSparkles } from '@/components/icons';
 import { TimeChart } from '@/components/charts/TimeChart';
-import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import { OTEL_YELLOW } from '@/lib/statusColor';
 import { fmtStartedTs } from './problemTime';
 import { emptySamplesNote } from './exceptionSamples';
@@ -36,17 +35,17 @@ import { occBars, occMarks, occRawStep, occSpanText, occSummary } from './occBar
 import { StackTrace } from '@/components/StackTrace'; // v0.10.735
 import { useStackFrameLinks } from '@/lib/queries'; // v0.10.735
 import { useAlertRuleSeries } from '@/lib/queries'; // v0.10.1091
-import { useProblemEvents, useProblemSourceEvent } from '@/lib/queries/problems';
+import { useProblemSourceEvent } from '@/lib/queries/problems';
 import { representativeStack, frameLinksRef } from './stackSource'; // v0.10.1048
 import { ExternalEvidencePanel } from './ExternalEvidencePanel';
 import { ProblemInsightStrip } from './ProblemInsightStrip'; // v0.10.562
 import { ProblemEventTimeline, ProblemEventEvidence } from './ProblemEventTimeline'; // v0.10.2163 — birleşen olaylar
-import { ProblemRequestsSection } from './ProblemRequestsSection'; // v0.10.2380 — başarılı / başarısız istek
+import { ProblemRequestsSection } from './ProblemRequestsSection'; // v0.10.2380 — başarılı / başarısız istek (ML kaydı, eşik gölgesiyle)
 import { breakdownCapable } from '@/lib/problemBreakdown'; // v0.10.2388 — "Hata nerede" yüklemi (bölüm tembel)
 import { ProblemGraphSection, ProblemOriginLine, ProblemFrequentChip, ProblemRepeatSection } from './ProblemGraphSection'; // v0.10.2275 — entity grafı gölge bağları; v0.10.2279 köken satırı
 import { historyChanges, splitHistory, useProblemHistory } from './problemHistory'; // 2026-12-31 — kısa geçmiş kendi okur
 import { causeTarget } from './causeTarget';
-import type { AnnotationItem, ExceptionGroup, ExceptionGroupState, Problem, ProblemStandard, RolloutEvidence } from '@/lib/types';
+import type { AnnotationItem, ExceptionGroup, ExceptionGroupState, Problem, RolloutEvidence } from '@/lib/types';
 import { Button } from '@/components/ui/Button';
 import { LinkButton } from '@/components/ui'; // v0.10.2529 — "tümü ▸" (ExceptionPodsPanel deseni)
 import { DataTableState, type DataTableStateStaticProps } from '@/components/ui/DataTable'; // v0.10.977 (T12, P-2)
@@ -61,7 +60,7 @@ import { hostServiceProblem } from './hostServiceProblem';
 import { problemDescription } from '@/lib/metricRuleProblem';
 import { lagProblemLinks } from './lagLinks'; // v0.10.2475 — consumer lag "Ne yapılabilir"
 import { logsHref } from '@/lib/logsUrl';
-import { tracesPivotHref } from '@/lib/pivotHref';
+import { allEnvsHref, tracesPivotHref } from '@/lib/pivotHref';
 import { latencyThresholdMs, slowTracesHref } from '@/features/anomalies/slowTracesHref';
 import { problemWindowNs, topOffenders } from '@/features/anomalies/problemOffenders';
 import { ProblemLogEvidence } from '@/features/anomalies/ProblemLogEvidence'; // v0.10.452 (C1)
@@ -69,16 +68,18 @@ import { operationTracesHref } from '@/lib/pivotHref';
 import { ExceptionSampleRow } from './ExceptionSampleRow'; // v0.10.1104
 import { openableFirst } from './sampleTrace';
 import { PROMOTED_ANOMALY_RULE_PREFIX, subjectKind, derivedTeamTitle, isAnomalyProblem, isAnomalyDetectorRule, isEngineProblem } from '../../lib/problemSubject';
-import { Sect, SignalLink, DeployBox, DetailTitle, DetailMeta, type DetailMetaItem } from './detailSections'; // v0.10.1032; başlık/üst veri v0.10.2126
+import { Sect, SectLook, SignalLink, DeployBox, DetailMeta, type DetailMetaItem } from './detailSections'; // v0.10.1032; üst veri v0.10.2126
 import { exceptionOpenForLine, problemWhenLine } from './detailSummary';
-import { problemDetailTitle } from './problemTitle'; // v0.10.2487 — liste + detay tek çift; v0.10.2510 detay kırpılmaz
-import { ProblemTitleText } from './ProblemTitleText';
 import { ProblemMeasureSection } from './ProblemMeasureSection'; // v0.10.2510
+import { ProblemMainMeasure } from './ProblemMainMeasure';
+import { withDeploy, type ChartFacts, type MainChartPlan } from './mainChartPlan';
+import { problemPlainInput, topCause, topEffect, topTodo, topWhen } from './problemTopText';
+import { plainProblem } from '@/lib/problemPlain';
+import { CardLink, FactList, ProblemFolds, ProblemTopCard, ReadFailed } from '@/components/coremetry/problems/ProblemTopCard';
 import { problemRedScope } from './problemRedScope'; // v0.10.2512
 import { problemTraces, problemTracesScope, problemTracesWindow } from './problemTraces';
-import { requestsCapable } from '@/components/coremetry/anomalies/mlRequests';
 import { panelWindow } from '@/components/coremetry/anomalies/mlSourcePanel';
-import { alertWhoText, alertCause, isMLAnomalyProblem, alertPlainWhat, plainWhen, alertDetailLines, alertWhatPlainText, alertWhoPlainText } from './alertDetailBoxes'; // v0.10.2127 (S7) // v0.10.1032; problemWhenLine v0.10.1054
+import { alertWhoText, isMLAnomalyProblem, alertPlainWhat, plainWhen, alertDetailLines, alertWhoPlainText } from './alertDetailBoxes'; // v0.10.2127 (S7) // v0.10.1032; problemWhenLine v0.10.1054
 import { ProblemCpuThrottleSection } from './ProblemCpuThrottleSection'; // CPU throttle dilim 3
 import { AlertMetricChartSection } from './AlertMetricChartSection'; // v0.10.1064
 import { PromotedLogPatternCount, PromotedPatternLogsLink } from './PromotedPatternSection'; // v0.10.1106
@@ -192,11 +193,7 @@ function ProblemOffenders({ problem }: { problem: Problem }) {
       {opsQ.isPending && <Spinner />}
       {/* Hata dalı AYRI: boşa ezmek "bu pencerede operasyon yok" diye
           okunur ve operatör yanlış yerde arar (K6 sınıfı). */}
-      {opsQ.isError && (
-        <div style={{ fontSize: 12, color: 'var(--err)' }}>
-          {tl('probD.off.err', lang)}
-        </div>
-      )}
+      {opsQ.isError && <ReadFailed text={tl('probD.off.err', lang)} onRetry={() => { void opsQ.refetch(); }} />}
       {opsQ.data && rows.length === 0 && (
         <Empty compact icon="◯" title={tl('probD.off.empty', lang)} />
       )}
@@ -972,6 +969,7 @@ function ProblemTriage({ problem, isAdmin, onBack, onChanged }: {
         </Button>
       )}
       {claimed && <span className="pd-triage__k">{tl('pd.triage.mine', lang)}</span>}
+      {assignee && !claimed && <span className="pd-triage__k">{tl('pd.meta.assignee', lang)}: {assignee}</span>}
       {isAdmin && (
         <Button variant="secondary" size="sm" loading={busy === 'assign'} disabled={busy !== null}
           onClick={onAssign}>
@@ -979,7 +977,6 @@ function ProblemTriage({ problem, isAdmin, onBack, onChanged }: {
         </Button>
       )}
       {err && <span role="alert" className="field-error">{tf('pd.triage.err', lang, { err })}</span>}
-      <span className="pd-triage__sep" aria-hidden="true">·</span>
       <ProblemVerdictActions subject={problemVerdictSubject(problem)} compact
         onDone={next => { if (next === 'noise') onBack(); }} />
     </div>
@@ -1087,97 +1084,12 @@ function ProblemRecentHistory({ problem, kind }: { problem: Problem; kind?: stri
   );
 }
 
-// AlertDetailBoxes — v0.10.2127 (Problems sadeleştirme S7). Dört kısa kutu;
-// metinler ./alertDetailBoxes (SAF, deterministik, tablo testli). "Olası
-// neden" hipotez yoksa / güven %50 altındaysa HİÇ çizilmez; "Kimi etkiliyor"
-// öznesiz problemde çizilmez. "CoSRE'ye sor" mevcut AIExplainButton yolu
-// (s.copilotExplain; model kapalıyken düğme kendini gizler) — yeni AI yüzeyi
-// yok. Bağlantılar bugünkü "Correlated signals" üreticilerinin aynısı.
-function AlertDetailBoxes({ problem, std, window: win, dbHealthLinks, svcSlowLinks }: {
-  problem: Problem;
-  std?: ProblemStandard | null;
-  window: { fromNs: number; toNs: number };
-  dbHealthLinks: ReturnType<typeof dbHealthPivots>;
-  svcSlowLinks: ReturnType<typeof svcSlowdownPivots>;
-}) {
-  const tr = useT();
-  const lang = useLang(); // v0.10.2284 — kutu metinleri lib/i18n pd.box.* / pd.text.* (TR aynı)
-  // v0.10.2510 — "Ne oluyor" tek düz cümle + başlangıç / süre; dedektör sözlüğü
-  // (ML kural adı, ham metrik, değer / eşik, kanıt, öncelik gerekçesi) altındaki
-  // KAPALI "Ayrıntılar"da. ML Problem'inde "Kimi etkiliyor" sayı tekrarlamaz.
-  const hs = hostServiceProblem(problem, lang);
-  const plain = alertPlainWhat(problem, std, lang);
-  const nameV = problemTitleView(problem, std?.kind, lang).text;
-  const details = hs ? [] : alertDetailLines(problem, std, nameV, plain, lang);
-  const who = hs ? hs.who : plain ? alertWhoPlainText(problem, std, lang) : alertWhoText(problem, std, lang);
-  const cause = alertCause(problem, lang);
-  // Şüphelinin kendi sayfası (problem penceresiyle); öznesi sunucu olan Problem'in kendisi servis sayfası taşımaz.
-  const self = cause?.suspect === problem.service;
-  const suspect = cause && !(hs && self) ? causeTarget(cause.suspect, win) : null;
-  const kind = subjectKind(problem.service, problem.kind);
-  const thr = latencyThresholdMs(problem);
-  const lag = std?.lag && problem.service ? lagProblemLinks(problem.service, std.lag, win) : null;
-  return (
-    <>
-      <Sect title={tl('pd.box.what', lang)}>
-        <p className="pd-box-text" data-testid="box-what">{hs ? `${hs.what} ${plainWhen(problem, std, lang)}`.trim() : alertWhatPlainText(problem, std, plain, lang, Date.now(), nameV)}</p>
-        {details.length > 0 && (
-          <details data-testid="box-what-details" className="pd-pivot-note">
-            <summary>{tl('pd.plain.details', lang)}</summary>
-            {details.map((d, i) => <div key={i}>{d}</div>)}
-          </details>
-        )}
-        {/* v0.10.2163 (Davis tarzı tek Problem D4) — bu Problem'e birleşen
-            olayların kısa çizelgesi (≤5 satır); üyesi yoksa hiçbir şey çizmez. */}
-        <ProblemEventTimeline problemId={problem.id} />
-      </Sect>
-      {who && (
-        <Sect title={tl('pd.box.who', lang)}>
-          <p className="pd-box-text" data-testid="box-who">{who}</p>
-        </Sect>
-      )}
-      {cause && (
-        <Sect title={tl('pd.box.cause', lang)} sub={cause.confidence}>
-          <p className="pd-box-text" data-testid="box-cause">
-            {cause.before}{suspect && <EntityLink to={suspect.to}>{cause.label}</EntityLink>}{!suspect && cause.label}{cause.after}
-          </p>
-        </Sect>
-      )}
-      <Sect title={tl('pd.box.do', lang)}>
-        {cause && suspect && !self && (
-          <SignalLink to={suspect.href} label={tf('pd.box.suspectPage', lang, { s: cause.label })} sub={tl('pd.box.svcPage.sub', lang)} />
-        )}
-        {hs ? (
-          <SignalLink to={hs.href} label={tl(hs.host ? 'pd.box.hostPage' : 'pd.box.hostList', lang)} sub={tl(hs.host ? 'pd.box.hostPage.sub' : 'pd.box.hostList.sub', lang)} />
-        ) /* i18n-exempt: ternary chain, not text */ : dbHealthLinks ? (<>
-          <SignalLink to={dbHealthLinks.databaseHref} label={tl('pd.box.dbPage', lang)} sub={tl('pd.box.window', lang)} />
-          <SignalLink to={dbHealthLinks.errorTracesHref} label={tl('pd.box.dbErrTraces', lang)} sub={tl('pd.box.dbErrTraces.sub', lang)} />
-        </>) /* i18n-exempt: ternary chain, not text */ : lag ? (<>
-          <SignalLink to={lag.messagingHref} label={tl('pd.box.messaging', lang)}
-            sub={std?.lag?.topic ? tf('pd.box.messaging.sub', lang, { t: std.lag.topic }) : tl('pd.box.window', lang)} />
-          {lag.chartHref && <SignalLink to={lag.chartHref} label={tl('pd.box.lagChart', lang)} sub={tl('pd.box.lagChart.sub', lang)} />}
-          <SignalLink to={serviceHref(problem.service, { range: win })} label={tl('pd.box.svcPage', lang)} sub={tl('pd.box.svcPage.sub', lang)} />
-        </>) /* i18n-exempt: ternary chain, not text */ : kind === 'service' ? (<>
-          {svcSlowLinks
-            ? <SignalLink to={svcSlowLinks.slowTracesHref} label={tl('pd.box.slow', lang)} sub={tf('pd.box.slow.sub', lang, { ms: Math.round(svcSlowLinks.slowMinMs) })} />
-            : thr !== null
-              ? <SignalLink to={slowTracesHref(problem.service, thr, win)} label={tl('pd.box.slow', lang)} sub={tf('pd.box.slowThr.sub', lang, { ms: Math.round(thr) })} />
-              : <SignalLink to={tracesPivotHref({ window: win, service: problem.service, hasError: true, rootOnly: false })}
-                  label={tl('pd.box.errTraces', lang)} sub={tl('pd.box.svcWindow', lang)} />}
-          <SignalLink to={logsHref({ window: win, service: problem.service, severity: 17 })}
-            label={tl('pd.box.logsErr', lang)} sub={tl('pd.box.svcWindow', lang)} />
-          <SignalLink to={serviceHref(problem.service, { range: win })} label={tl('pd.box.svcPage', lang)} sub={tl('pd.box.svcPage.sub', lang)} />
-        </>) : (
-          <div className="pd-pivot-note">
-            {tl(kind === 'external' ? 'pd.box.extNote' : 'pd.box.dbNote', lang)}
-          </div>
-        )}
-        {problem.runbookUrl && (
-          <SafeHref href={problem.runbookUrl} className="pd-act-link">{tl('probD.runbookLink', lang)}</SafeHref>
-        )}
-      </Sect>
-    </>
-  );
+/** Sunucu diski Problem'inin sunucusu (`host-disk:<sunucu>:<sürücü>`); değilse ''. */
+const diskHost = (p: Problem) => (p.ruleId === 'host-disk' ? /^host-disk:([^:]+):/.exec(p.id)?.[1] ?? '' : '');
+
+/** Görüntü kimliği (P-xxxxx): tıkla, kopyala. */
+function CopyId({ id, title }: { id: string; title: string }) {
+  return <LinkButton className="mono" title={title} onClick={() => { void copyToClipboard(id); }}>{id}</LinkButton>;
 }
 
 // ── Firing alert-problem detail (ex-TriageDrawer, now full page) ────────────
@@ -1196,7 +1108,8 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
   const mlGroupHref = mlGroupProblemHref(problem.ruleId); // v0.10.2053 (D4)
   const endNs = problem.resolvedAt || Date.now() * 1e6;
   // v0.10.2126 (S6) — başlık cümlesi; ProblemStandardHeader ile AYNI anahtar.
-  const std = useProblemStandard(`problem:${problem.id}`).data;
+  const stdQ = useProblemStandard(`problem:${problem.id}`);
+  const std = stdQ.data;
   // v0.10.2300 (S3) — öncelik gerekçesi ve yerleşik kural adı EN'de anahtardan / std.kind'dan (TR aynen).
   const prV = prioReasonView(problem.priorityReason, detailPrioReasonMsg(problem.priorityReason, std), lang);
   const titleV = problemTitleView(problem, std?.kind, lang);
@@ -1219,27 +1132,28 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
   const chartWindow = useMemo(() => ({ fromNs: problem.startedAt, toNs: problem.resolvedAt || Date.now() * 1e6 }),
     [problem.startedAt, problem.resolvedAt]);
   // v0.10.2512 — düz cümle (istatistik + saklı normal) ve yan satırın kapsamı / penceresi (canlı panelle aynı kural).
-  const plainTop = alertPlainWhat(problem, std, lang);
-  const hs = hostServiceProblem(problem, lang); // öznesi sunucu: istek grafiği, log ve trace bağlantısı çizilmez
-  const redBase = hs ? null : problemRedScope(problem, std, plainTop);
-  // ML Problem'inde ana grafik aralığını bildirene dek (ya da grafik yok diyene dek) satır beklenir: tek istek.
-  // Aralık Problem kimliğine bağlı tutulur (başka Problem'e geçişte eski aralık kullanılmaz;
-  // sıfırlama effect'i çocuğun bildiriminden SONRA koşup onu silerdi).
-  const [mainRangeOf, setMainRangeOf] = useState<{ id: string; r: { fromNs: number; toNs: number } | null } | null>(null);
-  const setMainRange = useCallback((r: { fromNs: number; toNs: number } | null) => setMainRangeOf({ id: problem.id, r }), [problem.id]);
-  const mainRange = mainRangeOf && mainRangeOf.id === problem.id ? mainRangeOf.r : undefined;
-  // v0.10.2515 — alarm kuralı grafiği de kendi aralığını bildirir (yan satır aynı aralığı çizer).
-  const waitMain = (isMLAnomalyProblem(problem.ruleId) || hasAlertMetricChart(problem)) && mainRange === undefined;
-  // Yan satır yalnız ana grafik GERÇEKTEN çizildiyse o sinyali atlar: ana grafiği
-  // olmayan türde (eski dedektör, yeni motor, uç nokta kuralı, silinmiş kural)
-  // Problem'in kendi sinyali hiçbir yerde görünmüyordu.
-  const eventsQ = useProblemEvents(problem.id); // istek grafiğiyle aynı anahtar, ek istek yok
-  const requestsDrawn = eventsQ.data?.items?.some(it => requestsCapable(it.record)) ?? false;
-  const redScope = redBase && { ...redBase, main: mainRange ? redBase.main : requestsDrawn ? 'errors' as const : null };
-  const waitRow = waitMain || (!!redBase?.main && eventsQ.isPending);
+  const plainTop = useMemo(() => alertPlainWhat(problem, std, lang), [problem, std, lang]);
+  const hs = useMemo(() => hostServiceProblem(problem, lang), [problem, lang]); // öznesi sunucu: istek grafiği, log ve trace bağlantısı çizilmez
+  const redBase = useMemo(() => (hs ? null : problemRedScope(problem, std, plainTop)), [hs, problem, std, plainTop]);
+  // Ana grafik: aralığı, çizdiği ölçü ve ölçtüğü gerçekler Problem kimliğine bağlı tutulur
+  // (başka Problem'e geçişte eskisi kullanılmaz).
+  const [main, setMain] = useState<{ id: string; range?: { fromNs: number; toNs: number } | null; plan?: MainChartPlan | null; facts?: ChartFacts | null }>({ id: problem.id });
+  // Aynı değer yeniden bildirilirse durum değişmez: bildiren etki ile çizim birbirini tetiklemez.
+  const patchMain = useCallback((v: Omit<typeof main, 'id'>) => setMain(m => {
+    const next = { ...(m.id === problem.id ? m : {}), ...v, id: problem.id };
+    return JSON.stringify(next) === JSON.stringify(m) ? m : next;
+  }), [problem.id]);
+  const onRange = useCallback((range: { fromNs: number; toNs: number } | null) => patchMain({ range }), [patchMain]);
+  const onPlan = useCallback((plan: MainChartPlan | null) => patchMain({ plan }), [patchMain]);
+  const onFacts = useCallback((facts: ChartFacts | null) => patchMain({ facts }), [patchMain]);
+  const drawn = main.id === problem.id ? main : { id: problem.id };
   const liveNow = isProblemLive(problem);
-  const redWindow = useMemo(() => mainRange ?? panelWindow(chartWindow.fromNs, chartWindow.toNs, liveNow, Date.now() * 1e6),
-    [mainRange, chartWindow.fromNs, chartWindow.toNs, liveNow]);
+  const deployNs = problem.recentDeploy?.timeUnixNs;
+  const mainWindow = useMemo(() => withDeploy(panelWindow(chartWindow.fromNs, chartWindow.toNs, liveNow, Date.now() * 1e6), deployNs, chartWindow.fromNs),
+    [chartWindow.fromNs, chartWindow.toNs, liveNow, deployNs]);
+  // Kapalı bölümdeki istek satırı ana grafiğin çizdiği sinyali tekrar çizmez.
+  const drawnSignal = drawn.plan?.kind === 'red' ? drawn.plan.signal : drawn.plan?.kind === 'rule' || drawn.plan?.kind === 'ml' ? redBase?.main ?? null : null;
+  const redScope = redBase && { ...redBase, main: drawnSignal };
   const probWindow = eventLifespanWindow(problem)
     ?? { fromNs: endNs - 60 * 60 * 1e9, toNs: endNs + 10 * 60 * 1e9 };
   // v0.9.1348 — el-yapımı log linki logsHref üreticisine indi; v0.9.1356 —
@@ -1287,6 +1201,24 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
   const sourceEvent = useProblemSourceEvent(problem.id, (problem.ruleId ?? '').startsWith(PROMOTED_ANOMALY_RULE_PREFIX)).data?.sourceEvent;
   const traces = problemTraces(problem, problemTracesWindow(problem, probWindow),
     { std, plain: plainTop, source: sourceEvent, slowMinMs: svcSlowLinks?.slowMinMs });
+  // Listenin cümlesiyle aynı; üst kartın satırları ./problemTopText.
+  const stdGap = stdQ.isError && !std;
+  const plain = useMemo(() => plainProblem(problemPlainInput(problem, std), lang), [problem, std, lang]);
+  const facts = drawn.facts ?? null;
+  const cause = topCause(problem, plain, lang);
+  const causeTo = cause.suspect && !(hs && cause.suspect === problem.service) ? causeTarget(cause.suspect, probWindow) : null;
+  const userRule = std?.kind === 'rule.user';
+  const normal = plain.family === 'errors' && facts?.peakPct !== undefined && !userRule ? '' : plain.normal;
+  const subject = subjectKind(problem.service, problem.kind);
+  const lag = std?.lag && problem.service ? lagProblemLinks(problem.service, std.lag, probWindow) : null;
+  const extPage = isExternal ? causeTarget(problem.service, probWindow)?.href : undefined;
+  const pages: { to: string; label: string }[] = hs ? [{ to: hs.href, label: hs.host ? 'pp.d.page.host' : 'pp.d.page.hosts' }]
+    : dbHealthLinks ? [{ to: dbHealthLinks.databaseHref, label: 'pp.d.page.db' }]
+      : diskHost(problem) ? [{ to: `/entity?id=${encodeURIComponent(`host:${diskHost(problem)}`)}`, label: 'pp.d.page.host' }]
+        : lag ? [{ to: lag.messagingHref, label: 'pp.d.page.queue' }, { to: serviceHref(problem.service, { range: probWindow }), label: 'pp.d.page.service' }]
+          : subject === 'service' && problem.service && !(problem.ruleId ?? '').startsWith('monitor:') ? [{ to: serviceHref(problem.service, { range: probWindow }), label: 'pp.d.page.service' }]
+            : isExternal && extPage ? [{ to: extPage, label: 'pp.d.page.ext' }] : [];
+  const serviceLogs = !hs && !dbHealthLinks && !lag && traces && subject === 'service' && problem.service ? logsHref({ window: probWindow, service: problem.service, severity: 17 }) : '';
   // v0.10.898 — dış SERİ Problem'i özne melezken (kind=service, gerçek servis) de
   // dış kanıt panelini alır (ruleID öneki tip sistemi; sentezleyici bu anchor'ı atlar).
   const isExtSeries = isExternal || (problem.ruleId ?? '').startsWith('anomaly:ext:');
@@ -1297,121 +1229,82 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
         <Button variant="secondary" onClick={onBack} leftIcon={<ArrowLeft size={14} strokeWidth={1.75} />}>
           {tl('nav.inbox', lang)}
         </Button>
-        {/* v0.10.922 (sade palet adım 1) — şiddet nötr kelime, durum tek ton
-            sözlüğünden (TriageStatusBadge). v0.10.2126 (S6) — öncelik
-            şeritten BAŞLIĞA taşındı ("P1 · düz cümle"); iki kez basılmaz. */}
-        <span className="badge b-gray">{stateText(problem.severity, true)}</span>
-        <ProblemStatusBadge status={problem.status} />
-        {/* v0.10.1032 (inceleme) — görüntü kimliği (P-xxxxx) çekmecede vardı;
-            satır tıkı çekmeceyi atlayınca kayboluyordu. Tıkla-kopyala, palete
-            yazınca bu problem açılır. */}
-        {problem.displayId && (
-          <span className="badge b-gray mono" style={{ cursor: 'copy' }}
-            title={tl('pd.displayId.title', lang)}
-            onClick={() => { void copyToClipboard(problem.displayId!); }}>
-            {problem.displayId}
-          </span>
-        )}
-        <span className="badge b-gray mono">{problem.id.slice(0, 12)}</span>
         <span className="spacer" />
         <ShareButton copiedLabel={tl('exc.trace.copied', lang)} />
       </div>
 
-      {/* v0.10.2126 (Problems sadeleştirme S6; mockup onayı 2026-11-13) —
-          şeridin altındaki İLK şey "P1 · düz cümle" başlığı, altında tek satır
-          üst veri (Servis · Ekip · Tür · Ne zamandır · İlgilenen), sonra iki
-          eylem. Cümle Problems listesinin "Ne bozuk" hücresiyle AYNI sunucu
-          standardından (GET /api/problem-standard, aynı sorgu anahtarı — ek
-          istek yok); yüklenene ya da bulunamayana dek deterministik
-          alertProblemSummary. LLM yok. Eski "ne zaman" satırı (v0.10.1054
-          yineleme eki dahil) bayt bayt "Ne zamandır" öğesinde. */}
-      <DetailTitle prefix={problem.priority
-        ? <PriorityBadge p={problem.priority} reason={prV.text} />
-        : undefined}>
-        {/* v0.10.2487 (dilim 3) — liste satırıyla AYNI saf çift (problemTitle);
-            EN'de manşet anahtardan, serbest metin özgün dil işaretiyle. */}
-        {/* v0.10.2510 — detay başlığı kırpılmaz (iki satıra sarar); liste satırı problemTitle + tek satır ellipsis. */}
-        <ProblemTitleText title={problemDetailTitle({ ...problem, std }, lang, plainTop?.sentence)} />
-        {/* v0.10.2281 (S3) — nötr "sık tekrar eden" gölge çipi; sık değilse yok. */}
+      {/* Operatör 2027-01-01 (docs/frontend/mockups/problemler-sade.html): üst kart düz
+          cümle, altında Problem'in kendi ölçüsünün TEK grafiği, kalan her şey kapalı
+          başlıklarda; kapalı başlığın okumaları açılınca başlar. */}
+      <ProblemTopCard priority={problem.priority ? <PriorityBadge p={problem.priority} reason={prV.text} /> : undefined}
+        title={plain.title} orig={plain.orig} solved={!liveNow} when={topWhen(problem, std, lang)}
+        normal={[normal, problem.status === 'acknowledged' && !problem.assignee ? tl('pp.note.ack', lang) : ''].filter(Boolean).join(' ')}
+        rows={[
+          { key: 'effect', label: tl('pp.d.effect', lang), value: stdGap
+            ? <ReadFailed text={tl(plain.base === undefined ? 'pp.d.effectGap' : 'pp.d.effectGap1', lang)} onRetry={() => { void stdQ.refetch(); }} />
+            : topEffect(problem, std, facts, hs, lang) },
+          { key: 'cause', label: tl('pp.d.cause', lang), value: (
+            <span data-testid="pd-cause">{cause.before}
+              {cause.rollout && <Link to={cause.rollout.href} title={cause.rollout.id}>{cause.label}</Link>}
+              {!cause.rollout && (causeTo ? <EntityLink to={causeTo.to}>{cause.label}</EntityLink> : cause.label)}{cause.after}</span>
+          ) },
+          { key: 'todo', label: tl('pp.d.todo', lang), value: topTodo(problem, lang) },
+        ]}
+        actions={<ProblemTriage problem={problem} isAdmin={isAdmin} onBack={onBack} onChanged={onChanged} />} />
+
+      <ProblemMainMeasure key={problem.id} problem={problem} std={std} plain={plain} plainTop={plainTop} red={redBase}
+        window={mainWindow} problemWin={chartWindow} live={liveNow} onFacts={onFacts} onRange={onRange} onPlan={onPlan}>
+        {(traces || serviceLogs || pages.length > 0 || problem.runbookUrl) ? <>
+          {traces && <span data-testid="pd-traces"><CardLink to={traces.href} title={problemTracesScope(traces, lang) || undefined}>{tl(`pd.traces.${traces.kind}`, lang)}</CardLink></span>}
+          {serviceLogs && <CardLink to={serviceLogs}>{tl('pp.d.logsErr', lang)}</CardLink>}
+          {pages.map(x => <CardLink key={x.to} to={x.to}>{tl(x.label, lang)}</CardLink>)}
+          {problem.runbookUrl && <SafeHref href={problem.runbookUrl} className="pd-act-link">{tl('pp.d.runbook', lang)}</SafeHref>}
+        </> : undefined}
+      </ProblemMainMeasure>
+
+      <ProblemFolds key={`f:${problem.id}`} items={[
+        // Yalnız servis özneli hata oranı Problem'inde; başka türde ne paket ne istek.
+        ...(breakdownCapable(problem, Date.now()) ? [{ key: 'where', title: tl('pp.d.sec.where', lang), render: () => (
+          <SectLook value="bare"><Suspense fallback={<Spinner />}><ProblemBreakdownSection problem={problem} /></Suspense></SectLook>
+        ) }] : []),
+        { key: 'what', title: tl('pp.d.sec.what', lang), render: () => <>
+          <ProblemRecentHistory problem={problem} kind={std?.kind} />
+          <ProblemEventTimeline problemId={problem.id} />
+        </> },
+        { key: 'root', title: tl('pp.d.sec.root', lang), render: () => <SectLook value="bare"><RootCauseLabelCard problemId={problem.id} /></SectLook> },
+        { key: 'tech', title: tl('pp.d.sec.tech', lang), render: () => <>
+        <FactList rows={[
+          { k: tl('pp.d.prio', lang), v: problem.priority },
+          { k: tl('pd.rule.severity', lang), v: <><span className="badge b-gray">{stateText(problem.severity, true)}</span> <ProblemStatusBadge status={problem.status} /></> },
+          { k: tl('pp.d.conf', lang), v: cause.confidence },
+          { k: tl('pp.d.id', lang), v: <>
+            {problem.displayId && <><CopyId id={problem.displayId} title={tl('pd.displayId.title', lang)} />{' '}</>}
+            <span className="badge b-gray mono">{problem.id.slice(0, 12)}</span>
+          </> },
+        ]} />
+        <AlertProblemMeta problem={problem} window={probWindow} endNs={endNs} />
         <ProblemFrequentChip problemId={problem.id} />
-      </DetailTitle>
-      {/* v0.10.2279 (entity grafı S2) — olası köken satırı (gölge önizleme);
-          bağlı küme yoksa hiçbir şey çizmez. "Olası neden" kutusu ayrı kalır. */}
-      <ProblemOriginLine problemId={problem.id} />
-      <AlertProblemMeta problem={problem} window={probWindow} endNs={endNs} />
-      <ProblemTriage problem={problem} isAdmin={isAdmin} onBack={onBack} onChanged={onChanged} />
-
-      {/* v0.10.2127 (Problems sadeleştirme S7; operatör kararı 2026-11-13) —
-          sade detay: solda dört kısa kutu (Ne oluyor · Kimi etkiliyor · Olası
-          neden · Ne yapılabilir; metin ./alertDetailBoxes, deterministik, alan
-          yoksa kutu yok), sağda sıklık çizgisi + kısa geçmiş. Geri kalan HER
-          bölüm (kural tanımı, eşik/ölçüm, kök neden paneli, ROOT CAUSE / insight
-          şeridi, araştırma, blast radius, ilişkili sinyaller, log kanıtı,
-          bildirim, runbook, açıklama, AI özeti) aşağıdaki KAPALI "Teknik
-          kanıt"ta; kapalıyken mount edilmez — sayfa açılışı kök neden
-          demetini (/rootcause/core + bubbleup) artık çekmez. Hiçbir bölüm
-          silinmedi. */}
-      {/* v0.10.2510 (operatör: "grafiksiz ve çok karışık") — ölçüm grafiği
-          sayfa gövdesinin İLK bloğu, "Ne oluyor"un üstünde; grafiği olan her
-          Problem türü aynı yerde okur: alarm kuralının serisi (v0.10.1064),
-          başarılı / başarısız istek (v0.10.2380), terfi Problem'inin log deseni
-          sayısı (v0.10.1106) ve ML Problem'inin öncü olay grafiği (yeni). Türe
-          uymayan bölüm hiçbir şey çizmez. */}
-      {hasAlertMetricChart(problem) && <AlertMetricChartSection problem={problem} onRange={setMainRange} />}
-      <ProblemRequestsSection problemId={problem.id} problem={problem} />
-      <PromotedLogPatternCount problem={problem} />
-      <ProblemMeasureSection problem={problem} window={chartWindow} live={isProblemLive(problem)} stat={plainTop?.stat} normalMs={plainTop?.normalMs} onRange={setMainRange} />
-      <ProblemCpuThrottleSection problem={problem} />
-      {traces && (
-        <div data-testid="pd-traces">
-          <Link to={traces.href} className="pd-act-link">{tl(`pd.traces.${traces.kind}`, lang)} →</Link>{' '}
-          <span className="pd-pivot-note">{problemTracesScope(traces, lang)}</span>
-        </div>
-      )}
-      {/* v0.10.2512 — yan satır: servisin (ya da uç noktanın) yanıt süresi · hata oranı ·
-          istek hızı; ana grafiğin sinyali tekrar çizilmez. Öznesi servis olmayan
-          Problem'de mount edilmez (istek yok). */}
-      {redScope && !waitRow && (
-        <Suspense fallback={null}>
-          <ProblemRedRow scope={redScope} window={redWindow} problemFromNs={chartWindow.fromNs} problemToNs={chartWindow.toNs} std={std} />
-        </Suspense>
-      )}
-
-      <div className="pd-cols pd-cols-15">
-        <div className="pd-col">
-          <AlertDetailBoxes problem={problem} std={std} window={probWindow}
-            dbHealthLinks={dbHealthLinks} svcSlowLinks={svcSlowLinks} />
-          {/* v0.10.2388 — "Hata nerede": hata oranı Problem'inin deterministik
-              kırılımları (endpoint · sürüm · exception · bağımlılık). Yalnız
-              servis özneli hata oranı Problem'inde mount edilir; başka türde
-              ne paket ne istek. Blok yoksa bölüm çizilmez. */}
-          {breakdownCapable(problem, Date.now()) && (
-            <Suspense fallback={null}>
-              <ProblemBreakdownSection problem={problem} />
-            </Suspense>
-          )}
-        </div>
-        <div className="pd-col">
-          <Sect title={tl('pd.recent', lang)}>
-            <ProblemRecentHistory problem={problem} kind={std?.kind} />
-          </Sect>
-        </div>
-      </div>
-
-      {/* v0.10.2275 (entity grafı S1) — "Neden tek Problem" (gölge önizleme):
-          bağ ya da bağlanmayan yoksa hiçbir şey çizmez. */}
-      <ProblemGraphSection problemId={problem.id} />
-      {/* v0.10.2281 (S3) — "Tekrar" (gölge; bildirim değişmedi). */}
-      <ProblemRepeatSection problemId={problem.id} startedAt={problem.startedAt}
-        pattern={std?.lag?.pattern && std.lag.patternDays ? { days: std.lag.patternDays, text: std.lag.pattern } : undefined} />
-      {/* "Kök neden" etiketi (CoSRE doğruluk ölçümünün doğruluk
-          kaynağı). Problem'in "Vaka kaydı" kartının yerini alır (aynı onaylı
-          incident_cases vakası); dört kutunun (S7) altında, Teknik kanıttaki
-          araştırmanın üstünde görünür kalır — boşken ekibi çözümden sonra
-          doldurmaya çağırır. */}
-      <RootCauseLabelCard problemId={problem.id} />
-
-      <Sect title={tl('pd.tech', lang)} collapsible>
+        <ProblemOriginLine problemId={problem.id} />
+        {[...(hs ? [`${hs.what} ${plainWhen(problem, std, lang)}`.trim()] : alertDetailLines(problem, std, titleV.text, plainTop, lang)),
+          ...(hs ? [] : [plainTop ? alertWhoPlainText(problem, std, lang) : alertWhoText(problem, std, lang)])].filter(Boolean)
+          .map((d, n) => <div key={n} className="pd-pivot-note">{d}</div>)}
+        {/* Ana grafiğin çizmediği ölçüler: kuralın eşikli serisi, ML kaydı, istek üçlüsü. */}
+        {hasAlertMetricChart(problem) && drawn.plan?.kind !== 'rule' && <AlertMetricChartSection problem={problem} />}
+        {isMLAnomalyProblem(problem.ruleId) && drawn.plan?.kind !== 'ml' && <>
+          <ProblemRequestsSection problemId={problem.id} problem={problem} />
+          <ProblemMeasureSection problem={problem} window={chartWindow} live={liveNow} stat={plainTop?.stat} normalMs={plainTop?.normalMs} />
+          <ProblemCpuThrottleSection problem={problem} />
+        </>}
+        {drawn.plan?.kind !== 'pattern' && <PromotedLogPatternCount problem={problem} />}
+        {redScope && (
+          <Suspense fallback={<Spinner />}>
+            <ProblemRedRow scope={redScope} window={drawn.range ?? mainWindow} problemFromNs={chartWindow.fromNs} problemToNs={chartWindow.toNs} std={std} />
+          </Suspense>
+        )}
+        {/* v0.10.2275 — "Neden tek Problem"; v0.10.2281 — "Tekrar" (ikisi de veri yoksa çizilmez). */}
+        <ProblemGraphSection problemId={problem.id} />
+        <ProblemRepeatSection problemId={problem.id} startedAt={problem.startedAt}
+          pattern={std?.lag?.pattern && std.lag.patternDays ? { days: std.lag.patternDays, text: std.lag.pattern } : undefined} />
         {/* v0.10.1529 — standart kartlar (Etki · Ne zamandan beri · Güven ·
             Kaynak + neden/bağlam/sonraki adım); başlık yukarıda. */}
         <ProblemStandardHeader stdRef={`problem:${problem.id}`} showTitle={false} />
@@ -1582,6 +1475,7 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
                     satırlarla /logs (olay detayının "Logları aç"ı; özne dalından
                     bağımsız — servissiz desen olayında da). Diğerlerinde null. */}
                 <PromotedPatternLogsLink problem={problem} />
+                {lag?.chartHref && <SignalLink to={lag.chartHref} label={tl('pd.box.lagChart', lang)} sub={tl('pd.box.lagChart.sub', lang)} />}
                 {/* v0.9.1339 (entity-model Faz 4b) — bu bölümün TAMAMI bir
                     SERVİS ADI varsayıyor: /logs `service.name:"…"`, /traces
                     `?service=`, /service-map `?focus=`. Özne bir veritabanı
@@ -1599,8 +1493,8 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
                   <SignalLink to={hs.href} label={tl(hs.host ? 'pd.box.hostPage' : 'pd.box.hostList', lang)} sub={tl(hs.host ? 'pd.box.hostPage.sub' : 'pd.box.hostList.sub', lang)} />
                 ) /* i18n-exempt: ternary chain, not text */ : dbHealthLinks ? (<>
                   <SignalLink to={dbHealthLinks.databaseHref} label={tl('pd.sig.dbPage', lang)} sub={tl('pd.sig.dbPage.sub', lang)} />
-                  <SignalLink to={dbHealthLinks.tracesHref} label={tl('pd.sig.dbTraces', lang)} sub={tl('pd.sig.dbTraces.sub', lang)} />
-                  <SignalLink to={dbHealthLinks.errorTracesHref} label={tl('pd.sig.dbErrTraces', lang)} sub={tl('pd.sig.dbErrTraces.sub', lang)} />
+                  <SignalLink to={allEnvsHref(dbHealthLinks.tracesHref)} label={tl('pd.sig.dbTraces', lang)} sub={tl('pd.sig.dbTraces.sub', lang)} />
+                  <SignalLink to={allEnvsHref(dbHealthLinks.errorTracesHref)} label={tl('pd.sig.dbErrTraces', lang)} sub={tl('pd.sig.dbErrTraces.sub', lang)} />
                   {/* v0.10.1083 — hata sayısı kolu (ORA patlaması): hangi hata kodu,
                       hangi çağıran — Databases detayının hata kartı. */}
                   <SignalLink to={dbHealthLinks.errorsHref} label={tl('pd.sig.dbErrors', lang)} sub={tl('pd.sig.dbErrors.sub', lang)} />
@@ -1614,7 +1508,7 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
                 {svcSlowLinks && (<>
                   <SignalLink to={svcSlowLinks.serviceHref} label={tl('pd.sig.svcPage', lang)} sub={tl('pd.sig.svcPage.sub', lang)} />
                   <SignalLink to={svcSlowLinks.operationsHref} label={tl('pd.sig.ops', lang)} sub={tl('pd.sig.ops.sub', lang)} />
-                  <SignalLink to={svcSlowLinks.slowTracesHref} label={tl('pd.sig.slow', lang)}
+                  <SignalLink to={allEnvsHref(svcSlowLinks.slowTracesHref)} label={tl('pd.sig.slow', lang)}
                     sub={tf('pd.sig.slow.sub', lang, { ms: Math.round(svcSlowLinks.slowMinMs) })} />
                 </>)}
                 <SignalLink to={logsLink} label={tl('probD.sig.logs', lang)} sub={tl('pd.box.svcWindow', lang)} />
@@ -1633,10 +1527,10 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
                     kapattı: elle kurulan hâl logsFrom/logsTo'yu Math.round ile
                     üretiyordu ve yuvarlama pencereyi İKİ UÇTAN yarım ms
                     daraltabiliyordu; üretici floor/ceil uyguluyor. */}
-                <SignalLink to={tracesPivotHref({
+                <SignalLink to={allEnvsHref(tracesPivotHref({
                   window: probWindow, service: problem.service,
                   hasError: true, rootOnly: false,
-                })} label={tl('pd.sig.dbErrTraces', lang)} sub={tl('pd.box.svcWindow', lang)} />
+                }))} label={tl('pd.sig.dbErrTraces', lang)} sub={tl('pd.box.svcWindow', lang)} />
                 {/* v0.9.961 (UX denetimi G4/Ö7) — GECİKME alarmının kendi
                     pivotu. Tek trace linki `hasError=true` sabitliydi ve bir
                     p99-eşik alarmında yavaşlık çoğu zaman HATASIZ span'lerde
@@ -1654,7 +1548,7 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
                     // logsFrom/logsTo (ms) geçiliyordu ve imza fromNs diyordu:
                     // çalışıyordu ama ad yalan söylüyordu.
                     <SignalLink
-                      to={slowTracesHref(problem.service, thr, probWindow)}
+                      to={allEnvsHref(slowTracesHref(problem.service, thr, probWindow))}
                       label={tl('pd.sig.slow', lang)}
                       sub={tf('pd.sig.slowThr.sub', lang, { ms: Math.round(thr) })} />
                   );
@@ -1722,7 +1616,8 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
               )}
           </div>
         </div>
-      </Sect>
+        </> },
+      ]} />
     </PageShell>
   );
 }

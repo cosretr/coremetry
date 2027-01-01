@@ -20,8 +20,10 @@ import { useServiceRed, useEndpointRed } from '@/features/entityTrio/data';
 import { fmtStdClock } from '@/lib/problemStandardView';
 import type { ProblemStandard } from '@/lib/types';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
+import { ReadFailed } from '@/components/coremetry/problems/ProblemTopCard';
 import { Sect } from './detailSections';
-import { failedCaption, redSourceNote, type RedScope, type RedSignal } from './problemRedScope';
+import { useRetryFailed } from './useRetryFailed';
+import { failedCaption, redSeriesState, redSourceNote, type RedScope, type RedSignal } from './problemRedScope';
 
 const CorePanelMultiLazy = lazy(() => import('@/components/chart/corePanelEntry').then(m => ({ default: m.CorePanelMulti })));
 
@@ -43,13 +45,14 @@ export default function ProblemRedRow({ scope, window: win, problemFromNs, probl
   const svc = useServiceRed(scope.service, '', w, !key);
   const ep = useEndpointRed(key, '', w);
   const red = key ? ep : svc;
+  const state = redSeriesState(red);
+  const retry = useRetryFailed();
   const regions = useMemo<ChartTimeRegion[]>(() => [{ fromSec: Math.floor(problemFromNs / 1e9), toSec: Math.ceil(problemToNs / 1e9), color: 'var(--text3)', subtle: true }],
     [problemFromNs, problemToNs]);
   const xRange = useMemo(() => ({ from: w.from / 1e9, to: w.to / 1e9 }), [w.from, w.to]);
   const signals = (['latency', 'errors', 'rate'] as RedSignal[]).filter(s => s !== scope.main);
-  const loading = red.state === 'pending';
-  const error = red.state === 'error' ? t('pd.red.gap', lang) : undefined;
-  const empty = red.state === 'nometric' ? t('pd.red.none', lang) : undefined;
+  const loading = state === 'pending';
+  const empty = state === 'nometric' ? t('pd.red.none', lang) : undefined;
   const scopeText = key ? tf('pd.red.scopeEp', lang, { s: [scope.ep!.method, scope.ep!.path].filter(Boolean).join(' ') }) : tf('pd.red.scopeSvc', lang, { s: scope.service });
   // v0.10.2515 — yanıt süresi Problem cümlesinin istatistiğiyle (medyan → p50); kaynak o
   // istatistiği vermiyorsa (RED serisinde yalnız p50 / p95) p95 ve başlık bunu söyler.
@@ -69,7 +72,7 @@ export default function ProblemRedRow({ scope, window: win, problemFromNs, probl
         <Sect title={spec.title} sub={scopeText}>
           <Suspense fallback={<Spinner />}>
             <CorePanelMultiLazy title="" ariaLabel={spec.title} storageKey={`problem-red-${s}`} height={140} unit={spec.unit}
-              zeroBase hideLegend loading={loading} error={error} emptyReason={empty}
+              zeroBase hideLegend loading={loading} emptyReason={empty}
               xRange={xRange} regions={regions} items={spec.items} bridgeNullRuns={s === 'latency' ? red.bridge : undefined} />
           </Suspense>
           {cap && <div className="pd-pivot-note" data-testid="pd-red-errcap">{cap}</div>}
@@ -79,6 +82,7 @@ export default function ProblemRedRow({ scope, window: win, problemFromNs, probl
   };
   const route = key && !scope.ep!.entry ? [scope.ep!.method, scope.ep!.path].filter(Boolean).join(' ') : '';
   const note = [redSourceNote(red, std, lang, route), tf('pd.red.shadeS', lang, { t: fmtStdClock(problemFromNs) })].filter(Boolean).join(' ');
+  if (state === 'error') return <div data-testid="pd-red-row"><ReadFailed text={t('pd.red.gap', lang)} onRetry={retry} /></div>;
   return (
     <div data-testid="pd-red-row" data-scope={key ? 'endpoint' : 'service'}>
       <div className={signals.length === 3 ? 'grid-3 gap-4' : 'grid-2 gap-4'}>

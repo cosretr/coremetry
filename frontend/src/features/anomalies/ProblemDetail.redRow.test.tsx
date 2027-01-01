@@ -2,10 +2,11 @@
 //
 // v0.10.2512 — operatör (2026-11-30): "Problem sayfasında süre uzaması, hata
 // artışı, failure rate konuları da olsun gösterimlerde". Pin:
-//   • yan satır (yanıt süresi · hata oranı · istek hızı) servis öznesinde mount
-//     edilir, ana grafiğin sinyali tekrar çizilmez, uç nokta kapsamı geçer;
+//   • istek satırı (yanıt süresi · hata oranı · istek hızı) servis öznesinde kapalı
+//     "Teknik ayrıntı"dadır, ana grafiğin çizdiği sinyal tekrar çizilmez, uç nokta
+//     kapsamı geçer; kapalıyken istek atılmaz;
 //   • veritabanı / servissiz lag Problem'inde satır yok ve istek atılmaz;
-//   • hata artışında düz cümle (EN + TR).
+//   • ilgili trace bağlantısı kapalı bölüm açılmadan görünür.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -19,7 +20,7 @@ const m = vi.hoisted(() => {
     addListener: () => {}, removeListener: () => {},
     addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
   })) as unknown as typeof window.matchMedia;
-  return { lang: 'en' as 'en' | 'tr', std: null as unknown, events: null as unknown, calls: [] as string[], rows: [] as unknown[], wins: [] as unknown[] };
+  return { lang: 'en' as 'en' | 'tr', std: null as unknown, events: null as unknown, calls: [] as string[], rows: [] as unknown[], wins: [] as unknown[], red: 'ok' };
 });
 vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => m.lang }));
 vi.mock('@/lib/api', () => {
@@ -67,6 +68,14 @@ vi.mock('./ProblemRedRow', () => ({
   default: (props: { scope: unknown; window: unknown }) => { m.rows.push(props.scope); m.wins.push(props.window); return <div data-testid="pd-red-row-mock" />; },
 }));
 
+// Ana grafiğin istek okuması: bu dosya satırın kapsamını ölçer.
+vi.mock('@/features/entityTrio/data', async (orig) => {
+  const line = [{ groupKey: [], points: [{ time: 1e18, value: 3 }] }];
+  const red = () => { const l = m.red === 'ok' ? line : []; return { state: m.red, rps: l, errPct: l, p50: l, p95: l, bridge: 0 }; };
+  return { ...(await orig<typeof import('@/features/entityTrio/data')>()), useServiceRed: red, useEndpointRed: red };
+});
+vi.mock('@/components/chart/corePanelEntry', () => ({ CorePanelMulti: () => <div data-panel /> }));
+
 import { AlertProblemDetail } from './ProblemDetail';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -86,6 +95,7 @@ const rtStd = { ...baseStd, family: 'latency', subject: 'payments', headline: 'p
 
 const errProblem = { id: 'p-err', ruleId: 'anomaly-auto:svc:payments', ruleName: 'ML · servis anomalisi', severity: 'critical', service: 'payments',
   metric: 'error_rate', value: 0.042, threshold: 0.003, status: 'open', description: '', startedAt: T } as Problem;
+const PM_TITLE = "payments servisinde hata oranı %0,3'ten %4,2'ye çıktı";
 const errStd = { ...baseStd, family: 'error', subject: 'payments', headline: 'payments servisinde hata oranı normalde %0,3, şimdi %4,2 (14 kat).',
   headlineMsg: { k: 'h.mlErr', a: { svc: 'payments', n: '0.3%', v: '4.2%', x: '14' } },
   impact: { primary: { text: '' }, known: true, floor: {}, requests: { failedPerMin: 5, okPerMin: 115 } } } as unknown as ProblemStandard;
@@ -116,52 +126,60 @@ async function mount(p: Problem): Promise<HTMLElement> {
   await settle(); await settle();
   return host;
 }
-const box = (el: HTMLElement) => el.querySelector('[data-testid="box-what"]')?.textContent ?? '';
+// Gerçek kancalar: ana grafiğin okuması da sahte (redMain), istek sayımı karışmasın.
+async function mountTech(p: Problem): Promise<HTMLElement> {
+  const el = await mount(p);
+  expect(m.rows, 'kapalıyken satır bağlanmaz').toHaveLength(0);
+  await act(async () => { el.querySelector<HTMLButtonElement>('[data-fold="tech"] button[aria-expanded]')!.click(); });
+  await settle();
+  return el;
+}
 
-beforeEach(() => { m.lang = 'en'; m.calls = []; m.rows = []; m.wins = []; m.events = { problemId: 'x', total: 0, detectors: 0, items: [] }; });
+beforeEach(() => { m.lang = 'en'; m.calls = []; m.rows = []; m.wins = []; m.red = 'ok'; m.events = { problemId: 'x', total: 0, detectors: 0, items: [] }; });
 afterEach(() => { act(() => { root?.unmount(); }); host?.remove(); host = null; root = null; });
 
 const RED_CALLS = /serviceMetricRED|httpMetricsPromql|spanMetricBatch|endpoints|redFamily|serviceRedFamily/;
 
-describe('yan istek satırı — kapsam', () => {
-  it('gecikme Problem\'i: satır var, ana sinyal (gecikme) atlanır, uç nokta kapsamı geçer', async () => {
+describe('istek satırı — kapsam', () => {
+  it('gecikme Problem\'i: ana grafik ML kaydı; satır gecikmeyi atlar, uç nokta kapsamı ve ana grafiğin aralığı geçer', async () => {
     m.std = rtStd;
     m.events = { problemId: 'p-rt', total: 1, detectors: 1, items: [{ detector: 'op_latency', eventId: 'ev-1', startedAt: T, lastSeen: T, observed: 1250, baseline: 375, direction: 'up', live: true }] };
-    const el = await mount(rtProblem);
-    expect(el.querySelector('[data-testid="pd-red-row-mock"]')).not.toBeNull();
+    await mountTech(rtProblem);
     expect(m.rows.at(-1)).toEqual({ service: 'payments', ep: { method: 'POST', path: '/pay' }, main: 'latency', stat: 'p50' });
-    // Ana grafiğin aralığı bilinene dek satır beklenir; sonra AYNI aralık (tek istek).
     expect([...new Set(m.wins.map(w => JSON.stringify(w)))]).toEqual([JSON.stringify({ fromNs: 1e18, toNs: 1e18 + 3600e9 })]);
-    // Satır ana grafiğin altında, "Ne oluyor"un üstünde.
-    const row = el.querySelector('[data-testid="pd-red-row-mock"]')!;
-    expect(row.compareDocumentPosition(el.querySelector('[data-testid="box-what"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
-  it('hata oranı Problem\'i: servis kapsamı, ana sinyal hata oranı', async () => {
-    m.std = errStd;
-    m.events = { problemId: 'p-err', total: 1, detectors: 1, items: [{ detector: 'svc_error_rate', eventId: 'ev-2', startedAt: T, lastSeen: T, observed: 4.2, baseline: 0.3, direction: 'up', live: true }] };
-    await mount(errProblem);
+  it.each([
+    ['ML', errProblem, errStd],
+    ['eski dedektör', { ...errProblem, id: 'p-old', ruleId: 'anomaly:payments:error_rate' }, null],
+    ['yeni motor', { ...errProblem, id: 'p-pm', ruleId: 'pm:error', ruleName: PM_TITLE }, null],
+  ] as const)('hata oranı Problem\'i: ana grafik başarılı ve hatalı istek, satır hata oranını atlar: %s', async (_n, p, s) => {
+    m.std = s;
+    const el = await mountTech(p as Problem);
+    expect(el.querySelector('[data-testid="pd-main-chart"][data-plan="red"] h2')?.textContent).toBe('Successful and failed requests');
     expect(m.rows.at(-1)).toEqual({ service: 'payments', ep: null, main: 'errors' });
   });
-  // Ana grafik çizilmeyen türde Problem'in kendi sinyali satırda ÇİZİLİR (eskiden hiçbir yerde yoktu).
-  it.each([
-    ['ML, üye olay yok', errProblem, errStd],
-    ['eski dedektör, hata oranı', { ...errProblem, id: 'p-old', ruleId: 'anomaly:payments:error_rate' }, null],
-    ['eski dedektör, p99', { ...errProblem, id: 'p-old2', ruleId: 'anomaly:payments:p99_ms', metric: 'p99_ms', value: 900, threshold: 300 }, null],
-    ['yeni motor', { ...errProblem, id: 'p-pm', ruleId: 'pm:error' }, null],
-  ] as const)('ana grafik yoksa üç sinyal de çizilir: %s', async (_n, p, s) => {
-    m.std = s;
-    await mount(p as Problem);
+  it('ana grafiğin ölçüsü yoksa üç sinyal de satırda çizilir', async () => {
+    m.std = null; m.red = 'nometric';
+    const el = await mountTech({ ...errProblem, id: 'p-pm2', ruleId: 'pm:error', ruleName: PM_TITLE } as Problem);
+    expect(el.querySelector('[data-testid="pd-main-chart"]')).toBeNull();
     expect(m.rows.at(-1)).toMatchObject({ service: 'payments', main: null });
+  });
+  it('ana grafik okunamadıysa boş grafik değil, neden ve "Tekrar dene"', async () => {
+    m.std = null; m.red = 'error';
+    const el = await mount({ ...errProblem, id: 'p-pm3', ruleId: 'pm:error', ruleName: PM_TITLE } as Problem);
+    const c = el.querySelector('[data-testid="pd-main-chart"]')!;
+    expect(c.querySelector('[role="alert"]')?.textContent).toBe('The measurement could not be read.Try again');
+    expect(c.querySelector('[data-panel]')).toBeNull();
   });
   it('HTTP route kuralı: satır rotanın grafiklerini çizer', async () => {
     m.std = null;
-    await mount({ ...errProblem, id: 'p-route', ruleId: 'a1b2c3', metric: 'http_route_p99_ms', value: 900, threshold: 300,
+    await mountTech({ ...errProblem, id: 'p-route', ruleId: 'a1b2c3', metric: 'http_route_p99_ms', value: 900, threshold: 300,
       description: 'Yavaş rota — payments /v1/pay: route p99 900 ms, threshold > 300 ms over 300s window (90 calls, 1 errors) · /endpoint?service=payments&path=/v1/pay' } as Problem);
-    expect(m.rows.at(-1)).toMatchObject({ ep: { method: '', path: '/v1/pay' }, main: null });
+    expect(m.rows.at(-1)).toMatchObject({ ep: { method: '', path: '/v1/pay' }, main: 'latency' });
   });
   it('izleyici Problem\'i: izleyici adı servis değil, satır yok', async () => {
     m.std = null;
-    await mount({ ...errProblem, id: 'p-mon', ruleId: 'monitor:m1', service: 'Ana sayfa', metric: 'uptime', value: 0, threshold: 1 } as Problem);
+    await mountTech({ ...errProblem, id: 'p-mon', ruleId: 'monitor:m1', service: 'Ana sayfa', metric: 'uptime', value: 0, threshold: 1 } as Problem);
     expect(m.rows).toHaveLength(0);
   });
   it.each([
@@ -169,7 +187,7 @@ describe('yan istek satırı — kapsam', () => {
     ['servissiz lag', lagNoSvc, lagStd],
   ] as const)('%s: satır yok, istek yok', async (_n, p, s) => {
     m.std = s;
-    const el = await mount(p);
+    const el = await mountTech(p);
     expect(el.querySelector('[data-testid="pd-red-row-mock"]')).toBeNull();
     expect(m.rows).toHaveLength(0);
     expect(m.calls.filter(c => RED_CALLS.test(c))).toEqual([]);
@@ -177,11 +195,11 @@ describe('yan istek satırı — kapsam', () => {
 });
 
 describe('alarm kuralı Problem\'i: yan satır kural grafiğinin aralığında (v0.10.2515)', () => {
-  it('kural grafiği aralığını bildirene dek satır bekler, sonra AYNI aralık', async () => {
+  it('satır kural grafiğinin aralığıyla AYNI', async () => {
     m.std = null;
     const p = { id: 'p-rule', ruleId: 'builtin-warn-http-p99-3s', ruleName: 'Slow', severity: 'critical', service: 'checkout',
       metric: 'http_p99_ms', value: 3872, threshold: 3000, status: 'open', description: '', startedAt: T } as Problem;
-    const el = await mount(p);
+    const el = await mountTech(p);
     expect(el.querySelector('[data-testid="alert-chart"]')).not.toBeNull();
     // Her çizimde AYNI pencere (sorgu anahtarı değişmez → tek istek).
     expect([...new Set(m.wins.map(w => JSON.stringify(w)))]).toEqual([JSON.stringify({ fromNs: 2e18, toNs: 2e18 + 7200e9 })]);
@@ -200,8 +218,7 @@ describe("ilgili bütün trace'ler bağlantısı", () => {
     expect(a.closest('details, .pb-sect')).toBeNull();
     const after = (x: string, y: Element) => el.querySelector(x)!.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING;
     expect(after('[data-testid="ml-event-course"]', a)).toBeTruthy();
-    expect(a.compareDocumentPosition(el.querySelector('[data-testid="box-what"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const tech = [...el.querySelectorAll<HTMLButtonElement>('button[aria-expanded="false"]')].find(x => x.textContent?.includes('Teknik kanıt'))!;
+    const tech = el.querySelector<HTMLButtonElement>('[data-fold="tech"] button[aria-expanded]')!;
     await act(async () => { tech.click(); });
     await settle();
     expect([...el.querySelectorAll('a')].filter(x => x.textContent?.startsWith("⋮ Hatalı trace'ler"))).toHaveLength(1);
@@ -210,18 +227,5 @@ describe("ilgili bütün trace'ler bağlantısı", () => {
     m.std = null;
     const el = await mount({ ...dbProblem, ruleId: 'db-capacity:oracle-sessions', metric: 'db.capacity' } as Problem);
     expect(el.querySelector('[data-testid="pd-traces"]')).toBeNull();
-  });
-});
-
-describe('hata artışında düz cümle', () => {
-  beforeEach(() => { m.std = errStd; });
-  it('EN', async () => {
-    const el = await mount(errProblem);
-    expect(box(el)).toBe('payments: failure rate is 4.2%; normally 0.3%. 5 of 120 requests per minute are failing. Started 10:20, ongoing 5 min.');
-  });
-  it('TR', async () => {
-    m.lang = 'tr';
-    const el = await mount(errProblem);
-    expect(box(el)).toBe('payments: hata oranı %4,2; normalde %0,3. Dakikada 120 isteğin 5 tanesi başarısız. Başlangıç 10:20, 5 dk sürüyor.');
   });
 });

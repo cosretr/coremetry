@@ -19868,3 +19868,7 @@ Operatör örneği onayladı ("Problemler listesini ve detayını örnekteki gib
 - **Cümleyi önyüz kurar** (`lib/problemPlain.ts`, tablo testli): yeni motor başlığı, ML, kural, veritabanı, sunucu, dış kaynak, hata grubu.
   Normal değer ya da neden bilinmiyorsa yazılmaz ya da "Nedeni henüz belli değil" denir.
 - **Problem olmamış anomaliler listede ve menü sayacında yok, Sinyaller'de.** Eski `?kind=anomaly` bağlantısı oraya gider.
+- **Detayda metin üstte, grafik altta** (onaylı örnek; v0.10.2510'daki "grafik metnin üstünde" kararının yerini alır). Üst kart: cümle, başlangıç, Etkisi, Olası neden, Ne yapmalı, eylemler.
+- **Tek ana grafik, Problem'in kendi ölçüsü.** Hata Problem'inde tek oran çizgisi yerine "Başarılı ve hatalı istek" (operatör isteği); iki seri her zaman aynı kaynaktan,
+  kaynak ayrımı vermiyorsa adı doğru yazılmış oran grafiği. Oran özet satırında ve ipucunda. İkinci eksen yok. Ölçüsü çizilemeyen türde grafik yok.
+- **Kalan her şey dört kapalı başlıkta:** Hata nerede; Ne oldu, sırayla; Kök nedeni gir; Teknik ayrıntı. Kapalıyken okuma yapmazlar.

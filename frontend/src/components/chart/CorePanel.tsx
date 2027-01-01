@@ -309,6 +309,8 @@ export interface CorePanelProps {
   hiddenNames?: Set<string>;
   hideLegend?: boolean;
   onCursorTime?: (timeSec: number | null) => void;
+  /** İpucu kutusunun sonuna o anın ek satırı (ör. hata oranı); null = satır yok. */
+  tipExtra?: (timeSec: number) => { label: string; text: string } | null;
   // v0.9.793 — KONTROLLÜ odak (TimeSeriesPanel.focusedLabel sözleşmesinin
   // birebiri): verilen etiketin serisi tam opaklıkta + yarım piksel kalın
   // çizilir, ötekiler soluklaşır. Explore'da lejant GroupTable'dadır ve
@@ -416,7 +418,7 @@ export function CorePanel({
   thresholds, regions, queryText,
   defaultHidden, xRange, note, onExpandClick, exemplars, onExemplarClick, onRegionClick, regionClickHint,
   onBucketClick, bucketClickHint, hiddenNames, hideLegend, onCursorTime, dashed, viz = 'line',
-  focusedLabel, menuExtra, onFocusChange, embedded, rightAxis, rightAxisLabel, fillBetween, plain, bridgeNullRuns,
+  tipExtra, focusedLabel, menuExtra, onFocusChange, embedded, rightAxis, rightAxisLabel, fillBetween, plain, bridgeNullRuns,
   widths, frontFirst, quietTip, titleExtra, headValue, subline, footer, onPlot,
 }: CorePanelProps) {
   const lang = useLang();
@@ -461,6 +463,8 @@ export function CorePanel({
   bucketClickRef.current = onBucketClick;
   const onCursorTimeRef = useRef(onCursorTime);
   onCursorTimeRef.current = onCursorTime;
+  const tipExtraRef = useRef(tipExtra);
+  tipExtraRef.current = tipExtra;
   const [showQuery, setShowQuery] = useState(false);
   const effLog = !!logScale;
 
@@ -1158,9 +1162,11 @@ export function CorePanel({
         };
       })));
       if (rows.length === 0 && !regionHTML) { tt.style.display = 'none'; return; }
+      const extra = rows.length ? tipExtraRef.current?.(tMs / 1000) : null;
+      const extraHTML = extra ? `<div class="ov-tt-r"><span class="ov-lbl">${escapeHTML(extra.label)}</span><b>${escapeHTML(extra.text)}</b></div>` : '';
       tt.innerHTML = regionHTML + (rows.length ? `<div class="ov-tt-t">${fmtTooltipTime(tMs / 1000, stepSec)}</div>` : '') + rows.map(r =>
         `<div class="ov-tt-r"><span class="ov-lbl"><i class="ov-sw" style="background:${escapeHTML(r.color)}"></i><span class="ov-lbl-t" title="${escapeHTML(r.label)}">${escapeHTML(r.label)}</span></span><b>${escapeHTML(r.text)}</b></div>`,
-      ).join('') + (embedded || quiet ? '' : PIN_TIP_HTML); // v0.10.1921 — gömülü panelde sabitleme ipucu yok (yer kaplar)
+      ).join('') + extraHTML + (embedded || quiet ? '' : PIN_TIP_HTML); // v0.10.1921 — gömülü panelde sabitleme ipucu yok (yer kaplar)
       tt.style.display = 'block';
       const host = wrapRef.current;
       if (host) {

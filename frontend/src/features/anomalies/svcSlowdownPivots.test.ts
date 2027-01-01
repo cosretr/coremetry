@@ -63,7 +63,7 @@ describe('svcSlowdownPivots', () => {
     const src = readFileSync(resolve(__dirname, 'ProblemDetail.tsx'), 'utf8');
     expect(src).toContain('const svcSlowLinks = svcSlowdownPivots(problem, probWindow, svcSlowSeries.data?.threshold);');
     expect(src).toContain('<SignalLink to={svcSlowLinks.operationsHref}');
-    expect(src).toContain('<SignalLink to={svcSlowLinks.slowTracesHref}');
+    expect(src).toContain('<SignalLink to={allEnvsHref(svcSlowLinks.slowTracesHref)}');
     expect(src).toContain('if (thr === null || svcSlowLinks) return null;');
   });
 });

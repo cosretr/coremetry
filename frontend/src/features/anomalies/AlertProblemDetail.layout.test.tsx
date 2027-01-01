@@ -6,22 +6,11 @@
 // gibi detay gözükmüyor." + "Anlaşılır olsun. Çok detay verince daha
 // anlaşılır olmuyor — alert ve anomaliler de."
 //
-// NE ÇİVİLİYOR:
-//   • şeridin altındaki ilk şey tek cümlelik özet + "ne zaman" satırı, hemen
-//     altında Triyaj (Assign… + öğretme — çekmece atlanınca kaybolmasınlar);
-//   • kök neden / metrik / blast radius / correlated signals GÖRÜNÜR;
-//   • zaman çizelgesi, Bildirim, Runbook, Description KAPALI gelir ve kapalıyken
-//     MOUNT EDİLMEZ — bildirim geçmişi ve runbook koşuları sayfa açılışında
-//     çekilmez, bölüm açılınca çekilir; hiçbir bölüm silinmedi;
-//   • Assign… çekmeceyle aynı (prompt, boş = atamayı kaldır); viewer salt okunur.
-//
-// v0.10.2126 (Problems sadeleştirme S6; operatör kararı 2026-11-13) — DEĞİŞEN
-// iddialar: tek cümlelik özet bloğu (.pd-summary) yerine "P1 · düz cümle"
-// başlığı (.pd-title) + tek satır üst veri (.pd-meta: Servis · Ekip · Tür · Ne
-// zamandır · İlgilenen); "ne zaman" metni bayt bayt Ne zamandır öğesinde.
-// Üst şeritteki Acknowledge kalktı → "Ben ilgileniyorum" (onayla + kendine
-// ata); Assign… → "Başkasına ata…" (aynı prompt davranışı). Atanan kişi
-// triyaj satırında değil üst veride.
+// Operatör 2027-01-01 (docs/frontend/mockups/problemler-sade.html) — yeni düzen:
+// üst kart (öncelik + düz cümle, ne zaman, Etkisi / Olası neden / Ne yapmalı,
+// eylemler), tek ana grafik, kalan her şey KAPALI başlıklarda. Kapalı başlık
+// mount edilmez (okuması açılınca başlar); eski sayfanın hiçbir bölümü silinmedi,
+// hepsi "Teknik ayrıntı"da. Atama / üstlenme / viewer davranışı aynı.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // v0.10.2284 — metinler arayüz dilinde; bu test bugünkü Türkçe metni pinler.
@@ -73,6 +62,7 @@ vi.mock('@/components/ShareButton', () => ({ ShareButton: () => null }));
 // v0.10.2513 — yan sinyal satırı tembel bir grafik parçası (kendi testleri: ProblemRedRow.test,
 // ProblemDetail.redRow.test); yerleşim testi onu çizmez — jsdom'da uPlot / ResizeObserver yok.
 vi.mock('./ProblemRedRow', () => ({ default: () => <div data-redrow /> }));
+vi.mock('@/components/chart/corePanelEntry', () => ({ CorePanelMulti: () => <div data-panel /> }));
 vi.mock('./AlertMetricChartSection', () => ({
   AlertMetricChartSection: ({ problem }: { problem: Problem }) => <div data-alert-chart={problem.metric} />,
 }));
@@ -113,16 +103,20 @@ async function mount(p: Problem = prob()): Promise<HTMLElement> {
   return host;
 }
 
-// v0.10.2127 (S7) — kök neden, blast radius, ilişkili sinyaller, zaman
-// çizelgesi, bildirim, runbook, açıklama, log kanıtı KAPALI "Teknik kanıt"ta;
-// bu bölümleri okuyan iddialar önce onu açar (iddiaların kendisi aynı).
+// Kapalı başlık: where · what · root · tech.
+const fold = (el: HTMLElement, key: string) => el.querySelector<HTMLElement>(`[data-fold="${key}"]`)!;
+async function openFold(el: HTMLElement, key: string): Promise<HTMLElement> {
+  act(() => { fold(el, key).querySelector<HTMLButtonElement>('button[aria-expanded]')!.click(); });
+  await settle();
+  return fold(el, key);
+}
 async function mountTech(p: Problem = prob()): Promise<HTMLElement> {
   const el = await mount(p);
-  const t = sects(el).find(x => (x.querySelector(':scope > .h')?.textContent ?? '').replace(/^[▸▾]\s*/, '').startsWith('Teknik kanıt'))!;
-  act(() => { t.querySelector<HTMLButtonElement>(':scope > .h button[aria-expanded]')!.click(); });
-  await settle();
+  await openFold(el, 'tech');
   return el;
 }
+const textOf = (el: HTMLElement, id: string) => el.querySelector(`[data-testid="${id}"]`)?.textContent ?? '';
+const rowOf = (el: HTMLElement, key: string) => el.querySelector<HTMLElement>(`[data-testid="pd-top"] [data-row="${key}"] dd`);
 const sects = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('.pb-sect')];
 const sect = (el: HTMLElement, title: string) =>
   sects(el).find(s => (s.querySelector(':scope > .h')?.textContent ?? '').replace(/^[▸▾]\s*/, '').startsWith(title));
@@ -143,46 +137,39 @@ afterEach(() => {
 });
 
 describe('AlertProblemDetail — özet önce, ikincil bölümler kapalı (v0.10.1032)', () => {
-  it('başlık + üst veri şeridin hemen altında; TEK satırlık triyaj onun altında, iki kolonun ÜSTÜNDE', async () => {
-    const el = await mount();
-    const title = el.querySelector('.pd-title')!;
-    expect(title.querySelector('.pd-title__text')?.textContent)
-      .toBe('High error rate — checkout: error_rate değeri 12.40, eşik 5.00.');
-    const meta = el.querySelector('.pd-meta')!;
-    expect(meta.querySelector('.pd-meta__when')?.textContent).toMatch(/başladı · 15 dk · sürüyor$/);
-    const bar = el.querySelector('.rb-bar')!;
-    expect(bar.nextElementSibling).toBe(title);
-    expect(title.nextElementSibling).toBe(meta);
-    const triage = el.querySelector<HTMLElement>('.pd-triage')!;
-    expect(meta.nextElementSibling).toBe(triage);
-    expect(el.querySelector('.pd-cols')!.contains(triage)).toBe(false);
-    // Kutulu bir "Triyaj" bölümü ve uzun paragraf YOK (inceleme: "çok büyük").
-    expect(sect(el, 'Triyaj')).toBeUndefined();
-    expect(triage.textContent).not.toContain('Karar bu satırın imzasına yazılır');
-    expect(triage.textContent).toContain('Aynısı yeniden gelirse aynı sınıfa düşer; geri alınabilir.');
-    // "Started … · ongoing" şeritten kalktı (aynı bilgi iki kez basılmaz).
-    expect(bar.textContent).not.toContain('Started');
+  it('üst kart → ana grafik → kapalı başlıklar; başlık düz cümle, triyaj kartın içinde', async () => {
+    const el = await mount(prob({ priority: 'P1' }));
+    const top = el.querySelector('[data-testid="pd-top"]')!;
+    expect(el.querySelector('.rb-bar')!.nextElementSibling).toBe(top);
+    expect(top.querySelector('.badge')?.textContent).toBe('P1');
+    expect(textOf(el, 'pd-title')).toContain('checkout');
+    expect(textOf(el, 'pd-title')).not.toMatch(/error_rate|eşik|12\.40/);
+    expect(textOf(el, 'pd-when')).toMatch(/başladı, 15 dakikadır sürüyor\./);
+    expect(top.contains(el.querySelector('.pd-triage'))).toBe(true);
+    const order = [top, el.querySelector('[data-testid="pd-main-chart"]')!, el.querySelector('[data-testid="pd-folds"]')!];
+    for (let i = 1; i < 3; i++) expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect([...el.querySelectorAll('[data-fold]')].map(f => f.textContent)).toEqual(['Hata nerede', 'Ne oldu, sırayla', 'Kök nedeni gir', 'Teknik ayrıntı']);
+    // Kapalıyken hiçbir bölüm mount edilmez; şiddet rozeti ve numara yalnız Teknik ayrıntı'da.
+    expect(sects(el)).toHaveLength(0);
+    expect(el.textContent).not.toMatch(/critical|KRİTİK|builtin:error_rate/i);
   });
 
-  it('çözülmüş problemde ne zaman satırı BİTİŞİ söyler', async () => {
-    const started = Date.UTC(2026, 9, 2, 6, 0) * 1e6;
-    const el = await mount(prob({ status: 'resolved', startedAt: started, resolvedAt: started + 90 * 60e9 }));
-    expect(el.querySelector('.pd-meta__when')?.textContent).toMatch(/başladı · 1,5 sa · \d{2}:\d{2} bitti$/);
+  it('çözülmüş Problem: geçmiş zaman, "Çözüldü." ve süre', async () => {
+    const started = Date.now() * 1e6 - 3 * 3600e9;
+    const el = await mount(prob({ status: 'resolved', startedAt: started, resolvedAt: started + 12 * 60e9 }));
+    expect(textOf(el, 'pd-when')).toMatch(/^Çözüldü\. .*başladı, 12 dakika sürdü\./);
+    expect(rowOf(el, 'cause')?.textContent).toBe('Nedeni bilinmiyor.');
   });
 
-  it('kural adı ekranın üstünde İKİ KEZ basılmaz (özet zaten onunla başlıyor)', async () => {
-    const el = await mountTech();
-    expect(sect(el, 'Kök neden analizi')!.textContent).not.toContain('High error rate');
-    const anomaly = await (async () => { act(() => { root!.unmount(); }); host?.remove(); return mountTech(prob({ ruleId: 'anomaly:error_rate' })); })();
-    expect(sect(anomaly, 'Kök neden analizi')!.textContent).toContain('SİNYAL');
-    expect(anomaly.querySelector('.pd-title__text')?.textContent).toContain('olağan değer 5.00');
+  it('SİNYAL etiketi yalnız anomali kökenli Problem\'de (Teknik ayrıntı)', async () => {
+    const el = await mountTech(prob({ ruleId: 'anomaly:error_rate' }));
+    expect(sect(el, 'Kök neden analizi')!.textContent).toContain('SİNYAL');
   });
 
-  it('görüntü kimliği (P-xxxxx) şeritte, tıkla-kopyala', async () => {
-    const el = await mount(prob({ displayId: 'P-4F2A1' }));
-    const chip = [...el.querySelectorAll<HTMLElement>('.rb-bar .badge')].find(b => b.textContent === 'P-4F2A1');
-    expect(chip).toBeTruthy();
-    expect(chip!.getAttribute('title')).toContain('kopyalamak için tıkla');
+  it('Problem numarası Teknik ayrıntı\'da, tıkla-kopyala', async () => {
+    const el = await mountTech(prob({ displayId: 'P-4F2A1' }));
+    const chip = button(fold(el, 'tech'), 'P-4F2A1')!;
+    expect(chip.getAttribute('title')).toContain('kopyalamak için tıkla');
   });
 
   it('Teknik kanıt açılınca kök neden, blast radius, correlated signals görünür; Metric kapalı ama yerinde', async () => {
@@ -302,10 +289,9 @@ describe('AlertProblemDetail — terfi Problem\'i yinelenen (v0.10.1054)', () =>
 
 describe('AlertProblemDetail — Triyaj (tek satır)', () => {
   const row = (el: HTMLElement) => el.querySelector<HTMLElement>('.pd-triage')!;
-  const metaOf = (el: HTMLElement, k: string) => el.querySelector<HTMLElement>(`.pd-meta [data-meta="${k}"] dd`);
   it('atanan üst veride görünür; "Başkasına ata…" prompt\'u ile atar (boş = kaldır), kuyruğu tazeler', async () => {
     const el = await mount();
-    expect(metaOf(el, 'İlgilenen')?.textContent).toBe('payments-team');
+    expect(row(el).textContent).toContain('İlgilenen: payments-team');
     const prompt = vi.spyOn(window, 'prompt').mockReturnValue('  ops@corp.example  ');
     await act(async () => { button(row(el), 'Başkasına ata…')!.click(); });
     await settle();
@@ -358,7 +344,7 @@ describe('AlertProblemDetail — Triyaj (tek satır)', () => {
   it('viewer: atananı ve kararı görür, düğme görmez', async () => {
     m.role = 'viewer';
     const el = await mount();
-    expect(metaOf(el, 'İlgilenen')?.textContent).toBe('payments-team');
+    expect(row(el).textContent).toContain('İlgilenen: payments-team');
     expect(row(el).textContent).toContain('işaretlenmedi');
     expect(button(row(el), 'Başkasına ata…')).toBeUndefined();
     expect(button(row(el), 'Ben ilgileniyorum')).toBeUndefined();
@@ -367,15 +353,10 @@ describe('AlertProblemDetail — Triyaj (tek satır)', () => {
   });
 });
 
-describe('AlertProblemDetail — başlık ve üst veri (v0.10.2126, S6)', () => {
+describe('AlertProblemDetail — üst veri Teknik ayrıntı\'da (v0.10.2126, S6)', () => {
   const metaOf = (el: HTMLElement, k: string) => el.querySelector<HTMLElement>(`.pd-meta [data-meta="${k}"] dd`);
-  it('öncelik başlıkta, şeritte değil', async () => {
-    const el = await mount(prob({ priority: 'P1' }));
-    expect(el.querySelector('.pd-title .badge')?.textContent).toBe('P1');
-    expect([...el.querySelectorAll('.rb-bar .badge')].some(b => b.textContent === 'P1')).toBe(false);
-  });
   it('Servis · Ekip · SRE · Tür · Ne zamandır · İlgilenen; ekip Problems süzgecine gider', async () => {
-    const el = await mount(prob({ ownerTeam: 'payments', sreTeam: 'sre-core' }));
+    const el = await mountTech(prob({ ownerTeam: 'payments', sreTeam: 'sre-core' }));
     const keysShown = [...el.querySelectorAll('.pd-meta dt')].map(d => d.textContent);
     expect(keysShown).toEqual(['Servis', 'Ekip', 'SRE', 'Tür', 'Ne zamandır', 'İlgilenen']);
     expect(metaOf(el, 'Servis')?.textContent).toBe('checkout');
@@ -383,7 +364,7 @@ describe('AlertProblemDetail — başlık ve üst veri (v0.10.2126, S6)', () => 
     expect(metaOf(el, 'Tür')?.textContent).toBe('Alarm');
   });
   it('ekip yoksa öğe yok; anomali türü; atanmamışsa "kimse"', async () => {
-    const el = await mount(prob({ ruleId: 'anomaly:checkout:p99_ms', assignee: undefined }));
+    const el = await mountTech(prob({ ruleId: 'anomaly:checkout:p99_ms', assignee: undefined }));
     expect(metaOf(el, 'Ekip')).toBeNull();
     expect(metaOf(el, 'Tür')?.textContent).toBe('Anomali');
     expect(metaOf(el, 'İlgilenen')?.textContent).toBe('kimse');
@@ -402,7 +383,6 @@ describe('AlertProblemDetail — terfi / küme Problem\'inde ANOMALY rozeti (v0.
   ])('%s: rozet var, Description yerinde ve açılınca metni taşır', async (_n, ruleId, desc) => {
     const el = await mountTech(prob({ ruleId, ruleName: 'Anomaly · nightly-job', metric: 'anomaly_ratio', value: 5, threshold: 3, description: desc }));
     expect(sect(el, 'Kök neden analizi')!.textContent).toContain('SİNYAL') // v0.10.2486 — rozet tek adla;
-    expect(el.querySelector('.pd-title__text')?.textContent).toContain('eşik 3.00');
     const d = sect(el, 'Açıklama');
     expect(d, 'Description silinmemeli').toBeTruthy();
     act(() => { toggleOf(d!)!.click(); });
@@ -423,13 +403,10 @@ describe('AlertProblemDetail — terfi / küme Problem\'inde ANOMALY rozeti (v0.
 // tetiklenen metriğin grafiği sol kolonun İLK bölümü, yalnız span-metrik alarm
 // kuralında. Grafik bölümü sahte (kendi testi AlertMetricChartSection.render).
 describe('AlertProblemDetail — tetiklenen metriğin grafiği (v0.10.1064)', () => {
-  // v0.10.2127 (S7) — grafik sağ sütunun ilkiydi. v0.10.2510 — grafik sayfa
-  // gövdesinin İLK bloğu: iki kolonun (dört kutu) ÜSTÜNDE, "Ne oluyor"dan önce.
-  it('alarm kuralı: gövdenin ilk bloğu, "Ne oluyor"un üstünde', async () => {
-    const el = await mount(prob({ ruleId: 'builtin-warn-http-p99-3s', metric: 'http_p99_ms', value: 3872.62, threshold: 3000 }));
-    const chart = el.querySelector<HTMLElement>('[data-alert-chart]')!;
+  it('alarm kuralı (yavaşlama): ana grafik kuralın serisi; kapalı bölüm onu ikinci kez çizmez', async () => {
+    const el = await mountTech(prob({ ruleId: 'builtin-warn-http-p99-3s', metric: 'http_p99_ms', value: 3872.62, threshold: 3000 }));
+    const chart = el.querySelector<HTMLElement>('[data-testid="pd-main-chart"][data-plan="rule"] [data-alert-chart]')!;
     expect(chart.dataset.alertChart).toBe('http_p99_ms');
-    expect(chart.compareDocumentPosition(el.querySelector('.pd-cols')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(el.querySelectorAll('[data-alert-chart]')).toHaveLength(1);
   });
   it.each([
@@ -445,66 +422,50 @@ describe('AlertProblemDetail — tetiklenen metriğin grafiği (v0.10.1064)', ()
   });
 });
 
-// v0.10.2127 (Problems sadeleştirme S7; operatör kararı 2026-11-13) — sade
-// detay: dört kısa kutu + sağda grafik/kısa geçmiş; teknik kanıt KAPALI ve
-// kapalıyken mount edilmez (kök neden demeti sayfa açılışında çekilmez).
-describe('AlertProblemDetail — dört kutu + Teknik kanıt kapalı (v0.10.2127, S7)', () => {
-  const titles = (el: HTMLElement) => sects(el).map(s => (s.querySelector(':scope > .h')?.textContent ?? '').replace(/^[▸▾]\s*/, ''));
-  it('varsayılan: Ne oluyor · Kimi etkiliyor · Ne yapılabilir; Olası neden YOK (hipotez yok); Teknik kanıt kapalı', async () => {
+describe('AlertProblemDetail — üst kartın satırları ve düğmeler', () => {
+  it('bilinmeyen neden söylenir, öneri uydurulmaz; grafiğin altında trace, log ve servis düğmeleri', async () => {
     const el = await mount();
-    // v0.10.2512 — gövdenin başındaki yan istek satırı (yanıt süresi · istek hızı) kutulardan önce gelir.
-    const t = titles(el).filter(x => !/^(Yanıt süresi|Hata oranı|İstek hızı)/.test(x));
-    expect(t.slice(0, 3)).toEqual(['Ne oluyor', 'Kimi etkiliyor', 'Ne yapılabilir']);
-    expect(t.some(x => x.startsWith('Olası neden'))).toBe(false);
-    // v0.10.2515 — kutuda okunur ölçü adı + lib/format; ham biçim ("error_rate değeri 12.40, eşik 5.00") yalnız Ayrıntılar'da.
-    expect(el.querySelector('[data-testid="box-what"]')?.textContent).toContain('High error rate — checkout: hata oranı %12,4, eşik %5.');
-    expect(el.querySelector('[data-testid="box-what"]')?.textContent).not.toContain('error_rate');
-    expect(el.querySelector('[data-testid="box-what-details"]')?.textContent).toContain('error_rate değeri 12.40, eşik 5.00.');
-    expect(el.querySelector('[data-testid="box-who"]')?.textContent).toBe('checkout etkileniyor.');
-    const tech = sect(el, 'Teknik kanıt')!;
-    expect(toggleOf(tech)?.getAttribute('aria-expanded')).toBe('false');
-    expect(el.querySelector('[data-rcpanel]'), 'kök neden paneli kapalıyken mount edilmez').toBeNull();
-    for (const hidden of ['Root cause analysis', 'Blast radius', 'Correlated signals', 'Bildirim', 'Kural']) {
-      expect(sect(el, hidden), hidden).toBeUndefined();
-    }
-    const acts = sect(el, 'Ne yapılabilir')!.textContent ?? '';
-    expect(acts).toContain("Hatalı trace'ler");
-    expect(acts).toContain('Loglar (yalnız hatalar)');
-    expect(acts).toContain('Servis sayfası');
+    expect(rowOf(el, 'cause')?.textContent).toBe('Nedeni henüz belli değil.');
+    expect(rowOf(el, 'todo')).toBeNull();
+    const links = [...el.querySelectorAll<HTMLAnchorElement>('[data-testid="pd-main-chart"] a')].map(a => [a.textContent, a.getAttribute('href')!.split('?')[0]]);
+    expect(links).toEqual([["Hatalı trace'lerin tümünü gör", '/traces'], ['Hata loglarını gör', '/logs'], ['Servis sayfası', '/service']]);
   });
-  it('güveni yeterli hipotez: Olası neden kutusu güvenle; düşük güvende yok', async () => {
-    const el = await mount(prob({ rootCause: { topSuspect: 'payments', topScore: 1, confidence: 0.72 } }));
-    const c = sect(el, 'Olası neden')!;
-    expect(c.textContent).toContain('%72 güven');
-    expect(el.querySelector('[data-testid="box-cause"]')?.textContent).toBe('En olası kaynak: payments.');
+  it('güveni yeterli hipotez neden olur, güveni Teknik ayrıntı\'da; düşük güvende neden yazılmaz', async () => {
+    const el = await mountTech(prob({ rootCause: { topSuspect: 'payments', topScore: 1, confidence: 0.72 } }));
+    expect(rowOf(el, 'cause')?.textContent).toBe('En olası kaynak payments.');
+    expect(rowOf(el, 'cause')?.textContent).not.toContain('%');
+    expect(fold(el, 'tech').textContent).toContain('%72 güven');
     act(() => { root!.unmount(); }); host?.remove();
     const low = await mount(prob({ rootCause: { topSuspect: 'payments', topScore: 1, confidence: 0.3 } }));
-    expect(sect(low, 'Olası neden')).toBeUndefined();
+    expect(rowOf(low, 'cause')?.textContent).toBe('Nedeni henüz belli değil.');
   });
-  it('Kısa geçmiş sağda ve açık; Teknik kanıt açılınca kural tanımı gelir', async () => {
-    const el = await mount();
-    expect(sect(el, 'Kısa geçmiş')!.textContent).toContain('Tespit edildi');
-    const tech = sect(el, 'Teknik kanıt')!;
-    act(() => { toggleOf(tech)!.click(); });
-    await settle();
-    // v0.10.2487 (dilim 3) — kural kimliği yalnız kapalı "Ayrıntılar" alanında, mono.
+  it('kurulum kaynaklı: düz ad ve Rollouts bağlantısı; ham kimlik yalnız ipucunda', async () => {
+    const id = 'rollout:c-1/shop/checkout@rs-77';
+    const el = await mount(prob({ rootCause: { topSuspect: id, topScore: 1, confidence: 0.8 } }));
+    const a = rowOf(el, 'cause')!.querySelector('a')!;
+    expect(a.getAttribute('href')).toBe('/rollouts?cluster=c-1&namespace=shop&workload=checkout');
+    expect(a.getAttribute('title')).toBe(id);
+    expect(el.textContent).not.toContain('rollout:');
+  });
+  it('kural kimliği yalnız kapalı "Ayrıntılar"da, mono', async () => {
+    const el = await mountTech();
     const det = sect(el, 'Ayrıntılar')!;
     expect(det.textContent).not.toContain('builtin:error_rate');
     act(() => { toggleOf(det)!.click(); });
     await settle();
     expect(sect(el, 'Ayrıntılar')!.querySelector('dd.mono')!.textContent).toBe('builtin:error_rate');
-    expect(el.querySelector('[data-rcpanel]')).not.toBeNull();
   });
 });
 
 // 2026-12-31 — "Kısa geçmiş" değişiklikleri kendisi okur; şüpheli bağlantıdır.
-describe('Kısa geçmiş ve şüpheli (2026-12-31)', () => {
+describe('"Ne oldu, sırayla" ve şüpheli (2026-12-31)', () => {
   const ann = (min: number, version: string, p: Problem) => ({ ts: p.startedAt + min * 60e9, kind: 'deploy' as const, title: `deploy ${version}`, version, service: 'checkout' });
-  it('Teknik kanıt kapalıyken deploy satırları gelir; 5 satır sınırı "Tespit edildi"yi düşürmez', async () => {
+  it('açılınca okur; deploy satırları gelir, 5 satır sınırı "Tespit edildi"yi düşürmez', async () => {
     const p = prob();
     m.annItems = [-25, -20, -15, -10, -5, 2].map((x, i) => ann(x, `v${i}`, p));
     const el = await mount(p);
-    const lis = [...sect(el, 'Kısa geçmiş')!.querySelectorAll('li')].map(li => li.textContent ?? '');
+    expect(m.ann, 'kapalıyken istek yok').toHaveLength(0);
+    const lis = [...(await openFold(el, 'what')).querySelectorAll('li')].map(li => li.textContent ?? '');
     expect(lis).toHaveLength(5);
     expect(lis.map(x => x.slice(0, 5))).toEqual(['Deplo', 'Deplo', 'Deplo', 'Tespi', 'Deplo']);
     expect(m.ann).toHaveLength(1);
@@ -515,8 +476,9 @@ describe('Kısa geçmiş ve şüpheli (2026-12-31)', () => {
   it('okunamazsa söyler; "Tespit edildi" durur', async () => {
     m.annFail = true;
     const el = await mount();
+    await openFold(el, 'what');
     await act(async () => { await new Promise(r => setTimeout(r, 1200)); });
-    const t = sect(el, 'Kısa geçmiş')!.textContent!;
+    const t = fold(el, 'what').textContent!;
     expect(t).toContain('Tespit edildi');
     expect(t).toContain('Değişiklikler okunamadı.');
   });
@@ -524,11 +486,12 @@ describe('Kısa geçmiş ve şüpheli (2026-12-31)', () => {
     const p = prob();
     m.annExtra = { changesFailed: true };
     const el = await mount(p);
-    const box = () => sect(el, 'Kısa geçmiş')!;
+    await openFold(el, 'what');
+    const box = () => fold(el, 'what');
     expect(box().textContent).toContain('Değişiklikler okunamadı.');
     expect(m.ann[0][3]).toBe(false);
     m.annExtra = {}; m.annItems = [ann(-5, 'v9', p)];
-    act(() => { box().querySelector('button')!.click(); });
+    act(() => { button(box(), 'Tekrar dene')!.click(); });
     await settle();
     expect(m.ann[1][3]).toBe(true);
     expect(box().textContent).toContain('v9');
@@ -536,30 +499,27 @@ describe('Kısa geçmiş ve şüpheli (2026-12-31)', () => {
   });
   it('sunucu deploy\'ları okurken yükleniyor der (yeniden sorma: problemHistory.hook.test)', async () => {
     m.annExtra = { changesPending: true };
-    const t = sect(await mount(), 'Kısa geçmiş')!.textContent!;
+    const t = (await openFold(await mount(), 'what')).textContent!;
     expect(t).toContain('Değişiklikler yükleniyor…');
     expect(t).not.toContain('Değişiklikler okunamadı.');
   });
   it('veritabanı öznesi: istek yok', async () => {
-    await mount(prob({ service: 'db:oracle@db-1', kind: 'db' }));
+    await openFold(await mount(prob({ service: 'db:oracle@db-1', kind: 'db' })), 'what');
     expect(m.ann).toHaveLength(0);
   });
-  it('şüpheli başka servis: ad bağlantı, "Ne yapılabilir"in ilk satırı onun sayfası', async () => {
+  it('şüpheli başka servis: ad bağlantı, "Ne yapmalı" ona yönlendirir', async () => {
     const el = await mount(prob({ rootCause: { topSuspect: 'odeme-servisi', topScore: 1, confidence: 0.8 } }));
-    const a = el.querySelector('[data-testid="box-cause"] a')!;
+    const a = rowOf(el, 'cause')!.querySelector('a')!;
     expect(a.textContent).toBe('odeme-servisi');
     expect(a.getAttribute('href')).toMatch(/^\/service\?name=odeme-servisi&.*range=/);
-    const first = sect(el, 'Ne yapılabilir')!.querySelector('a')!;
-    expect(first.textContent).toContain('odeme-servisi sayfası');
-    expect(first.getAttribute('href')).toBe(a.getAttribute('href'));
+    expect(rowOf(el, 'todo')?.textContent).toBe('Önce odeme-servisi tarafına bak.');
   });
-  it('şüpheli servisin kendisi: bağlantı var, ek satır yok; sayfasız şüpheli düz metin', async () => {
+  it('şüpheli servisin kendisi; sayfasız şüpheli düz metin', async () => {
     const el = await mount(prob({ rootCause: { topSuspect: 'checkout', topScore: 1, confidence: 0.8 } }));
-    expect(el.querySelector('[data-testid="box-cause"] a')).not.toBeNull();
-    expect(sect(el, 'Ne yapılabilir')!.textContent).not.toContain('checkout sayfası');
+    expect(rowOf(el, 'cause')?.textContent).toBe('Sorun büyük olasılıkla checkout servisinin kendisinde.');
     act(() => { root?.unmount(); }); host?.remove();
     const db = await mount(prob({ rootCause: { topSuspect: 'db:oracle@db-1', topScore: 1, confidence: 0.8 } }));
-    expect(db.querySelector('[data-testid="box-cause"]')!.textContent).toContain('oracle · db-1');
-    expect(db.querySelector('[data-testid="box-cause"] a')).toBeNull();
+    expect(rowOf(db, 'cause')!.textContent).toContain('oracle · db-1');
+    expect(rowOf(db, 'cause')!.querySelector('a')).toBeNull();
   });
 });
