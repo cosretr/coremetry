@@ -1066,7 +1066,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		screenPod, _ := scopePod(stt, pageCtx, agentctx.Sanitize(req.Context.PinnedPage))
 		podSlot = turnPodSlot(lastUserText(req.Messages), screenPod)
 	}
-	sk := chatSkillTurn(lf, evm, skillSelectIn{Question: lastUserText(req.Messages), Page: pageCtx, TraceFollowUp: lf.On && isTraceFollowUp, PodSlot: podSlot != "", MsgTopic: stt.topicAsked() != ""}, stt, xch) // v0.10.2600
+	sk := chatSkillTurn(lf, evm, skillSelectIn{Question: lastUserText(req.Messages), Page: pageCtx, TraceFollowUp: lf.On && isTraceFollowUp, PodSlot: podSlot != "", MsgTopic: stt.topicAsked() != "", ExcFollowUp: stt.priorExceptionRead()}, stt, xch) // v0.10.2600
 	nativeTools := func(toolset string) ([]mcp.Tool, bool) {
 		tools := toolsForRole(mcptools.ChatToolListFor(s.mcpDeps(), toolset), role) // v0.10.993 — dış-yalnız araçlar (bubble_up) hariç
 		if cosreV2Marked(ctx) {
@@ -1422,8 +1422,11 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	toolScope.StateClientIP, toolScope.StateOperation, toolScope.StateFilters = stt.searchSlots()
 	// QA 2026-12-20 — kıyas deyişi compare_windows tabanına (chat_tool_scope.go)
 	toolScope.CompareBaseline = stt.compareBaseline()
-	toolScope.PageServiceAsked = !scopeWiderThanPage(lastUserText(req.Messages))
-	toolScope.ScreenWindow = screenWindowHolds(toolScope.RangeS, stt.windowStated(), lastUserText(req.Messages))
+	toolScope.PageServiceAsked = cosreV2Marked(ctx) && !scopeWiderThanPage(lastUserText(req.Messages))
+	if pastedErrorAsk(lastUserText(req.Messages)) {
+		toolScope.StateService = "" // hata metninde geçen servis adı (çağrılan taraf) aramayı daraltmaz
+	}
+	toolScope.ScreenWindow = cosreV2Marked(ctx) && screenWindowHolds(toolScope.RangeS, stt.windowStated(), lastUserText(req.Messages))
 	var podNote *podBlindNote // v0.10.2628 — pod-kör araç sonucuna uyarı (chat_slots.go); nil = kapalı
 	if chatArgFillOn(ctx) {   // chat_slots.go — pod yuvası araçlara, niyet yuvaları istemde öneri (kapalıyken hiçbiri)
 		toolScope.ArgFill = true
@@ -1764,6 +1767,12 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 				emIn.Service = s.errMsgPrefetchService(ctx, emIn.Question, stt)
 			}
 		}
+		subjSvc := emIn.Service
+		if !emIn.Blocked && dbIn.Service == "" {
+			if n := serviceWordName(emIn.Question, s.guidedServiceNames(ctx)); n != "" {
+				subjSvc = n
+			}
+		}
 		if dr := s.runDBHealthPrefetch(ctx, emit, exec, dbIn, conv); dr.ran {
 			conv, calledTools, callsLeft = dr.conv, append(calledTools, dr.tools...), callsLeft-1
 			executedN, skippedN = executedN+dr.executed, skippedN+dr.skipped
@@ -1771,7 +1780,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 				loopLinks = mergeToolLinks(loopLinks, dr.link)
 			}
 		} else if sr := s.runSubjectPrefetch(ctx, emit, exec, subjectPrefetchIn{Blocked: emIn.Blocked, Question: emIn.Question, Topic: stt.topicAsked(),
-			Service: emIn.Service, PageService: toolScope.Service, RangeS: toolScope.RangeS, Offered: func(n string) bool { return byName[n] != nil }}, conv); sr.ran { // 2027-01-01 — chat_subject_prefetch.go
+			Service: subjSvc, PageService: toolScope.Service, RangeS: toolScope.RangeS, Offered: func(n string) bool { return byName[n] != nil }}, conv); sr.ran { // 2027-01-01 — chat_subject_prefetch.go
 			conv, calledTools, callsLeft = sr.conv, append(calledTools, sr.tools...), callsLeft-1
 			executedN, skippedN = executedN+sr.executed, skippedN+sr.skipped
 			if sr.hasLink {

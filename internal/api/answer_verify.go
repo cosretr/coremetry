@@ -337,6 +337,11 @@ func prepareVerifyEvidence(ev verifyEvidence) *verifyPrepared {
 	}
 	nums := evidenceNumbers(joined)
 	nums = append(nums, ev.Numbers...)
+	for _, sm := range verifyCompactDurRe.FindAllStringSubmatch(joined, -1) { // "41m 12s": cevap "41 dakika 12 saniye" yazar
+		if n, err := strconv.Atoi(sm[1]); err == nil {
+			nums = append(nums, float64(n))
+		}
+	}
 	seen := map[float64]bool{}
 	for _, v := range nums {
 		v = math.Abs(v)
@@ -379,6 +384,8 @@ func prepareVerifyEvidence(ev verifyEvidence) *verifyPrepared {
 	}
 	return p
 }
+
+var verifyCompactDurRe = regexp.MustCompile(`\b(\d{1,4})[hm](?:\b|\d)`)
 
 func (p *verifyPrepared) addDate(y, m, d int) {
 	p.dates[[3]int{y, m, d}] = true
@@ -830,7 +837,7 @@ func verifyScales(kind string) []float64 {
 	case verifyKindPercent:
 		return []float64{1, 100} // yüzde ya da oran
 	case verifyKindDuration:
-		return []float64{1, 1000, 60000, 1e-3, 1e-6} // ms, s, dk, µs, ns
+		return []float64{1, 1000, 60000, 3600000, 1e-3, 1e-6} // ms, s, dk, sa, µs, ns
 	}
 	return []float64{1}
 }

@@ -72,6 +72,7 @@ var errMsgDropTok = setOf(
 	"var", "mı", "mi", "mu", "mü", "varmı", "varmi", "ne", "zamandan", "zamandır", "zaman", "beri", "başladı", "başlamış", "ilk",
 	"görülüyor", "görünüyor", "alıyor", "alınıyor", "oluyor", "yaşanıyor", "çıkıyor", "geliyor",
 	"son", "saat", "saatte", "saattir", "saatlik", "dakika", "dakikada", "dakikadır", "gün", "günde", "gündür", "bugün", "dün", "dünden",
+	"gece", "geceden", "sabah", "sabahtan", "sabahleyin", "akşam", "akşamdan", "öğlen", "öğle", "öğleden", "sonra", "önce", "gündüz", "şimdi", "şuan", "geçen",
 	"hafta", "haftada", "haftadır", "içinde", "içerisinde", "de", "da", "te", "ta", "ve", "ya", "veya", "ile", "bu", "şu", "o", "bir",
 	"hiç", "herhangi", "servis", "servisi", "servisinde", "serviste", "servisin", "servisinin", "uygulama", "uygulamasında",
 	"hata", "hatası", "hatasi", "hataları", "hatalari", "hatalar", "hatalarını", "mesajı", "mesajları", "mesaj",

@@ -12,8 +12,10 @@
 package trword
 
 import (
+	"hash/fnv"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"unicode"
 )
 
@@ -22,7 +24,7 @@ var exact = map[string]string{
 	"dun": "dün", "dunku": "dünkü", "dunle": "dünle", "dunden": "dünden", "dune": "düne", "dunun": "dünün",
 	"gore": "göre", "gun": "gün", "gunde": "günde", "gundur": "gündür", "gunluk": "günlük", "gunler": "günler", "gunku": "günkü",
 	"cok": "çok", "kac": "kaç", "kaci": "kaçı", "kacinci": "kaçıncı", "kactir": "kaçtır", "hic": "hiç", "sik": "sık",
-	"dis": "dış", "disari": "dışarı", "disaridan": "dışarıdan", "distaki": "dıştaki",
+	"agir": "ağır", "dis": "dış", "disari": "dışarı", "disaridan": "dışarıdan", "distaki": "dıştaki",
 	"tum": "tüm", "once": "önce", "icin": "için", "sali": "salı", "kasim": "kasım", "suresi": "süresi", "sureleri": "süreleri",
 	"surmus": "sürmüş", "suruyor": "sürüyor", "donen": "dönen", "donuyor": "dönüyor", "ogle": "öğle", "ogleden": "öğleden",
 	"takim": "takım", "takimi": "takımı", "takimin": "takımın", "takimim": "takımım", "takimimin": "takımımın", "takimlar": "takımlar", "takiminin": "takımının",
@@ -45,7 +47,7 @@ var stems = map[string]string{
 	"hatali": "hatalı", "hatasi": "hatası", "hatalari": "hataları", "olustu": "oluştu", "tuketi": "tüketi", "uretici": "üretici",
 	"musteri": "müşteri", "kullanici": "kullanıcı", "ayni": "aynı", "butun": "bütün", "buyuk": "büyük", "kucuk": "küçük",
 	"dagilim": "dağılım", "yogun": "yoğun", "kotu": "kötü", "veritabani": "veritabanı", "ariza": "arıza", "yuzde": "yüzde",
-	"yapilir": "yapılır", "ayarlanir": "ayarlanır", "aliyor": "alıyor", "aliniyor": "alınıyor", "yasaniyor": "yaşanıyor",
+	"yapilir": "yapılır", "yapiliyo": "yapılıyo", "ayarlanir": "ayarlanır", "aliyor": "alıyor", "aliniyor": "alınıyor", "yasaniyor": "yaşanıyor",
 	"cikiyor": "çıkıyor", "zamandir": "zamandır", "sikinti": "sıkıntı", "sicrama": "sıçrama", "aralig": "aralığ",
 	"suren": "süren", "surer": "sürer", "gunun": "günün",
 }
@@ -65,7 +67,39 @@ var order = func() []string {
 	return out
 }()
 
-// Restore — SAF: küçük harfli metinde aksansız Türkçe sözcükleri düzeltir.
+// protectedWords — canlı servis adlarının parçası olan sözcükler ("musteri-api" →
+// "musteri"). Düzeltilirse ad çözümü servisi bulamaz; sözcük yazıldığı gibi kalır.
+type protectedWords struct {
+	sum   uint64
+	words map[string]bool
+}
+
+var protected atomic.Pointer[protectedWords]
+
+// Protect — servis kataloğu okunduğunda çağrılır. Katalog değişmediyse yalnız
+// özet hesaplanır.
+func Protect(names []string) {
+	h := fnv.New64a()
+	for _, n := range names {
+		_, _ = h.Write([]byte(n))
+		_, _ = h.Write([]byte{0})
+	}
+	sum := h.Sum64()
+	if p := protected.Load(); p != nil && p.sum == sum {
+		return
+	}
+	words := map[string]bool{}
+	for _, n := range names {
+		for _, seg := range strings.FieldsFunc(strings.ToLower(n), func(r rune) bool { return r == '-' || r == '_' || r == '.' || r == ' ' }) {
+			if restoreWord(seg) != seg {
+				words[seg] = true
+			}
+		}
+	}
+	protected.Store(&protectedWords{sum: sum, words: words})
+}
+
+// Restore — küçük harfli metinde aksansız Türkçe sözcükleri düzeltir.
 func Restore(s string) string {
 	var b strings.Builder
 	changed := false
@@ -122,6 +156,13 @@ func restoreChunk(c string) string {
 }
 
 func word(w string) string {
+	if p := protected.Load(); p != nil && p.words[w] {
+		return w
+	}
+	return restoreWord(w)
+}
+
+func restoreWord(w string) string {
 	if t, ok := exact[w]; ok {
 		return t
 	}

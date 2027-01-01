@@ -142,6 +142,14 @@ func renderPodHealthEvidenceTR(data mcptools.PodHealthData) (string, string, err
 	if data.InstanceTotal == 0 {
 		b.WriteString("Bu pencerede metrik yayınlayan pod yok.\n")
 	}
+	if len(data.Traffic) > 0 {
+		b.WriteString("Pod başına çağrı, hata ve ORTALAMA süre (p95 / p99 pod kırılımında yok), yavaştan hızlıya:\n")
+		for _, r := range data.Traffic {
+			fmt.Fprintf(&b, "- %s: ortalama %s ms, %s span, %s hata (%%%s)\n", r.Pod, trDec(r.AvgMs, 0), trThousands(uint64(r.Spans)), trThousands(uint64(max(r.Errors, 0))), trDec(r.ErrorRatePct, 2))
+		}
+	} else if data.TrafficUnavailable {
+		b.WriteString("Pod başına süre ve hata okunamadı; pod'ları süreye göre kıyaslama.\n")
+	}
 	if !data.HeapUnavailable {
 		if len(data.Heap) == 0 {
 			b.WriteString("Bu servis JVM heap metriği yayınlamıyor (JVM değilse normal).\n")

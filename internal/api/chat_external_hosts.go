@@ -48,7 +48,11 @@ func (s *Server) lfExternalHosts(ctx context.Context, cp *lfRecorder, route guid
 func externalHostsTextTR(rows []chstore.ExternalHost, service, env string) string {
 	in := make([]chstore.ExternalHost, 0, len(rows))
 	var calls, errs uint64
+	var unknown []string // çağıran listesi tavanlı: servis listede yoksa "çağırmıyor" denemez
 	for _, r := range rows {
+		if r.Calls > 0 && service != "" && int(r.Callers) > len(r.CallerNames) && !containsFold(r.CallerNames, service) {
+			unknown = append(unknown, r.Host)
+		}
 		if r.Calls == 0 || (service != "" && !containsFold(r.CallerNames, service)) {
 			continue
 		}
@@ -64,7 +68,10 @@ func externalHostsTextTR(rows []chstore.ExternalHost, service, env string) strin
 		fmt.Fprintf(&b, "Ortam süzgeci (%s) uygulanmadı: bu okuma ortam ayırmaz.\n", env)
 	}
 	if len(in) == 0 {
-		fmt.Fprintf(&b, "%s: bu aralıkta dış çağrı kaydı yok.\n", scope)
+		if len(unknown) == 0 {
+			fmt.Fprintf(&b, "%s: bu aralıkta dış çağrı kaydı yok.\n", scope)
+		}
+		b.WriteString(externalHostsUnknownTR(service, unknown))
 		return b.String()
 	}
 	fmt.Fprintf(&b, "%s: %d hedef, %s çağrı, %s hata.", scope, len(in), trThousands(calls), trThousands(errs))
@@ -98,7 +105,21 @@ func externalHostsTextTR(rows []chstore.ExternalHost, service, env string) strin
 		}
 		fmt.Fprintf(&b, "%d. %s\n", i+1, externalHostLineTR(r))
 	}
+	b.WriteString(externalHostsUnknownTR(service, unknown))
 	return b.String()
+}
+
+// externalHostsUnknownTR — SAF: çok çağıranlı hedeflerde servisin çağırıp
+// çağırmadığı bu okumadan bilinmez; susmak "çağırmıyor" diye okunurdu.
+func externalHostsUnknownTR(service string, hosts []string) string {
+	if len(hosts) == 0 {
+		return ""
+	}
+	names, more := hosts, ""
+	if len(names) > externalHostsTop {
+		names, more = hosts[:externalHostsTop], fmt.Sprintf(" ve %d hedef daha", len(hosts)-externalHostsTop)
+	}
+	return fmt.Sprintf("Çağıran listesi tam okunamayan hedefler (%s çağırıyor olabilir, bilinmiyor): %s%s.\n", service, strings.Join(names, ", "), more)
 }
 
 func externalHostLineTR(r chstore.ExternalHost) string {

@@ -33,7 +33,13 @@ const (
 
 // pastedErrorAsk — SAF: kullanıcı bir hata metni yapıştırdı (hakkında tek
 // satırlık soru sorduğu bir tür adı değil).
-func pastedErrorAsk(raw string) bool { return looksLikePastedError(raw) && !pastedIsQuestion(raw) }
+func pastedErrorAsk(raw string) bool {
+	return (looksLikePastedError(raw) || pastedTypeMessageRe.MatchString(raw)) && !pastedIsQuestion(raw)
+}
+
+// pastedTypeMessageRe — tek satırda "Tür: mesaj". Ortak şekil dedektörüne
+// (looksLikePastedError) girmez: o v1 yönlendirmesini de sürer.
+var pastedTypeMessageRe = regexp.MustCompile(`\b[A-Z]\w+(Exception|Error): \S+( \S+){2,}`)
 
 // pastedSearchTerms — SAF: istisna gruplarında aranacak terimler, sırayla: ana
 // terim (ORA kodu, kök neden türü), sonra metindeki öteki türler.
@@ -168,8 +174,32 @@ func externalHostsAsk(q string) bool {
 func serviceSlowAsk(q, service string) bool {
 	low := normalizeGuidedMsg(q)
 	toks := guidedTokens(low)
-	return hasWhySignal(toks) && hasLatencyAsk(low) && !hasOperationWord(toks) && !depSignal(plainSubjectTokens(toks, service)) &&
+	return hasWhySignal(toks) && (hasLatencyAsk(low) || tokenHasPrefix(toks, "ağır")) && !hasOperationWord(toks) && !depSignal(plainSubjectTokens(toks, service)) &&
 		!hasLogSignal(toks) && extractTraceID(low) == "" && !tokenHasPrefix(toks, "trace", "span", "istek", "sorgu", "query") && !strings.Contains(low, "/")
+}
+
+// serviceWordName — SAF: "statement servisi" → katalogda "statement-service"
+// varsa o. Ortak ad çözümü (extractServiceEntity) başka "statement-…" varken
+// bilerek sorar; "neden yavaş" ön okuması o soruyla niyeti kaybediyordu.
+func serviceWordName(q string, services []string) string {
+	toks := guidedTokens(normalizeGuidedMsg(q))
+	for i := 0; i+1 < len(toks); i++ {
+		if n := toks[i+1]; !strings.HasPrefix(n, "servis") || strings.HasPrefix(n, "servisler") || !asciiNameToken(toks[i]) {
+			continue
+		}
+		for _, s := range services {
+			if strings.EqualFold(s, toks[i]+"-service") {
+				return s
+			}
+		}
+	}
+	return ""
+}
+
+// productSlowAsk — SAF: yavaş olan Coremetry'nin kendisi ("bu sayfa neden yavaş
+// açılıyor"); ekrandaki servisin kök nedeni cevap değildir.
+func productSlowAsk(q string) bool {
+	return tokenHasPrefix(guidedTokens(normalizeGuidedMsg(q)), "sayfa", "ekran", "coremetry", "cosre", "arayüz")
 }
 
 // namesIdentifier — SAF: soruda tanımlayıcı biçimli ad var mı ("orders-api").
@@ -220,7 +250,7 @@ func subjectPrefetchPlan(in subjectPrefetchIn) (tool string, args json.RawMessag
 			a["service"] = in.Service // yalnız soruda yazılan servis daraltır
 		}
 		tool, v = mcptools.LFDependenciesName, a
-	case service != "" && serviceSlowAsk(in.Question, service):
+	case service != "" && serviceSlowAsk(in.Question, service) && !scopeWiderThanPage(in.Question) && !productSlowAsk(in.Question):
 		tool, v = mcptools.LFProblemsName, mcptools.LFProblemsArgs{Service: service, View: "root_cause", RangeS: int(rangeS)}
 	default:
 		return "", nil, false

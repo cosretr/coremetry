@@ -203,7 +203,11 @@ type chatStateTurn struct {
 	// dataRead — bu turda veri okuyan bir adım başarıyla koştu (yol tarifi, ad
 	// çözümü ve çizim sayılmaz); varsayım cümlesi yalnız o zaman yazılır.
 	dataRead bool
-	picked   int
+	// readSvcs / readRanges — başarılı çağrıların servis ve range_s argümanları;
+	// varsayım cümlesi yalnız bunlarla uyuşursa yazılır.
+	readSvcs   []string
+	readRanges []int64
+	picked     int
 	// skills — v0.10.2501 (chat_skill_mode.go): skill kipi etkin turda duruma
 	// yazılacak küme; nil = kip kapalı (alan yazılmaz).
 	skills func() []string
@@ -492,6 +496,7 @@ func (t *chatStateTurn) noteTool(name string, args json.RawMessage, content stri
 	if json.Unmarshal(args, &m) != nil {
 		return
 	}
+	t.noteReadArgs(name, m)
 	c := t.st.ctx
 	if v := argStr(m, "service"); v != "" && c.Service == "" && containsFold(t.svcNames, v) && !strings.EqualFold(v, t.avoid) {
 		c.Service = v

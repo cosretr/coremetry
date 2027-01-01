@@ -122,3 +122,18 @@ func TestGuideIntentPrefersTheGoal(t *testing.T) {
 		}
 	}
 }
+
+func TestCriticalSummaryDurationMatchesShare(t *testing.T) {
+	got := criticalSummaryTR(traceToolAnalysis{CriticalPath: []traceToolPathStep{{Service: "ledger", Name: "post", Kind: "server", SelfMs: 309, SelfOnPathMs: 334, SharePct: 69.4, Top: true}}})
+	if !strings.Contains(got, "309") || strings.Contains(got, "334") || !strings.Contains(got, "%69 kadarı") {
+		t.Errorf("pay ile süre ayrı hesaptan: %q", got)
+	}
+}
+
+func TestResolveTypoInFirstSegment(t *testing.T) {
+	idx := EntityCatalogIndex{Services: []string{"account-service", "account-info-api", "payments-api"}}
+	got := ResolveEntities("acount", idx, 5)
+	if len(got) != 2 || ResolvedOne(got) != nil {
+		t.Errorf("iki aday sorulmalı, seçilmemeli: %+v", got)
+	}
+}

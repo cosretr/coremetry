@@ -39,6 +39,17 @@ func exceptionSampleRows(tool, content string) (string, []chatRow) {
 	return b.Service, rows
 }
 
+func numArg(m map[string]any, k string) float64 { v, _ := m[k].(float64); return v }
+
+// priorExceptionRead — önceki turda istisna aracı başarıyla koştu mu (nil-güvenli).
+func (t *chatStateTurn) priorExceptionRead() bool {
+	if t == nil || t.st == nil {
+		return false
+	}
+	tools := okStepTools(t.st.ctx.Steps)
+	return containsString(tools, "list_exception_groups") || containsString(tools, "get_exception_samples")
+}
+
 // criticalStepFact — SAF: explain_trace gövdesindeki en büyük paylı adım.
 func criticalStepFact(root map[string]any, tool, window string) (chatFact, bool) {
 	steps, _ := root["critical_path"].([]any)
@@ -50,6 +61,9 @@ func criticalStepFact(root map[string]any, tool, window string) (chatFact, bool)
 		ms, _ := st["self_on_path_ms"].(float64)
 		if ms <= 0 {
 			return chatFact{}, false
+		}
+		if kind, self := strings.ToLower(argStr(st, "kind")), numArg(st, "self_ms"); kind != "client" && kind != "producer" && self > 0 {
+			ms = min(ms, self) // payın hesaplandığı süre (mcptools criticalOwnMs)
 		}
 		name := "kritik adım: " + clipRunes(strings.TrimSpace(argStr(st, "service")+" "+argStr(st, "name")), 80)
 		return chatFact{Tool: tool, Name: name, Value: ms, Unit: "ms", Window: window}, true

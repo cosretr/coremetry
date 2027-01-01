@@ -577,6 +577,10 @@ func hasHealthSignal(tokens []string) bool {
 	return hasHealthDomainSignal(tokens) || tokenHasPrefix(tokens, "durum", "nasıl", "iyi", "analiz", "analy", "incele")
 }
 
+// howToVerbStems — bir şeyi kurma / ekleme eylemi; olayı anlatan "oluştu",
+// "eklendi", "kuruldu" girmez.
+var howToVerbStems = []string{"ayarlanır", "ayarlanıyo", "ayarlarım", "ayarlayab", "tanımlan", "tanımlay", "eklenir", "ekleniyo", "eklerim", "ekleyeb", "kurar", "kurcam", "kuraca", "kurab", "kurulur", "kuruluyo", "yapılıyo", "oluşturur", "oluşturulur", "oluşturab"}
+
 // hasHowToShape — v0.10.1225, SAF: nasıl-yapılır sorusu ("nasıl kurabilirim",
 // "nasıl yapılır", "how to install"). Telemetri sağlığı değil, bilgi isteği.
 func hasHowToShape(tokens []string) bool {
@@ -584,7 +588,11 @@ func hasHowToShape(tokens []string) bool {
 		return true
 	}
 	if !tokenHasPrefix(tokens, "nasıl", "how") {
-		return false
+		// "nereden ayarlanır", "nerden eklerim": yer soran yol tarifi.
+		return tokenHasPrefix(tokens, "nereden", "nerden", "nereye") && tokenHasPrefix(tokens, howToVerbStems...)
+	}
+	if tokenHasPrefix(tokens, howToVerbStems...) {
+		return true
 	}
 	for _, t := range tokens {
 		for _, suf := range []string{"bilirim", "bilir", "ilir", "ılır", "ulur", "ülür", "malıyım", "meliyim", "abilir", "ebilir"} {
@@ -2721,6 +2729,7 @@ func (s *Server) guidedServiceNames(ctx context.Context) []string {
 	if b, ok, _ := s.cache.Get(ctx, key); ok && len(b) > 0 {
 		var names []string
 		if json.Unmarshal(b, &names) == nil {
+			trword.Protect(names)
 			return names
 		}
 	}
@@ -2731,6 +2740,7 @@ func (s *Server) guidedServiceNames(ctx context.Context) []string {
 	// v0.10.2451 — span'siz (tail sampling / trace'lenmeyen) metrik servisleri de
 	// varlık çıkarımına girer; VM yoksa ya da okunamazsa nil (yalnız span).
 	names = mcptools.UnionServiceNames(names, s.metricServiceCatalogue(ctx))
+	trword.Protect(names) // adın parçası olan sözcük aksan düzeltmesine girmez
 	if b, merr := json.Marshal(names); merr == nil {
 		_ = s.cache.Set(ctx, key, b, 60*time.Second)
 	}

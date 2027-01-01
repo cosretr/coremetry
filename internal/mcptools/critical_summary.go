@@ -11,13 +11,23 @@ import (
 	"strings"
 )
 
+// criticalOwnMs — SAF: payın (share_pct) hesaplandığı süre; tracechain
+// PathStep.OwnNs ile aynı kural. Yol üstü süre zincire girmeyen çocukları da
+// taşır: pay %69 iken yanına ondan büyük bir süre yazılıyordu.
+func criticalOwnMs(s traceToolPathStep) float64 {
+	if k := strings.ToLower(s.Kind); k != "client" && k != "producer" && s.SelfMs > 0 {
+		return min(s.SelfMs, s.SelfOnPathMs)
+	}
+	return s.SelfOnPathMs
+}
+
 // criticalSummaryTR — SAF: en büyük paylı adımın cümlesi ("" = adım yok).
 func criticalSummaryTR(an traceToolAnalysis) string {
 	for _, s := range an.CriticalPath {
 		if !s.Top || s.SelfOnPathMs <= 0 {
 			continue
 		}
-		ms := fmt.Sprintf("%s ms (toplamın %%%.0f'i)", dbMsTR(s.SelfOnPathMs), s.SharePct)
+		ms := fmt.Sprintf("%s ms (toplam sürenin %%%.0f kadarı)", dbMsTR(criticalOwnMs(s)), s.SharePct)
 		target := truncateRunes(firstNonEmpty(s.Target, s.Peer, s.Name), 80)
 		kind := strings.ToLower(s.Kind)
 		switch {

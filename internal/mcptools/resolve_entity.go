@@ -124,6 +124,11 @@ func scoreName(q string, qt []string, name string) (int, string) {
 	if len(q) >= 4 && Levenshtein(q, ln) <= 2 && score < 50 {
 		score, match = 50, "fuzzy"
 	}
+	// Adın ilk parçasında tek harf hatası: "acount" → "account-service". Tam ada
+	// uzaklık soneki de sayardı. Aday olarak sunulur, kendiliğinden seçilmez.
+	if len(qt) == 1 && len(q) >= 5 && len(nt) > 1 && score < 45 && Levenshtein(q, nt[0]) == 1 {
+		score, match = 45, "fuzzy"
+	}
 	return score, match
 }
 

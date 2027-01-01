@@ -118,16 +118,44 @@ func noToolTelemetryAnswer(followUp bool, tools int, question string, st ChatCon
 		return false
 	}
 	a := strings.TrimSpace(answer)
-	if honestInabilityRe.MatchString(normalizeGuidedMsg(a)) {
-		return false // "bunu hesaplayamam, telemetride yok": okunacak veri yok, cevap zaten bu
+	if noReadNeeded(a) {
+		return false
 	}
 	return !(strings.HasSuffix(a, "?") && !strings.ContainsAny(a, ".!\n") && !strings.ContainsAny(a, "0123456789"))
 }
 
+// noReadNeeded — SAF: cevabın her cümlesi sohbet ("Rica ederim."), dürüst
+// "yapamam" ya da teklif; okunabilecek bir veri hakkında iddia yok. Cümlelerden
+// biri bile iddiaysa ("… yapamam, ama deploy yok") ek tur açılır.
+func noReadNeeded(answer string) bool {
+	n := 0
+	for _, sent := range noReadSplitRe.Split(normalizeGuidedMsg(answer), -1) {
+		sent = strings.TrimSpace(sent)
+		if sent == "" {
+			continue
+		}
+		if n++; strings.ContainsAny(sent, "0123456789") && !offerRe.MatchString(sent) {
+			return false
+		}
+		if !smallTalkRe.MatchString(sent) && !honestInabilityRe.MatchString(sent) && !offerRe.MatchString(sent) {
+			return false
+		}
+	}
+	return n > 0
+}
+
+var (
+	noReadSplitRe = regexp.MustCompile(`[.!?;\n]+`)
+	// smallTalkRe — cümlenin TAMAMI sohbet.
+	smallTalkRe = regexp.MustCompile(`^(tamam|peki|olur|elbette|tabii|ne demek|rica ederim|önemli değil|bir şey değil|görüşürüz|görüşmek üzere|hoşça ?kal(ın)?|güle güle|kolay gelsin|iyi (günler|akşamlar|geceler|çalışmalar)|sen de sağ ?ol|sağ ?ol|teşekkür(ler| ederim)?|her zaman|sevindim|merhaba|selam|buradayım|,|\s)+$`)
+	// offerRe — bir sonraki adımı teklif eder, ölçüm söylemez.
+	offerRe = regexp.MustCompile(`(yapabilirim|bakabilirim|gösterebilirim|kıyaslayabilirim|istersen \p{L}+[ae]y[ıi]m)$`)
+)
+
 // honestInabilityRe — SAF: cevap verinin okunmadığını değil, ürünün bunu
-// yapamadığını / ölçmediğini söylüyor. "deploy yok" ve "bakmadım" buraya girmez:
-// onlar okunabilecek bir şeyi okumadan söylenmiş iddiadır.
-var honestInabilityRe = regexp.MustCompile(`(^|[^\p{L}])(yap|kur|değiştir|hesapla|başlat|durdur|sil|aç|kapat|düzelt|bil|çevir|ekle|gönder)(y?[ea])(mem|mam|miyorum|mıyorum|meyiz|mayız)($|[^\p{L}])|yetkim yok|salt okunur|telemetri(de)? [^.!?\n]{0,40}(yok|tutulmuyor|tutulmaz|ölçülmüyor|bulunmuyor)`)
+// yapamadığını / ölçmediğini söylüyor. "deploy yok", "telemetride hata yok" ve
+// "bakmadım" buraya girmez: onlar okunabilecek bir şey hakkında iddiadır.
+var honestInabilityRe = regexp.MustCompile(`(^|[^\p{L}])(yap|kur|değiştir|hesapla|başlat|durdur|sil|aç|kapat|düzelt|bil|çevir|ekle|gönder)(y?[ea])(mem|mam|miyorum|mıyorum|meyiz|mayız)($|[^\p{L}])|yetkim yok|salt okunur|(bir|uygun) (aracım|yolum) yok|telemetride (bu(nun)? |böyle )?(bir )?((veri|bilgi|alan|ölçü|sayı)\p{L}* )?yok|telemetri(de)? [^.!?\n]{0,40}(tutulmuyor|tutulmaz|ölçülmüyor)`)
 
 // restore — ek turdan sonra döngü cevapsız kaldıysa ilk cevap geri gelir.
 // Kullanıcı iptalinde gelmez (cevabı bekleyen yok).

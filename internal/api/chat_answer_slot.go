@@ -17,10 +17,12 @@ package api
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/cosre/uistream"
+	"github.com/cilcenk/coremetry/internal/mcptools"
 )
 
 // ── Varsay ve söyle ───────────────────────────────────────────────────────
@@ -122,7 +124,38 @@ func (t *answerStyleTurn) assumeClause() string {
 	} else if (c == classStatus || c == classErrorHunt) && !t.stt.windowStated() {
 		win = windowDativeTR(rangeS)
 	}
+	svc, win = t.stt.clauseMatchesReads(svc, win)
 	return assumeClauseTR(svc, win)
+}
+
+// noteReadArgs — başarılı çağrının gerçekten okuduğu servis ve pencere.
+func (t *chatStateTurn) noteReadArgs(tool string, m map[string]any) {
+	if v := argStr(m, "service"); v != "" {
+		t.readSvcs = append(t.readSvcs, v)
+	}
+	rs := int64(numArg(m, "range_s"))
+	if tool == mcptools.LFProblemsName && (argStr(m, "view") == "" || argStr(m, "view") == "open") {
+		rs = -1 // anlık liste: aralık uygulanmadı
+	}
+	if rs != 0 {
+		t.readRanges = append(t.readRanges, rs)
+	}
+}
+
+// clauseMatchesReads — cümlenin servisi ve penceresi okunanla uyuşmuyorsa o
+// parça düşer ("son 1 güne baktım" derken araç 6 saat okumuştu). Argüman
+// bilinmiyorsa (guided anlatım) cümle aynen kalır.
+func (t *chatStateTurn) clauseMatchesReads(svc, win string) (string, string) {
+	if t == nil {
+		return svc, win
+	}
+	if svc != "" && len(t.readSvcs) > 0 && !containsFold(t.readSvcs, svc) {
+		svc = ""
+	}
+	if win != "" && t.assumedWin != "" && t.st != nil && len(t.readRanges) > 0 && !slices.Contains(t.readRanges, t.st.ctx.RangeS) {
+		win = ""
+	}
+	return svc, win
 }
 
 // noteAssumeEvidence — varsayım cümlesi E1 doğrulayıcısına (answer_verify_turn.go)
