@@ -392,7 +392,7 @@ export interface CorePanelProps {
   /** İmleç kutusu yalnız Shift / Alt basılıyken ve bant üzerinde çıkar; seri başına imleç noktası
    *  çizilmez. Değerleri kart kendi başlığında yazar. Shift+tık sabitleme aynen çalışır. */
   quietTip?: boolean;
-  /** Başlıksız panelin (pano: ad çerçevede) yalnız tam ekranda yazılan adı. */
+  /** Başlıksız panelin (pano: ad çerçevede) yalnız tam ekranda yazılan adı; yoksa ariaLabel. */
   fullscreenTitle?: string;
   /** Başlığın hemen sağı (bilgi simgesi). */
   titleExtra?: ReactNode;
@@ -1354,7 +1354,7 @@ export function CorePanel({
     });
   };
 
-  const shownTitle = (title.trim() || (fullscreen ? fullscreenTitle ?? '' : '')).trim();
+  const shownTitle = (title.trim() || (fullscreen ? fullscreenTitle || ariaLabel || '' : '')).trim();
 
   return (
     // v0.9.735 (operatör: "arka plan PatternFly'da gri kalıyor") — "panel"
@@ -1402,7 +1402,8 @@ export function CorePanel({
         {headValue}
         {fullscreen && (
           <Button variant="secondary" size="xs" style={{ marginLeft: headValue ? undefined : 'auto' }}
-            onClick={() => toggleFullscreen(false)}>{t('mx.x.exitFull', lang)}</Button>
+            // Düğme kaybolur: klavye odağı menü düğmesinde kalsın.
+            onClick={() => { toggleFullscreen(false); menuRef.current?.querySelector('button')?.focus(); }}>{t('mx.x.exitFull', lang)}</Button>
         )}
         <span ref={menuRef} style={{ marginLeft: headValue || fullscreen ? undefined : 'auto', position: 'relative' }}>
           <IconButton variant="secondary" size="xs"

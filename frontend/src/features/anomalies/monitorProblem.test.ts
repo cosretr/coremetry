@@ -21,6 +21,8 @@ describe('monitorCheck', () => {
     ['Synthetic http monitor "a" is DOWN. Reason: expected 200 got 503\nURL: http://a.test/h', '200 beklenirken 503 yanıtı geldi', 'http://a.test/h'],
     ['Synthetic http monitor "a" is DOWN. Reason: Get "http://a.test/": context deadline exceeded\nURL: http://a.test/', 'süresi içinde yanıt gelmedi', 'http://a.test/'],
     ['Synthetic keyword monitor "a" is DOWN. Reason: keyword "OK" not found in response body\nURL: http://a.test/', 'yanıtta "OK" bulunamadı', 'http://a.test/'],
+    ['Synthetic keyword monitor "a" is DOWN. Reason: keyword "timeout" not found in response body\nURL: http://a.test/', 'yanıtta "timeout" bulunamadı', 'http://a.test/'],
+    ['Synthetic http monitor "a" is DOWN. Reason: Get "http://a.test/timeout": EOF\nURL: http://a.test/timeout', 'Get "http://a.test/timeout": EOF', ''],
     ['Synthetic heartbeat monitor "a" is DOWN. Reason: no heartbeat for 6m0s (grace 5m0s)', 'beklenen sinyal gelmedi', ''],
     ['Synthetic tcp monitor "a" is DOWN. Reason: bad target: x', 'bad target: x', ''],
   ])('%s', (d, reason, target) => { expect(monitorCheck(prob(d), 'tr')).toMatchObject({ reason, target }); });

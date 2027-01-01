@@ -3,7 +3,7 @@
 // (internal/monitor/runner.go: "… is DOWN. Reason: <hata>\nURL|Target: <hedef>"),
 // yani Problem'in AÇILDIĞI andaki nedendir; ek sorgu yok.
 import type { Problem } from '@/lib/types';
-import { tf, type Lang } from '@/lib/i18n';
+import { t, tf, type Lang } from '@/lib/i18n';
 
 const PREFIX = 'monitor:';
 
@@ -17,15 +17,17 @@ export interface MonitorCheck {
 }
 
 const KNOWN: [RegExp, string][] = [
-  [/connection refused/i, 'refused'],
-  [/deadline exceeded|timeout|timed out/i, 'timeout'],
-  [/no such host/i, 'dns'],
   [/^expected (\d+) got (\d+)$/, 'status'],
   [/^certificate expired (\d+) day/, 'certExpired'],
   [/^certificate expires in (\d+) day/, 'certSoon'],
   [/^no heartbeat/, 'heartbeat'],
   [/^keyword (".*") not found/, 'keywordMissing'],
   [/^keyword (".*") present/, 'keywordPresent'],
+];
+const NETWORK: [RegExp, string][] = [
+  [/connection refused/i, 'refused'],
+  [/deadline exceeded|timeout|timed out/i, 'timeout'],
+  [/no such host/i, 'dns'],
 ];
 
 /** Bilinen hatalar arayüz dilinde; tanınmayan hata olduğu gibi. */
@@ -34,7 +36,9 @@ function plainReason(raw: string, lang: Lang): string {
     const m = re.exec(raw);
     if (m) return tf(`pp.d.check.${key}`, lang, { a: m[1] ?? '', b: m[2] ?? '' });
   }
-  return raw.replace(/\.$/, '');
+  // Hata metni adresi de taşır (Get "http://a/timeout": EOF): tırnak içindeki söz neden değildir.
+  const net = NETWORK.find(([re]) => re.test(raw.replace(/"[^"]*"/g, '')));
+  return net ? t(`pp.d.check.${net[1]}`, lang) : raw.replace(/\.$/, '');
 }
 
 /** SAF: monitör Problem'i değilse null. */

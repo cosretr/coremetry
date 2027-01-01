@@ -190,7 +190,7 @@ export function AnomalyEventDetail({ event, isAdmin, onBack, backLabel = uiT('ui
     () => anomalyChart({ kind: event.kind, service: event.service, pattern: event.pattern }, win, details, lang),
     [event.kind, event.service, event.pattern, win, details, lang]);
   const chartPresentation = useMemo(
-    () => (chart ? { title: chart.title, seriesName: chart.seriesName, emptyNote: anomalyChartEmpty(lang), regions: detectedRegion(event.startedAt, event.lastSeen, lang), wide: true } : undefined),
+    () => (chart ? { title: chart.title, seriesName: chart.seriesName, emptyNote: anomalyChartEmpty(lang), noData: t('ui.m.noData', lang), errorNote: t('svcinfra.chart.err', lang), regions: detectedRegion(event.startedAt, event.lastSeen, lang), wide: true } : undefined),
     [chart, event.startedAt, event.lastSeen, lang]);
   const sampleTrace = sampleTraceHref({ kind: event.kind, sample: event.sample });
   const isLog = isLogAnomalyKind(event.kind);

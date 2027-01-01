@@ -16,6 +16,7 @@ vi.mock('@/lib/queries', async orig => {
   };
 });
 import { CoveragePanel } from './CoveragePanel';
+import { workloadCols } from './coverageCols';
 
 function tiles(unknown: number): string[] {
   (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -32,4 +33,10 @@ it('bilinmeyen varsa beşinci kutu; yoksa kutular aynı', () => {
   expect(tiles(28)).toContain('Unknown28');
   expect(tiles(0).some(x => x.startsWith('Unknown'))).toBe(false);
   expect(tiles(28)).toHaveLength(tiles(0).length + 1);
+});
+
+it('sütun tabanlarının toplamı sabit: dar ekranda fazladan sütun gizlenmez', () => {
+  const sum = (max: number) => workloadCols('en', true).filter(c => (c.priority ?? 1) <= max).reduce((a, c) => a + (c.minWidth ?? 0), 0);
+  expect(sum(2)).toBeLessThanOrEqual(596);
+  expect(sum(3)).toBe(904);
 });

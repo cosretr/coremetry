@@ -278,6 +278,17 @@ describe('CorePanel render duman testi (UPlotChart vi.mock ile stub)', () => {
     expect(h()).toBe(200);
     expect(el.querySelector('h3')).toBeNull();
     expect(el.querySelectorAll('tbody tr').length).toBe(0);
+    expect(document.activeElement?.getAttribute('aria-haspopup')).toBe('menu');
+  });
+
+  it('tam ekran: pano dışındaki başlıksız grafik erişilebilir adını yazar', () => {
+    const el = render(
+      <CorePanel title="" ariaLabel="Hata oranı" height={200} storageKey="smoke-full-aria"
+        data={{ state: 'ready', frames: TWO_SERIES }} />);
+    expect(el.querySelector('h3')).toBeNull();
+    act(() => el.querySelector<HTMLElement>('[aria-haspopup="menu"]')!.click());
+    act(() => [...el.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(b => b.textContent === 'Full screen')!.click());
+    expect(el.querySelector('h3')?.textContent).toBe('Hata oranı');
   });
 
   it('loading: spinner çizilir, lejant ve grafik YOK', () => {
