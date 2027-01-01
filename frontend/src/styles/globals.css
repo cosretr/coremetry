@@ -3380,7 +3380,8 @@ tr.wf-evidence > td:first-child { border-left: 3px dashed var(--accent2); }
 @media (prefers-reduced-motion: reduce) {
   .ai-attn {
     animation: none;
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent2) 30%, transparent);
+    /* Tailwind gölge sınıfı box-shadow'u ezer; halka onun değişkeninden çizilir. */
+    --tw-ring-shadow: 0 0 0 3px color-mix(in srgb, var(--accent2) 30%, transparent);
   }
 }
 
@@ -6865,7 +6866,6 @@ th:hover .tcf-btn, .tcf-btn:focus-visible, .tcf-btn[aria-expanded="true"] { opac
 .trace-hdr__actrow .chip, .trace-hdr__compare { display: inline-flex; align-items: center; min-height: 31px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: var(--pill-r); background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); font-size: 12.5px; font-weight: 500; text-decoration: none; }
 .trace-hdr__actrow :is(button, a) { font-size: 12.5px; }
 .trace-hdr__actrow .chip:hover, .trace-hdr__compare:hover { background: color-mix(in srgb, var(--text) 14%, transparent); border-color: var(--border-strong); }
-.trace-hdr__ask-label { margin-left: var(--sp-2); }
 .trace-split { display: inline-flex; align-items: center; gap: var(--sp-1); }
 /* v0.10.1969 — Share menüsünde Export JSON + Kiosk bölümü. */
 .trace-share__more { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }

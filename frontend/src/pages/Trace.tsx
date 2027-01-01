@@ -677,7 +677,7 @@ function TraceDetailInner() {
             <div className="trace-hdr__actrow" data-testid="trace-hdr-actions">
               <AIExplainButton subject={{ kind: 'trace', id }} emphasis="strong"
                 title={tr('ai.askCosreTraceHint')}
-                label={<><IconSparkles /> <span className="trace-hdr__ask-label">{tr('ai.askCosre')}</span></>} />
+                label={<><IconSparkles /> <span>{tr('ai.askCosre')}</span></>} />
               {/* Operasyon kartı: kök span'in rotası → /endpoint#opcard, trace başlangıcı ±30 dk.
                   Kök gateway ise ana düğme arkasındaki ilk iç servise, ok gateway'e de gider. */}
               {opCardRef && opCardPick && root && (

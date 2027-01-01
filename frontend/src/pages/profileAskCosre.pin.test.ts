@@ -12,5 +12,5 @@ it.each([['Trace', 'trace'], ['Profile', 'profile']])('%s: Ask CoSRE vurgulu', (
 // Operatör, 2026-12-31: "bazı yerlerde mavi bazı yerlerde siyah o buton".
 it('CoSRE düğmesinin yazılı hâli mavi tona dönmez', () => {
   expect(readFileSync('src/components/ai/AIExplainButton.tsx', 'utf8')).not.toContain("variant: 'accent'");
-  expect(readFileSync('src/pages/pod/PodMetaRow.tsx', 'utf8')).toContain('<Button variant="default" size="sm"');
+  expect(readFileSync('src/pages/pod/PodMetaRow.tsx', 'utf8')).toContain('<AskCosreButton ');
 });

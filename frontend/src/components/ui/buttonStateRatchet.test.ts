@@ -140,8 +140,8 @@ describe('K3 — durum birincil dolgu değil (v0.10.1318)', () => {
     for (const rel of ['components/MethodHotspots.tsx', 'components/FilterGroupBuilder.tsx', 'pages/Alerts.tsx']) {
       expect(src(rel), rel).toContain('<SegmentedControl');
     }
-    // Vurgu → arama tablosu (üçlü değil).
-    expect(src('components/ai/AIExplainButton.tsx')).toContain('variant={look.variant}');
+    // CoSRE düğmesinin görünümü tek yerde.
+    expect(src('components/ai/AIExplainButton.tsx')).toContain('<AskCosreButton');
     // v0.10.2410 — AdminClickhouse CONFIRM_VARIANT siteleri sihirbazlarla
     // kalktı (AutoWizard tek "Çalıştır"; geri alma UI'da yok).
   });

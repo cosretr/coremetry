@@ -3946,7 +3946,6 @@ export const TR: Record<string, string> = {
   'podpage.meta.age': 'Yaş',
   'podpage.meta.version': 'Sürüm',
   'podpage.meta.readyTime': 'Hazır olma süresi',
-  'podpage.meta.ask': "CoSRE'ye sor",
   'podpage.ctr.readErr': 'Konteyner durumu okunamadı (Thanos): {err}',
   'podpage.ctr.noKsm': 'KSM serisi yok',
   'podpage.ctr.names': ' · konteynerler: {names}',

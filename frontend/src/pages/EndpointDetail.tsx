@@ -27,6 +27,7 @@ import {
 import { ServiceOpenProblemsLink } from '@/components/ServiceAttentionStrip'; // 2026-12-18 (EP-11)
 import { PageShell } from '@/components/coremetry/PageShell';
 import { Button } from '@/components/ui/Button';
+import { Button as PillButton } from '@/components/shadcn/button';
 import { useAuth } from '@/components/AuthProvider';
 import { RouteAlertModal } from '@/pages/alerts/RouteAlertModal'; // v0.10.705
 import { useHttpPromql, useRedFamily, sectionEnvScope } from '@/lib/queries/httpMetrics';
@@ -334,17 +335,17 @@ export default function EndpointDetailPage() {
                 Ask CoSRE ile aynı): çekmece görünür ilk soruyu sorar. */}
             {aiSubject && (
               <AIExplainButton subject={aiSubject} emphasis="strong"
-                label={<><IconSparkles /> <span style={{ marginLeft: 6 }}>{tr('ai.askCosre')}</span></>}
+                label={<><IconSparkles /> <span>{tr('ai.askCosre')}</span></>}
                 title={tr('ai.askCosreEndpointHint')} />
             )}
             {/* v0.10.2210 (operatör) — Explore düğmesi kalktı; sıra Kaynak · Ask CoSRE ·
                 Service → · Traces → (Traces en sağda). */}
-            <EntityLink className="accent" style={{ fontSize: 12, padding: '3px 10px' }}
-              to={{ kind: 'service', name: refObj.service, opts: { range, env } }}>{t('ep.svcLink', lang)}</EntityLink>
+            <PillButton asChild variant="secondary" size="sm"><EntityLink
+              to={{ kind: 'service', name: refObj.service, opts: { range, env } }}>{t('ep.svcLink', lang)}</EntityLink></PillButton>
             {/* v0.10.1117 — şekil (sig) ve RPC (entry) kimliği pivota taşınır:
                 `http.route_shape` / `name` / `name_shape` (endpoints/links.ts). */}
-            <Link className="accent" style={{ fontSize: 12, padding: '3px 10px' }}
-              to={tracesLink({ ...refObj, entry }, range, env, cluster, scopeMethod || undefined)}>{t('mt.tracesLink', lang)}</Link>
+            <PillButton asChild variant="secondary" size="sm"><Link
+              to={tracesLink({ ...refObj, entry }, range, env, cluster, scopeMethod || undefined)}>{t('mt.tracesLink', lang)}</Link></PillButton>
           </span>
         </div>
 

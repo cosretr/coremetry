@@ -19,6 +19,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { AIExplainButton } from './AIExplainButton';
+import { AskCosreButton } from './AskCosreButton';
 import { __resetCopilotEnabledCache } from './useCopilotEnabled';
 import { api } from '@/lib/api';
 
@@ -120,36 +121,27 @@ describe('AIExplainButton — `?ai=` gidiş-dönüşü', () => {
     expect(button()!.hasAttribute('aria-expanded')).toBe(false);
   });
 
-  // v0.9.1166 — ağırlık basamakları. Sınıf adları globals.css'in
-  // sözleşmesi: `accent`+`sm` = tint chip, sınıfsız (=primary) + md ölçek
-  // sınıfı YOK = dolu aksan. Kaynak taramasıyla ölçülemez, çünkü ikisi de
-  // aynı JSX'ten çıkıyor; regresyon "strong sessizce accent'e döndü"
-  // şeklinde gelir ve gözle fark edilmesi zordur.
-  it('varsayılan ağırlık dolu birincil + sm: renk trace başlığıyla aynı', async () => {
-    await mount('/service/x', <AIExplainButton subject={CHARTS_SUBJECT} />);
-    const cls = button()!.className.split(/\s+/);
-    expect(cls).not.toContain('accent');
-    expect(cls).not.toContain('sec');
-    expect(cls).toContain('sm');
+  // Operatör, 2027-01-01: her sayfada veritabanı detayındaki düğme (dolu hap, 31 px);
+  // trace'te kare köşeli ve daha kısaydı. Tablo satırında küçük ve nötr kalır.
+  it.each([
+    [undefined, 'default', 'sm'], ['strong', 'default', 'sm'], ['row', 'secondary', 'xs'],
+  ] as const)('emphasis=%s → %s + %s', async (emphasis, variant, size) => {
+    await mount('/trace/abc', <AIExplainButton subject={CHARTS_SUBJECT} emphasis={emphasis} />);
+    expect(button()!.dataset.variant).toBe(variant);
+    expect(button()!.dataset.size).toBe(size);
   });
 
-  it('emphasis="row" nötr ikincil: tablo satırında dolu düğme yok', async () => {
-    await mount('/anomalies', <AIExplainButton subject={CHARTS_SUBJECT} emphasis="row" />);
-    expect(button()!.className.split(/\s+/)).toContain('sec');
+  it('mavi hale ilk kullanıma kadar; kullanınca her düğmeden kalkar ve geri gelmez', async () => {
+    localStorage.clear();
+    const two = <><AIExplainButton subject={CHARTS_SUBJECT} /><AskCosreButton /></>;
+    await mount('/service/x', two);
+    const halos = () => host.querySelectorAll('.ai-attn').length;
+    expect(halos()).toBe(2);
+    await act(async () => { button()!.click(); });
+    expect(halos()).toBe(0);
+    expect(localStorage.getItem('cm.ai.cosre.used')).toBe('1');
+    await act(async () => { root.render(null); });
+    await mount('/trace/abc', two);
+    expect(halos()).toBe(0);
   });
-
-  it('emphasis="strong" dolu birincil + md üretir', async () => {
-    await mount('/trace/abc', <AIExplainButton subject={CHARTS_SUBJECT} emphasis="strong" />);
-    const cls = button()!.className.split(/\s+/);
-    expect(cls).not.toContain('accent');
-    expect(cls).not.toContain('sm');
-    expect(cls).not.toContain('xs');
-    expect(cls).not.toContain('lg');
-  });
-
-  it('açık `size` emphasis\'i ezer (kart başlığındaki mini ✨ korunur)', async () => {
-    await mount('/service/x', <AIExplainButton subject={CHARTS_SUBJECT} size="xs" />);
-    expect(button()!.className.split(/\s+/)).toContain('xs');
-  });
-
 });

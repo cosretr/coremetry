@@ -3983,7 +3983,6 @@ export const EN: Record<string, string> = {
   'podpage.meta.age': 'Age',
   'podpage.meta.version': 'Version',
   'podpage.meta.readyTime': 'Time to Ready',
-  'podpage.meta.ask': 'Ask CoSRE',
   'podpage.ctr.readErr': 'Container state could not be read (Thanos): {err}',
   'podpage.ctr.noKsm': 'No KSM series',
   'podpage.ctr.names': ' · containers: {names}',

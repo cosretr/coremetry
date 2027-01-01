@@ -10,8 +10,9 @@ import { useChartExplore } from '@/lib/chart/useChartExplore';
 import type { SpanChartAgg } from '@/pages/explore/spanChartHref';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { navHref } from '@/lib/navHref';
-import { Sparkles, Turtle } from 'lucide-react';
+import { Turtle } from 'lucide-react';
 import { emitAiPrefill } from '@/components/ai/aiEvents';
+import { AskCosreButton } from '@/components/ai/AskCosreButton';
 import { useCopilotEnabled } from '@/components/ai/useCopilotEnabled';
 import { Card, PanelTitle, StatTile } from '@/components/ui';
 import { Button } from '@/components/shadcn/button';
@@ -149,30 +150,23 @@ export function DatabaseIdentityHeader({ refObj, env, range, physicalAddrs }: {
             {tf('dbDetail.envBadge', lang, { env })}
           </span>
         )}
-        {/* v0.9.1210 — EndpointDetail ile aynı bağlantı-düğme tedavisi
-            (kardeş detay sayfası; operatör bildirimi "belli olmuyor").
-            v0.9.1372 — operatör isteği ("Traces top statements mavi
-            olsun"), yine EndpointDetail ile aynı adımda: `.sec` → `.accent`.
-            İki sayfa aynı anda taşınıyor; birini bırakmak, kardeş detay
-            sayfalarını farklı görsel dile ayırırdı. */}
+        {/* Bağlantı düğmeleri EndpointDetail ile aynı ve CoSRE düğmesiyle aynı boyda. */}
         <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
           {/* Operatör, 2026-12-31: veritabanı için hazır açıklama türü yok; soru sohbete yazılır, operatör gönderir (pod emsali). */}
           {cosreOn === true && (
-            <Button size="sm" title={tr('ai.askCosreDatabaseHint')}
-              onClick={() => emitAiPrefill({ question: tf('dbDetail.ask.q', lang, { db: refObj.dbName || refObj.instance, system: refObj.system, instance: refObj.instance }) })}>
-              <Sparkles aria-hidden="true" /> {tr('ai.askCosre')}
-            </Button>
+            <AskCosreButton title={tr('ai.askCosreDatabaseHint')}
+              onClick={() => emitAiPrefill({ question: tf('dbDetail.ask.q', lang, { db: refObj.dbName || refObj.instance, system: refObj.system, instance: refObj.instance }) })} />
           )}
-          <Link className="accent" style={{ fontSize: 12, padding: '3px 10px', gap: 5 }}
+          <Button asChild variant="secondary" size="sm"><Link
             to={`/databases/slow-queries?dbsys=${encodeURIComponent(refObj.system)}`
               + (refObj.dbName ? `&dbname=${encodeURIComponent(refObj.dbName)}` : '')}>
             <Turtle size={13} strokeWidth={1.75} /> {tr('stmt.allStatements')} →
-          </Link>
-          <Link className="accent" style={{ fontSize: 12, padding: '3px 10px' }}
+          </Link></Button>
+          <Button asChild variant="secondary" size="sm"><Link
             to={dbTracesHref({
               window: range, system: refObj.system,
               instance: refObj.instance, dbName: refObj.dbName || undefined,
-            })}>{tKey('dbDetail.traces', lang)} →</Link>
+            })}>{tKey('dbDetail.traces', lang)} →</Link></Button>
         </span>
       </div>
 

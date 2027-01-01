@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
-import { Sparkles } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { emitAiPrefill } from '@/components/ai/aiEvents';
+import { AskCosreButton } from '@/components/ai/AskCosreButton';
 import type { TimeRange } from '@/lib/types';
 import { t, tf, useLang } from '@/lib/i18n';
 import { podAgeText, podCosreQuestion } from './podMeta';
@@ -32,10 +32,7 @@ export interface PodMeta {
 export function PodCosreButton({ cluster, namespace, pod, service }: { cluster: string; namespace: string; pod: string; service?: string }) {
   const lang = useLang();
   return (
-    <Button variant="default" size="sm"
-      onClick={() => emitAiPrefill({ question: podCosreQuestion({ cluster, namespace, pod, service }, lang) })}>
-      <Sparkles aria-hidden="true" /> {t('podpage.meta.ask', lang)}
-    </Button>
+    <AskCosreButton onClick={() => emitAiPrefill({ question: podCosreQuestion({ cluster, namespace, pod, service }, lang) })} />
   );
 }
 

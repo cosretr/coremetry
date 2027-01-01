@@ -523,7 +523,7 @@ function LogLineExplain({ l }: { l: LogRow }) {
   const subject = useMemo(() => logLineSubjectOf(l), [l]);
   if (!subject) return null;
   return (
-    <AIExplainButton subject={subject} size="sm" title={tr('ai.askCosreLogHint')}
+    <AIExplainButton subject={subject} title={tr('ai.askCosreLogHint')}
       label={<><IconSparkles /> <span>{tr('ai.askCosre')}</span></>} />
   );
 }

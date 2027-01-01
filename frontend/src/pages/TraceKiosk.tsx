@@ -154,9 +154,9 @@ export function TraceKiosk() {
             sayfa-yerel CopilotChat (launcher kapalı) açar. copilot kapalıysa
             buton kendini gizler. */}
         {/* v0.10.944 — /trace ile aynı ad ve ipucu (i18n). */}
-        <AIExplainButton subject={{ kind: 'trace', id }} size="sm"
+        <AIExplainButton subject={{ kind: 'trace', id }}
           title={tr('ai.askCosreTraceHint')}
-          label={<><IconSparkles /> <span style={{ marginLeft: 6 }}>{tr('ai.askCosre')}</span></>} />
+          label={<><IconSparkles /> <span>{tr('ai.askCosre')}</span></>} />
         <a className="trace-kiosk__brand-link" href={allLogsHref} target="_blank" rel="noopener noreferrer"
           title={t('ui.t.openTraceSLogs', lang)}>{uiT('ui.m.logs5')}</a>
       </div>

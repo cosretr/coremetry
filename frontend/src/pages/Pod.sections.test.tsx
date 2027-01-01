@@ -228,7 +228,7 @@ describe('Pod S0 — mount\'ta çizilen bölümler', () => {
     const el = await mount(URL_FULL, 'entityContainers');
     const text = el.textContent ?? '';
     const order = [
-      'Sağlıklı', 'CoSRE\'ye sor', 'CPU / Bellek · Thanos', 'Taşıdığı servisler', 'Konteynerler',
+      'Sağlıklı', 'CoSRE’ye sor', 'CPU / Bellek · Thanos', 'Taşıdığı servisler', 'Konteynerler',
       'Son trace\'ler', 'Ağ ve JVM', 'Etiketler ve geçmiş',
     ];
     const at = order.map(t => text.indexOf(t));
@@ -265,7 +265,7 @@ describe('Pod S0 — mount\'ta çizilen bölümler', () => {
     const got: string[] = [];
     const h = (e: Event) => got.push((e as CustomEvent<{ question?: string }>).detail.question ?? '');
     window.addEventListener('coremetry:ai-prefill', h);
-    const btn = Array.from(el.querySelectorAll('button')).find(b => b.textContent?.includes('CoSRE\'ye sor'))!;
+    const btn = Array.from(el.querySelectorAll('button')).find(b => b.textContent?.includes('CoSRE’ye sor'))!;
     await act(async () => { btn.click(); });
     window.removeEventListener('coremetry:ai-prefill', h);
     expect(got).toEqual([`${POD} pod'unun durumu nedir, bir sorun var mı? (cluster prod-a, namespace shop, servis cart)`]);
@@ -347,7 +347,7 @@ describe('Pod — trace kapsamı entity modelinden (v0.10.2195)', () => {
 // OpenShift Console sözlüğüyle.
 describe('Pod — İngilizce arayüz (v0.10.2246)', () => {
   const TR_LABELS = [
-    'Sağlıklı', 'Çalışıyor', 'CoSRE\'ye sor', 'CPU / Bellek', 'Taşıdığı servisler', 'Konteynerler',
+    'Sağlıklı', 'Çalışıyor', 'CoSRE’ye sor', 'CPU / Bellek', 'Taşıdığı servisler', 'Konteynerler',
     'Son trace\'ler', 'Ağ ve JVM', 'Etiketler ve geçmiş', 'İş yükü', 'Yaş', 'Servis sayfası', 'Loglar',
     'seçili pencere', 'anlık durum', 'Son sonlanma', 'Hatalı', 'Tümü', 'Zaman', 'Operasyon', 'Süre',
     'Eylemler', 'Prometheus sorguları', 'Kardeş pod', 'Yaşam döngüsü', 'Bu pod\'un logları', 'ömür', 'kaynak ',

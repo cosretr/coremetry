@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router';
 import { Button } from '@/components/shadcn/button';
 import { STORAGE_KEYS, getRaw, getSessionRaw, setRaw, setSessionRaw } from '@/lib/storage';
+import { markCosreUsed } from '@/lib/cosreUsed';
 import { useCopilotEnabled } from './useCopilotEnabled';
 import { useAiSubject } from './useAiSubject';
 import { shouldNudgeExplain } from './traceNudge';
@@ -32,7 +33,7 @@ export function TraceExplainNudge() {
   }, [enabled, pathname, traceId, subject, spanOpen]);
 
   if (!visible) return null;
-  const accept = () => { setVisible(false); setAi({ kind: 'trace', id: traceId }, 'nudge'); };
+  const accept = () => { setVisible(false); markCosreUsed(); setAi({ kind: 'trace', id: traceId }, 'nudge'); };
   const decline = () => { setVisible(false); setRaw(STORAGE_KEYS.aiTraceNudgeDeclined, '1'); };
   return (
     <div className="cm-ai-nudge" role="region" aria-label="CoSRE önerisi">

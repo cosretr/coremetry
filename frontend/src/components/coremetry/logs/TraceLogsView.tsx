@@ -96,7 +96,7 @@ export function TraceLogsView({ traceId, hintSec, onFilter, onClose }: TraceLogs
         <Button variant="ghost" size="xs" aria-label={t('logs.x.closeUnified', lang)} onClick={onClose}>✕</Button>
       </span>
       <span className="flex-1" />
-      <AIExplainButton subject={{ kind: 'trace', id: traceId }} size="sm"
+      <AIExplainButton subject={{ kind: 'trace', id: traceId }}
         title={t('logs.x.storyTitle', lang)}
         label={<><IconSparkles /> <span>{t('logs.x.story', lang)}</span></>} />
       <Button variant="outline" size="sm" onClick={() => onFilter(traceId)}>{t('logs.x.filterTrace', lang)}</Button>

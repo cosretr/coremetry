@@ -1925,7 +1925,7 @@ function LogsInner() {
         onOpenTrace={tid => openTraceView(tid, sheetRow?.timestamp) /* v0.10.1889 — birleşik görünüm; çekmece kapanır */}
         permalink={sheetRow ? absoluteShareHref(window.location.origin + buildDocPermalink(sheetRow, env), Date.now()) : undefined}
         actions={sheetSubject ? (
-          <AIExplainButton subject={sheetSubject} size="sm" title={tr('ai.askCosreLogHint')}
+          <AIExplainButton subject={sheetSubject} title={tr('ai.askCosreLogHint')}
             label={<><IconSparkles /> <span>{tr('ai.askCosre')}</span></>} />
         ) : undefined}
         // v0.10.1881 (dilim 3.2) — çevre loglar çekmecenin içinde (uç değişmez;

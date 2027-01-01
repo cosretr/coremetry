@@ -98,6 +98,7 @@ export const STORAGE_KEYS = {
   // (localStorage: "Bir daha sorma" bir daha sormaz); asked =
   // sekme oturumu (sessionStorage): tab başına bir kez sorulur, cevapsız
   // bırakılsa da tekrar çıkmaz.
+  cosreUsed:           'cm.ai.cosre.used', // '1' = "CoSRE'ye sor" bir kez kullanıldı, hale çizilmez
   aiTraceNudgeDeclined: 'cm.ai.traceNudge.declined',
   aiTraceNudgeAsked:    'cm.ai.traceNudge.asked',
   // 2026-12-30 — Trace › Metrikler görünümü ('simple' | 'table'); URL'deki mview kazanır.
