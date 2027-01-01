@@ -23,7 +23,8 @@ import (
 // Minute — bir servisin bir dakikası.
 type Minute struct {
 	Load, Failed float64
-	Ms           float64 // gecikme ölçeği; dağılım bunun etrafındadır
+	Ms           float64 // gecikme ölçeği: medyan; dağılım bunun etrafındadır
+	Ms90         float64 // p90; 0 = medyanın iki katı
 	Absent       bool    // seri yok (0 değil)
 }
 
@@ -71,6 +72,7 @@ type VM struct {
 	// fail — istek gövdesine göre cevap: "" normal, "422", "partial", "hang";
 	// etiket isteğinde "partial" hata, durum ve rota etiketi olmayan eksik kümedir.
 	fail  func(q string) string
+	late  func(end int64) bool // dakikası (sonu) henüz gelmemiş pencere
 	total int
 	seen  map[string]int // "zaman|sorgu" → kez; yalnız /api/v1/query
 	srv   *httptest.Server
@@ -93,6 +95,13 @@ func (v *VM) Fail(f func(q string) string) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	v.fail = f
+}
+
+// Late — true dönen dakika sonlarının servis satırları boş gelir.
+func (v *VM) Late(f func(end int64) bool) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.late = f
 }
 
 // Requests — şimdiye kadarki HTTP isteği (etiket keşfi dahil).
@@ -170,6 +179,8 @@ func (v *VM) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		v.query(w, q, int64(ts), services, mode == "partial")
+	case r.URL.Path == "/api/v1/query_range":
+		v.queryRange(w, r, services)
 	default:
 		http.Error(w, "tanınmayan yol "+r.URL.Path, http.StatusNotFound)
 	}
@@ -360,13 +371,73 @@ func (v *VM) labels(w http.ResponseWriter, match, end string, services []Service
 }
 
 func (v *VM) query(w http.ResponseWriter, q string, at int64, services []Service, partial bool) {
+	out, ok := v.rows(q, at, services)
+	if !ok {
+		http.Error(w, "sahte VM sorguyu tanımadı: "+q, http.StatusUnprocessableEntity)
+		return
+	}
+	_, _ = fmt.Fprintf(w, `{"status":"success","isPartial":%t,"data":{"resultType":"vector","result":[%s]}}`, partial, strings.Join(out, ","))
+}
+
+// queryRange — dışa aktarmanın dakika okuması: her adım ayrı değerlendirilir.
+func (v *VM) queryRange(w http.ResponseWriter, r *http.Request, services []Service) {
+	num := func(k string) int64 {
+		x, _ := strconv.ParseFloat(strings.TrimSuffix(r.URL.Query().Get(k), "s"), 64)
+		return int64(x)
+	}
+	type row struct {
+		Metric map[string]string `json:"metric"`
+		Value  []any             `json:"value,omitempty"`
+		Values [][]any           `json:"values"`
+	}
+	by, order := map[string]*row{}, []string{}
+	q := r.URL.Query().Get("query")
+	for at := num("start"); at <= num("end"); at += max(1, num("step")) {
+		rows, ok := v.rows(q, at, services)
+		if !ok {
+			http.Error(w, "sahte VM sorguyu tanımadı: "+q, http.StatusUnprocessableEntity)
+			return
+		}
+		for _, raw := range rows {
+			var x row
+			_ = json.Unmarshal([]byte(raw), &x)
+			key := fmt.Sprint(x.Metric)
+			if by[key] == nil {
+				by[key], order = &row{Metric: x.Metric}, append(order, key)
+			}
+			by[key].Values = append(by[key].Values, x.Value)
+		}
+	}
+	out := make([]*row, len(order))
+	for i, k := range order {
+		out[i] = by[k]
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"status": "success", "data": map[string]any{"resultType": "matrix", "result": out}})
+}
+
+// quantRe — servisin ms'ye çevrilmiş yüzdeliği (problemdetect.Recorder).
+var quantRe = regexp.MustCompile(`label_set\([\d.e+]+ \* histogram_quantile\(([\d.]+), sum by \(service_name, le\) ` + incPat + `\)` + tagPat)
+
+// rows — sorgunun at anındaki satırları; ok false: tanınmayan parça var.
+func (v *VM) rows(q string, at int64, services []Service) (out []string, ok bool) {
 	rest, routes, rows, ok := v.routeRows(q, at, services)
 	parts := partRe.FindAllStringSubmatch(rest, -1)
 	known, out := v.clientRows(rest, at)
 	out = append(out, rows...)
+	for _, p := range quantRe.FindAllStringSubmatch(rest, -1) {
+		known++
+		for _, s := range services {
+			if m := s.At(time.Unix(at-60, 0).UTC()); uses(p[2], s.Family) && inGroup(p[2], s.Name) && !m.Absent && m.Load > 0 {
+				val := m.Ms
+				if p[1] == "0.9" {
+					val = max(m.Ms90, 2*m.Ms)
+				}
+				out = append(out, fmt.Sprintf(`{"metric":{"service_name":%q,"cm_q":%q},"value":[%d,"%g"]}`, s.Name, p[5], at, val))
+			}
+		}
+	}
 	if known += len(parts); !ok || known+routes == 0 || known != strings.Count(rest, "label_set(") {
-		http.Error(w, "sahte VM sorguyu tanımadı: "+q, http.StatusUnprocessableEntity)
-		return
+		return nil, false
 	}
 	row := func(svc, le, tag string, val float64) {
 		if le != "" {
@@ -381,7 +452,11 @@ func (v *VM) query(w http.ResponseWriter, q string, at int64, services []Service
 		end := at - off
 		v.mu.Lock()
 		v.seen[fmt.Sprintf("%d|%d|%s", end, win, sel)]++
+		late := v.late
 		v.mu.Unlock()
+		if win == 60 && late != nil && late(end) {
+			continue
+		}
 		for _, s := range services {
 			if !uses(sel, s.Family) || !inGroup(sel, s.Name) {
 				continue
@@ -403,7 +478,7 @@ func (v *VM) query(w http.ResponseWriter, q string, at int64, services []Service
 						if s.Family == "http" {
 							le *= 1000
 						}
-						buckets[i] += m.Load * k * share(le/m.Ms)
+						buckets[i] += m.Load * k * share(m.scaled(le))
 					}
 				}
 			}
@@ -423,7 +498,17 @@ func (v *VM) query(w http.ResponseWriter, q string, at int64, services []Service
 			}
 		}
 	}
-	_, _ = fmt.Fprintf(w, `{"status":"success","isPartial":%t,"data":{"resultType":"vector","result":[%s]}}`, partial, strings.Join(out, ","))
+	return out, true
+}
+
+// scaled — SAF: sınırın dağılım ölçeğindeki yeri; p90 verilmişse medyanın üstü
+// ona göre gerilir.
+func (m Minute) scaled(le float64) float64 {
+	x := le / m.Ms
+	if x > 1 && m.Ms90 > m.Ms {
+		return 1 + (x-1)/(m.Ms90/m.Ms-1)
+	}
+	return x
 }
 
 // share — süresi x × ölçek altında kalan istek payı: medyan ölçeğin kendisi,

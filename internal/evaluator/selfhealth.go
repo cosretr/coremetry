@@ -67,6 +67,7 @@ var selfHealthRules = map[string]bool{
 	selfChannelRuleID:    true,
 	selfRedisEvictRuleID: true, // Redis R6 — selfhealth_redis.go
 	selfSkipMatRuleID:    true, // v0.10.2424 — selfhealth_skipmat.go
+	selfEngineRuleID:     true, // selfhealth_engine.go
 }
 
 // ── Disk ETA serisi ─────────────────────────────────────────────────────
@@ -306,6 +307,10 @@ func (e *Evaluator) evaluateSelfHealth(ctx context.Context, snap *chstore.OpenPr
 	}
 	if p, ok := e.selfSkipMat(ctx); ok {
 		covered[selfSkipMatRuleID] = true
+		want = append(want, p...)
+	}
+	if p, ok := e.selfEngine(ctx, snap); ok {
+		covered[selfEngineRuleID] = true
 		want = append(want, p...)
 	}
 	// v0.10.2242 (anomali kartı Dilim B) — hacim sıçraması kuralı

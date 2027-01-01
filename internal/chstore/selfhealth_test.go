@@ -162,8 +162,8 @@ func TestSelfHealthRunbooksCoverEveryRule(t *testing.T) {
 			t.Fatalf("%s runbook'u ürün içi bir rota değil: %q", rule, u)
 		}
 	}
-	if len(selfHealthRunbooks) != 7 {
-		t.Fatalf("harita %d girdi taşıyor, 7 bekleniyordu (yeni kural eklendiyse runbook'u da ekleyin)", len(selfHealthRunbooks))
+	if len(selfHealthRunbooks) != 8 {
+		t.Fatalf("harita %d girdi taşıyor, 8 bekleniyordu (yeni kural eklendiyse runbook'u da ekleyin)", len(selfHealthRunbooks))
 	}
 }
 

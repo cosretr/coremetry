@@ -132,7 +132,7 @@ const holdExpiredPrefix = " · auto-resolved: "
 // ClosedUnmeasured — SAF: satır düzeldiği için değil, ölçülemediği için mi kapandı.
 // Bildirim böyle kapanışa "ÇÖZÜLDÜ" demez (operatör kararı, 2027-01-01).
 func ClosedUnmeasured(p Problem) bool {
-	return p.Status == "resolved" && (strings.Contains(p.Description, holdExpiredPrefix+holdExpiredReason(HoldUnread)) ||
+	return p.Status == "resolved" && (engineClosedUnmeasured(p) || strings.Contains(p.Description, holdExpiredPrefix+holdExpiredReason(HoldUnread)) ||
 		strings.Contains(p.Description, holdExpiredPrefix+holdExpiredReason(HoldNoData)))
 }
 

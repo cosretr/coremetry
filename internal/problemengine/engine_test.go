@@ -40,6 +40,9 @@ type fake struct {
 	reads    int
 	relReads int
 	indexes  [][]byte
+	past     []chstore.EngineHistoryRow
+	pastN    int
+	pastErr  error
 	reports  []chstore.ProblemEngineShadow
 }
 
@@ -101,6 +104,13 @@ func (f *fake) SaveProblemEngineShadow(_ context.Context, r chstore.ProblemEngin
 		f.reports = append(f.reports, r)
 	}
 	return f.saveErr
+}
+func (f *fake) GetProblemEngineHistory(context.Context) ([]chstore.EngineHistoryRow, error) {
+	return f.past, f.pastErr
+}
+func (f *fake) SaveProblemEngineHistory(_ context.Context, rows []chstore.EngineHistoryRow) error {
+	f.past, f.pastN = rows, f.pastN+1
+	return nil
 }
 func (f *fake) SaveProblemEngineIndex(_ context.Context, raw []byte) error {
 	err := errors.Join(f.saveErr, f.indexSaveErr)
@@ -195,7 +205,7 @@ func TestDefaultModeIsShadow(t *testing.T) {
 	}
 }
 
-// Writer'da yalnız iki metot var ve motor chstore'a başka yoldan ulaşamaz:
+// Writer'da yalnız üç ayar yazımı var ve motor chstore'a başka yoldan ulaşamaz:
 // Problem, olay ya da bildirim yazan hiçbir metot Reader'da da yok.
 func TestWriterSurfaceLocked(t *testing.T) {
 	names := func(v any) []string {
@@ -206,10 +216,10 @@ func TestWriterSurfaceLocked(t *testing.T) {
 		}
 		return out
 	}
-	if got := strings.Join(names((*Writer)(nil)), ","); got != "SaveProblemEngineIndex,SaveProblemEngineShadow" {
+	if got := strings.Join(names((*Writer)(nil)), ","); got != "SaveProblemEngineHistory,SaveProblemEngineIndex,SaveProblemEngineShadow" {
 		t.Errorf("Writer: %s", got)
 	}
-	if got := strings.Join(names((*Reader)(nil)), ","); got != "EntityRelationsFor,GetMLConfig,GetProblemEngineIndex,GetProblemEngineShadow,OpenProblemsSnapshot,ProblemEngineDetectorCounts,ProblemEngineMLEvents,ResolvedProblemsBetween" {
+	if got := strings.Join(names((*Reader)(nil)), ","); got != "EntityRelationsFor,GetMLConfig,GetProblemEngineHistory,GetProblemEngineIndex,GetProblemEngineShadow,OpenProblemsSnapshot,ProblemEngineDetectorCounts,ProblemEngineMLEvents,ResolvedProblemsBetween" {
 		t.Errorf("Reader: %s", got)
 	}
 }
@@ -620,10 +630,10 @@ func TestOverrunSkipsAndCounts(t *testing.T) {
 	f := &fake{}
 	e := New(f, nil, f, lead())
 	run(t, e, f, 0, 0)
-	if e.overran(59 * time.Second) {
+	if e.overran(59 * time.Second); e.term.skipped != 0 {
 		t.Error("süresinde biten tik atlattı")
 	}
-	if !e.overran(130*time.Second) || e.term.skipped != 2 {
+	if e.overran(130 * time.Second); e.term.skipped != 2 {
 		t.Errorf("atlanan %d", e.term.skipped)
 	}
 	run(t, e, f, 5, 5)

@@ -32,6 +32,7 @@ type shop struct {
 	facts   map[string]chstore.ResolvedSendFacts
 	drops   []chstore.EngineDropped
 	sent    []sentMsg
+	would   []sentMsg // bildirim anahtarı kapalıyken notify kapısında tutulan
 	upserts int
 	log     []string // yazım sırası: index | row:<id> | send:<id>
 
@@ -119,6 +120,10 @@ func (s *shop) send(_ context.Context, p chstore.Problem, refire bool) {
 		s.onSend()
 	}
 	prio := chstore.EngineRowPriority(p)
+	if chstore.EngineMuted() && chstore.IsEngineProblem(p.RuleID) { // notify.engineGate
+		s.would = append(s.would, sentMsg{p.ID, prio, refire})
+		return
+	}
 	s.sent = append(s.sent, sentMsg{p.ID, prio, refire})
 	s.log = append(s.log, "send:"+p.ID)
 	f := s.facts[p.ID]
@@ -181,7 +186,7 @@ func TestOnWritesThenSendsOnce(t *testing.T) {
 		p.Metric != "error_rate" || p.Value != 40 || p.Severity != chstore.EngineSeverity(s.sent[0].prio) || p.RuleName == "" {
 		t.Errorf("satır: %+v", p)
 	}
-	if !strings.Contains(p.Description, "Kök neden: orders") || !strings.Contains(p.Description, "Etkilenen: shop") || chstore.EngineRowEntity(p) != "svc:orders" {
+	if !strings.Contains(p.Description, "Sorunun çıktığı yer: orders.") && !strings.Contains(p.Description, "büyük olasılıkla orders.") || !strings.Contains(p.Description, "Etkilenen: shop") || chstore.EngineRowEntity(p) != "svc:orders" {
 		t.Errorf("açıklama: %s", p.Description)
 	}
 	// dizin → satır → bildirim
@@ -280,13 +285,14 @@ func TestUnreadableRowsNoDecision(t *testing.T) {
 	}
 }
 
-// Açılış: eski motorun bildirdiği arıza yeniden bildirilmez; bildirilmemişi gider.
+// Açılış: o an açık arıza, eski motor bildirmiş olsun olmasın, yeniden bildirilmez;
+// sonradan başlayan gider.
 func TestSwitchOnPreNotified(t *testing.T) {
 	for _, c := range []struct {
 		name     string
 		told     bool
 		wantSent int
-	}{{"eski bildirmiş", true, 0}, {"eski bildirmemiş", false, 1}} {
+	}{{"eski bildirmiş", true, 0}, {"eski bildirmemiş", false, 0}} {
 		t.Run(c.name, func(t *testing.T) {
 			s := newShop(&fake{ml: []chstore.MLEvent{errRate("b", "orders", t0, t0)},
 				open: []chstore.Problem{{ID: "o1", RuleID: "anomaly-auto:svc:orders", Service: "orders", Status: "open", StartedAt: t0.UnixNano()}}})

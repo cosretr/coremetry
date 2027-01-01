@@ -15863,6 +15863,7 @@ export interface ProblemEngineOldRow {
 export interface ProblemEngineSetting {
   mode: 'off' | 'shadow' | 'on';
   detect?: 'legacy' | 'own'; // yok = own
+  notify?: boolean; // yok = kapalı; yalnız kip on iken anlamlı
 }
 /** Motorun kendi ölçümünün kapsaması; yalnız detect own iken gelir. */
 export interface ProblemEngineCoverage {
@@ -15874,17 +15875,21 @@ export interface ProblemEngineCoverage {
 /** Bugünkü motorun P1 dediği, yeni motorun açmadığı kayıt. */
 export interface ProblemEngineMissed {
   id: string; ruleId: string; service?: string; reason?: string; startedAt: number; p1At: number; closed?: boolean;
+  why?: string; // yeni motor neden açmadı; yoksa bilinmiyor
   pending?: boolean; // yeni motora hâlâ süre var, kaçırılmış sayılmaz
 }
 /** Geçiş kararının verisi; yalnız motor kendisi ölçerken gelir. */
 export interface ProblemEngineTransition {
   ownSince: number; lastAt: number;
   missed: ProblemEngineMissed[]; missedDropped?: number;
-  days: { day: string; old: number; oldP1: number; new: number; minutes: number }[];
+  days: {
+    day: string; old: number; oldP1: number; new: number; minutes: number; would?: number; wouldP1?: number;
+    newBy?: Record<string, number>; oldBy?: Record<string, number>; // yeni: kök olayın "tür:ölçü" adı; eski: kural ailesi
+  }[];
   clusters?: { services: number; extra: number; series: number };
 }
 export interface ProblemEngineReport {
-  live?: { since: number; rows: number; rowFailures: number; waiting: number; dropped: number }; // yalnız kip on
+  live?: { since: number; notifySince?: number; rows: number; rowFailures: number; waiting: number; dropped: number }; // yalnız kip on
   detect?: string; coverage?: ProblemEngineCoverage; transition?: ProblemEngineTransition;
   at: number; mode: string; oldOpen: number; newOpen: number; newAnalysis: number; both: number;
   oldOnly: number; newOnly: number; oldUnmeasured: number; wouldSend: number;

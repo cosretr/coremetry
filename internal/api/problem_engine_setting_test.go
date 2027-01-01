@@ -55,19 +55,20 @@ func TestProblemEnginePutKeepsDetect(t *testing.T) {
 	old := chstore.ProblemEngineSetting{Mode: "shadow"}
 	gone := errors.New("depo kapalı")
 	for _, c := range []struct {
-		in, stored chstore.ProblemEngineSetting
-		readErr    error
-		want       string
-		fail       bool
+		in      problemEnginePut
+		stored  chstore.ProblemEngineSetting
+		readErr error
+		want    string
+		fail    bool
 	}{
-		{chstore.ProblemEngineSetting{Mode: "off"}, own, nil, "own", false},
-		{old, old, nil, "", false},
-		{chstore.ProblemEngineSetting{Mode: "shadow", Detect: "legacy"}, own, nil, "legacy", false},
-		{old, chstore.ProblemEngineSetting{}, gone, "", true},
-		{chstore.ProblemEngineSetting{Mode: "off"}, chstore.ProblemEngineSetting{}, gone, "", false},
-		{own, chstore.ProblemEngineSetting{}, gone, "own", false},
-		{chstore.ProblemEngineSetting{Mode: "on"}, own, nil, "own", false},
-		{chstore.ProblemEngineSetting{Mode: "on", Detect: "own"}, chstore.ProblemEngineSetting{}, gone, "", true}, // önceki kip bilinmeden açılmaz
+		{problemEnginePut{Mode: "off"}, own, nil, "own", false},
+		{problemEnginePut{Mode: "shadow"}, old, nil, "", false},
+		{problemEnginePut{Mode: "shadow", Detect: "legacy"}, own, nil, "legacy", false},
+		{problemEnginePut{Mode: "shadow"}, chstore.ProblemEngineSetting{}, gone, "", true},
+		{problemEnginePut{Mode: "off"}, chstore.ProblemEngineSetting{}, gone, "", false},
+		{problemEnginePut{Mode: "shadow", Detect: "own"}, chstore.ProblemEngineSetting{}, gone, "own", false},
+		{problemEnginePut{Mode: "on"}, own, nil, "own", false},
+		{problemEnginePut{Mode: "on", Detect: "own"}, chstore.ProblemEngineSetting{}, gone, "", true}, // önceki kip bilinmeden açılmaz
 	} {
 		got, err := mergeProblemEnginePut(c.in, c.stored, c.readErr)
 		if (err != nil) != c.fail || (!c.fail && (got.Detect != c.want || got.Mode != c.in.Mode)) {
@@ -80,7 +81,7 @@ func TestProblemEnginePutKeepsDetect(t *testing.T) {
 	if _, err := decodeProblemEnginePut([]byte(`{"mode":"shadow","detect":"both"}`)); !errors.Is(err, chstore.ErrProblemEngineDetect) {
 		t.Errorf("geçersiz detect: %v", err)
 	}
-	if got := problemEngineAudit(own, old, nil); got != `{"mode":"shadow","previous":"shadow","detect":"own","previousDetect":"own"}` {
+	if got := problemEngineAudit(own, old, nil); got != `{"mode":"shadow","previous":"shadow","detect":"own","previousDetect":"own","notify":false,"previousNotify":false}` {
 		t.Errorf("audit %s", got)
 	}
 	if got := problemEngineAudit(own, old, gone); !strings.Contains(got, `"previousDetect":"okunamadı"`) {
@@ -104,5 +105,35 @@ func TestProblemEngineAdminOnly(t *testing.T) {
 	}
 	if n := strings.Count(string(src), "auth.RequireRole(auth.RoleAdmin, "); n != strings.Count(string(src), "mux.HandleFunc(") || n != 3 {
 		t.Errorf("admin kapısı %d rotada", n)
+	}
+}
+
+// Bildirim anahtarı yalnız açıkça açılır, `on` sürerken korunur, kipten inince kapanır.
+func TestProblemEnginePutNotify(t *testing.T) {
+	yes, no := true, false
+	loud := chstore.ProblemEngineSetting{Mode: "on", Notify: true}
+	quiet := chstore.ProblemEngineSetting{Mode: "on"}
+	for _, c := range []struct {
+		mode   string
+		notify *bool
+		stored chstore.ProblemEngineSetting
+		want   bool
+	}{
+		{"on", nil, chstore.ProblemEngineSetting{Mode: "shadow"}, false},
+		{"on", nil, quiet, false},
+		{"on", nil, loud, true},
+		{"on", &yes, quiet, true},
+		{"on", &no, loud, false},
+		{"shadow", nil, loud, false},
+		{"shadow", &yes, loud, false},
+		{"off", nil, loud, false},
+	} {
+		got, err := mergeProblemEnginePut(problemEnginePut{Mode: c.mode, Notify: c.notify}, c.stored, nil)
+		if err != nil || got.Notify != c.want {
+			t.Errorf("%+v → %+v, %v", c, got, err)
+		}
+	}
+	if a := problemEngineAudit(loud, quiet, nil); !strings.Contains(a, `"notify":true,"previousNotify":false`) {
+		t.Errorf("audit %s", a)
 	}
 }

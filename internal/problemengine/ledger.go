@@ -2,6 +2,7 @@ package problemengine
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -15,7 +16,7 @@ const (
 	// ledgerGap — kendi tespitinin bundan uzun arası kesintidir, dönem baştan
 	// başlar. Lider değişimi ve sürüm geçişi kesinti değildir.
 	ledgerGap     = time.Hour
-	ledgerKeep    = chstore.EngineReadyDays * day
+	ledgerKeep    = chstore.EngineLedgerDays * day
 	maxCovered    = 500
 	seriesPerUnit = 4 // istek, hata, p50, p90
 )
@@ -51,8 +52,9 @@ func counted(ruleID string) bool {
 }
 
 // tick — bir tikin eski kayıtları (açık ve yeni kapanan) ve v2'nin açılışları.
-// hits: açık bir v2 Problemiyle eşleşen eski kayıtlar.
-func (l *ledger) tick(open, resolved []chstore.Problem, hits map[string]bool, opened int, now time.Time) {
+// hits: açık bir v2 Problemiyle eşleşen eski kayıtlar. opened: türüne göre v2'nin
+// açtıkları. explain: v2 bu kaydı şu an neden açmıyor (whyNot).
+func (l *ledger) tick(open, resolved []chstore.Problem, hits map[string]bool, opened map[string]int, explain func(chstore.Problem) string, now time.Time) {
 	nowNs := now.UnixNano()
 	if l.d.OwnSince == 0 || nowNs-l.d.LastAt > int64(ledgerGap) {
 		*l = *newLedger(&chstore.ProblemEngineTransition{OwnSince: nowNs, LastAt: nowNs})
@@ -61,7 +63,10 @@ func (l *ledger) tick(open, resolved []chstore.Problem, hits map[string]bool, op
 	l.d.LastAt = nowNs
 	today := l.today(now)
 	today.Minutes++
-	today.New += opened
+	for k, n := range opened {
+		today.New += n
+		bump(&today.NewBy, k, n)
+	}
 
 	missed := map[string]int{}
 	for i, m := range l.d.Missed {
@@ -78,6 +83,7 @@ func (l *ledger) tick(open, resolved []chstore.Problem, hits map[string]bool, op
 		isNew := !l.fresh || p.StartedAt > last
 		if !l.old[p.ID] && isNew {
 			today.Old++
+			bump(&today.OldBy, legacyFamily(p.RuleID), 1)
 		}
 		prio, why := chstore.PreviewProblemPriority(p, nowNs, cfg)
 		if prio != "P1" {
@@ -87,10 +93,18 @@ func (l *ledger) tick(open, resolved []chstore.Problem, hits map[string]bool, op
 			today.OldP1++
 		}
 		l.p1[p.ID] = true
-		if _, ok := missed[p.ID]; !ok && !l.covered[p.ID] {
-			missed[p.ID] = len(l.d.Missed)
+		i, listed := missed[p.ID]
+		if !listed && !l.covered[p.ID] {
+			i, listed = len(l.d.Missed), true
+			missed[p.ID] = i
 			l.d.Missed = append(l.d.Missed, chstore.ProblemEngineMissed{ID: p.ID, RuleID: p.RuleID, Service: p.Service,
 				Reason: why, StartedAt: p.StartedAt, P1At: nowNs, Pending: true})
+		}
+		// Gerekçe karar verilirken geçerli olandır: süre dolunca donar.
+		if listed && p.Status == "open" && !hits[p.ID] && (l.d.Missed[i].Pending || l.d.Missed[i].Why == "") {
+			if s := explain(p); s != "" {
+				l.d.Missed[i].Why = s
+			}
 		}
 	}
 	for id := range hits {
@@ -139,20 +153,44 @@ func (l *ledger) settle(isOpen, hits map[string]bool, nowNs int64) {
 	}
 }
 
+func bump(m *map[string]int, k string, n int) {
+	if *m == nil {
+		*m = map[string]int{}
+	}
+	(*m)[k] += n
+}
+
 // today — bugünün satırı; 7 günden eskiler düşer.
 func (l *ledger) today(now time.Time) *chstore.ProblemEngineDay {
 	name := now.Local().Format(time.DateOnly)
 	if n := len(l.d.Days); n == 0 || l.d.Days[n-1].Day != name {
 		l.d.Days = append(l.d.Days, chstore.ProblemEngineDay{Day: name})
-		l.d.Days = l.d.Days[max(0, len(l.d.Days)-chstore.EngineReadyDays-1):]
+		l.d.Days = l.d.Days[max(0, len(l.d.Days)-chstore.EngineLedgerDays-1):]
 	}
 	return &l.d.Days[len(l.d.Days)-1]
+}
+
+// sent — bu tikte bildirilen ya da bildirim açık olsa bildirilecek Problemler.
+func (l *ledger) sent(prios []string, now time.Time) {
+	if len(prios) == 0 {
+		return
+	}
+	today := l.today(now)
+	for _, p := range prios {
+		today.Would++
+		if p == "P1" {
+			today.WouldP1++
+		}
+	}
 }
 
 // report — rapora giren kopya.
 func (l *ledger) report(multi map[string]int, known bool, c *chstore.ProblemEngineCoverage) *chstore.ProblemEngineTransition {
 	d := l.d
 	d.Missed, d.Days = append([]chstore.ProblemEngineMissed{}, d.Missed...), slices.Clone(d.Days)
+	for i := range d.Days {
+		d.Days[i].NewBy, d.Days[i].OldBy = maps.Clone(d.Days[i].NewBy), maps.Clone(d.Days[i].OldBy)
+	}
 	d.Clusters = nil
 	if known {
 		d.Clusters = clusterCost(multi, c)
@@ -197,17 +235,6 @@ func multiCluster(views []*entity.LiveView) map[string]int {
 		}
 	}
 	return out
-}
-
-// openedNow — bu tikte açılan, bildirimi v2'nin olacağı Problem sayısı.
-func (t *term) openedNow(ops []pc.Op) int {
-	n := 0
-	for _, op := range ops {
-		if op.Kind == "open" && t.sendable(op.ProblemID) {
-			n++
-		}
-	}
-	return n
 }
 
 // sendable — Problemin en az bir açan olayı v2'nin bildirdiği ailedendir.

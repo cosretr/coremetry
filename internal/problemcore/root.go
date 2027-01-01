@@ -328,43 +328,49 @@ func (v *view) root(evs []*Event) (Root, map[string]int) {
 			}
 		}
 		return Root{Entity: first, Rule: KFirst, Confidence: ConfUnclear,
-			Reason: "Kök neden belirsiz; ilk bozulan " + shortName(first)}, nil
+			Reason: "Kesin değil; ilk bozulan " + shortName(first)}, nil
 	}
 	n := g.nodes[pick]
 	reason := map[string]string{
-		KBottom: "Erişilemeyen en alttaki varlık " + shortName(pick),
-		KDeep:   "Çağrı zincirinde bozuk olan en derin varlık " + shortName(pick),
-		KShared: "Bozulan servislerin ortak bağımlılığı " + shortName(pick),
-		KFirst:  "Diğerlerinden en az 5 dakika önce bozulan " + shortName(pick),
+		KBottom: shortName(pick) + " yanıt vermiyor, ötekiler ona bağlı",
+		KDeep:   "Çağrı zincirinde en altta bozulan " + shortName(pick),
+		KShared: "Bozulan servislerin ortak çağırdığı yer " + shortName(pick),
+		KFirst:  shortName(pick) + " ötekilerden en az 5 dakika önce bozuldu",
 	}[rule]
 	if len(g.ids) == 1 && !n.weak {
-		reason = "Bozulan tek varlık " + shortName(pick)
+		reason = "Yalnız " + shortName(pick) + " bozuk"
 	}
 	if n.weak && len(n.in) == 1 {
 		switch kindOf(pick) {
 		case "ext":
-			reason = "Çağıranın bozulan dış bağımlılığı " + shortName(pick)
+			reason = "Bozulan servisin çağırdığı dış adres " + shortName(pick)
 		case "db":
-			reason = "Tek çağıranının bozulan veritabanı " + shortName(pick)
+			reason = "Bozulan servisin kullandığı veritabanı " + shortName(pick)
 		case "queue":
-			reason = "Tek çağıranının bozulan kuyruğu " + shortName(pick)
+			reason = "Bozulan servisin kullandığı kuyruk " + shortName(pick)
 		}
 	}
 
 	if by := v.loadBringer(n, evs); by != "" {
 		return Root{Entity: by, Rule: KDeep, Confidence: ConfWeak,
-			Reason: shortName(by) + " yükü artırdı, " + shortName(pick) + " kaynak darlığına girdi"}, g.hops(by)
+			Reason: shortName(by) + " çok daha fazla istek gönderdi, " + shortName(pick) + " kaldıramadı",
+			Cause:  shortName(by) + " servisinden gelen istek arttı"}, g.hops(by)
 	}
+	cause := ""
 	if !n.weak && len(n.evs) > 0 {
 		if note, bad := v.resource(n, evs); note != "" {
-			reason += "; " + note
 			if bad {
+				cause = note
+				reason += "; nedeni " + note
 				rule = KResource
 				votes++
+			} else {
+				reason += "; " + note
 			}
 		}
 		if note := v.deploy(n, evs); note != "" {
 			reason += "; " + note
+			cause = note
 			rule = KDeploy
 			votes++
 		}
@@ -373,7 +379,7 @@ func (v *view) root(evs []*Event) (Root, map[string]int) {
 	if votes >= 2 && !n.weak && g.strongPath(n) && !unresolved(n) {
 		conf = ConfStrong
 	}
-	return Root{Entity: pick, Rule: rule, Confidence: conf, Reason: reason}, g.hops(pick)
+	return Root{Entity: pick, Rule: rule, Confidence: conf, Reason: reason, Cause: cause}, g.hops(pick)
 }
 
 // unresolved — düğümde varlığa çözülemeyen ya da kendi olayı olmayan hedef var.
@@ -565,9 +571,9 @@ func (v *view) resource(n *rnode, evs []*Event) (note string, bad bool) {
 	case best == nil:
 		return "", false
 	case n.dep():
-		return measureName(best.Measure) + " sonuç, bağımlılık bozuk", false
+		return measureName(best.Measure) + " bunun sonucu", false
 	}
-	return "neden " + measureName(best.Measure), true
+	return measureName(best.Measure), true
 }
 
 // deploy — K-DEPLOY: başlangıçtan önceki 30 dk'da deploy ve ölçülen gerileme.
@@ -590,7 +596,7 @@ func (v *view) deploy(n *rnode, evs []*Event) string {
 	if best == nil {
 		return ""
 	}
-	return "deploy sonrası"
+	return "yeni sürüm kurulduktan sonra başladı"
 }
 
 // loadBringer — kaynak darlığı + yük artışında neden, yükü getiren çağırandır.

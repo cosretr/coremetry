@@ -1,22 +1,24 @@
 import { useState } from 'react';
 import { Button } from '@/components/shadcn/button';
 import { CheckboxField } from '@/components/coremetry/Field';
-import { useT } from '@/lib/i18n';
+import { tf, useLang, useT } from '@/lib/i18n';
 import { useConfirm } from '@/components/coremetry/Confirm';
 import { CollapsedSection } from '@/components/coremetry/CollapsedSection';
 import { KeyValue } from '@/components/coremetry/KeyValue';
 import { StatusBadge } from '@/components/coremetry/StatusBadge';
 import { SectionHead } from '@/components/coremetry/SectionHead';
 import { DataTable, type ColumnDef, type DataTableStateInput } from '@/components/coremetry/DataTable';
-import { apiErrorText } from '@/lib/api';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/coremetry/overlay';
+import { api, apiErrorText } from '@/lib/api';
+import { useMutation } from '@tanstack/react-query';
 import { useProblemEngine } from '@/lib/queries/problemEngine';
 import type { ProblemEngineCoverage, ProblemEngineOldRow, ProblemEngineReport, ProblemEngineRow } from '@/lib/types';
 import { tsCompact, tsLong } from '@/lib/utils';
-import { ProblemEngineTransition, switchBlockers } from './ProblemEngineTransition';
+import { ProblemEngineTransition, switchBlockers, wouldSentence } from './ProblemEngineTransition';
 
 // Problem motoru v2 — bugünkü alarmlar ile yeni motorun Problemleri yan yana.
-// Gölgede Problemler listesi ve bildirim değişmez; "devreye al" ikisini de yeni
-// motora verir. Motor kendiliğinden geçmez.
+// Gölgede Problemler listesi ve bildirim değişmez; "devreye al" listeyi yeni
+// motora verir, bildirim ayrı anahtardır ve kapalı başlar.
 
 const CONFIDENCE: Record<string, string> = { strong: 'güçlü', weak: 'zayıf', unclear: 'belirsiz' };
 
@@ -115,10 +117,33 @@ function oldCell(r: ProblemEngineOldRow, col: ColumnDef<ProblemEngineOldRow>) {
   }
 }
 
+const EXPORT_DAYS = [1, 7, 14, 30] as const;
+
+function ExportMenu({ busy, onPick }: { busy: boolean; onPick: (days: typeof EXPORT_DAYS[number]) => void }) {
+  const tr = useT();
+  const lang = useLang();
+  const [open, setOpen] = useState(false);
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger asChild>
+        <Button className="ml-auto" variant="outline" size="sm" disabled={busy} aria-busy={busy} title={tr('problemEngine.export.hint')}>
+          {tr(busy ? 'problemEngine.export.busy' : 'problemEngine.export')}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {EXPORT_DAYS.map(n => (
+          <DropdownMenuItem key={n} onSelect={() => onPick(n)}>{tf(n === 1 ? 'problemEngine.export.day' : 'problemEngine.export.days', lang, { n })}</DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 export function ProblemEngineTab() {
   const { mode, report, save } = useProblemEngine();
   const confirm = useConfirm();
   const tr = useT();
+  const file = useMutation({ mutationFn: api.exportProblemEngine });
   const live = mode.data?.mode === 'on';
   const on = live || mode.data?.mode === 'shadow';
   const own = !!mode.data && mode.data.detect !== 'legacy';
@@ -150,6 +175,14 @@ export function ProblemEngineTab() {
     })) return;
     save.mutate({ mode: v ? 'on' : 'shadow' });
   };
+  const notify = live && mode.data?.notify === true;
+  const switchNotify = async (v: boolean) => {
+    if (v && !await confirm({
+      title: tr('problemEngine.notify.title'), confirmLabel: tr('problemEngine.notify.confirm'),
+      body: <><p>{wouldSentence(r?.transition, tr)}</p><p>{tr('problemEngine.notify.now')}</p></>,
+    })) return;
+    save.mutate({ mode: 'on', notify: v });
+  };
   const waiting = on ? 'Henüz sonuç yok. İlk karşılaştırma birkaç dakika içinde gelir.' : 'Karşılaştırma kapalı.';
   const partial = !!r && (r.read.mlTruncated || r.read.resolvedTruncated || r.read.topologyTruncated || r.rowsDropped + r.oldRowsDropped > 0);
 
@@ -164,15 +197,25 @@ export function ProblemEngineTab() {
           checked={own} disabled={!on || live || save.isPending}
           onCheckedChange={v => save.mutate({ mode: 'shadow', detect: v ? 'own' : 'legacy' })} />
         <CheckboxField label="Yeni motoru devreye al"
-          hint="Problemleri yeni motor açar ve bildirir. Hatalar sayfası ve hata bildirimleri değişmez."
+          hint="Problemleri yeni motor açar. Hatalar sayfası ve hata bildirimleri değişmez."
           checked={live} disabled={!on || save.isPending}
           onCheckedChange={v => { void switchLive(v); }} />
-        <Button className="ml-auto" variant="outline" size="sm" disabled={report.isFetching}
+        {live && (
+          <CheckboxField label={tr('problemEngine.notify')} hint={tr(notify ? 'problemEngine.notify.on' : 'problemEngine.notify.off')}
+            checked={notify} disabled={save.isPending} onCheckedChange={v => { void switchNotify(v); }} />
+        )}
+        <ExportMenu busy={file.isPending} onPick={d => file.mutate(d)} />
+        <Button variant="outline" size="sm" disabled={report.isFetching}
           onClick={() => { void report.refetch(); }}>Yenile</Button>
       </div>
       {(mode.isError || save.isError) && (
         <div role="alert" className="mb-3 text-[length:var(--fs-sm)] text-(--err)">
           {apiErrorText(save.error ?? mode.error, 'Ayar okunamadı')}
+        </div>
+      )}
+      {file.isError && (
+        <div role="alert" className="mb-3 text-[length:var(--fs-sm)] text-(--err)">
+          {apiErrorText(file.error, tr('problemEngine.export.failed'))}
         </div>
       )}
       {r && (
@@ -185,6 +228,7 @@ export function ProblemEngineTab() {
             {partial && ' Veri çok olduğu için bir bölümü eksik.'}
           </div>
           {live && r.live && <div className="mt-1">{liveSentence(r.live)}</div>}
+          {live && !notify && <div className="mt-1">{wouldSentence(r.transition, tr)}</div>}
           {coverage && <div className="mt-1">{coverageSentence(coverage)}</div>}
         </div>
       )}

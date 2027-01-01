@@ -5,14 +5,17 @@ package api
 //
 //	GET /api/admin/problem-engine          admin — kayıtlı kip (satır yoksa varsayılan `shadow`)
 //	GET /api/admin/problem-engine/shadow   admin — son karşılaştırma raporu; yoksa null
-//	PUT /api/admin/problem-engine   admin — {"mode":"off|shadow|on","detect":"legacy|own"}; audit
-//	                                problem_engine.mode. detect yoksa kayıtlı değer korunur;
+//	PUT /api/admin/problem-engine   admin — {"mode":"off|shadow|on","detect":"legacy|own","notify":bool};
+//	                                audit problem_engine.mode. detect yoksa kayıtlı değer korunur;
+//	                                notify yalnız on iken saklanır, kipten inince kapanır: motoru
+//	                                yeniden açmak kendiliğinden mail başlatmaz;
 //	                                kayıt okunamıyorsa yalnız "off" yazılır (detect boş kalır = own).
 //	                                on: son raporda kimlik dizini sığmadıysa 409.
 //
 // Gölge kipi Problem listesini ve bildirimi değiştirmez; yalnız worker'da ek
-// okuma ve iki ayar satırı demektir. "on" motorun Problemlerini yazar ve bildirir;
-// yalnız yönetici açar, motor kendiliğinden geçmez. Süreçler kipi 30 sn'lik ayar
+// okuma ve iki ayar satırı demektir. "on" motorun Problemlerini yazar; kanallara
+// yalnız notify açıkken gider. Alanı olmayan eski kayıt kapalıdır ve kendiliğinden
+// değiştirilmez: açan yalnız yöneticinin PUT'udur. Süreçler kipi 30 sn'lik ayar
 // yenilemesinde alır.
 
 import (
@@ -56,9 +59,16 @@ func (s *Server) getProblemEngineShadow(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, raw)
 }
 
-// decodeProblemEnginePut — SAF: gövde → ayar.
-func decodeProblemEnginePut(body []byte) (chstore.ProblemEngineSetting, error) {
-	var in chstore.ProblemEngineSetting
+// problemEnginePut — gövde. Notify nil: istemci alanı göndermedi.
+type problemEnginePut struct {
+	Mode   string `json:"mode"`
+	Detect string `json:"detect"`
+	Notify *bool  `json:"notify"`
+}
+
+// decodeProblemEnginePut — SAF: gövde → istek.
+func decodeProblemEnginePut(body []byte) (problemEnginePut, error) {
+	var in problemEnginePut
 	if err := json.Unmarshal(body, &in); err != nil {
 		return in, fmt.Errorf("geçersiz JSON: %w", err)
 	}
@@ -71,10 +81,17 @@ func decodeProblemEnginePut(body []byte) (chstore.ProblemEngineSetting, error) {
 	return in, nil
 }
 
-// mergeProblemEnginePut — SAF: gövdede detect yoksa kayıtlı değer korunur.
+// mergeProblemEnginePut — SAF: gövdede detect ya da notify yoksa kayıtlı değer
+// korunur; notify yalnız `on` sürerken korunur.
 // Kayıtlı değer okunamadıysa korunacak şey bilinmez: yazılmaz. Kapatma bunun
 // dışındadır: bozuk satır motoru açık tutmasın; detect boş (own) yazılır.
-func mergeProblemEnginePut(in, stored chstore.ProblemEngineSetting, readErr error) (chstore.ProblemEngineSetting, error) {
+func mergeProblemEnginePut(put problemEnginePut, stored chstore.ProblemEngineSetting, readErr error) (chstore.ProblemEngineSetting, error) {
+	in := chstore.ProblemEngineSetting{Mode: put.Mode, Detect: put.Detect}
+	if in.Mode == chstore.ProblemEngineOn {
+		if in.Notify = stored.Notifies(); put.Notify != nil {
+			in.Notify = *put.Notify
+		}
+	}
 	if in.Detect != "" && (readErr == nil || in.Mode != chstore.ProblemEngineOn) {
 		return in, nil
 	}
@@ -107,7 +124,8 @@ func problemEngineAudit(cur, prev chstore.ProblemEngineSetting, readErr error) s
 	if readErr != nil {
 		prevMode, prevDetect = "okunamadı", "okunamadı"
 	}
-	return fmt.Sprintf(`{"mode":%q,"previous":%q,"detect":%q,"previousDetect":%q}`, cur.Mode, prevMode, cur.DetectName(), prevDetect)
+	return fmt.Sprintf(`{"mode":%q,"previous":%q,"detect":%q,"previousDetect":%q,"notify":%t,"previousNotify":%t}`,
+		cur.Mode, prevMode, cur.DetectName(), prevDetect, cur.Notifies(), prev.Notifies())
 }
 
 func (s *Server) putProblemEngine(w http.ResponseWriter, r *http.Request) {
@@ -116,13 +134,14 @@ func (s *Server) putProblemEngine(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "geçersiz JSON: "+err.Error())
 		return
 	}
-	c, err := decodeProblemEnginePut(raw)
+	put, err := decodeProblemEnginePut(raw)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	prev, readErr := s.store.ReadProblemEngine(r.Context())
-	if c, err = mergeProblemEnginePut(c, prev, readErr); err != nil {
+	c, err := mergeProblemEnginePut(put, prev, readErr)
+	if err != nil {
 		writeErr(w, err)
 		return
 	}

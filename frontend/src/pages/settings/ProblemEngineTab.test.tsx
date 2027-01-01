@@ -8,11 +8,11 @@ import type { ProblemEngineReport } from '@/lib/types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const m = vi.hoisted(() => ({ mode: vi.fn(), report: vi.fn(), save: vi.fn(), confirm: vi.fn() }));
+const m = vi.hoisted(() => ({ mode: vi.fn(), report: vi.fn(), save: vi.fn(), confirm: vi.fn(), file: vi.fn() }));
 vi.mock('@/components/coremetry/Confirm', () => ({ useConfirm: () => m.confirm }));
 vi.mock('@/lib/api', async orig => {
   const real = await orig<typeof import('@/lib/api')>();
-  return { ...real, api: { ...real.api, problemEngine: m.mode, problemEngineReport: m.report, saveProblemEngine: m.save } };
+  return { ...real, api: { ...real.api, problemEngine: m.mode, problemEngineReport: m.report, saveProblemEngine: m.save, exportProblemEngine: m.file } };
 });
 import { ProblemEngineTab, coverageSentence, engineSummary, liveSentence } from './ProblemEngineTab';
 import { switchBlockers, transitionSentences } from './ProblemEngineTransition';
@@ -65,6 +65,20 @@ describe('ProblemEngineTab', () => {
     await vi.waitFor(() => { expect(box.getAttribute('aria-checked')).toBe('false'); });
   });
 
+  it('dışa aktarma: dönem seçilir, hata ekranda söylenir', async () => {
+    m.mode.mockResolvedValue({ mode: 'on' });
+    m.report.mockResolvedValue(REPORT);
+    m.file.mockRejectedValue(new Error('HTTP 409: bir dışa aktarma sürüyor'));
+    const el = await mount();
+    const btn = [...el.querySelectorAll('button')].find(b => b.textContent === 'Export')!;
+    await act(async () => { btn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    const items = [...document.querySelectorAll('[role="menuitem"]')];
+    expect(items.map(i => i.textContent)).toEqual(['Last day', 'Last 7 days', 'Last 14 days', 'Last 30 days']);
+    await act(async () => { (items[2] as HTMLElement).click(); });
+    await vi.waitFor(() => { expect(m.file.mock.calls[0]?.[0]).toBe(14); });
+    await vi.waitFor(() => { expect(el.querySelector('[role="alert"]')?.textContent).toContain('bir dışa aktarma sürüyor'); });
+  });
+
   const COVERAGE: NonNullable<ProblemEngineReport['coverage']> = {
     services: 40, measured: 37, learning: 5, queries: 7, pending: 1, routes: 120, routesMeasured: 96, routesLearning: 12, routesDropped: 24,
     routesNarrow: 3, routesUnasked: 0, routeScanAgeSec: 200, unmeasured: ['endpoint (grpc_legacy): rota etiketi yok'],
@@ -79,18 +93,18 @@ describe('ProblemEngineTab', () => {
 
   const DAY = 86_400e9;
   const TRANSITION: NonNullable<ProblemEngineReport['transition']> = {
-    ownSince: 1.79e18 - 3 * DAY, lastAt: 1.79e18,
+    ownSince: 1.79e18 - 2 * DAY, lastAt: 1.79e18,
     missed: [
-      { id: 'm1', ruleId: 'anomaly-auto:svc:sepet', service: 'sepet', reason: 'critical + 4.0x threshold', startedAt: 1.79e18, p1At: 1.79e18, closed: true },
+      { id: 'm1', ruleId: 'anomaly-auto:svc:sepet', service: 'sepet', reason: 'critical + 4.0x threshold', why: 'dakikada 3 istek var, karar için en az 10 gerekir', startedAt: 1.79e18, p1At: 1.79e18, closed: true },
       { id: 'm2', ruleId: 'monitor:site', service: 'site', startedAt: 1.79e18, p1At: 1.79e18, pending: true },
     ],
-    days: [{ day: '2026-01-01', old: 14, oldP1: 3, new: 5, minutes: 1440 }, { day: '2026-01-02', old: 6, oldP1: 0, new: 2, minutes: 900 }],
+    days: [{ day: '2026-01-01', old: 14, oldP1: 3, new: 5, minutes: 1440, newBy: { 'service:error_rate': 1, 'workload:workload_down': 4 } }, { day: '2026-01-02', old: 6, oldP1: 0, new: 2, minutes: 900 }],
     clusters: { services: 3, extra: 3, series: 240 },
   };
 
   it('geçiş cümleleri: süre, kaçırılan P1, günlük sayı', () => {
     expect(transitionSentences(TRANSITION)).toEqual([
-      'Yeni motor sorunları 3 gündür kesintisiz kendisi buluyor. Karar için en az 7 gün gerekir.',
+      'Yeni motor sorunları 2 gündür kesintisiz kendisi buluyor. Karar için en az 3 gün gerekir.',
       'Bugünkü motorun P1 saydığı 1 kaydı yeni motor hiç açmadı. Aşağıdan tek tek bak.',
       'Son günlerde bugünkü motor 20, yeni motor 7 Problem açtı.',
     ]);
@@ -108,6 +122,8 @@ describe('ProblemEngineTab', () => {
     const el = await mount();
     await vi.waitFor(() => { expect(el.textContent).toMatch(/Geçiş kararı|Switch decision/); });
     expect(el.textContent).toContain('anomaly-auto:svc:sepet');
+    expect(el.textContent).toContain('dakikada 3 istek var');
+    expect(el.textContent).toContain('iş yükü: hazır pod yok 4, servis: hata oranı 1');
     expect(el.textContent).not.toContain('monitor:site');
     // v1.0.52: servis adı, yönlendiricide olmayan /problem adresine gidiyordu.
     const hrefs = [...el.querySelectorAll('a')].map(a => a.getAttribute('href'));
@@ -159,7 +175,7 @@ describe('ProblemEngineTab', () => {
   it('devreye alma: eksik şart uyarısı; onaysız yazılmaz', async () => {
     expect(switchBlockers(undefined)).toHaveLength(1);
     expect(switchBlockers(TRANSITION)).toEqual([
-      'Yeni motor kesintisiz 3 gün koştu, en az 7 gün gerekir.',
+      'Yeni motor kesintisiz 2 gün koştu, en az 3 gün gerekir.',
       'Bugünkü motorun P1 saydığı 1 kaydı yeni motor hiç açmadı. Bunlara tek tek bakılmalı.',
     ]);
     expect(switchBlockers({ ...TRANSITION, ownSince: 1.79e18 - 8 * DAY, missed: [] })).toEqual([]);
@@ -183,6 +199,23 @@ describe('ProblemEngineTab', () => {
     await act(async () => { boxes(el)[2]!.click(); });
     expect(m.confirm.mock.calls[2]?.[0]).toMatchObject({ confirmLabel: 'Geri dön' });
     await vi.waitFor(() => { expect(m.save.mock.calls[1]?.[0]).toEqual({ mode: 'shadow' }); });
+  });
+
+  it('bildirim anahtarı: kapalı başlar, sayıyla sorar, onaysız açılmaz', async () => {
+    m.mode.mockResolvedValue({ mode: 'on' });
+    const days = TRANSITION.days.map(d => ({ ...d, would: 4, wouldP1: 1 }));
+    m.report.mockResolvedValue({ ...REPORT, mode: 'on', detect: 'own', transition: { ...TRANSITION, days } });
+    m.save.mockResolvedValue({ mode: 'on', notify: true });
+    m.confirm.mockResolvedValueOnce(false).mockResolvedValue(true);
+    const el = await mount();
+    await vi.waitFor(() => { expect(boxes(el)[3]?.getAttribute('aria-checked')).toBe('false'); });
+    await vi.waitFor(() => { expect(el.textContent).toMatch(/son 2 günde 8 mesaj|8 messages would have been sent in the last 2 days/); });
+    await act(async () => { boxes(el)[3]!.click(); });
+    expect(m.confirm).toHaveBeenCalledTimes(1);
+    expect(m.save).not.toHaveBeenCalled();
+    await act(async () => { boxes(el)[3]!.click(); });
+    await vi.waitFor(() => { expect(m.save.mock.calls[0]?.[0]).toEqual({ mode: 'on', notify: true }); });
+    await vi.waitFor(() => { expect(boxes(el)[3]!.getAttribute('aria-checked')).toBe('true'); });
   });
 
   it('devredeyken yalnız sorun varsa söylenir', () => {

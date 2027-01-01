@@ -43,6 +43,9 @@ const (
 // ReasonBlind — uzun süre ölçülemediği için kapanan olayın EndReason'ı.
 const ReasonBlind = "ölçülemedi"
 
+// ReasonBrief — açılmadan biten ağır arıza: geçmişte kaydı olur, bildirilmez.
+const ReasonBrief = "açılmadan kendiliğinden bitti"
+
 // ReasonNewNormal — seviyesi 3 gün kararlı kaldığı için kapanan olayın
 // EndReason'ı.
 const ReasonNewNormal = "yeni olağan"
@@ -71,6 +74,9 @@ type Event struct {
 
 	Opens   bool // tek başına Problem açar
 	Maint   bool // bakım penceresinde
+	Sure    bool // ağır ve kesin: teyit beklemeden açılır
+	Heavy   bool // ağır dizi görüldü: açılmadan biterse geçmişe yazılır
+	Past    bool // dizi açılmadan bitti; yeni ihlal dizisi ateşleyene dek Problem açmaz
 	Chronic bool // son 24 saatte aynı (varlık, ölçü) olayı vardı ya da 24 saattir açık
 
 	StartNs int64
@@ -88,6 +94,9 @@ type Event struct {
 	Affected  float64 // son 5 dk
 	Failed    float64 // son 5 dk
 	Load      float64
+
+	FailedTotal float64 // arıza başından son ihlale; 0 = sayılmıyor
+	FailedPeak  float64 // en kötü dakikada
 
 	EndReason string
 }
@@ -107,6 +116,7 @@ type Root struct {
 	Rule       string
 	Confidence string // strong | weak | unclear
 	Reason     string
+	Cause      string // ölçülen neden, düz söz; "" = henüz belli değil
 }
 
 // Problem — birbirine bağlı olaylar.
@@ -114,6 +124,7 @@ type Problem struct {
 	ID         string
 	Status     string // analysis | open | closed | merged | transient
 	Priority   string // P1 | P2 | P3
+	Why        string // önceliğin gerekçesi; öncelik gibi geri alınmaz
 	Title      string
 	MergedInto string
 

@@ -21,6 +21,12 @@ const (
 	ringSize   = 12 // LagCut son ölçülmüş dakikayla birlikte 11+ örnek ister
 	closeClean = 5  // ölçülmüş temiz dakika (§2.2)
 
+	blindMax = 180
+
+	floorRate = 0.001 // olağan hata oranının tabanı (§2.2)
+
+	earlyShare = .6 // bir dakika paylı okumada gelmiş olan isteklerin payı
+
 	parallelFrom = 2000 // bundan çok seri varsa dakika çekirdeklere bölünür
 )
 
@@ -32,11 +38,31 @@ type episode struct {
 	ended   int64 // önceki bölümün kapanışı
 	chronic bool
 	peak    float64
+	heavy   bool
+	past    bool // ağır dizi açılmadan bitti (detect.Quick)
+	tally   detect.Tally
+	worst   float64
+	slow    bool // 30 dakikalık toplam açtı (detect.Steady)
+}
+
+// count — arızanın başarısız istek sayıları.
+func (ep *episode) count(e *problemcore.Event, ring []detect.Sample, clean int) {
+	total, worst := ep.tally.Add(ring, ep.start/minuteNs, e.LastNs/minuteNs, clean)
+	ep.worst = max(ep.worst, worst)
+	e.FailedTotal, e.FailedPeak = total, ep.worst
+}
+
+// flags — hızlı yolun olaya işlenmesi.
+func (ep *episode) flags(e *problemcore.Event, v detect.Verdict) {
+	ep.heavy = ep.heavy || v.Heavy
+	ep.past = ep.past && (v.Past || !v.Fire)
+	e.Heavy, e.Past, e.Sure = ep.heavy, ep.past, v.Sure
 }
 
 func (ep *episode) begin(key string, start int64) {
 	ep.chronic = ep.ended > 0 && start-ep.ended < 1440*minuteNs
-	ep.open, ep.start, ep.peak = true, start, 0
+	ep.open, ep.start, ep.peak, ep.heavy, ep.past = true, start, 0, false, false
+	ep.tally, ep.worst, ep.slow = detect.Tally{}, 0, false
 	ep.id = fmt.Sprintf("%s|%d", key, start/minuteNs)
 }
 
@@ -49,8 +75,10 @@ type series struct {
 	measure string
 	target  string
 	ring    []detect.Sample // en eski → en yeni
+	long    []detect.Sample // yalnız servis hata oranı: son detect.LongRing dakika
 	ep      episode
 	cut     episode // yalnız lag: ölçüm kesildi
+	blind   int     // art arda ölçülemeyen dakika
 	spread  float64 // geçmiş oynaklık; −1 = henüz okunmadı
 }
 
@@ -73,7 +101,8 @@ type detector struct {
 	loads   map[string]*series
 	facts   []*factState
 	byFact  map[factKey]*factState
-	hung    detect.Hung // yük düşüşü + çağıranda hata → erişilemez
+	failing map[string]bool // hata olayı açık servisler
+	hung    detect.Hung     // yük düşüşü + çağıranda hata → erişilemez
 }
 
 func newDetector(w *sim.World, denied string) *detector {
@@ -86,6 +115,11 @@ func newDetector(w *sim.World, denied string) *detector {
 			s.measure, s.target = sim.SplitMeasure(m)
 			for i := -ringSize; i < 0; i++ {
 				s.ring = append(s.ring, w.Minute(e.ID, m, i))
+			}
+			if m == problemcore.MErr && e.Kind == "service" {
+				for i := -detect.LongRing; i < 0; i++ {
+					s.long = append(s.long, w.Minute(e.ID, m, i))
+				}
 			}
 			d.series = append(d.series, s)
 			if s.measure == problemcore.MLoad {
@@ -105,7 +139,9 @@ func frozen(blind []problemcore.Scope, source, cluster string) bool {
 }
 
 // tick — [minute, minute+1) dakikası gelince partinin olayları.
-func (d *detector) tick(minute int) []problemcore.Event {
+//
+// early: bir sonraki dakika (eksik de olsa) okunabilir.
+func (d *detector) tick(minute int, early bool) []problemcore.Event {
 	blind := d.w.Blind(minute)
 	workers := 1
 	if len(d.series) >= parallelFrom {
@@ -128,15 +164,36 @@ func (d *detector) tick(minute int) []problemcore.Event {
 	each(func(s *series, _ *[]problemcore.Event) {
 		copy(s.ring, s.ring[1:])
 		s.ring[ringSize-1] = d.w.Minute(s.ent.ID, s.key, minute)
-	})
-	each(func(s *series, out *[]problemcore.Event) {
-		if !frozen(blind, s.source, s.ent.Cluster) {
-			d.judge(s, minute, out)
+		if n := len(s.long); n > 0 {
+			copy(s.long, s.long[1:])
+			s.long[n-1] = s.ring[ringSize-1]
 		}
 	})
+	// Bağımlılık çağıranından sonra: aynı tikte onunla birlikte ateşleyebilir.
 	var evs []problemcore.Event
-	for _, p := range parts {
-		evs = append(evs, p...)
+	d.failing = map[string]bool{}
+	for _, deps := range []bool{false, true} {
+		clear(parts)
+		each(func(s *series, out *[]problemcore.Event) {
+			switch {
+			case (s.target != "") != deps:
+			case !frozen(blind, s.source, s.ent.Cluster):
+				s.blind = 0
+				d.judge(s, minute, early, out)
+			default:
+				if s.blind++; s.blind >= blindMax && s.ep.open {
+					s.ep.finish(d.at(minute + 1))
+				}
+			}
+		})
+		for _, p := range parts {
+			for i := range p {
+				if p[i].Measure == problemcore.MErr && p[i].Kind == "service" && p[i].State == problemcore.StOpen {
+					d.failing[p[i].Entity] = true
+				}
+			}
+			evs = append(evs, p...)
+		}
 	}
 	evs = append(evs, d.factEvents(minute, blind, detect.BrokenOn(evs, d.w.Topology(0), func(id string) string { return d.ents[id].Kind }))...)
 	evs = append(evs, d.hungServices(minute, evs)...)
@@ -163,7 +220,7 @@ func classOf(measure string) (class problemcore.Class, opens bool) {
 }
 
 // judge — serinin bu dakikadaki kararı.
-func (d *detector) judge(s *series, minute int, out *[]problemcore.Event) {
+func (d *detector) judge(s *series, minute int, early bool, out *[]problemcore.Event) {
 	last := s.ring[ringSize-1]
 	base, known := d.w.Baseline(s.ent.ID, s.key, minute)
 	var v detect.Verdict
@@ -193,15 +250,20 @@ func (d *detector) judge(s *series, minute int, out *[]problemcore.Event) {
 			rule = detect.M4xx
 		}
 		v = detect.Decide(rule, s.ring, base, detect.Pool{})
-		if s.ep.open || v.Violations >= 2 { // havuz yalnız sonucu değiştirebilecekken okunur
+		if s.ep.open || detect.NeedPool(s.ring, v) { // havuz yalnız sonucu değiştirebilecekken okunur
 			pool = d.w.Pool(s.ent.ID, s.key, minute)
 			if r, _ := detect.RuleOf(rule); r.Tail {
-				if s.spread < 0 {
-					s.spread = detect.Spread(d.w.Past(s.ent.ID, s.key))
-				}
-				pool.Spread = s.spread
+				pool.Spread = d.spreadOf(s)
 			}
-			v = detect.Decide(rule, s.ring, base, pool)
+			v = d.quick(s, minute, early, detect.Decide(rule, s.ring, base, pool), pool)
+		}
+		if s.long != nil {
+			rate := max(base, floorRate)
+			if s.ep.open {
+				v = detect.Patient(s.since(d.at(minute+1), s.ep.start), v, base, rate, s.ep.slow)
+			} else if v = detect.Steady(rule, s.since(d.at(minute+1), s.ep.ended), v, rate, func() float64 { return d.spreadOf(s) }); v.Slow {
+				pool = d.w.Pool(s.ent.ID, s.key, minute)
+			}
 		}
 	}
 	end := d.at(minute + 1)
@@ -213,7 +275,11 @@ func (d *detector) judge(s *series, minute int, out *[]problemcore.Event) {
 		if s.measure == problemcore.MLag {
 			n = 10
 		}
+		if v.Slow {
+			n = len(s.since(end, s.ep.ended))
+		}
 		s.ep.begin(s.ent.ID+"|"+s.key, detect.RunStart(time.Unix(0, end), n, v.Onset, 0))
+		s.ep.past, s.ep.slow = v.Past, v.Slow
 	}
 	class, opens := classOf(s.measure)
 	e := s.event(&s.ep, class, opens)
@@ -225,12 +291,22 @@ func (d *detector) judge(s *series, minute int, out *[]problemcore.Event) {
 			e.Affected = pool.Failed
 		}
 	}
+	s.ep.flags(&e, v)
 	s.ep.peak = max(s.ep.peak, v.Peak, e.Observed)
 	e.Peak = s.ep.peak
 	if s.measure == problemcore.MLoad {
 		e.Peak = v.Peak // düşüşte en küçük değer
 	}
 	e.LastNs, e.CleanRun = end, v.CleanRun
+	if class == problemcore.ClsError {
+		ring := s.ring
+		if s.long != nil {
+			ring = s.long
+		}
+		if s.ep.count(&e, ring, v.CleanRun); s.ep.slow && !v.Fire {
+			e.Observed = detect.Recent(s.long)
+		}
+	}
 	switch {
 	case !last.OK:
 		e.State = problemcore.StBlind
@@ -239,6 +315,35 @@ func (d *detector) judge(s *series, minute int, out *[]problemcore.Event) {
 		s.ep.finish(end)
 	}
 	*out = append(*out, e)
+}
+
+// since — uzun halkanın from'dan (unix ns; 0 = hepsi) sonrası.
+func (s *series) since(end, from int64) []detect.Sample {
+	if from == 0 {
+		return s.long
+	}
+	return detect.Since(s.long, (end-from)/minuteNs)
+}
+
+func (d *detector) spreadOf(s *series) float64 {
+	if s.spread < 0 {
+		s.spread = detect.Spread(d.w.Past(s.ent.ID, s.key))
+	}
+	return s.spread
+}
+
+// quick — ağır arızanın hızlı yolu; sıra problemdetect.judgeErr ile aynı.
+func (d *detector) quick(s *series, minute int, early bool, v detect.Verdict, pool detect.Pool) detect.Verdict {
+	v = detect.Quick(s.measure, s.ring, detect.Early{}, v, pool, s.ep.open)
+	switch {
+	case s.target != "" && d.failing[s.ent.ID]:
+		return detect.Linked(s.measure, s.ring, v, pool)
+	case early && s.ent.Kind == "service" && s.measure == problemcore.MErr && !(s.ep.open && !s.ep.past) && detect.Suspect(s.measure, s.ring, v, pool):
+		next := d.w.Minute(s.ent.ID, s.key, minute+1)
+		next.Load, next.Failed = next.Load*earlyShare, next.Failed*earlyShare
+		return detect.Quick(s.measure, s.ring, next, v, pool, s.ep.open)
+	}
+	return v
 }
 
 func (d *detector) serviceLoad(service string) float64 {
@@ -369,10 +474,18 @@ func (d *detector) factEvents(minute int, blind []problemcore.Scope, broken map[
 	return out
 }
 
-func (d *detector) factEvent(f *factState, ep *episode, measure string, class problemcore.Class, opens bool) problemcore.Event {
+func (d *detector) factEvent(f *factState, ep *episode, measure string, class problemcore.Class, opens bool, minute int) problemcore.Event {
 	ent := d.ents[f.entity]
 	e := problemcore.Event{ID: ep.id, Entity: f.entity, Kind: ent.Kind, Cluster: ent.Cluster, Service: ent.Service,
 		Source: d.w.Source(f.entity), Measure: measure, Class: class, Opens: opens, Chronic: ep.chronic, StartNs: ep.start}
+	if ent.Kind == "workload" {
+		e.Opens = opens && ent.Profile != sim.ProfilePlatform
+		if svc := "svc:" + ent.Service; d.loads[svc] != nil && measure == problemcore.MWorkloadDown {
+			if usual, ok := d.w.Baseline(svc, problemcore.MLoad, minute); ok {
+				e.Affected = detect.LostLoad(usual, d.serviceLoad(ent.Service))
+			}
+		}
+	}
 	if f.kind == sim.FactSourceCut { // varlık değil kaynak: her kaynak × cluster ayrı kayıt
 		e.Entity, e.Kind, e.Cluster, e.Source = "source:"+strings.Trim(f.entity+"/"+f.detail, "/"), "source", f.detail, f.entity
 	}
@@ -406,7 +519,7 @@ func (d *detector) lasting(f *factState, r factRule, minute int, out *[]problemc
 		}
 		f.ep.begin(f.entity+"|"+r.measure+"|"+f.detail, d.at(minute-v.Since))
 	}
-	e := d.factEvent(f, &f.ep, r.measure, r.class, r.opens)
+	e := d.factEvent(f, &f.ep, r.measure, r.class, r.opens, minute)
 	e.LastNs = d.at(minute + 1)
 	e.Chronic = e.Chronic || e.LastNs-e.StartNs >= 1440*minuteNs
 	e.CleanRun = v.CleanRun
@@ -438,7 +551,7 @@ func (d *detector) counted(f *factState, minute int, out *[]problemcore.Event) {
 		}
 		f.ep.begin(f.entity+"|"+measure+"|"+f.detail, d.at(c.First))
 	}
-	e := d.factEvent(f, &f.ep, measure, class, true)
+	e := d.factEvent(f, &f.ep, measure, class, true, minute)
 	e.LastNs = d.at(minute + 1)
 	if rule.Clear(c.Quiet) {
 		e.State, e.CleanRun = problemcore.StClean, c.Quiet

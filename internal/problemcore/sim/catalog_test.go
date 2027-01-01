@@ -71,7 +71,7 @@ func TestCatalogMatchesDocument(t *testing.T) {
 			if !slices.Contains(docNoise, k) {
 				t.Errorf("%s belgede gürültü değil", k)
 			}
-			if s.Expect != (Expect{}) {
+			if s.Expect != (Expect{}) && s.Expect != (Expect{Brief: -1}) {
 				t.Errorf("%s: gürültüde beklenti 0 olmalı: %+v", k, s.Expect)
 			}
 			continue

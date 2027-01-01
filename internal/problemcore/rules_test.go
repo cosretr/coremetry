@@ -151,8 +151,8 @@ func TestSoleCallerDependency(t *testing.T) {
 	srcs := []src{{ev: errEv("a", 0.002, 0.6, 100), to: 40}, {ev: depEv("a", db, MDepErr), to: 40}}
 	p := start(t, calls(a+">"+db), srcs...).to(0, 20).want(1, db)[0]
 	eq(t, "güven", p.Root.Confidence, ConfWeak)
-	eq(t, "gerekçe", p.Root.Reason, "Tek çağıranının bozulan veritabanı pg@orders")
-	eq(t, "başlık", p.Title, "Veritabanı pg@orders hata veriyor, 1 servis etkileniyor")
+	eq(t, "gerekçe", p.Root.Reason, "Bozulan servisin kullandığı veritabanı pg@orders")
+	eq(t, "başlık", p.Title, "pg@orders hata veriyor, 1 servis etkileniyor")
 
 	tp := calls(a + ">" + db)
 	tp.callers[db] = 4
@@ -267,9 +267,9 @@ func TestTitleDerivedServiceAndEndpoint(t *testing.T) {
 	e := errEv("a", 0.002, 0.1, 100)
 	e.Entity, e.Kind, e.Service = "endpoint:a/islem", "endpoint", "a"
 	p := &Problem{Root: Root{Entity: svc("a")}}
-	eq(t, "endpoint", Title(p, []*Event{pick(e, 0)}), "a servisinde /islem hata oranı %0,2'den %10'a çıktı")
+	eq(t, "endpoint", Title(p, []*Event{pick(e, 0)}), "a servisinde /islem isteklerinin %10'u hata veriyor")
 	d := ev(svc("a"), MDepErr, ClsError)
-	eq(t, "türeyen", Title(p, []*Event{pick(d, 0)}), "a çağrıları hata veriyor")
+	eq(t, "türeyen", Title(p, []*Event{pick(d, 0)}), "a hata veriyor")
 }
 
 // TestRandomInvariants — rastgele olay akışı: çökme yok, her olayın tek sahibi
@@ -358,7 +358,7 @@ func TestRandomInvariants(t *testing.T) {
 // Özel kuralın başlığında iç kural kimliği değil adı görünür.
 func TestCustomRuleTitleUsesName(t *testing.T) {
 	for _, c := range []struct{ entity, kind, want string }{
-		{"svc:kredi", "service", "kredi servisinde Kuyruk doldu"},
+		{"svc:kredi", "service", "kredi: Kuyruk doldu"},
 		{"fleet:cf153153ef9c6f47", "fleet", "Kuyruk doldu"},
 	} {
 		got := sentence(&Event{Entity: c.entity, Kind: c.kind, Measure: "rule:cf153153ef9c6f47", Class: ClsCustom, Label: "Kuyruk doldu"})

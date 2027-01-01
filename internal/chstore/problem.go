@@ -219,6 +219,8 @@ type Problem struct {
 	// diğer üreticilerde boş. Service GERÇEK servis kalır (v0.9.401).
 	Pod         string `json:"pod,omitempty"`
 	Description string `json:"description"`
+	// Facts — yalnız pm: satırında, açıklamadan okunur; saklanmaz.
+	Facts *EngineFacts `json:"facts,omitempty"`
 	// Assignee (v0.5.209) — free-form string, two flavours:
 	//   • team name auto-set from service_metadata.owner_team
 	//     when the problem opens (so "payments" surfaces without
@@ -855,6 +857,7 @@ var selfHealthRunbooks = map[string]string{
 	"self-redis-evict":    "/admin/stats", // Redis R6: Redis kartı (Memory / Evicted)
 	// v0.10.2424 — arka plan MATERIALIZE işleri kartı (Admin → ClickHouse).
 	"self-skipidx-materialize": "/system/clickhouse",
+	"self-problem-engine":      "/settings/problem-engine",
 	// v0.9.1294 — hacim sıçramasının müdahale ekranı kardinalite
 	// panelidir: hangi servis/metrik/attr anahtarı yazma yolunu yiyor
 	// sorusunun cevabı orada. DOĞRUDAN rota yazıldı (/system/cardinality);
@@ -1444,6 +1447,7 @@ func scanProblemRow(sc interface{ Scan(...any) error }, c problemCols) (Problem,
 	}
 	p.Kind = ProblemSubjectKind(p.Kind)
 	p.AISummary = SanitizeAISummary(p.AISummary) // denetim 2026-12-19 S3: istem blok adı kullanıcıya gitmez
+	attachEngineFacts(&p)
 	return p, nil
 }
 

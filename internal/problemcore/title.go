@@ -7,6 +7,7 @@ import (
 	"strings"
 )
 
+// measureName — ölçünün düz adı; neden cümlelerinde geçer.
 func measureName(m string) string {
 	switch m {
 	case MErr:
@@ -14,100 +15,74 @@ func measureName(m string) string {
 	case MMedian, MP90:
 		return "yanıt süresi"
 	case MDepErr:
-		return "bağımlılık hatası"
+		return "çağrı hatası"
 	case MDepLat:
-		return "bağımlılık gecikmesi"
+		return "çağrı süresi"
 	case MLag:
 		return "bekleyen kayıt"
 	case MLagCut:
-		return "tüketici ölçümü kesildi"
+		return "kuyruk okuması"
 	case MOOM:
 		return "bellek yetersizliği"
 	case MNodeCPU:
-		return "node CPU baskısı"
+		return "node'da işlemci yetersizliği"
 	case MNodeMem:
-		return "node bellek baskısı"
+		return "node'da bellek yetersizliği"
 	case MThrottle:
-		return "CPU kısma"
+		return "işlemci sınırına takılma"
 	case MGC:
-		return "GC duraklaması"
+		return "bellek temizliği (GC) duraklaması"
 	case MHeap:
-		return "heap doluluğu"
+		return "belleğin dolması"
 	case MPool:
-		return "bağlantı havuzu doluluğu"
+		return "bağlantı havuzunun dolması"
 	case MThreads:
-		return "thread doluluğu"
+		return "iş parçacıklarının tükenmesi"
 	case MDisk:
 		return "disk doluluğu"
 	case MSourceCut:
 		return "izleme kesildi"
 	case MCrash:
-		return "çökme"
+		return "yeniden başlama"
 	}
-	return m
+	return "ölçülen değer"
 }
+
+// Num — trNum'un dışa açık adı.
+func Num(v float64) string { return trNum(v) }
 
 // trNum — en çok bir ondalıklı, virgüllü sayı.
 func trNum(v float64) string {
 	if math.Abs(v) >= 100 {
 		v = math.Round(v)
 	}
-	s := strconv.FormatFloat(math.Round(v*10)/10, 'f', -1, 64)
-	return strings.Replace(s, ".", ",", 1)
-}
-
-// numSuffix — sayının okunuşuna göre ayrılma ('den) ve yönelme ('e) ekleri.
-func numSuffix(s string) (from, to string) {
-	ones := [10][2]string{{"dan", "a"}, {"den", "e"}, {"den", "ye"}, {"ten", "e"}, {"ten", "e"}, {"ten", "e"}, {"dan", "ya"}, {"den", "ye"}, {"den", "e"}, {"dan", "a"}}
-	tens := [10][2]string{{}, {"dan", "a"}, {"den", "ye"}, {"dan", "a"}, {"tan", "a"}, {"den", "ye"}, {"tan", "a"}, {"ten", "e"}, {"den", "e"}, {"dan", "a"}}
-	r := [2]string{"den", "e"} // yüz, bin
-	if n := len(s); n > 0 {
-		last := s[n-1] - '0'
-		switch {
-		case last > 9:
-		case last != 0 || n == 1 || strings.Contains(s, ","):
-			r = ones[last]
-		case s[n-2] != '0':
-			r = tens[(s[n-2]-'0')%10]
+	s := strings.Replace(strconv.FormatFloat(math.Round(v*10)/10, 'f', -1, 64), ".", ",", 1)
+	for i := len(s) - 3; i > 0 && !strings.Contains(s, ","); i -= 3 {
+		if s[i-1] >= '0' && s[i-1] <= '9' {
+			s = s[:i] + "." + s[i:]
 		}
 	}
-	return r[0], r[1]
+	return s
 }
 
-func change(base, cur float64, f func(float64) (string, string)) string {
-	c, cu := f(cur)
-	_, to := numSuffix(c)
-	end := c + "'" + to
-	if strings.HasPrefix(cu, "%") {
-		end = "%" + end
-	} else if cu == "ms" {
-		end = c + " ms'ye"
-	} else if cu == "sn" {
-		end = c + " sn'ye"
+// numThe — sayının okunuşuna göre iyelik eki: %23'ü, %15'i, %6'sı, %40'ı.
+func numThe(s string) string {
+	ones := [10]string{"ı", "i", "si", "ü", "ü", "i", "sı", "si", "i", "u"}
+	tens := [10]string{"", "u", "si", "u", "ı", "si", "ı", "i", "i", "ı"}
+	n := len(s)
+	if n == 0 || s[n-1] < '0' || s[n-1] > '9' {
+		return "i"
 	}
-	b, bu := f(base)
-	if base <= 0 || (b == c && bu == cu) {
-		return end + " çıktı"
+	switch last := s[n-1] - '0'; {
+	case last != 0 || n == 1 || strings.Contains(s, ","):
+		return ones[last]
+	case s[n-2] != '0':
+		return tens[(s[n-2]-'0')%10]
 	}
-	from, _ := numSuffix(b)
-	start := b + "'" + from
-	switch bu {
-	case "%":
-		start = "%" + start
-	case "ms", "sn":
-		start = b + " " + bu + "'den"
-	}
-	return start + " " + end + " çıktı"
+	return "ü" // yüz
 }
 
 func percent(v float64) (string, string) { return trNum(v * 100), "%" }
-
-func duration(ms float64) (string, string) {
-	if ms >= 1000 {
-		return trNum(ms / 1000), "sn"
-	}
-	return trNum(math.Round(ms)), "ms"
-}
 
 func peak(e *Event) float64 {
 	if e.Peak > 0 {
@@ -116,71 +91,100 @@ func peak(e *Event) float64 {
 	return e.Observed
 }
 
-func place(e *Event) string {
-	name := shortName(e.Entity)
-	switch e.Kind {
-	case "endpoint":
-		ep := name
-		if e.Service != "" {
-			svc := shortName(e.Service)
-			ep = strings.TrimLeft(strings.TrimPrefix(name, svc), "|:# ")
-			if ep != "" {
-				return svc + " servisinde " + ep
-			}
-			ep = svc
-		}
-		return ep + " servisinde"
-	case "pod":
-		return name + " pod'unda"
-	case "workload":
-		return name + " iş yükünde"
-	case "node":
-		return name + " node'unda"
-	case "host":
-		return name + " sunucusunda"
-	case "db":
-		return name + " veritabanında"
-	case "queue":
-		return name + " kuyruğunda"
-	case "ext":
-		return name + " dış bağımlılığında"
+// share — "%23'ü"; ölçülmemişse "".
+func share(v float64) string {
+	if v <= 0 {
+		return ""
 	}
-	if e.Service != "" {
-		name = shortName(e.Service)
+	if v >= 0.10 { // başlıkta tam sayı, ayrıntıda ondalıklı
+		v = math.Round(v*100) / 100
 	}
-	return name + " servisinde"
+	n, _ := percent(min(v, 1))
+	if n == "0" {
+		return ""
+	}
+	return "%" + n + "'" + numThe(n)
 }
 
+// subject — cümlenin öznesi: "orders", "orders servisinde GET /pay",
+// "orders-7f pod'u".
+func subject(e *Event) string {
+	name := shortName(e.Entity)
+	svc := ""
+	if e.Service != "" {
+		svc = shortName(e.Service)
+	}
+	switch e.Kind {
+	case "endpoint":
+		if svc == "" {
+			return name
+		}
+		if ep := strings.TrimLeft(strings.TrimPrefix(name, svc), "|:# "); ep != "" {
+			return svc + " servisinde " + ep
+		}
+		return svc
+	case "pod":
+		return name + " pod'u"
+	case "node":
+		return name + " node'u"
+	case "host":
+		return name + " sunucusu"
+	case "db", "ext":
+		return name
+	case "queue":
+		return queueTopic(name) + " kuyruğu"
+	}
+	if svc != "" {
+		return svc
+	}
+	return name
+}
+
+// queueTopic — "tüketici/topic" adından topic.
+func queueTopic(name string) string { return name[strings.IndexByte(name, '/')+1:] }
+
+func consumer(e *Event) string {
+	if e.Service != "" {
+		return shortName(e.Service)
+	}
+	c, _, _ := strings.Cut(shortName(e.Entity), "/")
+	return c
+}
+
+// sentence — olayın düz cümlesi: ne oldu. Sayının normali ve en yükseği
+// başlıkta değil, satırın kendi alanındadır (problemengine/row.go).
 func sentence(e *Event) string {
-	where := place(e)
+	who := subject(e)
 	switch {
 	case e.Label != "" && strings.HasPrefix(e.Entity, "fleet:"):
 		return e.Label
 	case e.Label != "":
-		return where + " " + e.Label
+		return who + ": " + e.Label
 	case e.Class == ClsMonitor:
 		if e.Cluster != "" {
-			return "İzleme kesildi: " + shortName(e.Entity) + ", " + e.Cluster
+			return shortName(e.Entity) + " izlenemiyor, " + e.Cluster
 		}
-		return "İzleme kesildi: " + shortName(e.Entity)
+		return shortName(e.Entity) + " izlenemiyor"
 	case e.Measure == MWorkloadDown:
-		return where + " hazır pod yok"
+		return who + " çalışmıyor, hazır pod yok"
 	case e.Measure == MNodeNotReady:
-		return shortName(e.Entity) + " node'u hazır değil"
+		return who + " çalışmıyor"
 	case e.Measure == MNameErr:
-		return where + " bir bağımlılığın adını çözemiyor"
+		return who + " çağırdığı bir adresi bulamıyor"
 	case e.Measure == MHostService:
-		return where + " servis durdu"
+		return shortName(e.Entity) + " sunucusunda bir servis durdu"
 	case e.Measure == MOOM && e.Class == ClsError:
-		return where + " pod'lar bellek yetersizliğinden yeniden başlıyor"
+		return who + " pod'ları belleği yetmediği için yeniden başlıyor"
 	case e.Measure == MOOM:
-		return where + " bir pod bellek yetersizliğinden kapandı"
+		return who + " servisinin bir pod'u belleği yetmediği için kapandı"
+	case e.Measure == MCrash && e.Kind == "host":
+		return shortName(e.Entity) + " sunucusunda uygulama havuzu sürekli kapanıyor"
 	case e.Measure == MCrash:
-		return where + " çökme tekrarlanıyor"
+		return who + " pod'ları sürekli yeniden başlıyor"
 	case e.Measure == MDisk:
-		return where + " disk dolmak üzere"
+		return shortName(e.Entity) + " sunucusunda disk dolmak üzere"
 	case e.Class == ClsUnavail:
-		return shortName(e.Entity) + " erişilemiyor"
+		return who + " yanıt vermiyor"
 	case isDep(e):
 		t := e.Target
 		if t == "" {
@@ -190,21 +194,51 @@ func sentence(e *Event) string {
 		if e.Measure == MDepErr {
 			verb = " çağrıları hata veriyor"
 		}
-		return where + " " + shortName(t) + verb
+		return shortName(e.Service) + " servisinde " + shortName(t) + verb
 	case e.Measure == MDepErr: // hedefin çağıranlardan doğan olayı
-		return shortName(e.Entity) + " çağrıları hata veriyor"
-	case e.Measure == MDepLat:
-		return shortName(e.Entity) + " çağrıları yavaşladı"
+		return who + " hata veriyor"
 	case e.Measure == MErr:
-		return where + " hata oranı " + change(e.Base, peak(e), percent)
-	case e.Measure == MMedian || e.Measure == MP90:
-		return where + " yanıt süresi " + change(e.Base, peak(e), duration)
+		n := share(peak(e))
+		switch {
+		case n == "":
+			return who + " hata veriyor"
+		case e.Kind == "pod":
+			return who + "na gelen isteklerin " + n + " hata veriyor"
+		}
+		return who + " isteklerinin " + n + " hata veriyor"
 	case e.Measure == MLag:
-		return where + " bekleyen kayıt birikiyor"
+		return consumer(e) + " kuyruğa yetişemiyor"
 	case e.Measure == MLagCut:
-		return where + " tüketici ölçümü kesildi, kayıt bekliyor"
+		return consumer(e) + " kuyruktan okumuyor olabilir"
+	case e.Class == ClsSlow:
+		return who + " yavaşladı"
+	case e.Class == ClsError:
+		return who + " hata veriyor"
 	}
-	return where + " " + measureName(e.Measure) + " eşiği aştı"
+	if s := resourceSays[e.Measure]; s != "" {
+		return who + " " + s
+	}
+	return who + " normalin dışında"
+}
+
+// resourceSays — kaynak baskısının cümlesi; özne önde.
+var resourceSays = map[string]string{
+	MNodeCPU:  "işlemcisi yetmiyor",
+	MNodeMem:  "belleği yetmiyor",
+	MThrottle: "işlemci sınırına takılıyor",
+	MGC:       "bellek temizliği yüzünden duraklıyor",
+	MHeap:     "belleği dolmak üzere",
+	MPool:     "bağlantı havuzu dolu",
+	MThreads:  "iş parçacıkları tükeniyor",
+}
+
+// PastTitle — SAF: kapanan Problemin başlığı geçmiş zamanda.
+func PastTitle(t string) string {
+	return strings.NewReplacer("hata veriyor", "hata verdi", "etkileniyor", "etkilendi", "yetişemiyor", "yetişemedi",
+		"yeniden başlıyor", "yeniden başladı", "çalışmıyor", "çalışmadı", "yanıt vermiyor", "yanıt vermedi",
+		"bulamıyor", "bulamadı", "yetmiyor", "yetmedi", "takılıyor", "takıldı", "duraklıyor", "durakladı",
+		"okumuyor olabilir", "okumamış olabilir", "izlenemiyor", "izlenemedi", "sürekli kapanıyor", "sürekli kapandı",
+		"dolmak üzere", "dolmak üzereydi", "tükeniyor", "tükendi", "havuzu dolu", "havuzu doldu", "normalin dışında", "normalin dışındaydı").Replace(t)
 }
 
 // Title — düz cümle: kökte ne oldu, kaç servis etkileniyor.
@@ -254,16 +288,7 @@ func Title(p *Problem, evs []*Event) string {
 	derived := main == nil || (main.Kind != "service" && (main.Measure == MDepErr || main.Measure == MDepLat) && !isDep(main))
 	switch {
 	case root != "" && derived && len(callers) > 0:
-		kind := map[string]string{"db": "veritabanı", "ext": "dış bağımlılık", "queue": "kuyruk"}[kindOf(root)]
-		if kind == "" {
-			kind = "servis"
-		}
-		if len(callers) > 1 {
-			out = "Ortak " + kind + " "
-		} else {
-			out = strings.ToUpper(kind[:1]) + kind[1:] + " "
-		}
-		out += shortName(root)
+		out = shortName(root)
 		if depErr {
 			out += " hata veriyor"
 		} else {
@@ -283,9 +308,6 @@ func Title(p *Problem, evs []*Event) string {
 			more = " daha"
 		}
 		out += fmt.Sprintf(", %d servis%s etkileniyor", n, more)
-	}
-	if p.Root.Rule == KDeploy {
-		out += ", deploy sonrası"
 	}
 	return out
 }

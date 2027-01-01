@@ -5,14 +5,19 @@ package chstore
 //
 //	problem_engine         {"mode":"off"|"shadow"|"on"}
 //	  off     motor hiç koşmaz, okuma da yapmaz
-//	  shadow  VARSAYILAN: motor koşar, yalnız kendi iki blob'una yazar; problems, bildirim
+//	  shadow  VARSAYILAN: motor koşar, yalnız kendi üç blob'una yazar; problems, bildirim
 //	          ve liste değişmez
-//	  on      motor `pm:` Problem satırlarını yazar ve bildirir; sahiplendiği eski
-//	          ailelerin bildirimi düşer (EngineOwnsRule). Yalnız yönetici açar
+//	  on      motor `pm:` Problem satırlarını yazar, liste onları gösterir;
+//	          bildirimi ayrı anahtardır (notify). Yalnız yönetici değiştirir
+//	               + "notify":true|false (yok = false, yalnız on iken anlamlı)
+//	  false   satır yazılır, hiçbir kanala bildirim gitmez; "gönderilirdi" kaydı
+//	          notification_log'a düşer; eski ailelerin bildirimi bugünkü gibi sürer
+//	  true    motor bildirir, sahiplendiği eski ailelerin bildirimi düşer (EngineOwnsRule)
 //	               + "detect":"own"|"legacy" (yok = own)
 //	  legacy  olaylar eski dedektörlerden gelir; motor VictoriaMetrics'e hiç sormaz
 //	  own     VARSAYILAN: servis, rota, bağımlılık ve kuyruk ölçülerini motor kendisi okur (§8b)
 //	problem_engine_shadow  iki motorun karşılaştırma raporu
+//	problem_engine_history açtığı ve kapattığı Problemler (dışa aktarma okur)
 //	problem_engine_index   lider devrinde Problem kimliğini taşıyan dizin
 
 import (
@@ -57,7 +62,13 @@ var ErrProblemEngineDetect = errors.New("problem_engine: detect legacy ya da own
 type ProblemEngineSetting struct {
 	Mode   string `json:"mode"`
 	Detect string `json:"detect,omitempty"` // boş = own
+	// Notify — `on` kipinde motor bildirsin mi. Alanı olmayan eski kayıt dahil
+	// varsayılan kapalı: kipi açmak tek başına mail başlatmaz.
+	Notify bool `json:"notify,omitempty"`
 }
+
+// Notifies — SAF: motorun Problemleri kanallara gidiyor mu.
+func (c ProblemEngineSetting) Notifies() bool { return c.Mode == ProblemEngineOn && c.Notify }
 
 // OwnDetect — SAF: motor metrikleri kendisi mi okuyor.
 func (c ProblemEngineSetting) OwnDetect() bool {
@@ -137,14 +148,22 @@ func CurrentProblemEngine() ProblemEngineSetting {
 // kip, motor kapatılmış sayılmaz: açık pm: satırları o bilgiyle kapatılmaz.
 func ProblemEngineKnown() bool { return problemEngineCfg.Load() != nil }
 
-// EngineDropsAlert — eski kuralın bildirimi şu an düşer mi: kip `on` ve aile v2'nin.
+// EngineDropsAlert — eski kuralın bildirimi şu an düşer mi: yalnız motor
+// gerçekten bildirirken ve aile onunsa. Bildirim kapalıyken eski aile susmaz.
 func EngineDropsAlert(ruleID string) bool {
-	return CurrentProblemEngine().Mode == ProblemEngineOn && EngineOwnsRule(ruleID)
+	return CurrentProblemEngine().Notifies() && EngineOwnsRule(ruleID)
 }
 
-// SetProblemEngineModeForTest — TEST KAPISI; dönen işlev eski hâline getirir.
+// EngineMuted — motor `on`, bildirimi kapalı: pm: satırı hiçbir kanala gitmez.
+func EngineMuted() bool {
+	c := CurrentProblemEngine()
+	return c.Mode == ProblemEngineOn && !c.Notify
+}
+
+// SetProblemEngineModeForTest — TEST KAPISI; `on` bildirimi de açar. Dönen işlev
+// eski hâline getirir.
 func SetProblemEngineModeForTest(mode string) (restore func()) {
-	return SetProblemEngineForTest(ProblemEngineSetting{Mode: mode})
+	return SetProblemEngineForTest(ProblemEngineSetting{Mode: mode, Notify: mode == ProblemEngineOn})
 }
 
 // SetProblemEngineForTest — TEST KAPISI; dönen işlev eski hâline getirir.
@@ -331,6 +350,7 @@ const (
 // ProblemEngineLive — `on` kipinin son tiki.
 type ProblemEngineLive struct {
 	Since       int64 `json:"since"`       // unix ns
+	NotifySince int64 `json:"notifySince"` // bildirim ne zaman açıldı; 0 = kapalı
 	Rows        int   `json:"rows"`        // açık pm: satırı
 	RowFailures int   `json:"rowFailures"` // bu tikte yazılamayan satır; yazılana dek bildirilmez
 	Waiting     int   `json:"waiting"`     // süreye sığmayan bildirim, sonraki tikte
@@ -350,6 +370,11 @@ type ProblemEngineShadow struct {
 
 	// Live — yalnız `on` kipinde: yazılan satırlar ve gönderilenler.
 	Live *ProblemEngineLive `json:"live,omitempty"`
+
+	// BlindSince — motor ne zamandır karar veremiyor (unix ns); 0 = ölçüyor.
+	// BlindWhy nedeni. Öz sağlık kuralı self-problem-engine okur.
+	BlindSince int64  `json:"blindSince,omitempty"`
+	BlindWhy   string `json:"blindWhy,omitempty"`
 
 	OldOpen       int `json:"oldOpen"`
 	NewOpen       int `json:"newOpen"`

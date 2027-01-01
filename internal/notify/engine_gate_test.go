@@ -169,3 +169,39 @@ func TestEngineOnKeepsExceptionAlerts(t *testing.T) {
 		}
 	}
 }
+
+// Bildirim anahtarı kapalı: eski aileler bugünkü gibi gider, pm: satırının ne
+// açılışı ne kapanışı gider; yerine bir "gönderilirdi" kaydı düşer.
+func TestEngineMutedKeepsOldAlerts(t *testing.T) {
+	r, n, drops := gateRig(t, chstore.ProblemEngineOn)
+	t.Cleanup(chstore.SetProblemEngineForTest(chstore.ProblemEngineSetting{Mode: chstore.ProblemEngineOn}))
+	var rows []chstore.NotificationLog
+	n.shadow.sink = func(_ context.Context, e chstore.NotificationLog) error { rows = append(rows, e); return nil }
+	for _, rule := range gateRules {
+		p := holdProblem("p-"+rule, time.Second)
+		p.RuleID = rule
+		if rule != "pm:error" {
+			r.open(n, context.Background(), p)
+		}
+	}
+	if len(r.notices) != len(gateRules)-1 || len(*drops) != 0 {
+		t.Errorf("eski aileler: geçen %d, düşen %v", len(r.notices), *drops)
+	}
+	rows = nil
+	p := holdProblem("pm:ab:1", time.Second)
+	p.RuleID, p.RunbookURL = "pm:error", "https://runbook.example"
+	n.SendProblemAlert(context.Background(), p)
+	n.SendProblemAlert(WithRefire(context.Background()), p)
+	p.Status = "resolved"
+	n.SendProblemAlert(context.Background(), p)
+	var codes []string
+	for _, e := range rows {
+		if e.ChannelKind != chstore.NotifyShadowChannelKind || e.OK || e.RelatedID != p.ID {
+			t.Errorf("kayıt gönderim gibi duruyor: %+v", e)
+		}
+		codes = append(codes, e.Error)
+	}
+	if !slices.Equal(codes, []string{chstore.EngineWouldSend, chstore.EngineWouldRaise}) || len(r.bodies) != 0 {
+		t.Errorf("kayıtlar %v, kanala giden %d", codes, len(r.bodies))
+	}
+}

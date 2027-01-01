@@ -20,7 +20,8 @@ import (
 //     tespit tarafının işidir.
 //   - Süre yüzdelikleri ms, hata 0..1, yük istek/dk, lag kayıt.
 const (
-	ProfileBatch = "batch"
+	ProfileBatch    = "batch"
+	ProfilePlatform = "platform" // küme bileşeni: telemetrisi yok, kullanıcıya bağı ölçülmüyor
 
 	SourceVM     = "vm"
 	SourceThanos = "thanos"

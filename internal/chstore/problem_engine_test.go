@@ -280,3 +280,28 @@ func TestFitProblemEngineShadowKeepsCoverage(t *testing.T) {
 		t.Errorf("%+v, %v", got.Coverage, err)
 	}
 }
+
+// Bildirim alanı olmayan kayıt (v1.0.51'in `on` kaydı dahil) kapalı sayılır ve eski
+// aileyi susturmaz; yalnız açıkça açılmış anahtar susturur.
+func TestProblemEngineNotifyDefaultsOff(t *testing.T) {
+	for _, c := range []struct {
+		raw                 string
+		notifies, drop, mut bool
+	}{
+		{`{"mode":"on"}`, false, false, true},
+		{`{"mode":"on","notify":false}`, false, false, true},
+		{`{"mode":"on","notify":true}`, true, true, false},
+		{`{"mode":"shadow","notify":true}`, false, false, false},
+		{`{"mode":"off","notify":true}`, false, false, false},
+	} {
+		got, err := decodeProblemEngine([]byte(c.raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		restore := SetProblemEngineForTest(got)
+		if got.Notifies() != c.notifies || EngineDropsAlert("exception-storm") != c.drop || EngineMuted() != c.mut || EngineDropsAlert("u-1") {
+			t.Errorf("%s: bildirir %v, düşürür %v, sessiz %v", c.raw, got.Notifies(), EngineDropsAlert("exception-storm"), EngineMuted())
+		}
+		restore()
+	}
+}

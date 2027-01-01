@@ -197,6 +197,9 @@ func (d *Detector) judgeTopics(r *run, hours []int64, res *Result) {
 				}
 			}
 		}
+		lk := lagKey(pc.MLag, svc, topic)
+		lk.svc = svc
+		d.note(lk, x, 0)
 		d.track(lagKey(pc.MLag, svc, topic), x, r, &res.Events)
 		d.judgeCut(r, lagKey(pc.MLagCut, svc, topic), d.topics[name], ok, res)
 	}

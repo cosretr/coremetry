@@ -604,6 +604,11 @@ func main() {
 	// ctx'te; Store.GetSetting oradan cevaplar). Ölçüldü: 224 okuma/5 dk,
 	// ~1 s/sorgu lokal. appschema 5 dk'lık kendi döngüsünde kalır.
 	cfgRefresh := chstore.NewSettingsRefresher(store, 30*time.Second)
+	// Problem motorunun kipi her rolde okunur: Problems listesi (api) eski satırları
+	// ona göre gizler, notify ona göre susar; ayarı okumayan süreç motoru kapalı sanar.
+	// Değerlendiriciden önce: kip bilinmeden gönderilen ilk açılış iki kez giderdi.
+	store.LoadProblemEngine(ctx)
+	cfgRefresh.Add("problem-engine", func(ctx context.Context) error { store.LoadProblemEngine(ctx); return nil })
 	// v0.10.2430 — upstream-sampling weight rules (system_settings
 	// ingest.sampling): ingest pods stamp spans.sample_weight, the api pod
 	// serves the admin card. Every role loads it; default off.
@@ -1570,13 +1575,11 @@ func main() {
 		// Problem motoru v2 (docs/anomaly/problem-motoru-v2.md). Varsayılan kip
 		// shadow: eski motorun olaylarını okur, yalnız problem_engine_shadow ve
 		// problem_engine_index ayarlarına yazar; problems ve bildirim değişmez.
-		// on: kendi satırını yazar ve bildirir (SetPublisher); yalnız yönetici açar
+		// on: kendi satırını yazar (SetPublisher), bildirimi ayrı anahtardır; yalnız yönetici açar
 		// (Ayarlar → Problem motoru, PUT /api/admin/problem-engine).
 		// detect=own iken servis, bağımlılık, kuyruk ve havuzu VM'den, iş yükünü
 		// Thanos'tan kendisi ölçer (varsayılan; detect=legacy ikisine de hiç sormaz);
 		// bu yüzden vmSvc'nin kayıtlı ayarı yüklendikten sonra başlar.
-		store.LoadProblemEngine(ctx)
-		cfgRefresh.Add("problem-engine", func(ctx context.Context) error { store.LoadProblemEngine(ctx); return nil })
 		engineLeader := cache.NewLeaderHolder(lockImpl, problemengine.LockKey, cache.LeaderTTL(time.Minute))
 		engineLeader.Start(chstore.WithQueryTag(ctx, "worker:problem-engine"))
 		engineLive := evaluator.NewGraphLive(entity.LiveIndexFor(cacheImpl), func() []string {

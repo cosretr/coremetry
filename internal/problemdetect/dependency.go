@@ -639,11 +639,15 @@ func (d *Detector) judgePairErr(r *run, f *depFam, svc, target string, hours []i
 		d.track(key, nil, r, &res.Events)
 		return clean, true
 	}
-	if d.isOpen(key) || x.v.Violations >= 2 {
+	failing := d.isOpen(svcKey(svc, pc.MErr)) // çağıranın kendi hata olayı; servisler önce yargılanır
+	if d.isOpen(key) || detect.NeedPool(x.ring, x.v) || failing && x.v.Violations > 0 {
 		x.pool = errPool(x.ring)
 		x.pool.Expected = max(x.base, floorRate) * x.pool.Calls
 		x.pool.Spread = spread()
-		x.v = detect.Decide(pc.MDepErr, x.ring, x.base, x.pool)
+		x.v = detect.Quick(pc.MDepErr, x.ring, detect.Early{}, detect.Decide(pc.MDepErr, x.ring, x.base, x.pool), x.pool, d.isOpen(key))
+		if failing {
+			x.v = detect.Linked(pc.MDepErr, x.ring, x.v, x.pool)
+		}
 	}
 	d.track(key, x, r, &res.Events)
 	return clean, false

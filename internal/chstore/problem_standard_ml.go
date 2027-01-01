@@ -267,7 +267,7 @@ func mlOpenPeakHeadline(p Problem, h string) string {
 func MLOpenPeakDescription(p Problem) string {
 	raw, ok := mlRawHeadline(p)
 	if !ok {
-		return p.Description
+		return EnginePlainDescription(p)
 	}
 	if pk := mlOpenPeakHeadline(p, raw); pk != raw {
 		return strings.Replace(p.Description, raw, pk, 1)

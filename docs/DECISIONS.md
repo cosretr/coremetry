@@ -19902,3 +19902,25 @@ Operatör örneği onayladı ("Problemler listesini ve detayını örnekteki gib
 - **Tek ana grafik, Problem'in kendi ölçüsü.** Hata Problem'inde tek oran çizgisi yerine "Başarılı ve hatalı istek" (operatör isteği); iki seri her zaman aynı kaynaktan,
   kaynak ayrımı vermiyorsa adı doğru yazılmış oran grafiği. Oran özet satırında ve ipucunda. İkinci eksen yok. Ölçüsü çizilemeyen türde grafik yok.
 - **Kalan her şey dört kapalı başlıkta:** Hata nerede; Ne oldu, sırayla; Kök nedeni gir; Teknik ayrıntı. Kapalıyken okuma yapmazlar.
+## 2027-01-01 — Problem motoru: bildirim ayrı anahtar, kapalı başlar
+
+- **`problem_engine.notify`, varsayılan ve alan yokken kapalı.** Motor `on` iken satır yazar, liste onu gösterir; hiçbir kanala mesaj gitmez ve
+  eski ailelerin bildirimi bugünkü gibi sürer. Neden: `pm:` satırı "Problem" türünde, eski aileler "Anomali" türünde; kipi açmak tek başına
+  mail başlatırdı.
+- **Açınca yığılma yok:** o an açık Problemler bildirilmiş sayılır; yalnız P1'e yükselen ve sonradan açılan gider.
+- **"Gönderilirdi" kaydı** `notification_log`'da (`channel_kind='policy'`, `pm:would_send`); günlük sayısı geçiş raporunda. Şema değişmedi.
+- **Eski `on` kaydına dokunulmaz:** alanı yoksa kapalı okunur, açan yalnız yöneticidir ve denetim kaydına düşer.
+
+## 2027-01-01 — Problem motoru: sınav, varsayılan gölge, dışa aktarma
+
+- **Kayıtlı seçim yoksa kip `shadow` kalır** (operatör). Açma kararı prod'da 2-3 günlük gölge sonucuna bakılarak, Ayarlar → Problem motoru
+  ekranından verilir. Bildirim anahtarı kapalı kalır. Eski motor koşmaya devam eder; hiçbir şey silinmedi. Silinince kaybolanlar: `docs/anomaly/eski-motor-silme-listesi.md`.
+- **Ağır arızada teyit yok.** Üç dakika süren, P1 ölçüsünde ve rastlantıyla açıklanamayan hata medyan 4 dakikada açılır (önce 7). Daha kısası
+  mail göndermez, geçmişe tek satır düşer.
+- **Az trafikte karar 30 dakikalık toplamla da verilir.** Prod gölge raporundaki kaçan P1'lerin nedeni 5 dakikada en az 5 hata kapısıydı.
+- **İş yükünün önceliği servise etkisinden gelir.** Platform bileşeni Problem açmaz, telemetrisiz uygulama en çok P3.
+- **Motor körse söyler:** `self-problem-engine`, 30 dakika. Eski motora kendiliğinden dönüş yok.
+- **Kapsama yüzdesi değil nedeni yazılır:** eskinin açıp yeninin açmadığı her P1'in yanında neden cümlesi durur.
+- **Gölgenin Problemleri `problem_engine_history` ayarında durur** (30 gün, 512 KiB). Gölge `problems` tablosuna yazmadığından dosya boş inerdi.
+- **Dışa aktarma ölçüm dakikalarını o an yeniden okur** (en çok ~250 sorgu, 60 sn); sürekli saklamak şema değişikliği isterdi. Dosya
+  `cmd/problem-replay` ile gerçek motorda yeniden koşar. Anahtar, parola, belirteç, mail adresi yazılmaz.

@@ -11,6 +11,7 @@ package problemdetect
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/entity"
 	"github.com/cilcenk/coremetry/internal/ml"
 	pc "github.com/cilcenk/coremetry/internal/problemcore"
+	"github.com/cilcenk/coremetry/internal/problemcore/detect"
 	"github.com/cilcenk/coremetry/internal/vmetrics"
 )
 
@@ -125,6 +127,11 @@ type memory struct {
 	ep *epMemory
 	lv *levelMemory
 
+	early map[seriesKey]detect.Sample // bu tikte erken okunan dakika
+	long  map[seriesKey]*longRing
+	notes map[epKey]note // son tikin kararları (Explain)
+	late  lateness
+
 	need []int // servislerin kullandığı aileler, kalabalıktan aza
 	thin bool  // geçmiş havuzu yetmeyen seri var
 	slow bool  // bütçe dar, geçmiş bitmedi: dakikalık okuma bir yer daha bırakır
@@ -145,7 +152,7 @@ func (d *Detector) Reset() {
 	m := &memory{frames: map[int64]*frame{}, hours: map[int64]*frame{}, cuts: map[string][]cut{}, heavy: map[string]bool{},
 		ask: map[string]*family{}, asked: map[string]bool{}, splits: halvings{}, lastFam: map[string]int{}, open: map[series]int64{}, held: map[string]*held{},
 		pools: map[seriesKey][]slotPool{}, spread: map[seriesKey]float64{}, known: map[string][]span{},
-		own: map[series][]span{}, eps: map[epKey]*episode{}}
+		own: map[series][]span{}, eps: map[epKey]*episode{}, long: map[seriesKey]*longRing{}, notes: map[epKey]note{}}
 	for i, pin := range anomaly.REDFamilyPins() {
 		m.fams = append(m.fams, &family{idx: i, pin: pin, scale: ml.PinMsScale(pin), offs: maxOffsets})
 		m.slots = append(m.slots, map[int64]bool{})
@@ -167,7 +174,7 @@ func (d *Detector) Tick(ctx context.Context, now time.Time) (Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, tickBudget)
 	defer cancel()
 
-	r := &run{d: d, now: now, end: now.Add(-dataLag).Truncate(time.Minute).Unix()}
+	r := &run{d: d, now: now, end: now.Add(-dataLag).Truncate(time.Minute).Unix() - d.late.start(now)*minuteSec}
 	if d.first == 0 {
 		d.first, d.anchor = r.end, r.end/slotSec-1
 	}
@@ -180,6 +187,9 @@ func (d *Detector) Tick(ctx context.Context, now time.Time) (Result, error) {
 		r.exec(ctx, append(r.discover(true), r.listNames()...))
 		r.hold = 1 // bağımlılık süresine ve rotalara her dakika bir istek
 		r.exec(ctx, r.minutes())
+		d.late.settle(r.empty, r.filled, now)
+		d.early = nil
+		r.exec(ctx, r.earlyMinute())
 		r.exec(ctx, r.discoverAux(true))
 		if d.slow {
 			r.hold = 2 // bir de geçmişe: bağımlılık aileleri sırayla okunur
@@ -262,6 +272,7 @@ func (d *Detector) prune(end int64) {
 			delete(d.frames, k)
 		}
 	}
+	maps.DeleteFunc(d.long, func(_ seriesKey, h *longRing) bool { return h.end < end-detect.LongRing*minuteSec })
 	old := end - keepDays*daySec
 	for k := range d.hours {
 		if k < old {

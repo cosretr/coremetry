@@ -88,6 +88,8 @@ type Evaluator struct {
 	stamps cache.Cache
 	// redisEvict — self-redis-evict baseline (Redis R6, selfhealth_redis.go).
 	redisEvict redisEvictState
+	// engineWatch — self-problem-engine: `on` kipi ne zamandır izleniyor.
+	engineWatch time.Time
 
 	// watcherLastRun paces imported ES watcher rules (v0.9.x) on
 	// their own schedule interval: a 5m-interval watch runs when

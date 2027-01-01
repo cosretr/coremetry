@@ -4476,11 +4476,14 @@ export const api = {
   // Problem motoru v2 (docs/anomaly/problem-motoru-v2.md) — admin.
   problemEngine: () => get<ProblemEngineSetting>('/api/admin/problem-engine'),
   problemEngineReport: () => get<ProblemEngineReport | null>('/api/admin/problem-engine/shadow'),
-  // detect verilmezse sunucu kayıtlı değeri korur.
+  // detect ve notify verilmezse sunucu kayıtlı değeri korur; notify kipten inince kapanır.
   saveProblemEngine: (s: ProblemEngineSetting) =>
     request<ProblemEngineSetting>('/api/admin/problem-engine', {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(s),
     }),
+  // Motoru çevrimdışı yeniden koşmak için tek dosya (cmd/problem-replay okur); dakika sürebilir.
+  exportProblemEngine: (days: 1 | 7 | 14 | 30) =>
+    downloadFile(`/api/admin/problem-engine/export?days=${days}`, 'coremetry-problem-motoru.json.gz'),
   // Maintenance windows — admin-only CRUD. While active,
   // notifications matching (service, severity) are silenced;
   // problems still open + auto-resolve as usual so the

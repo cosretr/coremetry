@@ -565,7 +565,11 @@ func (s *Store) EnrichProblemsForRead(ctx context.Context, probs []Problem, look
 		return probs
 	}
 	probs = s.EnrichProblemsWithDeploys(ctx, probs, lookback)
-	return EnrichProblemsWithPriority(probs)
+	probs = EnrichProblemsWithPriority(probs)
+	for i := range probs { // alan satırı Facts'te; ekrana metin olarak gitmez
+		probs[i].Description = EnginePlainDescription(probs[i])
+	}
+	return probs
 }
 
 // FilterProblemsByPriority — P1/P2/P3 daraltması (v0.9.554).

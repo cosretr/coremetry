@@ -85,6 +85,11 @@ type episode struct {
 	fam     int  // olayı süren aile; −1 = devralındı, henüz bilinmiyor
 	abs     bool // mutlak kural açtı (karar 4c); göreli taban gelene dek onunla yargılanır
 	pending bool // mutlak kural ateşledi ama olağan hâlâ okunuyor: o bitene dek yalnız kanıt
+	heavy   bool // ağır dizi görüldü
+	past    bool // ağır dizi açılmadan bitti (detect.Quick)
+	tally   detect.Tally
+	worst   float64 // en kötü dakikada başarısız istek
+	slow    bool    // 30 dakikalık toplam açtı (detect.Steady)
 	last    pc.Event
 	adopted int64              // devralındığı dakika; ilk ölçümde 0 olur
 	heir    bool               // devralındı: yükün ilk tabanı görülmedi
@@ -94,6 +99,13 @@ type episode struct {
 func (ep *episode) begin(key string, start int64) {
 	*ep = episode{open: true, start: start, ended: ep.ended, fam: -1, id: fmt.Sprintf("%s|%d", key, start/minuteNs),
 		chronic: ep.ended > 0 && start-ep.ended < chronicFor}
+}
+
+// flags — hızlı yolun olaya işlenmesi.
+func (ep *episode) flags(e *pc.Event, v detect.Verdict) {
+	ep.heavy = ep.heavy || v.Heavy
+	ep.past = ep.past && (v.Past || !v.Fire)
+	e.Heavy, e.Past, e.Sure = ep.heavy, ep.past, v.Sure
 }
 
 // view — bir servisin 12 dakikalık halkası.
@@ -243,6 +255,7 @@ type reading struct {
 	fam      int
 	v        detect.Verdict
 	ring     []detect.Sample
+	long     []detect.Sample // servis hata oranı: son detect.LongRing dakika
 	pool     detect.Pool
 	base     float64
 	absolute bool
@@ -254,6 +267,9 @@ type reading struct {
 	closeAt int    // kapanış için temiz dakika; 0 = closeClean
 	svc     string // rota, kuyruk ve iş yükü olayının servisi
 	class   pc.Class
+
+	evidence bool    // tek başına Problem açmaz
+	lost     float64 // 5 dakikada karşılıksız kalan istek
 }
 
 func (x *reading) lastOK() bool { return x.seen || (len(x.ring) == ringSize && x.ring[ringSize-1].OK) }
@@ -262,6 +278,7 @@ func (d *Detector) judge(views []view, r *run) ([]pc.Event, chstore.ProblemEngin
 	c := chstore.ProblemEngineCoverage{Services: len(views)}
 	var out []pc.Event
 	hours := d.baseHours(r.hour())
+	clear(d.notes)
 	for i := range views {
 		v := &views[i]
 		base := d.baselineOf(seriesKey{v.fam, v.svc}, hours)
@@ -327,17 +344,10 @@ func (d *Detector) judgeErr(v *view, r *run, hours []int64, out *[]pc.Event) (le
 	blind := len(arms) == 0
 	for i, fam := range arms {
 		k := seriesKey{fam, v.svc}
-		x := &reading{fam: fam, ring: d.errRing(v, fam, r.end)}
-		x.pool = errPool(x.ring)
-		b := d.baselineOf(k, hours)
-		base, has := d.ref(series{v.svc, true}, fam, r.hour(), b.err)
-		if spread, pooled := d.spreadIn(k); has && pooled {
-			x.base = base[0]
-			x.pool.Expected = max(x.base, floorRate) * x.pool.Calls
-			if x.v = detect.Decide(pc.MErr, x.ring, x.base, detect.Pool{}); open || x.v.Violations >= 2 {
-				x.pool.Spread = spread()
-				x.v = detect.Decide(pc.MErr, x.ring, x.base, x.pool)
-			}
+		x, b, has, ok := d.errReading(v, fam, r, hours, open)
+		if ok {
+			x.v = detect.Quick(pc.MErr, x.ring, d.early[k], x.v, x.pool, open)
+			d.steady(x, k, ep, r)
 			reads = append(reads, x)
 			continue
 		}
@@ -352,8 +362,81 @@ func (d *Detector) judgeErr(v *view, r *run, hours []int64, out *[]pc.Event) (le
 		x.v, x.absolute = detect.Absolute(x.ring, x.pool), true
 		reads = append(reads, x)
 	}
+	if len(reads) > 0 {
+		lead := reads[0]
+		for _, x := range reads[1:] {
+			if x.v.Observed > lead.v.Observed {
+				lead = x
+			}
+		}
+		d.note(svcKey(v.svc, pc.MErr), lead, v.last().Load)
+	}
 	d.track(svcKey(v.svc, pc.MErr), pick(reads, ep, blind), r, out)
 	return learning, weak
+}
+
+// steady — az trafikli serviste süren hata (detect.Steady) ve kapanışı.
+func (d *Detector) steady(x *reading, k seriesKey, ep *episode, r *run) {
+	h := d.long[k]
+	if h == nil {
+		h = &longRing{end: r.end, s: make([]detect.Sample, detect.LongRing)}
+		d.long[k] = h
+	}
+	x.long = h.push(x.ring, r.end)
+	rate := max(x.base, floorRate)
+	since := func(from int64) []detect.Sample { return detect.Since(x.long, r.end/minuteSec-from/minuteNs) }
+	if ep != nil && ep.open {
+		x.v = detect.Patient(since(ep.start), x.v, x.base, rate, ep.slow)
+		return
+	}
+	long := x.long
+	if ep != nil && ep.ended > 0 {
+		long = since(ep.ended)
+	}
+	spread, _ := d.spreadIn(k)
+	if x.v = detect.Steady(pc.MErr, long, x.v, rate, spread); x.v.Slow {
+		x.start = detect.RunStart(time.Unix(r.end, 0), len(long), x.v.Onset, 0)
+	}
+}
+
+// longRing — serinin son 60 dakikası. Lider devrinde boş başlar: 30 dakikalık
+// karar o kadar sonra geri gelir.
+type longRing struct {
+	end int64 // unix sn
+	s   []detect.Sample
+}
+
+// push — halkayı end'e kaydırır; son dakikalar ring'den yeniden yazılır (geç
+// gelen ölçüm düzeltilir).
+func (h *longRing) push(ring []detect.Sample, end int64) []detect.Sample {
+	n := int(min((end-h.end)/minuteSec, int64(len(h.s))))
+	if n > 0 {
+		copy(h.s, h.s[n:])
+		clear(h.s[len(h.s)-n:])
+	}
+	h.end = max(h.end, end)
+	copy(h.s[len(h.s)-len(ring):], ring)
+	return h.s
+}
+
+// errReading — bir kolun olağan kuralla kararı; ok false: olağan bilinmiyor.
+func (d *Detector) errReading(v *view, fam int, r *run, hours []int64, open bool) (x *reading, b baseline, has, ok bool) {
+	k := seriesKey{fam, v.svc}
+	x = &reading{fam: fam, ring: d.errRing(v, fam, r.end)}
+	x.pool = errPool(x.ring)
+	b = d.baselineOf(k, hours)
+	base, has := d.ref(series{v.svc, true}, fam, r.hour(), b.err)
+	spread, pooled := d.spreadIn(k)
+	if !has || !pooled {
+		return x, b, has, false
+	}
+	x.base = base[0]
+	x.pool.Expected = max(x.base, floorRate) * x.pool.Calls
+	if x.v = detect.Decide(pc.MErr, x.ring, x.base, detect.Pool{}); open || detect.NeedPool(x.ring, x.v) {
+		x.pool.Spread = spread()
+		x.v = detect.Decide(pc.MErr, x.ring, x.base, x.pool)
+	}
+	return x, b, has, true
 }
 
 // poolsRead — ailenin geçmişten istenen dilimlerinin hepsi okundu.
@@ -397,6 +480,7 @@ func (d *Detector) judgeTime(v *view, r *run, b baseline, out *[]pc.Event) (ok b
 	for i, measure := range []string{pc.MMedian, pc.MP90} {
 		ep := d.eps[svcKey(v.svc, measure)]
 		if !has {
+			d.note(svcKey(v.svc, measure), nil, v.last().Load)
 			d.track(svcKey(v.svc, measure), nil, r, out)
 			continue
 		}
@@ -424,6 +508,7 @@ func (d *Detector) judgeTime(v *view, r *run, b baseline, out *[]pc.Event) (ok b
 			}
 			x.v = detect.Decide(measure, x.ring, x.base, x.pool)
 		}
+		d.note(svcKey(v.svc, measure), x, v.last().Load)
 		if !x.v.Fire && (ep == nil || !ep.open) {
 			x = nil
 		}
@@ -508,7 +593,7 @@ func (d *Detector) track(key epKey, x *reading, r *run, out *[]pc.Event) {
 			start = detect.RunStart(time.Unix(r.end, 0), ringSize, x.v.Onset, 0)
 		}
 		ep.begin(key.name(), start)
-		ep.abs, ep.pending = x.absolute, x.absolute && x.learning
+		ep.abs, ep.pending, ep.past, ep.slow = x.absolute, x.absolute && x.learning, x.v.Past, x.v.Slow
 		d.noteOpen(key, ep)
 	}
 	if x == nil || !x.lastOK() {
@@ -536,7 +621,8 @@ func (d *Detector) track(key epKey, x *reading, r *run, out *[]pc.Event) {
 	if x.class != 0 {
 		e.Class = x.class
 	}
-	e.ID, e.Opens, e.Chronic, e.StartNs, e.LastNs = ep.id, e.Opens && !ep.pending, ep.chronic, ep.start, end
+	e.Affected = x.lost
+	e.ID, e.Opens, e.Chronic, e.StartNs, e.LastNs = ep.id, e.Opens && !ep.pending && !x.evidence, ep.chronic, ep.start, end
 	e.Base, e.Threshold, e.Observed, e.CleanRun = x.base, x.v.Threshold, x.v.Observed, x.v.CleanRun
 	if len(x.ring) == ringSize {
 		e.Load = x.ring[ringSize-1].Load
@@ -546,6 +632,19 @@ func (d *Detector) track(key epKey, x *reading, r *run, out *[]pc.Event) {
 		if e.Class == pc.ClsError {
 			e.Affected = x.pool.Failed
 		}
+	}
+	ep.flags(&e, x.v)
+	if e.Class == pc.ClsError && len(x.ring) == ringSize {
+		ring := x.ring
+		if x.long != nil {
+			ring = x.long
+			if ep.slow && !x.v.Fire {
+				e.Observed = detect.Recent(x.long)
+			}
+		}
+		total, worst := ep.tally.Add(ring, ep.start/minuteNs, end/minuteNs, x.v.CleanRun)
+		ep.worst = max(ep.worst, worst)
+		e.FailedTotal, e.FailedPeak = total, ep.worst
 	}
 	ep.peak = max(ep.peak, x.v.Peak, e.Observed)
 	e.Peak = ep.peak
