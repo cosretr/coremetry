@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useSyncBase } from '@/lib/chart/syncGroup';
 import { thanosMaxDataPoints } from '@/lib/chartStep';
 import { clampSuffix } from '@/lib/thanosWindow';
 import { api } from '@/lib/api';
@@ -40,6 +41,7 @@ export function PodResourceCharts({ service, cluster, ns, deploy, cFrom, cTo, cl
   onZoomReset?: () => void;
 }) {
   const lang = useLang();
+  const syncBase = useSyncBase(`podres:${service}`);
   const ok = cluster !== '' && ns !== '' && deploy !== '';
   // Dört sorgu AÇIK yazıldı: hook'ları bir yardımcı fonksiyondan
   // çağırmak Rules of Hooks ihlali (çağrı sırası sabit olsa bile
@@ -93,16 +95,16 @@ export function PodResourceCharts({ service, cluster, ns, deploy, cFrom, cTo, cl
       <div className="grid-2" style={{ display: 'grid', gap: 14 }}>
         <MetricArea lang={lang} title={uiT('ui.m.cpuCores2', { a: suffix })} labelTrimPrefix={deploy}
           series={cpuQ.data?.series} seriesName="CPU" totalSeries={cpuQ.data?.totalSeries}
-          onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`podres:${service}`} />
+          onZoom={onZoom} onZoomReset={onZoomReset} syncKey={syncBase} />
         <MetricArea lang={lang} title={uiT('ui.m.memory2', { a: suffix })} unit="bytes" labelTrimPrefix={deploy}
           series={memQ.data?.series} seriesName="Memory" totalSeries={memQ.data?.totalSeries}
-          onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`podres:${service}`} />
+          onZoom={onZoom} onZoomReset={onZoomReset} syncKey={syncBase} />
         <MetricArea lang={lang} title={uiT('ui.m.networkInBS2', { a: suffix })} unit="bytes" labelTrimPrefix={deploy}
           series={inQ.data?.series} seriesName="In" totalSeries={inQ.data?.totalSeries}
-          onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`podres:${service}`} />
+          onZoom={onZoom} onZoomReset={onZoomReset} syncKey={syncBase} />
         <MetricArea lang={lang} title={uiT('ui.m.networkOutBS2', { a: suffix })} unit="bytes" labelTrimPrefix={deploy}
           series={outQ.data?.series} seriesName="Out" totalSeries={outQ.data?.totalSeries}
-          onZoom={onZoom} onZoomReset={onZoomReset} syncKey={`podres:${service}`} />
+          onZoom={onZoom} onZoomReset={onZoomReset} syncKey={syncBase} />
       </div>
     </div>
   );

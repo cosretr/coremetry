@@ -194,7 +194,7 @@ describe('Service Overview — Toplam çizgisi ve karo kaynak birliği (v0.9.799
   // pinli (Overview.tiles.render.test.tsx). Burada kalan: sparkline değerle
   // aynı kaynaktan ve düşüş karo başına ayrı.
   it('🔴 sparkline değerin kaynağından, düşüş KARO BAŞINA ayrı', () => {
-    expect(src).toMatch(/rtFromMetric \? rtAvgMsSeries : vals\(kpiLat\?\.p99\)\}/);
+    expect(src).toMatch(/rtFromMetric \? rtAvgMsSeries : vals\(kpiLat\?\.p99\)\)\}/);
     expect(src).toMatch(/const tputSpark = tputFromMetric && metricRpsSeries\.length \? metricRpsSeries : vals\(kpiLat\?\.rate\);/);
     expect(src).toMatch(/const rtFromMetric = rtFromWindow \|\| \(rtAvgMsNow != null/);
     expect(src).toMatch(/const tputFromMetric = metricMode \|\| \(metricTputTotal/);

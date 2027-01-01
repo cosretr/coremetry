@@ -358,7 +358,7 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
           { value: 'normalized', label: t('opsT.norm', lang),
             title: t('opsT.normTip', lang) },
         ]} />
-      <span style={{ fontSize: 11, color: 'var(--text3)', maxWidth: 320, lineHeight: 1.3 }}>
+      <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text3)', maxWidth: 320, lineHeight: 1.3 }}>
         {t('opsT.normHelp', lang)} <code>GET /users/:id</code>
       </span>
     </div>
@@ -403,7 +403,7 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
     : { kind: 'no-match', onClearFilters: () => setFilter(''), returnFocusRef: searchRef };
 
   return (
-    <div style={{ marginTop: 18 }}>
+    <div style={{ marginTop: 'var(--ops-mt, 18px)' }}>
       <div style={{ marginBottom: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
         <h3 style={{ fontSize: 13, fontWeight: 700 }}>⊙ {t('tab.operations', lang)}</h3>
         <ScopeNote cluster={pctx.cluster} />{/* ortama daralır, cluster'a daralmaz */}
@@ -417,7 +417,7 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
           <input ref={searchRef} className="field" value={filter} onChange={e => setFilter(e.target.value)}
             placeholder={t('opsT.filterPh', lang)}
             style={{ width: 320 }} />
-          <span style={{ fontSize: 11, color: 'var(--text3)' }}>
+          <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text3)' }}>
             {normalized && <b style={{ color: 'var(--text2)' }}>{t('opsT.normPrefix', lang)}</b>}
             {/* v0.10.1023 — çıplak fiil satırları bölündüyse satırlar artık
                 "farklı span adı" değil: sayaç bunu söyler. */}
@@ -541,6 +541,7 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
                     {...rowClickHandlers(opHref(op), () => navigate(opHref(op)))}
                     className={[rp.className, 'cv-row'].filter(Boolean).join(' ')}>
                   <td>
+                    <span className="op-name">
                     <Link
                       to={opHref(op)}
                       onClick={e => e.stopPropagation()}
@@ -552,7 +553,7 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
                         ? tf('opsT.openRoute', lang, { name: op.name, route: op.route })
                         : op.splitResidual
                           ? tf('opsT.openNoRoute', lang, { name: op.name })
-                          : t('opsT.open', lang)}
+                          : `${op.name}\n${t('opsT.open', lang)}`}
                     >{opText(op)}</Link>
                     {/* v0.8.422 — raw rows only: in Normalized mode op.name is
                         the op_group TEMPLATE ("GET /users/:id"), which matches
@@ -600,6 +601,7 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
                         </svg>
                       </Link>
                     )}
+                    </span>
                   </td>
                   {/* v0.9.501 — üç mini grafik FLEX kutuda ve eşit paylı.
                       Operatör-bildirimli: "trend ile diğer kolonlar arasında

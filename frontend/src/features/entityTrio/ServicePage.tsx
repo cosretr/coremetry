@@ -10,7 +10,7 @@ import { api } from '@/lib/api';
 import { useLang, useT } from '@/lib/i18n';
 import { AIExplainButton } from '@/components/ai/AIExplainButton';
 import { IconSparkles } from '@/components/icons';
-import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
+import { DataTable, MiddleEllipsis, type ColumnDef } from '@/components/coremetry/DataTable';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import type { NeighborStat } from '@/lib/types';
 import { epId, epLabel, parseEpId, parsePodId, scopedClusters, scopeIds, type TrioTab } from './model';
@@ -63,6 +63,7 @@ import { errorTone } from '@/lib/format/tone';
 import { Spinner } from '@/components/Spinner';
 import { useServerTab } from './serverTab';
 import { CallerLine, TopIncreaseLine } from './ServiceLines';
+import { ChartSyncGroup } from '@/lib/chart/syncGroup';
 import { msSyncKey } from '@/lib/chart/syncNamespace';
 import { parseCompareParam } from '@/lib/chart/compareParam';
 import { failedBundleSections, failedSections } from './failedSections';
@@ -251,7 +252,7 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
           </Card>
           )}
           <div className="dtl-sech">{tl('ov.sech.entry')}{classicGolden && <CallerLine nav={nav} service={service} windowSec={w.windowSec} live={live} env={w.env} cluster={scopeCluster} />}</div>
-          <div className="ov-grid ov-cols-2 ov-mb">
+          <div className="trio-stack">
             {/* v0.10.2721 — endpoint yoksa aynı operasyonlar ikinci kez çizilmez: hemen üstteki tabloda. */}
             <TopEndpointsCard service={service} range={w.range} endpoints={bundle.data?.endpoints ?? []}
               state={bundle.isPending ? { kind: 'loading' } : bundleFailed.includes('endpoints') ? { kind: 'error', message: s('fail.body') } : { kind: 'empty', message: tl(bundle.data?.operations?.length ? 'ov.ep.emptyOps' : 'ov.ep.empty') }}
@@ -278,25 +279,23 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
           scope={podKey ? { entity: `pod:${podRef.id || podKey.cluster}/${podKey.namespace}/${podKey.pod}`, pod: podKey.pod } : { service, ...(ep ? { note: s('lg.svcNote') } : {}) }} />;
       case 'metrik': {
         const syncKey = `trio:service:${service}`;
-        const redPanels = (key: string, marks?: ChartTimeRegion[]) => <RedMetricPanels nav={nav} red={red} regions={marks ? [...regions, ...marks] : regions} withRate={!!marks} onRegionClick={bands.onRegionClick} syncKey={key} xRange={w.xRange} emptyText={s('e.nometric')} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />;
+        const redPanels = (marks?: ChartTimeRegion[]) => <RedMetricPanels nav={nav} red={red} regions={marks ? [...regions, ...marks] : regions} withRate onRegionClick={bands.onRegionClick} syncKey={msSyncKey(syncKey) ?? syncKey} xRange={w.xRange} emptyText={s('e.nometric')} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />;
         const body = { service, range: w.range, from: w.from, to: w.to, cluster: scopeCluster || podKey?.cluster || '', onZoom: w.handleZoom, onZoomReset: w.handleZoomReset };
         if (metricsLayout === 'pending') return <Spinner />;
-        // Sunucu grafikleri MultiLineChart: imleç grubu adını o ekliyor, RED aynı gruba katılır.
-        return metricsLayout === 'windows'
-          ? <Suspense fallback={<Spinner />}><ServiceWindowsMetrics hosts={svcHosts.names} site={marks => redPanels(msSyncKey(syncKey) ?? syncKey, marks)} syncKey={syncKey} {...body} /></Suspense>
-          : <>{redPanels(syncKey)}<ServiceMetricsBody {...body} /></>;
+        // Tek imleç grubu: RED, runtime, havuz ve uygulama metrikleri (taban ad syncKey; ms ekini çizen koyar).
+        return <ChartSyncGroup.Provider value={syncKey}>{metricsLayout === 'windows'
+          ? <Suspense fallback={<Spinner />}><ServiceWindowsMetrics hosts={svcHosts.names} site={marks => redPanels(marks)} syncKey={syncKey} {...body} /></Suspense>
+          : <>{redPanels()}<ServiceMetricsBody {...body} /></>}</ChartSyncGroup.Provider>;
       }
       case 'iliski': return (
         <>
           {/* Klasik Overview "Bağlam": upstream / downstream bloğu AYNEN (aynı bileşen, aynı pencere tavanı). */}
           <section className="trio-card"><ServiceNeighbors service={service} since={nb.since} capped={nb.capped} range={w.range} defaultOpen /></section>
-          <div className="trio-grid2">
-            <Card title={s('card.stack')}><StackList lines={stack} /></Card>
-            <Card title={s('card.runtime')}><Runtime service={service} /></Card>
-          </div>
-          <div className="trio-grid2">
+          <div className="trio-rel">
             <Card title={s('rel.upstream')}><Relations nav={nav} service={service} windowSec={w.windowSec} dir="in" /></Card>
             <Card title={s('rel.downstream')}><Relations nav={nav} service={service} windowSec={w.windowSec} dir="out" /></Card>
+            <Card title={s('card.stack')}><StackList lines={stack} /></Card>
+            <Card title={s('card.runtime')}><Runtime service={service} /></Card>
           </div>
           <DbCard service={service} range={w.range} from={w.from} to={w.to} />
         </>
@@ -443,12 +442,12 @@ function Relations({ nav, service, windowSec, dir }: { nav: TrioNav; service: st
   const rows: RelRow[] = [...(q.data?.upstream ?? []).map(x => ({ ...x, dir: 'in' as const })), ...(q.data?.downstream ?? []).map(x => ({ ...x, dir: 'out' as const }))]
     .filter(r => !dir || r.dir === dir);
   const allCols: ColumnDef<RelRow>[] = [
-    { id: 'name', label: s('col.entity'), width: 260, sortValue: r => r.name, naturalDir: 'asc' },
+    { id: 'name', label: s('col.entity'), width: 260, minWidth: 150, sortValue: r => r.name, naturalDir: 'asc' },
     { id: 'dir', label: s('col.dir'), width: 90, keepWidth: true, sortValue: r => r.dir },
-    { id: 'kind', label: s('col.kind'), width: 110, keepWidth: true, priority: 3, sortValue: r => r.kind },
-    { id: 'req', label: s('col.req'), width: 100, numeric: true, sortValue: r => r.calls },
-    { id: 'err', label: s('col.errPct'), width: 90, numeric: true, sortValue: r => r.errorRate, tone: r => errorTone(r.errorRate) },
-    { id: 'avg', label: s('col.avg'), width: 110, numeric: true, sortValue: r => r.avgMs },
+    { id: 'kind', label: s('col.kind'), width: 80, keepWidth: true, priority: 3, sortValue: r => r.kind },
+    { id: 'req', label: s('col.req'), width: 90, numeric: true, sortValue: r => r.calls },
+    { id: 'err', label: s('col.errPct'), width: 80, numeric: true, sortValue: r => r.errorRate, tone: r => errorTone(r.errorRate) },
+    { id: 'avg', label: s('col.avg'), width: 120, numeric: true, sortValue: r => r.avgMs },
   ];
   const cols = dir ? allCols.filter(c => c.id !== 'dir') : allCols;
   return (
@@ -456,7 +455,7 @@ function Relations({ nav, service, windowSec, dir }: { nav: TrioNav; service: st
       sort={{ initial: { id: 'req', dir: 'desc' } }}
       state={q.isPending ? { kind: 'loading' } : q.isError ? { kind: 'error', error: q.error, onRetry: () => { void q.refetch(); } } : { kind: 'empty', message: s('e.nodata') }}
       // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
-      renderCell={(r, c) => c.id === 'name' ? (r.kind === 'service' ? <Link to={nav.hopHref('service', r.name)} className="trio-el">{r.name}</Link> : <span className="mono">{r.name}</span>)
+      renderCell={(r, c) => c.id === 'name' ? (r.kind === 'service' ? <Link to={nav.hopHref('service', r.name)} className="trio-el" title={r.name}>{r.name}</Link> : <MiddleEllipsis text={r.name} className="mono" />)
         : c.id === 'dir' ? s(r.dir === 'in' ? 'rel.in' : 'rel.out') : c.id === 'kind' ? r.kind
         : c.id === 'req' ? rateText(r.calls / windowSec, lang) : c.id === 'err' ? pctText(r.errorRate, lang) : durText(r.avgMs, lang)} />
   );

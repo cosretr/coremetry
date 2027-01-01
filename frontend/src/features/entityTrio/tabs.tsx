@@ -18,7 +18,7 @@ import type { TrioNav } from './nav';
 import type { Health } from './health';
 import { momentWindow } from './data';
 import { useUrlEnv } from '@/lib/useUrlEnv';
-import { Facts, Note, type PanelView } from './frame';
+import { Card, Facts, Note, type PanelView } from './frame';
 import { durText, RowLink } from './tables';
 import { useS, type TrioKey } from './i18n';
 import { QueryErrorInline } from '@/components/QueryError';
@@ -36,7 +36,7 @@ export function ProblemsTab({ health, kind }: { health: Health; kind: Kind }) {
     { id: 'start', label: s('col.started'), width: 140, keepWidth: true, sortValue: r => r.startedAt },
   ];
   return (
-    <>
+    <Card title={s('tab.problem')} count={health.state === 'unknown' ? null : rows.length}>
       {health.state === 'inherited' && <Note>{s('pr.inherited', { kind: s(`kindl.${kind}` as TrioKey) })}</Note>}
       <DataTable<Problem> storageKey="trio-problems" columns={cols} rows={rows} getRowKey={r => r.id}
         sort={{ initial: { id: 'start', dir: 'desc' } }}
@@ -48,7 +48,7 @@ export function ProblemsTab({ health, kind }: { health: Health; kind: Kind }) {
           : c.id === 'sev' ? <span className={r.severity === 'critical' ? 'badge b-err' : 'badge b-warn'}>{stateText(r.severity)}</span>
           // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
           : c.id === 'svc' ? r.service : <Time ns={r.startedAt} />} />
-    </>
+    </Card>
   );
 }
 

@@ -14,6 +14,7 @@ import { HttpEnvScopeBand } from './httpMetricsViz';
 import { overviewWindowItems, overviewWindowKpi, overviewWindowOffsetSec, overviewWindowSec } from './overviewWindowKpi';
 import { metricsHref as sharedMetricsHref } from '@/lib/metricsLink';
 import { useEffect, useId, useMemo, type ReactNode } from 'react';
+import { downsampleBuckets } from '@/lib/sparkline';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import type { Service, TimeRange, SpanMetricSeries, OperationSummary, AnomalyEvent } from '@/lib/types';
@@ -209,7 +210,7 @@ function KpiTile({ lab, val, unit, accent, spark, delta, note, sub, why }: {
         </div>
       )}
       {(why ?? sub) && (
-        <div data-why={why ? '' : undefined} style={{ fontSize: 11, color: 'var(--text3)', marginTop: 2, lineHeight: 1.35 }}>
+        <div data-why={why ? '' : undefined} style={{ fontSize: 'var(--fs-xs)', color: 'var(--text3)', marginTop: 2, lineHeight: 1.35 }}>
           {why ?? sub}
         </div>
       )}
@@ -983,96 +984,13 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   // Apdex karosu + grafiği kaldırıldı. Backend apdex agg'ı ve MV state'leri
   // yaşıyor; Explore'dan calls_total/apdex hâlâ sorgulanabilir.
 
-  return (
-    <div style={{ marginTop: 4 }}>
-      {/* v0.9.378 (redesign D2, mockup af7419e5) — Overview'a Details'ın
-          dtl-sech bölüm dili geldi: Altın sinyaller / Giriş noktaları /
-          Bağlam. Kapsam tanımı tooltip folklorundan çıkıp TEK görünür
-          rozete indi — beş karo ve üç grafik aynı rozete bakar; fallback
-          amber'e döner. */}
-      <div className="dtl-sech">{tl('ov.sech.golden', lang)}
-        <span className={`badge ${metricMode ? 'b-info' : usingAllSpans ? 'b-warn' : 'b-gray'}`}
-          style={{ textTransform: 'none', letterSpacing: 0 }} title={latScopeNote}>
-          {metricMode
-            ? tf('ov.badge.metric', lang, { src: metricRedQ.data?.source ?? '…' }) + familyBadgeSuffix(fam) /* v0.10.1429 — " · gRPC" | " · +gRPC" */
-            : tl(usingAllSpans ? 'ov.badge.all' : 'ov.badge.entry', lang) + tl('ov.badge.sampled', lang) /* v0.10.2434 */}
-        </span>
-      </div>
-      {/* KPI row — golden signals + full-bleed trend sparklines. Each tile is
-          wrapped in the reusable MetricPanel doorway (compact: a hover-revealed
-          ⋮ + body-click → Explore); the tile body renders verbatim. */}
-      <div className="ov-grid ov-kpis ov-mb">
-        {/* v0.9.798 (operatör isteği) — SIRA DEĞİŞTİ: Response time önce,
-            Throughput sonra, Failure rate yerinde. Altındaki grafik
-            şeridinin sırası da bu (Response time · Throughput · Failure
-            rate), yani her karo kendi eğrisinin tam üstünde okunuyor —
-            v0.9.631'de Failure rate için kurulan hizanın diğer ikiye
-            uygulanmış hâli. */}
-        <MetricPanel compact title={rtLabel} metricQuery={rtFromMetric ? mkMetricResponseTimeTotal() : mkLatency('p99', 'stat')}>
-          <KpiTile lab={rtLabel}
-            // v0.10.1360 — değer/delta/alt satır pencere değerinden (yukarıda
-            // rtValMs/rtDelta/rtSub); sparkline adım serisinde kalır.
-            val={rtNum} unit={rtUnitText && ` ${rtUnitText}`} accent="var(--orange)"
-            spark={rtState !== 'ok' ? undefined : rtFromMetric ? rtAvgMsSeries : vals(kpiLat?.p99)}
-            delta={rtState !== 'ok' ? null : rtDelta}
-            note={rtTileNote}
-            // v0.9.798 — İKİNCİL SATIR (tek commit'le geri alınabilir):
-            // büyük sayı metrik AVG olunca kuyruk görünürlüğü kaybolmasın.
-            // v0.10.1360 — metrik kipinde pencere p99'u; yoksa "son adım".
-            // Yeni görünüm ince şeridi (goldenOnly): P99 alt satırı yok (operatör 2026-11-28); klasikte aynen.
-            sub={goldenOnly ? undefined : rtSub} why={whyText(rtState)}
-          />
-        </MetricPanel>
-        <MetricPanel compact menuOnly title={tputLabel} metricQuery={mkThroughput('stat')}>
-          <KpiTile lab={tputLabel}
-            val={shown(tputState, decimal(rps, lang))} unit={tputState === 'ok' ? ' req/s' : undefined} accent="var(--accent)"
-            spark={tputState !== 'ok' ? undefined : tputSpark}
-            delta={tputState !== 'ok' ? null : tputDelta}
-            note={tputTileNote} why={whyText(tputState)} />
-        </MetricPanel>
-        {/* v0.9.631 (operatör: "failure rate yüzdesi grafiğin üzerinde olsun,
-            p99 ile yer değişsin") — Failure rate karosu SON sırada; altındaki
-            RED grafik şeridinin ÜÇÜNCÜ grafiğiyle (Failure rate) aynı kolona
-            düşüyor. v0.9.798'de kaynağı DEĞİŞMEDİ: hata oranı span türevli
-            (giriş-span ilkesi) ve metrik tarafında karşılığı yok.
-            v0.10.929 (K5) — accent="var(--err)" BİLİNÇLİ KALIYOR: şerit +
-            sparkline SERİ KİMLİĞİ (veri), durum rengi değil — Throughput
-            karosunun --accent'i, Response time'ın --orange'ı gibi; altındaki
-            Failure rate grafiğinin Errors çizgisiyle aynı renk. Oran 0 da
-            olsa şerit aynıdır; sağlık/sapma dili delta sınıfında (.ov-delta). */}
-        <MetricPanel compact menuOnly title={uiT('ui.m.failureRate')} metricQuery={mkFailureRate('stat')}>
-          {metricErrorsUnknown && totalReq !== null
-            // v0.10.1264 (operatör 2026-10-17: "Toplam istek yeşil olsun, mavi
-            // olunca throughput ile karışıyor") — seri kimliği --ok.
-            ? <KpiTile lab={tl('ov.totalReq', lang)} val={compact(totalReq, lang)}
-                accent="var(--ok)" spark={metricRpsSeries} note={tf('ov.totalReqNote', lang, { n: count(totalReq, lang) })} />
-            : <KpiTile lab={errTileLabel} val={shown(errState, pctText(errVal ?? 0))} accent="var(--err)" spark={errState !== 'ok' ? undefined : vals(lat?.error_rate)} delta={errState !== 'ok' ? null : errDelta} note={errTileNote} why={whyText(errState)} />}
-        </MetricPanel>
-        {/* v0.9.483 (operatör: "bence response time mediana da gerek yok") —
-            "Response time · median" karosu kaldırıldı; P99 karo olarak kalıyor.
-            P50 SERİSİ duruyor: Response time grafiğinde lejant-kontrollü bir
-            çizgi (varsayılan açık) — kaldırılan yalnız KPI şeridindeki karo. */}
-        {/* v0.9.491 — Apdex karosu kaldırıldı (operatör: "Service overview'de
-            apdex'e gerek yok"); .ov-kpis 3 kolona indi. */}
-      </div>
-
-      {/* RED charts row — response time / throughput / failure rate, each
-          with the deploy markers from the service bundle. Each chart carries
-          its viz:'line' descriptor through the compact MetricPanel doorway.
-          v0.9.362 — menuOnly: bu grafikler drag-zoom + tooltip-pin + lejant
-          isolate sahibi; gövde-tıklaması /explore'a giderse drag'ın kuyruk
-          tıklaması sayfayı savurur ve pin/isolate hiç ulaşılamaz olurdu.
-          ServiceCharts üç panelinde bu prop'u zaten geçiyor (oradaki yorum
-          sebebi yazar); Overview'da unutulmuştu — operatör bunu "grafikler
-          bozuk/zıplıyor" diye yaşıyordu. Doorway hover ⋮ ve `e` kısayoluyla
-          erişilebilir kalıyor; KPI karoları gövde-tıklamasını koruyor. */}
-      {/* v0.10.316 — Compare to: (?compare=, Details/Pod ile aynı). v0.10.2490 —
-          metrik kipinde üç grafik de hayalet alır; span kipinde yalnız
-          Failure rate · trace. Not bunu söyler; veri yoksa ayrı rozet. */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, fontSize: 11, color: 'var(--text2)', flexWrap: 'wrap', rowGap: 6 }}>
+  // Yeni görünümün dar karosunda 64px'e en çok 32 nokta; tepe kaybolmaz (kova en büyüğü). Klasik aynen.
+  const calm = (v: number[] | undefined) => (goldenOnly && v && v.length > 32 ? downsampleBuckets(v, 32, 'max').map(x => x ?? 0) : v);
+  const controls = (
+      <>
         <select value={metricMode ? 'metric' : 'span'}
           onChange={e => setMetricMode(e.target.value === 'metric')}
-          style={{ fontSize: 11 }} aria-label={tl('ov.redSrc.aria', lang)}
+          style={{ fontSize: 'var(--fs-xs)' }} aria-label={tl('ov.redSrc.aria', lang)}
           // v0.10.1360 — grafik = adım serisi, karo = pencere değeri.
           title={tl(metricMode ? 'ov.redSrc.metricTip' : 'ov.redSrc.spanTip', lang)}>
           <option value="span">{tl('ep.src.span', lang)}</option>
@@ -1081,6 +999,11 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
         {metricMode && !famGrpc && <InfraRoutesToggle hidden={infraHidden} />}
         {metricMode && <ClusterSplitToggle />}
         <CompareToggle value={compare} onChange={setCompare} />
+      </>
+  );
+  const notes = (
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, fontSize: 'var(--fs-xs)', color: 'var(--text2)', flexWrap: 'wrap', rowGap: 6 }}>
+        {!goldenOnly && controls}
         <span style={{ color: 'var(--text3)' }}>{tl(`ov.cmp.${compare}`, lang)}</span>
         {ghostEnabled && <span style={{ color: 'var(--text3)' }}>{tl(metricMode ? 'ov.ghostNoteAll' : 'ov.ghostNote', lang)}</span>}
         {noPriorData && <span className="badge b-gray">{tl('ov.ghost.noPrior', lang)}</span>}
@@ -1111,6 +1034,97 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
         {/* v0.10.1377 — env süzgecinin metrikteki hâli (karolar + grafikler aynı eşleyici). */}
         {metricMode && <HttpEnvScopeBand view={envScope} />}
       </div>
+  );
+  return (
+    <div style={{ marginTop: 4 }}>
+      {/* v0.9.378 (redesign D2, mockup af7419e5) — Overview'a Details'ın
+          dtl-sech bölüm dili geldi: Altın sinyaller / Giriş noktaları /
+          Bağlam. Kapsam tanımı tooltip folklorundan çıkıp TEK görünür
+          rozete indi — beş karo ve üç grafik aynı rozete bakar; fallback
+          amber'e döner. */}
+      <div className="dtl-sech">{tl('ov.sech.golden', lang)}
+        <span className={`badge ${metricMode ? 'b-info' : usingAllSpans ? 'b-warn' : 'b-gray'}`}
+          style={{ textTransform: 'none', letterSpacing: 0 }} title={latScopeNote}>
+          {metricMode
+            ? tf('ov.badge.metric', lang, { src: metricRedQ.data?.source ?? '…' }) + familyBadgeSuffix(fam) /* v0.10.1429 — " · gRPC" | " · +gRPC" */
+            : tl(usingAllSpans ? 'ov.badge.all' : 'ov.badge.entry', lang) + tl('ov.badge.sampled', lang) /* v0.10.2434 */}
+        </span>
+        {/* Yeni görünüm: kaynak ve kıyas başlık satırında, notlar ve rozetler hemen altında (karo yüzdelerini onlar açıklar). */}
+        {goldenOnly && <span className="ov-ctl">{controls}</span>}
+      </div>
+      {goldenOnly && notes}
+      {/* KPI row — golden signals + full-bleed trend sparklines. Each tile is
+          wrapped in the reusable MetricPanel doorway (compact: a hover-revealed
+          ⋮ + body-click → Explore); the tile body renders verbatim. */}
+      <div className="ov-grid ov-kpis ov-mb">
+        {/* v0.9.798 (operatör isteği) — SIRA DEĞİŞTİ: Response time önce,
+            Throughput sonra, Failure rate yerinde. Altındaki grafik
+            şeridinin sırası da bu (Response time · Throughput · Failure
+            rate), yani her karo kendi eğrisinin tam üstünde okunuyor —
+            v0.9.631'de Failure rate için kurulan hizanın diğer ikiye
+            uygulanmış hâli. */}
+        <MetricPanel compact title={rtLabel} metricQuery={rtFromMetric ? mkMetricResponseTimeTotal() : mkLatency('p99', 'stat')}>
+          <KpiTile lab={rtLabel}
+            // v0.10.1360 — değer/delta/alt satır pencere değerinden (yukarıda
+            // rtValMs/rtDelta/rtSub); sparkline adım serisinde kalır.
+            val={rtNum} unit={rtUnitText && ` ${rtUnitText}`} accent="var(--orange)"
+            spark={rtState !== 'ok' ? undefined : calm(rtFromMetric ? rtAvgMsSeries : vals(kpiLat?.p99))}
+            delta={rtState !== 'ok' ? null : rtDelta}
+            note={rtTileNote}
+            // v0.9.798 — İKİNCİL SATIR (tek commit'le geri alınabilir):
+            // büyük sayı metrik AVG olunca kuyruk görünürlüğü kaybolmasın.
+            // v0.10.1360 — metrik kipinde pencere p99'u; yoksa "son adım".
+            // Yeni görünüm ince şeridi (goldenOnly): P99 alt satırı yok (operatör 2026-11-28); klasikte aynen.
+            sub={goldenOnly ? undefined : rtSub} why={whyText(rtState)}
+          />
+        </MetricPanel>
+        <MetricPanel compact menuOnly title={tputLabel} metricQuery={mkThroughput('stat')}>
+          <KpiTile lab={tputLabel}
+            val={shown(tputState, decimal(rps, lang))} unit={tputState === 'ok' ? ' req/s' : undefined} accent="var(--accent)"
+            spark={tputState !== 'ok' ? undefined : calm(tputSpark)}
+            delta={tputState !== 'ok' ? null : tputDelta}
+            note={tputTileNote} why={whyText(tputState)} />
+        </MetricPanel>
+        {/* v0.9.631 (operatör: "failure rate yüzdesi grafiğin üzerinde olsun,
+            p99 ile yer değişsin") — Failure rate karosu SON sırada; altındaki
+            RED grafik şeridinin ÜÇÜNCÜ grafiğiyle (Failure rate) aynı kolona
+            düşüyor. v0.9.798'de kaynağı DEĞİŞMEDİ: hata oranı span türevli
+            (giriş-span ilkesi) ve metrik tarafında karşılığı yok.
+            v0.10.929 (K5) — accent="var(--err)" BİLİNÇLİ KALIYOR: şerit +
+            sparkline SERİ KİMLİĞİ (veri), durum rengi değil — Throughput
+            karosunun --accent'i, Response time'ın --orange'ı gibi; altındaki
+            Failure rate grafiğinin Errors çizgisiyle aynı renk. Oran 0 da
+            olsa şerit aynıdır; sağlık/sapma dili delta sınıfında (.ov-delta). */}
+        <MetricPanel compact menuOnly title={uiT('ui.m.failureRate')} metricQuery={mkFailureRate('stat')}>
+          {metricErrorsUnknown && totalReq !== null
+            // v0.10.1264 (operatör 2026-10-17: "Toplam istek yeşil olsun, mavi
+            // olunca throughput ile karışıyor") — seri kimliği --ok.
+            ? <KpiTile lab={tl('ov.totalReq', lang)} val={compact(totalReq, lang)}
+                accent="var(--ok)" spark={calm(metricRpsSeries)} note={tf('ov.totalReqNote', lang, { n: count(totalReq, lang) })} />
+            : <KpiTile lab={errTileLabel} val={shown(errState, pctText(errVal ?? 0))} accent="var(--err)" spark={errState !== 'ok' ? undefined : calm(vals(lat?.error_rate))} delta={errState !== 'ok' ? null : errDelta} note={errTileNote} why={whyText(errState)} />}
+        </MetricPanel>
+        {/* v0.9.483 (operatör: "bence response time mediana da gerek yok") —
+            "Response time · median" karosu kaldırıldı; P99 karo olarak kalıyor.
+            P50 SERİSİ duruyor: Response time grafiğinde lejant-kontrollü bir
+            çizgi (varsayılan açık) — kaldırılan yalnız KPI şeridindeki karo. */}
+        {/* v0.9.491 — Apdex karosu kaldırıldı (operatör: "Service overview'de
+            apdex'e gerek yok"); .ov-kpis 3 kolona indi. */}
+      </div>
+
+      {/* RED charts row — response time / throughput / failure rate, each
+          with the deploy markers from the service bundle. Each chart carries
+          its viz:'line' descriptor through the compact MetricPanel doorway.
+          v0.9.362 — menuOnly: bu grafikler drag-zoom + tooltip-pin + lejant
+          isolate sahibi; gövde-tıklaması /explore'a giderse drag'ın kuyruk
+          tıklaması sayfayı savurur ve pin/isolate hiç ulaşılamaz olurdu.
+          ServiceCharts üç panelinde bu prop'u zaten geçiyor (oradaki yorum
+          sebebi yazar); Overview'da unutulmuştu — operatör bunu "grafikler
+          bozuk/zıplıyor" diye yaşıyordu. Doorway hover ⋮ ve `e` kısayoluyla
+          erişilebilir kalıyor; KPI karoları gövde-tıklamasını koruyor. */}
+      {/* v0.10.316 — Compare to: (?compare=, Details/Pod ile aynı). v0.10.2490 —
+          metrik kipinde üç grafik de hayalet alır; span kipinde yalnız
+          Failure rate · trace. Not bunu söyler; veri yoksa ayrı rozet. */}
+      {!goldenOnly && notes}
       {/* v0.10.2721 (D11) — aralıkta sürüm varsa tek cümle; yalnız metrik kaynağında
           (karolarla aynı sorgu). Sürüm listesi ortam / cluster bilmez: süzgeç seçiliyken
           cümle çizilmez (başka ortamın sürümü bu kapsamın sayılarına bağlanmasın). Hata sayısı karoda da adımlara düştüyse yazılmaz. */}

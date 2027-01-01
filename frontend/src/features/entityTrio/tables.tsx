@@ -2,7 +2,7 @@
 // tablo standardı): ad gerçek bağlantı (yeni sekme çalışır), satırın geri kalanı
 // yan paneli açar (openRow), satır düğmesi yok. Sayılar lib/format.
 import { Link, type LinkProps } from 'react-router';
-import { DataTable, type ColumnDef, type DataTableStateInput } from '@/components/coremetry/DataTable';
+import { DataTable, MiddleEllipsis, type ColumnDef, type DataTableStateInput } from '@/components/coremetry/DataTable';
 import { Sparkline } from '@/components/Sparkline';
 import { useLang, type Lang } from '@/lib/i18n';
 import { decimal } from '@/lib/format/number';
@@ -54,8 +54,8 @@ export function PodTable({ rows, storageKey, ctx, nowMs, of }: { rows: PodRowT[]
   const cell = (r: PodRowT, c: ColumnDef<PodRowT>) => {
     switch (c.id) {
       case 'name': return r.self
-        ? <span>{r.name} <span className="badge b-gray">{s('st.this')}</span></span>
-        : <RowLink to={ctx.hrefOf(r)} className="trio-el" title={[r.cluster, r.namespace, r.name].filter(Boolean).join('/')}>{r.name}</RowLink>;
+        ? <span className="trio-nm"><MiddleEllipsis text={r.name} /><span className="badge b-gray">{s('st.this')}</span></span>
+        : <RowLink to={ctx.hrefOf(r)} className="trio-el" title={[r.cluster, r.namespace, r.name].filter(Boolean).join('/')}><MiddleEllipsis text={r.name} title={[r.cluster, r.namespace, r.name].filter(Boolean).join('/')} /></RowLink>;
       case 'cluster': return r.cluster && r.cluster !== '?'
         ? <RowLink to={clusterHref(r.cluster, ctx.range)} title={r.cluster}>{r.cluster}</RowLink> : NO_DATA;
       case 'state': return r.phase ? r.phase
@@ -72,7 +72,8 @@ export function PodTable({ rows, storageKey, ctx, nowMs, of }: { rows: PodRowT[]
   return (
     <DataTable<PodRowT> storageKey={storageKey} columns={columns} rows={rows} renderCell={cell}
       sort={{ initial: { id: 'ratio', dir: 'desc' } }} state={ctx.state} ariaLabel={ctx.ariaLabel}
-      getRowKey={r => r.id} openRow={{ isOpen: ctx.isOpen, onActivate: ctx.onOpen }} />
+      getRowKey={r => r.id} openRow={{ isOpen: ctx.isOpen, onActivate: ctx.onOpen }}
+      renderHeader={c => (c.id === 'ratio' ? <span title={s(of === 'host' ? 'col.ratioHost' : 'col.ratio')}>{c.label}</span> : c.label)} />
   );
 }
 
@@ -90,7 +91,7 @@ export function RedTable({ kind, rows, storageKey, withRatio, ctx, detail, omit,
   const columns = [...redColumns(kind, s, withRatio).filter(c => !omit?.includes(c.id)), ...(extra?.columns ?? [])];
   const cell = (r: RedRowT, c: ColumnDef<RedRowT>) => {
     switch (c.id) {
-      case 'name': return <>{detail?.toggle(r)}<RowLink to={ctx.hrefOf(r)} className="trio-el" title={r.name}>{r.name}</RowLink></>;
+      case 'name': return <span className="trio-nm">{detail?.toggle(r)}<RowLink to={ctx.hrefOf(r)} className="trio-el" title={r.name}><MiddleEllipsis text={r.name} tail={kind === 'endpoint' ? 16 : 8} /></RowLink></span>;
       case 'req': return rateText(r.rps, lang);
       case 'err': return pctText(r.errPct, lang);
       case 'avg': return durText(r.avgMs, lang);

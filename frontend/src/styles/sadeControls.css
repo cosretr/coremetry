@@ -222,7 +222,7 @@
   box-shadow: 0 1px 2px rgb(0 0 0 / .05), 0 6px 18px -6px rgb(0 0 0 / .1);
 }
 [data-sade-shell] .trio-curbar { padding: 8px 16px; }
-[data-sade-shell] .trio :is(.trio-card, .trio-tb--surface) :is(.card, .table-wrap) { border: 0; border-radius: 0; padding: 0; background: transparent; box-shadow: none; }
+[data-sade-shell] .trio :is(.trio-card, .trio-tb--surface) :is(.card, .table-wrap, .trio-card) { border: 0; border-radius: 0; padding: 0; background: transparent; box-shadow: none; }
 [data-sade-shell] .trio .card { border-radius: var(--card-r); }
 [data-sade-shell] .trio .trio-golden .ov-kpi { padding: 4px 84px 4px 0; }
 [data-sade-shell] :is(.trio-card__h, .trio .ov-card-h h3) { font-size: 13.5px; font-weight: 600; }

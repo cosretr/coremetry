@@ -6,7 +6,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useEffect } from 'react';
 import { endpointDetailHref } from '@/pages/endpoints/endpointParam';
 import { encodeRange } from '@/lib/urlState';
-import { useDataTable, DataTableHead, DataTableColgroup, DataTableState, type DataTableStateProps } from '@/components/ui/DataTable';
+import { MiddleEllipsis, useDataTable, DataTableHead, DataTableColgroup, DataTableState, type DataTableStateProps } from '@/components/ui/DataTable';
 import type { DataTableColumn } from '@/lib/dataTable';
 import type { EndpointRow, TimeRange } from '@/lib/types';
 import { ScopeNote } from './ScopeNote';
@@ -114,7 +114,7 @@ export function TopEndpointsCard({ service, range, endpoints, hrefOf, state }: {
               return (
                 <tr key={r.path} {...dt.rowProps(i)}
                     {...rowClickHandlers(href, () => navigate(href))}>
-                  <td><Link to={href} onClick={stopRowClick} className="mono cell-link cell-link--block" title={r.path}>{r.path}</Link></td>
+                  <td><Link to={href} onClick={stopRowClick} className="mono cell-link cell-link--block" title={r.path}>{hrefOf ? <MiddleEllipsis text={r.path} tail={16} /> : r.path}</Link></td>
                   <td className="num">{fmtNum(r.calls)}</td>
                   <td className="num"><ErrRate pct={r.errorRate}>{fmtPct(r.errorRate, 1)}</ErrRate></td>
                   <td className="num">{r.p50Ms != null ? fmtMs(r.p50Ms) : '—'}</td>

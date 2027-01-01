@@ -19,7 +19,9 @@ describe('tablo tanımları — tür başına tek tanım, her yerde aynı sıra'
   it('başlık etiketi tek kaynaktan (aynı anahtar her tabloda)', () => {
     const pod = Object.fromEntries(podColumns(s).map(c => [c.id, c.label]));
     const red = Object.fromEntries(redColumns('endpoint', s, true).map(c => [c.id, c.label]));
-    for (const id of ['err', 'p95', 'ratio']) expect(pod[id]).toBe(red[id]);
+    for (const id of ['err', 'p95']) expect(pod[id]).toBe(red[id]);
+    // Oran sütunu pod tablosunda dar: kısa ad başlıkta, tam ad title'da.
+    expect([pod.ratio, red.ratio]).toEqual(['col.ratioHead', 'col.ratio']);
     // v0.10.2721 — pod sayısı trace'ten, RED tabloları metrikten: ad bunu söyler.
     expect(pod.req).toBe('col.reqTrace');
   });

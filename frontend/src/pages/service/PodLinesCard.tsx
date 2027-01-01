@@ -4,6 +4,7 @@
 // çizer. Uzaktaki eşik / sınır çizilmez, yazılır. İmlecin bulduğu pod'un adı, cluster'ı, saati ve değeri kart başlığında okunur; aynı pod öteki kartlarda da öne
 // çıkar, tık sabitler. Motor CorePanelMulti: sürükle-yakınlaş, çift-tık geri, tam ekran, CSV,
 // sorgu, Shift+tık kutu sabitleme aynen onda.
+import { useSyncBase } from '@/lib/chart/syncGroup';
 import './podLines.css';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/shadcn/button';
@@ -101,6 +102,7 @@ export function PodLinesCard({
 }) {
   const tr = useT();
   const lang = useLang();
+  const syncBase = useSyncBase(`runtime:${service}`);
   const { focus, pinned, togglePin } = useRuntimeFocus();
   const [listOpen, setListOpen] = useState(false);
 
@@ -251,7 +253,7 @@ export function PodLinesCard({
           queryText={source ? `${source.label} · ${source.tip}` : undefined}
           onZoom={onZoom}
           onZoomReset={onZoomReset}
-          syncKey={msSyncKey(`runtime:${service}`)}
+          syncKey={msSyncKey(syncBase)}
           rightAxisLabel={right && right.points.length ? `${right.label}${right.unit ? ` (${right.unit.trim()})` : ''}` : undefined}
           menuExtra={menu}
           onPlot={onPlot}

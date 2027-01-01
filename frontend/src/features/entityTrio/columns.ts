@@ -45,12 +45,12 @@ export function podColumns(s: L, of: InstanceKind = 'k8s'): ColumnDef<PodRowT>[]
     { id: 'name', label: s(of === 'host' ? 'kind.host' : of === 'mixed' ? 'col.podHost' : 'col.pod'), width: 280, sortValue: r => r.name, naturalDir: 'asc', mono: true, truncate: 'middle' },
     // v0.10.2501 — operatör: pod hangi cluster'da (span'in cluster değeri; satırda zaten var).
     { id: 'cluster', label: s('col.cluster'), width: 150, sortValue: r => r.cluster, naturalDir: 'asc', mono: true, truncate: 'middle' },
-    { id: 'state', label: s('col.state'), width: 130, keepWidth: true, sortValue: r => r.phase ?? (r.lastSeenNs ?? 0) },
+    { id: 'state', label: s('col.state'), width: 148, keepWidth: true, sortValue: r => r.phase ?? (r.lastSeenNs ?? 0) },
     { id: 'req', label: s('col.reqTrace'), width: 116, numeric: true, priority: 3, sortValue: num<PodRowT>(r => r.rps) },
     { id: 'err', label: s('col.errPct'), width: 90, numeric: true, sortValue: num<PodRowT>(r => r.errPct), tone: r => errTone(r.errPct) },
     { id: 'p95', label: s('col.p95'), width: 110, numeric: true, sortValue: num<PodRowT>(r => r.p95Ms) },
     { id: 'mem', label: s('col.mem'), width: 100, numeric: true, sortValue: num<PodRowT>(r => r.memBytes) },
-    { id: 'ratio', label: s(of === 'host' ? 'col.ratioHost' : 'col.ratio'), width: 200, numeric: true, sortValue: r => (typeof r.ratio === 'number' ? r.ratio : -1) },
+    { id: 'ratio', label: s('col.ratioHead') /* tam metin başlığın title'ında */, width: 132, numeric: true, sortValue: r => (typeof r.ratio === 'number' ? r.ratio : -1) },
   ];
 }
 

@@ -81,7 +81,7 @@ export function ServiceMetricsBody({ service, range, from, to, cluster, onZoom, 
           <LazyMount minHeight={240}><DetailsMetricsSection service={service} rangeNs={rangeNs} onZoom={onZoom} onZoomReset={onZoomReset} /></LazyMount>
         </Card></div>
       )}
-      <div id="dtl-clusters"><Card title={s('card.clusters')}><LazyMount minHeight={140}><ServiceClusterBreakdown service={service} range={range} /></LazyMount></Card></div>
+      <div id="dtl-clusters"><LazyMount minHeight={140}><ServiceClusterBreakdown service={service} range={range} wrap={b => <Card title={s('card.clusters')}>{b}</Card>} /></LazyMount></div>
       <DbStatements service={service} range={range} from={from} to={to} cluster={cluster} title={s('card.dbStmts')} />
       <section className="trio-card">
         <ClosedDetailSections service={service} range={range} from={from} to={to} cluster={cluster} onZoom={onZoom} sec={sec}

@@ -91,7 +91,8 @@ async function mount(extra = ''): Promise<HTMLElement> {
 const SECTIONS = '[data-testid="b-red"], [id^="dtl-"], [data-testid="b-runtime"], [data-testid="svcwin-iis"], [data-testid="svcwin-events"], [data-testid="svcwin-host"]';
 const order = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>(SECTIONS)].map(x => x.dataset.testid ?? x.id);
 const reads = (k: string) => m.calls.filter(c => c.k === k).map(c => c.a[0]);
-const CLASSIC = ['b-red', 'b-red', 'dtl-props', 'b-runtime', 'dtl-metrics', 'dtl-clusters', 'dtl-db', 'dtl-endpoints', 'dtl-runtime', 'dtl-cosre-notes'];
+// Örnek: istek hızı paneli klasik düzende de var (karoda vardı, çizgisi yoktu).
+const CLASSIC = ['b-red', 'b-red', 'b-red', 'dtl-props', 'b-runtime', 'dtl-metrics', 'dtl-clusters', 'dtl-db', 'dtl-endpoints', 'dtl-runtime', 'dtl-cosre-notes'];
 const WINDOWS = ['b-red', 'b-red', 'b-red', 'svcwin-iis', 'svcwin-events', 'b-runtime', 'svcwin-host', 'dtl-db', 'dtl-props', 'dtl-metrics', 'dtl-endpoints', 'dtl-runtime', 'dtl-cosre-notes'];
 
 beforeEach(() => {

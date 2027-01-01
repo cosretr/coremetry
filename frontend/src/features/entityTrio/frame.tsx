@@ -4,7 +4,7 @@
 // şeridi → İstek · Hata · Süre şeridi (ortak imleç) → sabit sıralı sekmeler →
 // sekme gövdesi → yan panel (satır ayrıntısı, veri kaynakları; trace → /trace).
 import { RED_CHART_HEIGHT } from '@/lib/chart/redChart';
-import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Topbar } from '@/components/Topbar';
 import { PageShell } from '@/components/coremetry/PageShell';
@@ -557,7 +557,7 @@ export function TrioFrame(p: FrameProps) {
                     <TabsTrigger key={g[0]} value={g[0]} onClick={() => { if (g === views && state.tab !== g[0]) openTab(g[0]); }}>
                       {s(`tab.${g[0]}` as TrioKey)}
                       {g[0] === 'problem' && p.problemCount > 0 && <span className="trio-cnt">{p.problemCount}</span>}
-                      {g.map(k => <Fragment key={k}>{count(k)}</Fragment>)}
+                      {count(g[0])}
                     </TabsTrigger>
                   ))}
                 </TabsList>
@@ -566,7 +566,7 @@ export function TrioFrame(p: FrameProps) {
             {views.length > 1 && (
               // manual: ok tuşu yalnız odağı taşır; her alt görünüm kendi okumalarını başlatır.
               <SegmentedControl<TrioTab> aria-label={s('views.aria', { tab: s(`tab.${views[0]}` as TrioKey) })} activation="manual" value={state.tab}
-                options={views.map((k, i) => ({ value: k, label: <>{s((i === 0 ? `view.${k}` : `tab.${k}`) as TrioKey)}{count(k)}</> }))}
+                options={views.map((k, i) => ({ value: k, label: s((i === 0 ? `view.${k}` : `tab.${k}`) as TrioKey) }))}
                 onChange={k => { if (k !== state.tab) openTab(k); }} />
             )}
           </div>

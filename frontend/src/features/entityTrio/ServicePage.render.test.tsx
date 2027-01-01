@@ -122,7 +122,7 @@ describe('Sunucu sekmesi (H1)', () => {
   it('sıradan servis: sekme yok, Genel açılır', async () => {
     const el = await mount('/service?name=branch-web');
     expect(el.textContent).not.toContain('classic');
-    expect(tabs(el)).toEqual(['Genel', 'Problemler', 'Metrik', 'Log', 'İlişkiler', 'Altyapı']);
+    expect(tabs(el)).toEqual(['Genel', 'Operasyonlar', 'Problemler', 'Metrik', 'Log', 'İlişkiler', 'Altyapı']);
     expect(selected(el)).toBe('Genel');
     expect(el.querySelector('[data-testid="golden"]')).toBeTruthy();
     await clickTab(el, 'Altyapı');
@@ -167,12 +167,12 @@ describe('Sunucu sekmesi (H1)', () => {
   });
 });
 
-describe('Altı sekme + alt görünümler', () => {
+describe('Yedi sekme + alt görünümler', () => {
   const q = () => new URLSearchParams(window.location.search);
   const click = async (b: HTMLElement) => { await act(async () => { b.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })); b.click(); }); await wait(); };
 
   it.each([
-    ['', 'Genel', 'Özet'], ['overview', 'Genel', 'Özet'], ['bilinmeyen', 'Genel', 'Özet'], ['operations', 'Genel', 'Operasyonlar'],
+    ['', 'Genel', undefined], ['overview', 'Genel', undefined], ['bilinmeyen', 'Genel', undefined], ['operations', 'Operasyonlar', undefined],
     ['problems', 'Problemler', undefined], ['details', 'Metrik', 'Servis'], ['metrics', 'Metrik', 'Servis'], ['http', 'Metrik', 'HTTP/GRPC'],
     ['messaging', 'Metrik', 'Mesajlaşma'], ['logs', 'Log', undefined], ['relations', 'İlişkiler', 'Liste'], ['topology', 'İlişkiler', 'Topoloji'],
     ['backtrace', 'İlişkiler', 'Backtrace'], ['infra', 'Altyapı', "Pod'lar"], ['pods', 'Altyapı', "Pod'lar"], ['gitops', 'Altyapı', 'GitOps'],
@@ -191,7 +191,7 @@ describe('Altı sekme + alt görünümler', () => {
   });
   it('L1: dışarıdan gelen eski ?tab=details&op= bağlantısı operasyona gider; sonra Metrik e geçilebilir', async () => {
     const el = await mount('/service?name=branch-web&tab=details&op=POST%20%2Forders');
-    expect([view(el), q().get('tab')]).toEqual(['Operasyonlar', 'operations']);
+    expect([selected(el), q().get('tab')]).toEqual(['Operasyonlar', 'operations']);
     await clickTab(el, 'Metrik');
     expect([selected(el), view(el)]).toEqual(['Metrik', 'Servis']);
   });
@@ -206,16 +206,18 @@ describe('Altı sekme + alt görünümler', () => {
   it('L3: operasyon sayısı her sekmeden görünür; Problem sayacı kırmızı kalır', async () => {
     m.stub.problems = () => ({ items: [{ id: 'p', ruleId: 'r', ruleName: 'Kural', severity: 'critical', service: 'branch-web', status: 'open', metric: 'error_rate', value: 6, threshold: 5, startedAt: Date.now() * 1e6 }], total: 1 });
     const el = await mount('/service?name=branch-web&tab=logs');
-    expect(el.querySelector('[role="tab"] .tab-count')?.textContent).toBe('1');
+    expect(tabs(el).slice(0, 2)).toEqual(['Genel', 'Operasyonlar']);
+    const counted = [...el.querySelectorAll('.tab-count')];
+    expect(counted.map(c => [nameOf(c.closest('[role="tab"]')!), c.textContent])).toEqual([['Operasyonlar', '1']]);
     expect(el.querySelector('[role="tab"] .trio-cnt')?.textContent).toBe('1');
   });
   it('alt görünüm: geçmişe yazılır, ok tuşu yalnız odağı taşır, yalnız seçilen çizilir', async () => {
-    const el = await mount('/service?name=branch-web');
+    const el = await mount('/service?name=branch-web&tab=relations');
     const before = window.history.length;
     await act(async () => { viewBtns(el)[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); });
-    expect([view(el), window.history.length]).toEqual(['Özet', before]);
+    expect([view(el), window.history.length]).toEqual(['Liste', before]);
     await click(viewBtns(el)[1]);
-    expect([view(el), window.history.length]).toEqual(['Operasyonlar', before + 1]);
+    expect([view(el), window.history.length]).toEqual(['Topoloji', before + 1]);
     expect(el.querySelector('[data-testid="golden"]')).toBeNull();
   });
 });

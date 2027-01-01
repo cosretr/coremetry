@@ -1,5 +1,6 @@
 import { lazy, Suspense, useMemo } from 'react';
 import { msSyncKey } from '@/lib/chart/syncNamespace';
+import { useSyncBase } from '@/lib/chart/syncGroup';
 import { useNavigate } from 'react-router';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -78,6 +79,7 @@ export function DetailsMetricsSection({ service, rangeNs, onZoom, onZoomReset }:
 }) {
   const lang = useLang();
   const navigate = useNavigate();
+  const syncBase = useSyncBase(`service:${service}`);
   const { panels } = useDetailsMetricPanels(service);
   const { from, to } = rangeNs;
 
@@ -141,12 +143,14 @@ export function DetailsMetricsSection({ service, rangeNs, onZoom, onZoomReset }:
       {/* v0.10.2132 (S1) — başlık Service.tsx'te CollapsedSection (id
           dtl-metrics, kaynak metric_points, "tüm servis" rozeti); bu gövde
           yalnız bölüm AÇIKKEN monte edilir → panel × metrik sorguları o zaman. */}
-      <div className="ov-grid ov-cols-2" style={{ marginBottom: 16 }}>
+      <div className="rt-grid" style={{ marginBottom: 0 }}>
         {cards.map(({ panel, items, loading, errored, empty, rowsCapped }) => (
           <LazyMount key={panel.key} minHeight={240}>
             <Suspense fallback={<div style={{ height: 240, display: 'grid', placeItems: 'center' }}><Spinner /></div>}>
               <CorePanelMultiLazy
-                title={panelTitle(panel)}
+                title={panel.title}
+                // Metrik adları başlıkta değil altında: uzun ad başlığı ve menüyü itmesin.
+                subline={<div className="cell-faint mono dt-trunc" style={{ fontSize: 'var(--fs-xs)' }} title={metricNames(panel)}>{metricNames(panel)}</div>}
                 storageKey={`dtl-metric-${panel.key}`}
                 height={200}
                 unit={panel.unit}
@@ -186,7 +190,7 @@ export function DetailsMetricsSection({ service, rangeNs, onZoom, onZoomReset }:
                 // kalktı) panelleriyle crosshair HİÇ senkronlanmıyordu. v0.9.844'ten sonra da
                 // ŞART: sökülen eski MLC gövdesiydi, saniye-eksenli
                 // kardeşler (Pod sayfası karışık motor) yaşıyor.
-                syncKey={msSyncKey(`service:${service}`)}
+                syncKey={msSyncKey(syncBase)}
               />
             </Suspense>
           </LazyMount>
@@ -196,12 +200,9 @@ export function DetailsMetricsSection({ service, rangeNs, onZoom, onZoomReset }:
   );
 }
 
-// Başlık metriğin ADINI taşır: "hangi metriği çiziyor" sorusu panelin
+// Kart metriğin ADINI taşır: "hangi metriği çiziyor" sorusu grafiğin
 // üstünde cevaplanmalı (v0.9.774'ün "ne çizdiğini söyle" dersi).
-function panelTitle(p: DetailsPanelSpec): string {
-  const names = p.metrics.map(x => x.name).join(' · ');
-  return `${p.title} — ${names}`;
-}
+const metricNames = (p: DetailsPanelSpec) => p.metrics.map(x => x.name).join(' · ');
 
 function queryText(p: DetailsPanelSpec, service: string, step: number): string {
   return p.metrics

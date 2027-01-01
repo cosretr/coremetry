@@ -41,8 +41,10 @@ const PODS_COL: DataTableColumn<ServiceClusterStat> = { id: 'pods', label: 'Pod'
 const CLUSTER_DEFAULT_HIDDEN = ['trend', 'avg', 'p50', 'p95'];
 const FOLD_METRICS = [(r: ServiceClusterStat) => r.errorRate, (r: ServiceClusterStat) => r.p99DurationMs];
 
-export function ServiceClusterBreakdown({ service, range }: {
+export function ServiceClusterBreakdown({ service, range, wrap }: {
   service: string;
+  /** Çerçeve (kart + başlık): çizilecek tablo varken. Tek cluster'lı serviste boş kart kalmaz. */
+  wrap?: (body: ReactNode) => ReactNode;
   range: import('@/lib/types').TimeRange;
 }) {
   const lang = useLang();
@@ -179,7 +181,7 @@ export function ServiceClusterBreakdown({ service, range }: {
     </>
   );
 
-  return (
+  const body = (
     <>
       <div className="table-wrap">
         <table {...dt.tableProps}>
@@ -198,4 +200,5 @@ export function ServiceClusterBreakdown({ service, range }: {
       )}
     </>
   );
+  return <>{wrap ? wrap(body) : body}</>;
 }

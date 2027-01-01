@@ -27,6 +27,7 @@
 //
 // CorePanel LAZY (DetailsMetricsSection emsali): @grafana/* statik bağlansa
 // Service sayfasının vendor chunk'ı ~1 MB olurdu.
+import { useSyncBase } from '@/lib/chart/syncGroup';
 import { FIELD_SURFACE } from '@/components/coremetry/Field/fieldSurface';
 import { lazy, Suspense, useMemo } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -134,6 +135,7 @@ export function RuntimePodChart({
   /** Kartın ⋯ menüsüne eklenen eylemler. */
   menu?: PanelMenuAction[];
 }) {
+  const syncBase = useSyncBase(`runtime:${service}`);
   const tr = useT();
   const lang = useLang();
   const navigate = useNavigate();
@@ -271,7 +273,7 @@ export function RuntimePodChart({
           onZoom={onZoom}
           onZoomReset={onZoomReset}
           menuExtra={menu}
-          syncKey={msSyncKey(`runtime:${service}`)}
+          syncKey={msSyncKey(syncBase)}
           rightAxisLabel={right && right.points.length ? `${right.label}${right.unit ? ` (${right.unit.trim()})` : ''}` : undefined}
         />
       </Suspense>
