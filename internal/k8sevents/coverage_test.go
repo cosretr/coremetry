@@ -202,7 +202,9 @@ func TestUnwrittenRowsCapCoverage(t *testing.T) {
 	r.eventually("sınırlı kapsam", func() bool { return !r.state("c1").Covered.IsZero() })
 	capped := r.state("c1").Covered
 	r.stop()
-	if got := r.w.last["c1"].Covered; r.w.lost != 1 || got.After(capped) || got.IsZero() {
+	// capped olay işlenirken okunmuş olabilir: kapsam alındığı ana dek mikrosaniyeler
+	// ilerler. Sınırın kendisi aşağıda birebir ölçülür.
+	if got := r.w.last["c1"].Covered; r.w.lost != 1 || got.After(capped.Add(time.Second)) || got.IsZero() {
 		t.Errorf("kayıp %d, kapsam %v, yazılamayan %v", r.w.lost, got, capped)
 	}
 	w := newWriter(nil, defaultTiming())

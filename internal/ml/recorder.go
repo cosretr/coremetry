@@ -129,6 +129,9 @@ type Recorder struct {
 	// precision — v0.10.2486 (precision_shadow.go): günlük gölge kuralı
 	// değerlendirmesinin koşu bayrağı (aynı lider kilidi).
 	precision precisionJob
+	// measure / coverLoaded — ölçüm kapsamı (impact_gap.go); liderlik değişince yeniden okunur.
+	measure     chstore.MLMeasureState
+	coverLoaded bool
 }
 
 // WithNotifier — v0.10.2052: grup Problem'i bildirimi için mevcut Problem
@@ -253,6 +256,7 @@ func (r *Recorder) tick(ctx context.Context, cfg chstore.MLConfig, early bool) {
 		r.classOf, r.countsSeries = map[string]string{}, map[string]bool{}
 	}
 	cov := tickCoverage{classOf: r.classOf, fam: map[string]famCoverage{}}
+	r.loadCover(tctx)
 	var spends []capSpend // erken tik: tavandan hak harcayan adaylar (refundEarlyCaps)
 	for _, det := range r.detectors {
 		if !det.Enabled(cfg) {
@@ -412,6 +416,9 @@ func (r *Recorder) tick(ctx context.Context, cfg chstore.MLConfig, early bool) {
 		if werr := r.store.UpsertMLEvent(tctx, ev); werr != nil && firstErr == nil {
 			firstErr = werr
 		}
+	}
+	if lerr := r.writeLate(tctx, deps, cfg, isBatch, loadParts, gateMode, start); lerr != nil && firstErr == nil {
+		firstErr = lerr
 	}
 	r.runs.gc(start)
 	// T1b: trace olaylarına exception / Oracle / BubbleUp referansı (koşu başına bir kez)

@@ -1,6 +1,6 @@
 // trendBucket — v0.10.1095 — /database detay grafiklerinin kova etiketi.
 //
-// Sunucu kaynağı pencereye göre seçiyor (≤ 3 sa ve canlı → db_summary_10s
+// Sunucu kaynağı pencereye göre seçiyor (≤ 1 sa ve canlı → db_summary_10s
 // "10 sn", v0.10.2672; ≤ 3 sa → db_summary_1m, aksi db_summary_5m;
 // chstore/db_detail_trend.go) ve yük bucketSec'i taşıyor.
 // Operatör hangi grenliğe baktığını panel başlığında görür: "Calls / s ·

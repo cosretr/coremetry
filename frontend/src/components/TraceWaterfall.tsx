@@ -7,7 +7,7 @@ import { findScrollParent, offsetWithinScrollParent } from '@/lib/scrollParent';
 import { Chip } from './ui/Chip';
 import { DisclosureButton } from './ui/DisclosureButton';
 import type { LogRow, SpanRow, TraceAnalysis, TraceNode, TraceServiceSummary } from '@/lib/types';
-import { collectSubtreeIds, groupParentOf, clusterBadge, isServiceEntry, ancestorChain, expandForReveal, findRevealRow } from './traceWaterfall.tree';
+import { collectSubtreeIds, groupParentOf, clusterMarks, isServiceEntry, ancestorChain, expandForReveal, findRevealRow } from './traceWaterfall.tree';
 import { resolveResource } from '@/lib/otel/semconv';
 import { fmtNs, displaySpanName, sevClass, sevName, fmtMs, fmtFixed, fmtPct } from '@/lib/utils';
 import { inkOn } from '@/lib/chartFmt';
@@ -230,7 +230,7 @@ export function TraceWaterfall({
   spans, selectedId, onSelect, defaultCollapsed, groupSimilar = false,
   onGroupSimilarChange, serverGroups,
   criticalPathIds, matchIds, focusIds, evidenceIds, logSignals, onLogsClick, linkedSpanIds, analysis, revealSpanId,
-  renderDetail, logRows, criticalSegments, onlyIds, zoom, onZoom, hereIds, svcColors,
+  renderDetail, logRows, criticalSegments, onlyIds, zoom, onZoom, hereIds, svcColors, clusterInHeader = false,
 }: {
   spans: SpanRow[];
   /** Servis → renk (useTraceSvcColors); şeritle ya da karşı trace'le aynı olsun diye çağıran verir. */
@@ -283,6 +283,8 @@ export function TraceWaterfall({
   // v0.10.2530 — trace pod sayfasından açıldıysa (/trace?pod=) o pod'da koşan
   // span'ler: satır .wf-here (kaldırılan çekmecenin "bu pod" zemini). Yok = aynen.
   hereIds?: ReadonlySet<string>;
+  /** Sayfa başlığı tek kümeyi zaten yazıyor: satırda yinelenmez. */
+  clusterInHeader?: boolean;
   // v0.10.276 (Dilim 1c) — sunucu analizi (chstore.BuildTraceAnalysis):
   // bar içinde öz-süre payı, katlanmış satırda alt ağaç özeti. Yoksa eski görünüm.
   analysis?: TraceAnalysis;
@@ -393,9 +395,7 @@ export function TraceWaterfall({
     // every span to recompute a window that cannot have moved.
     const minT = Math.min(...spans.map(s => s.startTime));
     const maxT = Math.max(...spans.map(s => s.endTime));
-    // v0.8.549 — cluster per span, resolved ONCE. The chip needs a row's
-    // cluster and its parent's, so resolving at render time would run
-    // resolveResource twice per row; it keys on `spans` like the rest of
+    // v0.8.549 — cluster per span, resolved ONCE. It keys on `spans` like the rest of
     // this memo, so a collapse click never recomputes it.
     const clusterById = new Map<string, string | undefined>(
       spans.map(s => [s.spanId, resolveResource(s.resourceAttributes).cluster]),
@@ -403,6 +403,7 @@ export function TraceWaterfall({
     return { map, children, roots, clusterById, minT, totalNs: maxT - minT || 1 };
   }, [spans]);
 
+  const clusterAt = useMemo(() => clusterMarks(tree.roots, tree.children, tree.clusterById, clusterInHeader), [tree, clusterInHeader]);
   const { minT, totalNs } = tree;
   // Dalga 3 — görünür zaman penceresi (yakınlaştırma yoksa tam trace).
   const zoomC = useMemo(() => clampTraceZoom(zoom ?? null, totalNs), [zoom, totalNs]);
@@ -784,17 +785,10 @@ export function TraceWaterfall({
                                          : 'center',
                                lineHeight: 1.1 }}
                       title={uiT('ui.m.absoluteOffset', { a: fmtClock(minT + offsetNs), b: fmtNs(offsetNs) })}>
-                  {/* Absolute wall-clock — small, top line.
-                      Operators correlate with logs / dashboards
-                      that all show real time, not "+150ms". */}
-                  <span className="wf-tick-abs" style={{ fontSize: 10, opacity: 0.7,
-                                 fontVariantNumeric: 'tabular-nums' }}>
-                    {fmtClock(minT + offsetNs)}
-                  </span>
-                  {/* Relative offset — primary label, same look
-                      as before so the bar-layout scan still
-                      anchors on it. */}
+                  {/* Geçen süre ana yazı; saat yalnız uçlarda (arada aynı saat tekrar ediyordu,
+                      ara çizgilerde ipucunda). */}
                   <span>{fmtNs(offsetNs)}</span>
+                  {(t === 0 || t === 1) && <span className="wf-tick-abs">{fmtClock(minT + offsetNs)}</span>}
                 </span>
                 {t > 0 && <div className="wf-vline" style={{ left: `${t * 100}%` }} />}
               </span>
@@ -838,17 +832,13 @@ export function TraceWaterfall({
         const color = colorFor(s);
         const ink = inkOn(color); // v0.10.920 — etiket ve öz-süre gölgesi bu mürekkebe göre
         const cat = categoryOf(s);
-        // v0.8.549 — the cluster chip marks SERVICE ENTRY, not just the
-        // root: it rides the row where the trace hands off into a new
-        // service, which is where "which cluster is this running in?" is
-        // actually asked. Internal spans of the same service stay clean.
-        // Resolved off the tree's per-span cache — recomputing
-        // resolveResource() for a row AND its parent would run it twice per
-        // row on traces that can be thousands of spans deep.
         const parentSvc = s.parentSpanId ? tree.map.get(s.parentSpanId)?.serviceName : undefined;
-        const rootCluster = clusterBadge(tree.clusterById.get(s.spanId), s.serviceName, parentSvc, !!s.parentSpanId);
         // v0.10.2557 — servis adı yalnız servis girişinde (Tempo); iç span'de yalnız işlem adı.
         const svcEntry = isServiceEntry(s.serviceName, parentSvc, !!s.parentSpanId);
+        // Küme her girişte ipucunda; satırda yalnız clusterMarks'ın seçtiği yerde.
+        const cluster = tree.clusterById.get(s.spanId);
+        const clusterMark = clusterAt.get(s.spanId);
+        const svcTitle = `service.name: ${s.serviceName}${cluster ? `\nCluster: ${cluster}` : ''}`;
         // Dalga 3 — çubuk görünür pencereye kırpılır; pencere dışıysa çubuk yok.
         const clip = clipBar(s.startTime, s.endTime, viewMin, viewTotal);
         const clipped = !!clip && (clip.s > s.startTime || clip.e < s.endTime);
@@ -941,10 +931,9 @@ export function TraceWaterfall({
                 <span key={i} className="wf-tree-v" style={{ left: i * INDENT_PX + 4 }} />
               ))}
 
-              {/* v0.10.2557 (operatör: "renkler nokta değil alt çizgi olsa, Tempo /
-                  Grafana'daki gibi") — servis rengi ad hücresinin ALTINDA, satırın
-                  girintisinden kolonun sonuna kadar 2px çizgi; nokta kalktı. */}
-              <span className="wf-svc-line" aria-hidden="true" style={{ left: depth * INDENT_PX + 8, background: color }} />
+              {/* Servis rengi ad hücresinin altında 2px çizgi; operatör 2027-01-01: yalnız
+                  servis girişinde (her satırda olunca hata satırı kayboluyordu, renk çubukta da var). */}
+              {svcEntry && <span className="wf-svc-line" aria-hidden="true" style={{ left: depth * INDENT_PX + 8, background: color }} />}
               <div className="wf-row-name-inner" style={{ paddingLeft: depth * INDENT_PX + 8 }}>
                 {/* v0.10.924 — buton bütünlüğü Faz 2: DisclosureButton
                     (aria-expanded + tek glif çifti ▸/▾). `wf-toggle` yalnız
@@ -960,17 +949,13 @@ export function TraceWaterfall({
                 {/* Servis adı düz, sönük metin; renk alt çizgide (wf-svc-line).
                     Yalnız servis girişinde yazılır; iç span'de ad ipucunda. */}
                 {svcEntry && (
-                  <span className="wf-svc"
-                        title={`service.name: ${s.serviceName}`}>
-                    <MiddleEllipsis className="svc-name__text" text={s.serviceName} title={`service.name: ${s.serviceName}`} />
+                  <span className="wf-svc" title={svcTitle}>
+                    <MiddleEllipsis className="svc-name__text" text={s.serviceName} title={svcTitle} />
                   </span>
                 )}
-                {/* Küme, ait olduğu servisin yanında (operatör, 2026-12-17: çağrı tipiyle yan
-                    yana aynı gri yazı ayırt edilmiyordu). Küme özniteliği yoksa rozet yok. */}
-                {rootCluster && (
-                  <span lang="en" className="wf-cluster cluster-name" title={`Cluster: ${rootCluster}`}>
-                    <Server size={10} aria-hidden="true" />
-                    <span className="wf-cluster-t">{rootCluster}</span>
+                {clusterMark && (
+                  <span lang="en" className="wf-cluster cluster-name" title={`Cluster: ${clusterMark}`}>
+                    <Server size={10} aria-hidden="true" /><span>{clusterMark}</span>
                   </span>
                 )}
                 {here && <span className="sr-only">{tt('trace.thisPod')}</span>}
@@ -988,12 +973,11 @@ export function TraceWaterfall({
                 <span className="wf-name"
                       title={(svcEntry ? '' : `${s.serviceName} · `) + (s.name === displayName ? s.name : `raw: ${s.name}`)}>
                   {displayName}
-                  {/* v0.10.2558 (operatör: "Tempo'da span parantez içinde süre de
-                      yazıyordu") — adın yanında süre; ×N satırında ortalama | en uzun
-                      (çubuk etiketi grubun duvar saati aralığıdır, tek çağrıyı anlatmaz). */}
+                  {/* Süre çubuğun ucunda yazar. Adın yanında yalnız çubuğun söyleyemediği: ×N
+                      satırında ortalama | en uzun; yakınlaştırmada çubuğu pencere dışında kalan span. */}
                   {groupCount && groupCount > 1
                     ? <span className="wf-name-dur" title={tt('trace.wf.durAvgMax')}>({fmtNs(groupAvgDur ?? 0)} | {fmtNs(groupMaxDur ?? 0)})</span>
-                    : <span className="wf-name-dur">({durLabel})</span>}
+                    : !clip && <span className="wf-name-dur">({durLabel})</span>}
                 </span>
                 {/* Group multiplier — only when this row collapses
                     N>1 sibling spans. Tooltip carries total / avg /

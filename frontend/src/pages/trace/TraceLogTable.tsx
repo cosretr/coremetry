@@ -49,8 +49,8 @@ export function TraceLogTable({ rows, state, head }: {
       </div>
       {/* v0.10.2612 — operatör 2026-12-07 (Trace › Logs 'arka plan gri'): tablo ve açılan
           satır sayfa grisi üstünde çıplak kalmasın; beyaz yüzey (table-wrap). */}
-      <div className="table-wrap">
-        <LogTable logs={paged.rows} columns={TRACE_LOG_COLUMNS} hideTraceColumn state={state} exceptions display={display} />
+      <div className="table-wrap lt-framed">
+        <LogTable logs={paged.rows} columns={TRACE_LOG_COLUMNS} hideTraceColumn state={state} exceptions framed display={display} />
       </div>
       {rows.length > display.pageSize && (
         <Pager mode="offset" count="exact" total={rows.length} page={paged.page} pageSize={display.pageSize}

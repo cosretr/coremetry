@@ -21,42 +21,50 @@ export function collectSubtreeIds(children: Map<string, SpanRow[]>, rootId: stri
   return out;
 }
 
-// clusterBadge — should this row show a cluster chip, and with what text?
-// (v0.8.549)
-//
-// The chip marks SERVICE ENTRY, not every span: it answers "which cluster
-// is this service running in?" at the row where the trace first enters that
-// service. Operator's words: "sadece alt service çağrımlarının ilk
-// girişinde cluster badge olsun".
-//
-//   • root (no parent in the trace) → show; it establishes the baseline;
-//   • a span whose service differs from its parent's → show; that row IS
-//     the handoff into a new service;
-//   • same service as the parent (the internal spans of a call) → hide.
-//     A 200-span trace repeating one chip on every row is noise that
-//     buries the handoffs it was meant to mark.
-//
-// Empty/absent cluster always hides — resources without the attribute (old
-// data, non-OpenShift installs) must never render "unknown" or a blank
-// chip. An ORPHAN (parent id present but the parent span isn't in the
-// trace, so parentService is undefined) shows: it is an entry point as far
-// as this trace can tell, and claiming otherwise would be a guess.
-export function clusterBadge(
-  spanCluster: string | undefined,
-  spanService: string,
-  parentService: string | undefined,
-  hasParent: boolean,
-): string | undefined {
-  if (!spanCluster) return undefined;
-  if (!hasParent) return spanCluster;
-  return spanService === parentService ? undefined : spanCluster;
+// clusterMarks — küme adı hangi satırda yazar (operatör, 2027-01-01: her servis
+// girişinde tekrar etmesin, dar sütunda "OC…" diye kesilmesin).
+//   • tek küme → yalnız ilk kökte; sayfa başlığı zaten yazıyorsa hiç;
+//   • birden çok küme → kökte, yetimde ve kümenin DEĞİŞTİĞİ satırda.
+// Kümesi bilinmeyen span iz bırakmaz: kıyas, kümesi bilinen en yakın ataya göredir.
+// Yetimin ebeveyni trace'te yoktur; "aynı küme" demek tahmin olurdu.
+export function clusterMarks<S extends Pick<SpanRow, 'spanId'>>(
+  roots: readonly S[],
+  children: ReadonlyMap<string, readonly S[]>,
+  clusterOf: ReadonlyMap<string, string | undefined>,
+  inHeader: boolean,
+): Map<string, string> {
+  const out = new Map<string, string>();
+  const only = singleCluster(clusterOf.values());
+  if (only && inHeader) return out;
+  const stack = roots.map(s => ({ s, prev: '' })).reverse();
+  while (stack.length) {
+    const { s, prev } = stack.pop()!;
+    const c = clusterOf.get(s.spanId) || '';
+    if (c && c !== prev) {
+      out.set(s.spanId, c);
+      if (only) return out;
+    }
+    for (const k of children.get(s.spanId) ?? []) stack.push({ s: k, prev: c || prev });
+  }
+  return out;
+}
+
+// singleCluster — bilinen kümelerin hepsi aynıysa adı; yoksa ya da birden çoksa undefined.
+export function singleCluster(names: Iterable<string | undefined>): string | undefined {
+  let only: string | undefined;
+  for (const n of names) {
+    if (!n || n === only) continue;
+    if (only) return undefined;
+    only = n;
+  }
+  return only;
 }
 
 // v0.10.2557 (operatör: "servis ismi sadece ilk span'de yazsa ama renkler
 // kalsa, yani Tempo gibi") — SERVİS GİRİŞİ: kök, yetim (ebeveyni trace'te
 // yok → parentService undefined) ya da ebeveyninden farklı servisteki span.
 // Servis adı yalnız bu satırlarda yazılır; aynı servisin iç span'lerinde
-// yalnız işlem adı (renk alt çizgide kalır). clusterBadge ile aynı kural.
+// yalnız işlem adı.
 export function isServiceEntry(spanService: string, parentService: string | undefined, hasParent: boolean): boolean {
   if (!hasParent) return true;
   return spanService !== parentService;

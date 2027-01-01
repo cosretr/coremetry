@@ -14,11 +14,11 @@ import { exceptionBadgeText, exceptionClassLabel, exceptionStackText, foldStack,
 import type { LogException, LogRow } from '@/lib/types';
 import { t, tf, useLang } from '@/lib/i18n';
 
-export function ExceptionBadge({ e }: { e: LogException }) {
+export function ExceptionBadge({ e, asError = false }: { e: LogException; asError?: boolean }) {
   const lang = useLang();
   const cls = exceptionClassLabel(e.class);
   return (
-    <StatusBadge size="sm" status={e.critical ? 'critical' : 'warn'}
+    <StatusBadge size="sm" status={e.critical || asError ? 'critical' : 'warn'}
       title={`${e.type}${cls ? ` — ${cls}` : ''}${e.cause ? ` · ${tf('logs.x.rootCauseLc', lang, { cause: e.cause })}` : ''}`}>
       {exceptionBadgeText(e)}
     </StatusBadge>

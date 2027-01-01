@@ -63,6 +63,14 @@ describe('TraceLogTable (v0.10.1940)', () => {
     expect(m.logs).toBe(0);
   });
 
+  // Operatör, 2027-01-01: aynı saniyedeki satırların sırası okunsun; hata bir bakışta görünsün.
+  it('zaman milisaniyeli; kırmızı şerit yalnız hata ya da exception taşıyan satırda', async () => {
+    const warn = { ...OOM, id: 3, severity: 9, severityText: 'INFO' };
+    await mount([{ ...OOM, timestamp: TS + 123e6 }, row(2), warn]);
+    expect(trs()[0].querySelector('td')!.textContent).toMatch(/:\d\d\.123$/);
+    expect(trs().map(r => r.classList.contains('log-bad'))).toEqual([true, false, true]);
+  });
+
   // Operatör, 2026-12-31: JSON logda satırda yalnız mesaj, tamamı satır açılınca.
   it('JSON gövde: satırda mesaj, ipucunda ve açılan satırda tamamı', async () => {
     const body = '{"@version":"1","message":"belge servisi cevap vermedi","logger_name":"com.acme.Belge"}';

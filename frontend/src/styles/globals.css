@@ -1801,6 +1801,9 @@ button.btn-chip-label:hover { background: transparent; color: var(--accent2); }
   border-bottom: 1px solid var(--border);
   margin-bottom: 12px;
 }
+/* /trace: sekmeler + kayıt çipleri tek satırda; sığmazsa çipler alta iner. */
+.trace-tabs { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; margin-bottom: 10px; border-bottom: 1px solid var(--border); }
+.trace-tabs > .tab-strip { margin-bottom: 0; border-bottom: 0; }
 .tab-strip > button {
   background: transparent;
   border: none;
@@ -2662,10 +2665,11 @@ a.dep-prob-mark:hover { text-decoration: none; }
 .wf-resizer-row {
   width: 6px; flex-shrink: 0; pointer-events: none;
 }
-.wf-tick-label { position: absolute; top: 50%; transform: translate(-50%, -50%); font-size: 10px; color: var(--text2); font-family: var(--font-mono); white-space: nowrap; pointer-events: none; }
-/* Dar cetvel: saatler üst üste binmesin; önce ara saatler, sonra ara çizgi yazıları düşer. */
+.wf-tick-label { position: absolute; top: 50%; transform: translate(-50%, -50%); font-size: 12px; font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.wf-header .wf-vline { top: auto; height: 6px; }
+.wf-tick-abs { font-size: 11px; font-weight: 400; color: var(--text3); }
+/* Dar cetvel: önce saatler, sonra ara çizgi yazıları düşer. */
 .wf-header .wf-col-bar { container-type: inline-size; }
-@container (max-width: 520px) { .wf-col-bar > span:not(:first-child, :last-child) .wf-tick-abs { visibility: hidden; } }
 @container (max-width: 300px) { .wf-col-bar > span:not(:first-child, :last-child) .wf-tick-label { display: none !important; } .wf-col-bar > span .wf-tick-abs { display: none; } }
 .wf-vline { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--divider); pointer-events: none; }
 /* ── Waterfall row, Tempo-style ──────────────────────────────────────── */
@@ -2694,7 +2698,7 @@ a.dep-prob-mark:hover { text-decoration: none; }
    ölçülen değeri: yazı renginin %7'si; sönük yazılar (ad, süre, etiket) parlar. */
 .wf-row:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
 .wf-row:hover .wf-name, .wf-row:hover .wf-name-dur, .wf-row:hover .wf-cat,
-.wf-row:hover .wf-cluster, .wf-row:hover .wf-bar-label-outside { color: var(--text); }
+.wf-row:hover .wf-bar-label-outside { color: var(--text); }
 .wf-row.wf-sel { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .wf-row.wf-sel .wf-stripe { width: 3px; margin-right: -1px; filter: brightness(1.25); opacity: 0.95; }
 /* v0.10.682 — satır-içi span detayı (TraceWaterfall renderDetail): seçili
@@ -2792,7 +2796,7 @@ a.dep-prob-mark:hover { text-decoration: none; }
 .wf-toggle + .wf-link, .wf-leaf + .wf-link,
 .wf-toggle + .wf-name, .wf-leaf + .wf-name { margin-left: 4px; }
 /* v0.10.2562 — çağrı tipi adın ARKASINDA; ad kırpılır, etiket kalır. */
-.wf-name ~ .wf-cat { margin: 0 0 0 8px; flex-shrink: 0; }
+.wf-name ~ .wf-cat { margin: 0 4px 0 auto; padding-left: 8px; flex-shrink: 0; }
 /* v0.10.2558 — adın yanında parantez içinde süre (Tempo); hata satırında da sönük kalır. */
 .wf-name-dur { margin-left: 6px; color: var(--text3); font-variant-numeric: tabular-nums; }
 /* Service badge — leading chip in every waterfall row. Background
@@ -2909,23 +2913,15 @@ a.dep-prob-mark:hover { text-decoration: none; }
   opacity: .85;
 }
 
-/* Küme rozeti — yalnız servis girişinde, servis adının hemen ardında. Simge +
-   dolgulu zemin: düz yazı olan çağrı tipinden (.wf-cat) ve çerçeveli log
-   sayacından ayrışır. Renk yok (sade palet), yalnız token. */
 /* v0.10.1663 — Küme adı rozetleri büyük harf (operatör). Yalnız gösterim:
    URL/süzgeç/kopya/title özgün yazımı taşır. */
 .cluster-name { text-transform: uppercase; }
+/* Trace'te küme: satırda yalnız değiştiği yerde; yer daralınca önce işlem ve servis adı kısalır. */
+.wf-cluster { display: inline-flex; align-items: center; gap: 4px; flex: none; max-width: 180px; height: 18px; padding: 0 7px; margin-right: 8px; border-radius: 999px; background: var(--bg3); color: var(--text); font: 600 10.5px/1 var(--font-sans); }
+.wf-cluster svg { flex: none; }
+.wf-cluster span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trace-hdr__trace .wf-cluster { margin: 0; }
 
-.wf-cluster {
-  display: inline-flex; align-items: center; gap: 3px;
-  /* Dar sütunda önce küme kısalır, sonra servis adı (sonu görünür kalır). */
-  flex: 0 99 auto; min-width: 52px; max-width: 140px; height: 16px;
-  padding: 0 6px; margin-right: 8px; border-radius: 999px;
-  background: var(--bg3); color: var(--text2);
-  font: 600 9.5px/1 var(--font-sans); letter-spacing: 0.2px;
-}
-.wf-cluster svg { flex-shrink: 0; }
-.wf-cluster-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Tree connector lines — vertical guides for ancestor depths plus an
    L-shape elbow joining the row to its parent. Tempo (Grafana 11+)
@@ -4654,6 +4650,11 @@ td > .cell-actions.end { justify-content: flex-end; }
 .lt-den-expanded .logtbl-dense > thead th { padding-top: var(--sp-4); padding-bottom: var(--sp-4); }
 .lt-den-expanded .logtbl-dense > tbody > tr > td { padding-top: var(--sp-4); padding-bottom: var(--sp-4); }
 .logtbl-dense > tbody > tr.log-error { background: color-mix(in oklab, var(--err) 7%, transparent); }
+/* Trace'in log sekmesi: belirgin çerçeve, gri başlık, hatada sol şerit. */
+.lt-framed { border-color: var(--border-control); }
+.lt-framed .table-wrap { border: 0; border-radius: 0; }
+.lt-framed .logtbl-dense > thead th { background: var(--bg3); color: var(--text); }
+.lt-framed tr.log-bad > td:first-child { box-shadow: inset 3px 0 0 var(--err); }
 .logtbl-dense > tbody > tr.log-warn  { background: color-mix(in oklab, var(--warn) 6%, transparent); }
 /* v0.10.926 — hover `filter: brightness(1.04)` idi; filter `position: fixed`
    torunları yakalar (satırdaki Tooltip kutusu kayıp kırpılıyordu). Aynı
@@ -5425,6 +5426,8 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
 
 /* ── ≤1024px: tablet ───────────────────────────────────────────────── */
 @media (max-width: 1024px) {
+  /* Trace'te küme adı: dar sütunda işlem adına yer kalsın. */
+  .wf-row .wf-cluster svg, .wf-cluster ~ .wf-cat { display: none; } .wf-cluster ~ .wf-name { min-width: 48px; }
   /* D2.1 — EN GENİŞ TEK KAZANÇ: 31 dosya / ~50 tablo.
      `.table-wrap.is-fit { overflow: visible }` yapışkan başlık uğruna
      yatay kaydırma güvenlik ağını KALDIRIYOR. Beyan genişlikleri
@@ -6974,6 +6977,7 @@ tr:hover .ps-attr-act, .ps-attr-act:focus-visible { opacity: 1; }
 /* v0.10.1556 — trace servis lejantı tıklanabilir (servise git). */
 .wf-svcbreak-legend--pick { gap: 6px; }
 .wf-svcbreak-legend--pick .btn-chip { gap: 5px; }
+.wf-svcbreak-legend--pick .btn-chip:not([aria-pressed="true"], :hover) { background: transparent; border-color: transparent; }
 
 /* v0.10.1557 — Messaging çekmecesinde topic metrikleri (kompakt). */
 .mtp-kafka--compact { margin: 10px 0 14px; }

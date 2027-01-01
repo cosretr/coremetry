@@ -21,7 +21,6 @@ describe('cluster-name rozetleri', () => {
   });
   it.each([
     ['SpanK8sSection.tsx', /className="sec cluster-name" title=\{ctx\.clusterId\}>\{ctx\.clusterName\}/g, 2],
-    ['TraceWaterfall.tsx', /className="wf-cluster cluster-name"/g, 1],
     ['../pages/Clusters.tsx', /className="cluster-name"/g, 2],
     ['../pages/service/ServiceClusterBreakdown.tsx', /className="mono cluster-name"/g, 1],
     ['../pages/service/ServiceInfraTab.tsx', /className="cluster-name"[^>]*>\{r\.cluster\}/g, 1],

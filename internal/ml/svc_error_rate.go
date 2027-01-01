@@ -520,8 +520,9 @@ func (d *TraceRED) probeImpact(ctx context.Context, deps Deps, cfg chstore.MLCon
 		return nil, nil
 	}
 	end := svcImpactEnd(now, cfg.IngestLagSec)
+	deps.meter = newTickMeter()
 	agg, err := d.impactMinutes(ctx, deps, fams, end, now)
-	if err != nil {
+	if err != nil || deps.meter.wasSkipped() { // beklemedeki aile "ölçüldü" sayılmaz, satırları saklanmaz
 		return nil, err
 	}
 	d.mu.Lock()
@@ -550,6 +551,9 @@ func (d *TraceRED) probeImpact(ctx context.Context, deps Deps, cfg chstore.MLCon
 		if fire {
 			out = append(out, impactCandidate{BaseID: chstore.MLEventID(detSvcErrorRate, svc, ""), Service: svc})
 		}
+	}
+	if len(out) == 0 { // ateşleyen varsa yargıyı olayı yazan tik verir
+		d.markJudged(detSvcErrorRate, end.Unix())
 	}
 	return out, nil
 }

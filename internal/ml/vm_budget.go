@@ -11,7 +11,8 @@ package ml
 //   - query_range yerine yalnız son kova için instant sorgu; dwell geçmişi
 //     CH ml_series'ten (mergeHistory).
 //   - 422 / zaman aşımı alan aile artan backoff'a girer (5 dk × 2ⁿ, en çok
-//     1 sa); beklemedeki aileye sorgu HİÇ gönderilmez; durum tik blobunda
+//     1 sa; servis alarmlarının 1 dk'lık sorguları en çok 2 dk, impact_gap.go);
+//     beklemedeki aileye sorgu HİÇ gönderilmez; durum tik blobunda
 //     (karne "VM bekleme").
 
 import (
@@ -96,7 +97,7 @@ func (b *vmBackoff) fail(family string, err error, now time.Time) time.Duration 
 		b.m[family] = e
 	}
 	e.failures++
-	d := backoffFor(e.failures)
+	d := retryAfter(family, e.failures)
 	e.until, e.lastErr = now.Add(d), truncRunes(err.Error(), 200)
 	return d
 }
