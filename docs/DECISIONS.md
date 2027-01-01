@@ -19868,10 +19868,10 @@ cluster'ında bulunamadı, Collector ise her cluster'a ayrı bir kurulum isterdi
 - **"Gönderilirdi" kaydı** `notification_log`'da (`channel_kind='policy'`, `pm:would_send`); günlük sayısı geçiş raporunda. Şema değişmedi.
 - **Eski `on` kaydına dokunulmaz:** alanı yoksa kapalı okunur, açan yalnız yöneticidir ve denetim kaydına düşer.
 
-## 2027-01-01 — Problem motoru: sınav, varsayılan açık, dışa aktarma
+## 2027-01-01 — Problem motoru: sınav, varsayılan gölge, dışa aktarma
 
-- **Kayıtlı seçim yoksa kip `on`, bildirim kapalı.** Kayıtlı `off` ve `shadow` korunur. Eski motor koşmaya ve kendi bildirimini göndermeye
-  devam eder; hiçbir şey silinmedi. Silinince kaybolanlar: `docs/anomaly/eski-motor-silme-listesi.md`.
+- **Kayıtlı seçim yoksa kip `shadow` kalır** (operatör). Açma kararı prod'da 2-3 günlük gölge sonucuna bakılarak, Ayarlar → Problem motoru
+  ekranından verilir. Bildirim anahtarı kapalı kalır. Eski motor koşmaya devam eder; hiçbir şey silinmedi. Silinince kaybolanlar: `docs/anomaly/eski-motor-silme-listesi.md`.
 - **Ağır arızada teyit yok.** Üç dakika süren, P1 ölçüsünde ve rastlantıyla açıklanamayan hata medyan 4 dakikada açılır (önce 7). Daha kısası
   mail göndermez, geçmişe tek satır düşer.
 - **Az trafikte karar 30 dakikalık toplamla da verilir.** Prod gölge raporundaki kaçan P1'lerin nedeni 5 dakikada en az 5 hata kapısıydı.

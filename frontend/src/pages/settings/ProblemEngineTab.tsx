@@ -16,9 +16,9 @@ import type { ProblemEngineCoverage, ProblemEngineOldRow, ProblemEngineReport, P
 import { tsCompact, tsLong } from '@/lib/utils';
 import { ProblemEngineTransition, switchBlockers, wouldSentence } from './ProblemEngineTransition';
 
-// Problem motoru v2 — eski motorun kayıtları ile yeni motorun Problemleri yan yana.
-// Kayıtlı seçim yoksa yeni motor devrededir; bildirim ayrı anahtardır ve kapalı
-// başlar. Gölgede Problemler listesi ve bildirim değişmez.
+// Problem motoru v2 — bugünkü alarmlar ile yeni motorun Problemleri yan yana.
+// Gölgede Problemler listesi ve bildirim değişmez; "devreye al" listeyi yeni
+// motora verir, bildirim ayrı anahtardır ve kapalı başlar.
 
 const CONFIDENCE: Record<string, string> = { strong: 'güçlü', weak: 'zayıf', unclear: 'belirsiz' };
 
@@ -27,7 +27,7 @@ const NEW_COLS: ColumnDef<ProblemEngineRow>[] = [
   { id: 'title', label: 'Ne bozuk', sortValue: r => r.title ?? '', naturalDir: 'asc', flex: true, minWidth: 240, truncate: 'wrap' },
   { id: 'confidence', label: 'Kök güveni', sortValue: r => r.confidence ?? '', naturalDir: 'asc', width: 110, minWidth: 90, tone: () => 'muted' },
   { id: 'affected', label: 'Etkilenen', sortValue: r => r.affectedN, numeric: true, width: 96, minWidth: 80 },
-  { id: 'old', label: 'Eski kayıt', sortValue: r => r.oldN, numeric: true, width: 122, minWidth: 106 },
+  { id: 'old', label: 'Bugünkü kayıt', sortValue: r => r.oldN, numeric: true, width: 122, minWidth: 106 },
   { id: 'status', label: 'Durum', sortValue: r => r.status, naturalDir: 'asc', width: 112, minWidth: 100 },
   { id: 'since', label: 'Başlangıç', sortValue: r => r.startedAt, width: 140, minWidth: 120, tone: () => 'muted' },
 ];
@@ -39,7 +39,7 @@ const OLD_COLS: ColumnDef<ProblemEngineOldRow>[] = [
   { id: 'since', label: 'Başlangıç', sortValue: r => r.startedAt, width: 140, minWidth: 120, tone: () => 'muted' },
 ];
 
-/** Tek cümlelik özet: eski kayıtların kaçı kaç Problemde toplandı. */
+/** Tek cümlelik özet: bugünkü kayıtların kaçı kaç Problemde toplandı. */
 export function engineSummary(r: ProblemEngineReport): string {
   if (r.oldOpen === 0 && r.newOpen + r.newAnalysis === 0) return 'Açık sorun yok.';
   const merged = r.rows.filter(x => x.oldN > 0).length;
@@ -62,7 +62,7 @@ export function liveSentence(l: NonNullable<ProblemEngineReport['live']>): strin
   const out = [`Yeni motor ${tsCompact(l.since)} tarihinden beri devrede, ${l.rows} açık Problemi var.`];
   if (l.rowFailures > 0) out.push(`${l.rowFailures} Problem yazılamadı; yazılana kadar bildirilmez.`);
   if (l.waiting > 0) out.push(`${l.waiting} bildirim sırada bekliyor.`);
-  if (l.dropped > 0) out.push(`Eski motorun ${l.dropped} açık kaydını yeni motor bildirmedi; geri dönersen bunlar bildirilir.`);
+  if (l.dropped > 0) out.push(`Bugünkü motorun ${l.dropped} açık kaydını yeni motor bildirmedi; geri dönersen bunlar bildirilir.`);
   return out.join(' ');
 }
 
@@ -170,8 +170,8 @@ export function ProblemEngineTab() {
         </>
       ),
     } : {
-      title: 'Eski motora dönülsün mü?', confirmLabel: 'Geri dön',
-      body: 'Yeni motorun açtığı Problemler "motor kapatıldı" notuyla kapanır. Eski motorda hâlâ açık olup bildirilmemiş kayıtlar bir kez bildirilir. Hiçbir kayıt silinmez.',
+      title: 'Bugünkü motora dönülsün mü?', confirmLabel: 'Geri dön',
+      body: 'Yeni motorun açtığı Problemler "motor kapatıldı" notuyla kapanır. Bugünkü motorda hâlâ açık olup bildirilmemiş kayıtlar bir kez bildirilir. Hiçbir kayıt silinmez.',
     })) return;
     save.mutate({ mode: v ? 'on' : 'shadow' });
   };

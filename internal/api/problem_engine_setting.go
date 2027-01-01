@@ -3,7 +3,7 @@ package api
 // problem_engine_setting.go — Problem motoru v2'nin kipi
 // (docs/anomaly/problem-motoru-v2.md §4.1; chstore problem_engine_setting.go).
 //
-//	GET /api/admin/problem-engine          admin — kayıtlı kip (satır yoksa varsayılan `on`, bildirim kapalı)
+//	GET /api/admin/problem-engine          admin — kayıtlı kip (satır yoksa varsayılan `shadow`)
 //	GET /api/admin/problem-engine/shadow   admin — son karşılaştırma raporu; yoksa null
 //	PUT /api/admin/problem-engine   admin — {"mode":"off|shadow|on","detect":"legacy|own","notify":bool};
 //	                                audit problem_engine.mode. detect yoksa kayıtlı değer korunur;

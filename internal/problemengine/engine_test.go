@@ -185,13 +185,13 @@ func TestOffAndNonLeaderDoNothing(t *testing.T) {
 	}
 }
 
-// Ayar yokken motor devrededir: Problem satırı yazılır, hiçbir kanala bildirim
-// gitmez ve eski ailelerin bildirimi düşmez.
-func TestDefaultModeIsOnAndMuted(t *testing.T) {
-	c := chstore.DefaultProblemEngine()
-	defer chstore.SetProblemEngineForTest(c)()
-	if c.Mode != modeOn || c.Notifies() || !c.OwnDetect() || !chstore.EngineMuted() || chstore.EngineDropsAlert("exception-storm") {
-		t.Fatalf("varsayılan %+v", c)
+// Ayar yokken kip gölgedir: motor koşar, yalnız kendi raporunu yazar.
+func TestDefaultModeIsShadow(t *testing.T) {
+	defer chstore.SetProblemEngineModeForTest(chstore.DefaultProblemEngine().Mode)()
+	f := &fake{ml: []chstore.MLEvent{errRate("a", "orders", t0, t0)}}
+	run(t, New(f, nil, f, lead()), f, 0, 5)
+	if m := chstore.DefaultProblemEngine().Mode; m != "shadow" || f.reads == 0 {
+		t.Fatalf("varsayılan kip %q, okuma %d", m, f.reads)
 	}
 }
 
