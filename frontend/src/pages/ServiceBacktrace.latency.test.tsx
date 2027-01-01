@@ -26,7 +26,7 @@ const mount = async (lang: Lang, url = '/') => {
   await act(async () => root.render(
     <MemoryRouter initialEntries={[url]}><BacktraceBody svc="svc-b" range={{ preset: '3h' }} embedded /></MemoryRouter>));
 };
-const heads = () => [...el.querySelectorAll('thead th')].map(h => h.textContent!.replace(/[↕▼▲]/g, '').trim());
+const heads = () => [...el.querySelectorAll('thead th')].map(h => h.textContent!.replace(/[↕▼▲]/g, '').replace(/\u00A0/g, ' ').trim());
 const cells = (i: number) => [...el.querySelectorAll('tbody tr')].map(r => r.querySelectorAll('td')[i].textContent);
 
 describe('Backtrace süre sütunları', () => {
@@ -53,6 +53,17 @@ describe('Backtrace süre sütunları', () => {
     const label = el.querySelectorAll('thead th')[i + 1].querySelector<HTMLElement>('span[title]')!;
     expect(label.title).toContain(tip);
     expect(label.style.whiteSpace).toBe('normal'); // kesilmez, alt satıra iner
+  });
+
+  it('sayı birimden ayrılmaz; Shift+→ geniş başlığı daraltmaz, 8 px genişletir', async () => {
+    await mount('tr');
+    const i = heads().indexOf('En yüksek 5 dk p95');
+    const th = el.querySelectorAll<HTMLElement>('thead th')[i];
+    expect(th.textContent).toContain('5\u00A0dk');
+    const w = () => parseFloat(el.querySelectorAll<HTMLElement>('colgroup col')[i].style.width);
+    const before = w();
+    await act(async () => { th.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true })); });
+    expect(w()).toBe(before + 8); // eskiden 104 → 80
   });
 
   it('eski p50 sıralaması (bağlantı ve kayıt) ortalamaya göre sıralar', async () => {
