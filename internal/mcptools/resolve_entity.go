@@ -245,6 +245,30 @@ func ResolvedOne(cands []EntityCandidate) *EntityCandidate {
 	return nil
 }
 
+// mergeServiceTwins — SAF: aynı adlı servis ve Deployment iki ayrı aday değil,
+// aynı şeyin iki yüzüdür; "hangisi?" sorusu cevapsız bir sorudur. Servis tam
+// eşse aynı adlı workload adayları düşer (pod'ları servisin komşularında zaten
+// gelir). Başka adlı ya da servissiz adaylara dokunmaz.
+func mergeServiceTwins(cands []EntityCandidate) []EntityCandidate {
+	svc := map[string]bool{}
+	for _, c := range cands {
+		if c.Kind == entity.TypeService && c.Match == "exact" {
+			svc[strings.ToLower(c.Name)] = true
+		}
+	}
+	if len(svc) == 0 {
+		return cands
+	}
+	out := make([]EntityCandidate, 0, len(cands))
+	for _, c := range cands {
+		if c.Kind == entity.TypeWorkload && svc[strings.ToLower(c.Name)] {
+			continue
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
 // podShapedRe — Deployment pod'u (rs hash + 5 karakter) ya da StatefulSet
 // sıra numarası soneki.
 var podShapedRe = regexp.MustCompile(`(-[a-f0-9]{5,10}-[a-z0-9]{5}|-\d{1,3})$`)
@@ -460,6 +484,7 @@ func resolveEntityTool(d Deps) mcp.Tool {
 			if err != nil {
 				return nil, err
 			}
+			cands = mergeServiceTwins(cands)
 			res := map[string]any{"text": text, "candidates": cands, "count": len(cands), "entity_layer": idx.EntityLayer}
 			if one := ResolvedOne(cands); one != nil {
 				res["resolved"] = one

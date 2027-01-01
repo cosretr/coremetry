@@ -40,6 +40,8 @@ type skillSelectIn struct {
 	// explain_trace ve search_logs trace_id takibin ana okumasıdır; sinyal
 	// skill'leri (pod, problem, sağlık) arkadan eklenir.
 	TraceFollowUp bool
+	// MsgTopic — soru bir kuyruk / topic adı taşıyor (sözcük sinyali olmadan).
+	MsgTopic bool
 	// PodSlot — v0.10.2628: turun öneri satırı pod taşıyor (chat_slots.go
 	// turnPodSlot: sorudaki pod adı ya da pod sayfasında yuva / hata sorusu).
 	// Pod alan find_traces (traces) ve search_logs (logs) sunulmalı; yoksa
@@ -212,6 +214,12 @@ func rankChatSkillsWith(in skillSelectIn, slotCues map[string][]string) []string
 	}
 	if in.TraceFollowUp {
 		add(mcptools.SkillTraces, mcptools.SkillLogs)
+	}
+	if pastedErrorAsk(in.Question) {
+		add(mcptools.SkillProblems) // istisna grubu araçları: yapıştırılan hata önce orada aranır
+	}
+	if in.MsgTopic {
+		add(mcptools.SkillTopology)
 	}
 	intent := in.Intent
 	if intent == guidedNone && strings.TrimSpace(msg) != "" {

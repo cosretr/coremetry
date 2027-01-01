@@ -13,10 +13,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 
 	"github.com/cilcenk/coremetry/internal/mcp"
+	"github.com/cilcenk/coremetry/internal/trword"
 )
 
 // GuideLink — uygulama-köklü bağlantı; FE "Aç →" çipi olarak çizer (tıklanır).
@@ -358,7 +360,7 @@ func MatchGuideTopics(question string) []GuideTopic {
 
 // matchGuideTopicsIn — SAF: MatchGuideTopics'in gövdesi (tablo parametreli).
 func matchGuideTopicsIn(table []GuideTopic, question string) []GuideTopic {
-	q := strings.ToLower(strings.TrimSpace(question))
+	q := trword.Restore(strings.ToLower(strings.TrimSpace(question)))
 	if q == "" {
 		return nil
 	}
@@ -375,6 +377,7 @@ func matchGuideTopicsIn(table []GuideTopic, question string) []GuideTopic {
 				n++
 			}
 		}
+		n += guideIntentScore(t.ID, q)
 		if n > 0 {
 			hits = append(hits, scored{t, n, i})
 		}
@@ -393,6 +396,27 @@ func matchGuideTopicsIn(table []GuideTopic, question string) []GuideTopic {
 		out = append(out, h.t)
 	}
 	return out
+}
+
+// guideIntentRe — sorunun ne YAPMAK istediğini söyleyen kalıplar. Anahtar
+// sayımı konuyu değil sözcüğü ölçer: "hata oranına alarm kurmak istiyorum"da
+// "hata" ve "hata oranı" error_traces'e iki puan verir, asıl istek (alarm
+// kurmak) tek puanda kalırdı. Kalıp eşleşirse o konu öne geçer.
+var guideIntentRe = map[string]*regexp.Regexp{
+	"alerts": regexp.MustCompile(`(alarm|alert|uyarı|eşik|kural|bildirim|notification)\S*\s+(\S+\s+){0,2}(kur|tanımla|ekle|oluştur|ayarla|yarat|yaz|koy|gir|create|set ?up|add)|` +
+		`(create|set ?up|add|configure)\s+(\S+\s+){0,3}(alert|alarm|notification)|(haber ver|bildirim (al|gel)|mail (at|gel)|notify me)`),
+	"slo": regexp.MustCompile(`\bslo\S*\s+(\S+\s+){0,2}(kur|tanımla|ekle|oluştur|ayarla|create|define)`),
+}
+
+// guideIntentWeight — kalıbın anahtar sayımına üstünlüğü (bir konuda aynı anda
+// eşleşebilen anahtar sayısından büyük).
+const guideIntentWeight = 10
+
+func guideIntentScore(id, q string) int {
+	if re := guideIntentRe[id]; re != nil && re.MatchString(q) {
+		return guideIntentWeight
+	}
+	return 0
 }
 
 // GuideAnswer — model/FE'ye giden şekil.

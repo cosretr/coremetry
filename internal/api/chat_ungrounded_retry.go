@@ -118,8 +118,16 @@ func noToolTelemetryAnswer(followUp bool, tools int, question string, st ChatCon
 		return false
 	}
 	a := strings.TrimSpace(answer)
+	if honestInabilityRe.MatchString(normalizeGuidedMsg(a)) {
+		return false // "bunu hesaplayamam, telemetride yok": okunacak veri yok, cevap zaten bu
+	}
 	return !(strings.HasSuffix(a, "?") && !strings.ContainsAny(a, ".!\n") && !strings.ContainsAny(a, "0123456789"))
 }
+
+// honestInabilityRe — SAF: cevap verinin okunmadığını değil, ürünün bunu
+// yapamadığını / ölçmediğini söylüyor. "deploy yok" ve "bakmadım" buraya girmez:
+// onlar okunabilecek bir şeyi okumadan söylenmiş iddiadır.
+var honestInabilityRe = regexp.MustCompile(`(^|[^\p{L}])(yap|kur|değiştir|hesapla|başlat|durdur|sil|aç|kapat|düzelt|bil|çevir|ekle|gönder)(y?[ea])(mem|mam|miyorum|mıyorum|meyiz|mayız)($|[^\p{L}])|yetkim yok|salt okunur|telemetri(de)? [^.!?\n]{0,40}(yok|tutulmuyor|tutulmaz|ölçülmüyor|bulunmuyor)`)
 
 // restore — ek turdan sonra döngü cevapsız kaldıysa ilk cevap geri gelir.
 // Kullanıcı iptalinde gelmez (cevabı bekleyen yok).

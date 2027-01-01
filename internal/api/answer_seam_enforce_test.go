@@ -184,9 +184,9 @@ func TestSeamEnforceAssumeClauseNeverAnnotated(t *testing.T) {
 	setConversationStyle(t, true)
 	v := &answerVerifyTurn{loc: time.UTC, catalog: []string{"checkout"}}
 	v.addText("checkout p95_ms 1830")
-	v.setAnswer(verifyTierLoop, "Son 1 saatte checkout p95 2.950 ms.")
+	v.setAnswer(verifyTierLoop, "checkout p95 2.950 ms.")
 	ctx := withCosreV2Loop(withChatExchange(context.Background(), &chatExchange{verify: v}))
-	st := &answerStyleTurn{on: true, class: classStatus, rangeS: 3600, modelText: "Son 1 saatte checkout p95 2.950 ms."}
+	st := &answerStyleTurn{on: true, class: classStatus, rangeS: 3600, modelText: "checkout p95 2.950 ms."}
 	var got map[string]any
 	g := newAnswerSeam(ctx, st, func(k string, p any) {
 		if k == "answer" {
@@ -196,8 +196,8 @@ func TestSeamEnforceAssumeClauseNeverAnnotated(t *testing.T) {
 	if g == nil || !g.enforce {
 		t.Fatal("dikiş zorla kipinde kurulmadı")
 	}
-	g.emitFn("answer", map[string]any{"text": "Son 1 saatte checkout p95 2.950 ms."})
-	want := enforceNoted("Son 1 saate baktım.\n\nSon 1 saatte checkout p95 2.950 ms "+verifyUnverifiedNote+".", "2.950 ms")
+	g.emitFn("answer", map[string]any{"text": "checkout p95 2.950 ms."})
+	want := enforceNoted("Son 1 saate baktım.\n\ncheckout p95 2.950 ms "+verifyUnverifiedNote+".", "2.950 ms")
 	if got["text"] != want {
 		t.Fatalf("\n got %q\nwant %q", got["text"], want)
 	}

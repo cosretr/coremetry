@@ -93,6 +93,30 @@ type toolScreenScope struct {
 	// çağrısının baseline'ı buna çekilir; model başka taban yazsa da (d2: model
 	// last_week yazdı, pencere de düne kaymıştı → iki kat kayma).
 	CompareBaseline string
+	// PageServiceAsked — soru sayfadaki servisten geniş değil (filo, takım ya da
+	// "hangi servisler" demiyor): servis sayfasının servisi pageServiceTools'a da
+	// konur. Bilinmiyorsa (false) isteğe bağlı servis boş kalır.
+	PageServiceAsked bool
+	// ScreenWindow — pencere ekranın; soru süre söylemedi. Modelin şema
+	// varsayılanını (3600) açıkça yazması ekranın aralığını ezmez.
+	ScreenWindow bool
+}
+
+// screenWindowHolds — SAF: soruda ya da konuşmada pencere yok → ekranınki.
+func screenWindowHolds(rangeS int64, stated bool, question string) bool {
+	if rangeS <= 0 || stated {
+		return false
+	}
+	_, explicit := guidedRangeSExplicit(normalizeGuidedMsg(question))
+	return !explicit
+}
+
+// scopeWiderThanPage — SAF: soru sayfadaki servisten geniş mi (filo, takım,
+// "hangi servisler").
+func scopeWiderThanPage(question string) bool {
+	toks := guidedTokens(normalizeGuidedMsg(question))
+	return wantsFleetScope(toks) || tokenHasPrefix(toks, "takım", "team", "servisler", "services") ||
+		(tokenHasPrefix(toks, "hangi", "which") && hasServiceWord(toks))
 }
 
 // serviceDetailPages — servis enjeksiyonunun izinli olduğu sayfalar.
@@ -171,6 +195,15 @@ var traceInjectTools = map[string]bool{"query_logs": true, "get_logs_for_trace":
 // sayfasında o servisin log artışı sorulur.
 var serviceInjectTools = map[string]bool{mcptools.PivotFromTraceName: true, mcptools.ExplainLogSpikeName: true}
 
+// pageServiceTools — servis sayfasında servissiz çağrılınca bütün servisleri
+// okuyan araçlar: "son deploy ne zaman" başka servislerin deploy'unu
+// döndürüyordu. Yalnız PageServiceAsked iken.
+var pageServiceTools = map[string]bool{
+	"list_deploys": true, "list_deployments": true, "list_exception_groups": true, "list_problems": true, "list_anomalies": true,
+	"get_pod_health": true, mcptools.FindTracesName: true, mcptools.SearchLogsV2Name: true,
+	mcptools.LFProblemsName: true, mcptools.LFTopErrorsName: true, mcptools.LFDependenciesName: true,
+}
+
 // applyScreenContext — SAF. args JSON nesnesi değilse aynen döner.
 func applyScreenContext(tool string, args json.RawMessage, schema map[string]any, sc toolScreenScope, now time.Time) (json.RawMessage, mcptools.ScopeApplied) {
 	var applied mcptools.ScopeApplied
@@ -214,7 +247,7 @@ func applyScreenContext(tool string, args json.RawMessage, schema map[string]any
 		}
 	}
 
-	if sc.Service != "" && !hasTrace && has("service") && (schemaRequires(schema, "service") || serviceInjectTools[tool]) {
+	if sc.Service != "" && !hasTrace && has("service") && (schemaRequires(schema, "service") || serviceInjectTools[tool] || (pageServiceTools[tool] && sc.PageServiceAsked)) {
 		switch got := argStr(m, "service"); {
 		case got == "":
 			m["service"] = sc.Service
@@ -252,6 +285,10 @@ func applyScreenContext(tool string, args json.RawMessage, schema map[string]any
 		changed = true
 	}
 
+	if got, ok := m["range_s"].(float64); ok && sc.ScreenWindow && !sc.Brush && !hasTrace && int(got) == schemaDefaultRangeS &&
+		sc.RangeS != schemaDefaultRangeS && tool != mcptools.LFCompareWindowsName {
+		delete(m, "range_s") // aşağıda ekranın aralığı yazılır
+	}
 	if sc.Brush && !hasTrace && !argsHaveWindow(m) {
 		// v0.10.1435 — brush: yalnız mutlak uçlar (enum / range_s yok).
 		if has("from_ms") && has("to_ms") {
@@ -312,6 +349,9 @@ func applyScreenContext(tool string, args json.RawMessage, schema map[string]any
 	}
 	return b, applied
 }
+
+// schemaDefaultRangeS — döngü-önce araçların şemada yazan varsayılan penceresi.
+const schemaDefaultRangeS = 3600
 
 // searchSlotTools — v0.10.2356: durum arama yuvalarının eklendiği araçlar.
 // podFillTools — v0.10.2591: doğrulanan pod yuvasının argümana indiği

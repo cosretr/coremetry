@@ -173,6 +173,8 @@ func fmtRangeTR(s int64) string {
 		return fmt.Sprintf("son %d gün", s/86400)
 	case s >= 3600 && s%3600 == 0:
 		return fmt.Sprintf("son %d saat", s/3600)
+	case s >= 2*3600: // "son 1413 dakika" okunmaz
+		return fmt.Sprintf("son %d saat %d dakika", s/3600, s%3600/60)
 	case s >= 60:
 		return fmt.Sprintf("son %d dakika", s/60)
 	default:

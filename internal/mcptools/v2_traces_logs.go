@@ -1045,6 +1045,9 @@ func explainTracePayloadScaled(id string, an traceToolAnalysis, scope []string, 
 			out["scope_service_names"] = hit
 		}
 	}
+	if s := criticalSummaryTR(an); s != "" {
+		out["critical_summary"] = s
+	}
 	out["critical_path"] = steps
 	return v2FitWithin(out, len(errs), maxBytes, func(n int) {
 		out["error_spans"] = errs[:n]

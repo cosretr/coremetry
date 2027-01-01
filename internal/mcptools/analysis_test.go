@@ -701,7 +701,7 @@ func TestAnalysisHandlersReturnViaPurePayloads(t *testing.T) {
 	src := analysisSource(t)
 	for _, want := range []string{
 		"return topologyPayload(service, windowS, rows, trimmed), nil",
-		"return blastRadiusPayload(br, windowS), nil",
+		"body := blastRadiusPayload(br, windowS)",
 		// v0.10.1274 — env künyesi saf üreticinin çıktısına damgalanır.
 		"out := logHistogramPayload(service, query, d.LogStore.Backend(), windowS, bucketS, series)",
 		"logHistEnvStamp(out, env,",

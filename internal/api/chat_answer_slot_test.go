@@ -30,8 +30,9 @@ func TestAssumeClauseTR(t *testing.T) {
 			t.Errorf("(%q,%q) → %q, beklenen %q", c.svc, c.win, got, c.want)
 		}
 	}
-	if assumedWindowPhrase(ChatContext{RangeS: 3600, WinLabel: "son 1 saat"}, nil) != "son 1 saate" ||
-		assumedWindowPhrase(ChatContext{RangeS: 86400, WinToMs: 1, WinLabel: "dün"}, nil) != "dün penceresine" {
+	if assumedWindowPhrase(ChatContext{RangeS: 85020, WinLabel: "bugün"}, nil) != "bugünün verisine" ||
+		assumedWindowPhrase(ChatContext{RangeS: 3600, WinLabel: "son 1 saat"}, nil) != "son 1 saate" ||
+		assumedWindowPhrase(ChatContext{RangeS: 86400, WinToMs: 1, WinLabel: "dün"}, nil) != "dünün verisine" {
 		t.Fatal("devralınan pencere ifadesi")
 	}
 	if windowDativeTR(7*86400) != "son 7 güne" || windowDativeTR(6*3600) != "son 6 saate" || windowDativeTR(0) != "" {
@@ -58,9 +59,29 @@ func TestAssumeClauseConditions(t *testing.T) {
 	if got := turn(true, classStatus, 3600, stated).assumeClause(); got != "" {
 		t.Fatalf("pencereyi soran soruda cümle: %q", got)
 	}
-	inh := &chatStateTurn{res: stateResolveOut{InheritService: true, InheritWindow: true}, assumedSvc: "checkout", assumedWin: "dün penceresine"}
+	inh := &chatStateTurn{res: stateResolveOut{InheritService: true, InheritWindow: true}, assumedSvc: "checkout", assumedWin: "dün penceresine", dataRead: true}
 	if got := turn(true, classStatus, 3600, inh).assumeClause(); got != "checkout için dün penceresine baktım." {
 		t.Fatalf("devralınan: %q", got)
+	}
+	// Hiç veri okunmadıysa (yol tarifi, teşekkür, ret) "baktım" denmez.
+	inh.dataRead = false
+	if got := turn(true, classStatus, 3600, inh).assumeClause(); got != "" {
+		t.Fatalf("okumasız turda cümle: %q", got)
+	}
+	// Cevap servisi ve pencereyi zaten söylüyorsa önek yok; biri eksikse var.
+	for _, c := range []struct {
+		text, clause string
+		said         bool
+	}{
+		{"checkout son 1 saatte sağlıklı.", "checkout için son 1 saate baktım.", true},
+		{"checkout sağlıklı.", "checkout için baktım.", true},
+		{"Bugün hata yok.", "Bugünün verisine baktım.", true},
+		{"checkout son 24 saatte sağlıklı.", "checkout için son 1 saate baktım.", false},
+		{"Evet, sağlıklı.", "checkout için baktım.", false},
+	} {
+		if got := clauseAlreadySaid(c.text, c.clause); got != c.said {
+			t.Errorf("clauseAlreadySaid(%q, %q) = %v", c.text, c.clause, got)
+		}
 	}
 	// Yük: başa ayrı satır, kopya; metinsiz yük aynen.
 	in := map[string]any{"text": "checkout sağlıklı.", "exchangeId": "x"}
@@ -294,7 +315,8 @@ func TestAssumeClauseIsVerifierEvidence(t *testing.T) {
 		emit := st.wrapEmit(ctx, func(_ string, p any) { got = p })
 		verifyTurnFrom(ctx).setAnswer(verifyTierLoop, model)
 		emit("answer", map[string]any{"text": model})
-		if text, _ := got.(map[string]any)["text"].(string); withClause != strings.HasPrefix(text, "Son 1 saate baktım.\n\n") {
+		// Model aralığı zaten söylüyor: cümle yinelenmez ama kanıt sayılır.
+		if text, _ := got.(map[string]any)["text"].(string); text != model {
 			t.Fatalf("cümle akışta: %q", text)
 		}
 		o, ok := x.verify.finish()

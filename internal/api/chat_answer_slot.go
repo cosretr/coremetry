@@ -48,6 +48,8 @@ func windowDativeTR(s int64) string {
 		return fmt.Sprintf("son %d güne", s/86400)
 	case s >= 3600 && s%3600 == 0:
 		return fmt.Sprintf("son %d saate", s/3600)
+	case s >= 2*3600:
+		return fmt.Sprintf("son %d saat %d dakikaya", s/3600, s%3600/60)
 	case s >= 60:
 		return fmt.Sprintf("son %d dakikaya", s/60)
 	}
@@ -102,7 +104,7 @@ func (t *answerStyleTurn) assumeService(svc string) {
 // assumeClause — turun varsayım cümlesi ("" = varsayım yok / anahtar kapalı /
 // sınıf veri anlatmıyor).
 func (t *answerStyleTurn) assumeClause() string {
-	if t == nil || !t.on {
+	if t == nil || !t.on || !t.stt.readData() {
 		return ""
 	}
 	t.mu.Lock()
@@ -142,6 +144,39 @@ func (t *answerStyleTurn) noteAssumeEvidence(v *answerVerifyTurn, clause string)
 	}
 }
 
+// clauseAlreadySaid — SAF: cevabın ilk paragrafı cümlenin taşıdığı servisi ve
+// pencereyi zaten söylüyor mu. Söylüyorsa önek yalnız tekrardır ("X için son 1
+// saate baktım. — X son 1 saatte …"). Biri eksikse cümle kalır: varsayım
+// kullanıcıya görünmelidir.
+func clauseAlreadySaid(text, clause string) bool {
+	first, _, _ := strings.Cut(strings.TrimSpace(text), "\n\n")
+	first = normalizeGuidedMsg(first)
+	rest := strings.TrimSuffix(clause, " baktım.")
+	svc, win, both := strings.Cut(rest, " için ")
+	if !both {
+		if s, ok := strings.CutSuffix(rest, " için"); ok {
+			svc, win = s, ""
+		} else {
+			svc, win = "", rest
+		}
+	}
+	if svc != "" && !strings.Contains(first, normalizeGuidedMsg(svc)) {
+		return false
+	}
+	return win == "" || strings.Contains(first, windowStem(normalizeGuidedMsg(win)))
+}
+
+// windowStem — SAF: yönelme ekli pencere → metinde aranacak kök ("son 1 saate"
+// → "son 1 saat", "bugünün verisine" → "bugün").
+func windowStem(win string) string {
+	for _, suf := range []string{"ün verisine", " penceresine", "ya", "ye", "a", "e"} {
+		if s, ok := strings.CutSuffix(win, suf); ok {
+			return s
+		}
+	}
+	return win
+}
+
 // withAssumeClause — answer yükünün metnine varsayım cümlesi (başa, ayrı
 // satır). Metinsiz / tanınmayan yük aynen; yük kopyalanır.
 func withAssumeClause(payload any, clause string) any {
@@ -150,7 +185,7 @@ func withAssumeClause(payload any, clause string) any {
 		return payload
 	}
 	text, _ := m["text"].(string)
-	if strings.TrimSpace(text) == "" || strings.HasPrefix(text, clause) {
+	if strings.TrimSpace(text) == "" || strings.HasPrefix(text, clause) || clauseAlreadySaid(text, clause) {
 		return payload
 	}
 	out := make(map[string]any, len(m))
@@ -306,6 +341,12 @@ func evalAssumeEvidence(answer string) string {
 // assumedWindowPhrase — SAF: devralınan pencerenin yönelme hâli: şimdiden
 // geriye pencere "son 1 saate", mutlak pencere "<etiket> penceresine".
 func assumedWindowPhrase(c ChatContext, loc *time.Location) string {
+	switch c.WinLabel { // kullanıcının sözü: "son 1417 dakikaya" değil
+	case "bugün":
+		return "bugünün verisine"
+	case "dün":
+		return "dünün verisine"
+	}
 	if c.WinToMs == 0 {
 		if w := windowDativeTR(c.RangeS); w != "" {
 			return w

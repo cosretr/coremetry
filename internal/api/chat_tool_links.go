@@ -209,6 +209,9 @@ func nextLoopOpen(cur, tool, href string) string {
 // çıktısı" ölü metin kalıyordu. href sunucunun kendi buildLink çıktısı; sınır
 // yine de aynı: yalnız kök-göreli, protokol-göreli (// ya da /\) asla. Saf.
 func buildLinkResultLink(tool, content string) (guidedAnswerLink, bool) {
+	if tool == "product_guide" {
+		return guideResultLink(content)
+	}
 	if tool != "build_link" {
 		return guidedAnswerLink{}, false
 	}
@@ -220,6 +223,23 @@ func buildLinkResultLink(tool, content string) (guidedAnswerLink, bool) {
 		return guidedAnswerLink{}, false
 	}
 	return guidedAnswerLink{Label: "Coremetry'de aç", Href: r.Href}, true
+}
+
+// guideResultLink — SAF: yol tarifinin ilk sayfa bağlantısı cevap çipi olur
+// (tek tık; sayfa kendiliğinden değişmez).
+func guideResultLink(content string) (guidedAnswerLink, bool) {
+	var r struct {
+		Links []mcptools.GuideLink `json:"links"`
+	}
+	if json.Unmarshal([]byte(content), &r) != nil {
+		return guidedAnswerLink{}, false
+	}
+	for _, l := range r.Links {
+		if l.Label != "" && strings.HasPrefix(l.Href, "/") && !strings.HasPrefix(l.Href, "//") && !strings.HasPrefix(l.Href, "/\\") && len(l.Href) <= 4096 {
+			return guidedAnswerLink{Label: l.Label, Href: l.Href}, true
+		}
+	}
+	return guidedAnswerLink{}, false
 }
 
 // answerOpenHref — v0.10.495 (B): döngü bir trace araması yaptıysa ve

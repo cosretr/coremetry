@@ -571,25 +571,36 @@ type verifyUnit struct {
 	kind   string
 	factor float64 // süre: ms'ye çarpan
 	long   bool
+	alt    float64 // ikinci okuma (bayt: ikilik MiB / GiB); 0 = yok
 }
 
 // verifyUnits — uzun olan önce.
 var verifyUnits = []verifyUnit{
-	{"milisaniye", verifyKindDuration, 1, true},
-	{"saniye", verifyKindDuration, 1000, true},
-	{"dakika", verifyKindDuration, 60000, true},
-	{"saat", verifyKindDuration, 3600000, true},
-	{"req/s", verifyKindNumber, 1, false},
-	{"istek/s", verifyKindNumber, 1, false},
-	{"spans", verifyKindNumber, 1, false},
-	{"span", verifyKindNumber, 1, false},
-	{"rps", verifyKindNumber, 1, false},
-	{"kat", verifyKindNumber, 1, false},
-	{"ms", verifyKindDuration, 1, false},
-	{"sn", verifyKindDuration, 1000, false},
-	{"dk", verifyKindDuration, 60000, false},
-	{"sa", verifyKindDuration, 3600000, false},
-	{"s", verifyKindDuration, 1000, false},
+	{"milisaniye", verifyKindDuration, 1, true, 0},
+	{"saniye", verifyKindDuration, 1000, true, 0},
+	{"dakika", verifyKindDuration, 60000, true, 0},
+	{"saat", verifyKindDuration, 3600000, true, 0},
+	{"req/s", verifyKindNumber, 1, false, 0},
+	{"istek/s", verifyKindNumber, 1, false, 0},
+	{"spans", verifyKindNumber, 1, false, 0},
+	{"span", verifyKindNumber, 1, false, 0},
+	{"rps", verifyKindNumber, 1, false, 0},
+	{"kat", verifyKindNumber, 1, false, 0},
+	{"ms", verifyKindDuration, 1, false, 0},
+	{"sn", verifyKindDuration, 1000, false, 0},
+	{"dk", verifyKindDuration, 60000, false, 0},
+	{"sa", verifyKindDuration, 3600000, false, 0},
+	{"s", verifyKindDuration, 1000, false, 0},
+	// Bellek / boyut: araç bayt verir, cevap MB ya da GB yazar. Onluk ve ikilik okuma da geçerlidir.
+	{"bayt", verifyKindNumber, 1, false, 0},
+	{"byte", verifyKindNumber, 1, false, 0},
+	{"kb", verifyKindNumber, 1e3, false, 1 << 10},
+	{"kib", verifyKindNumber, 1 << 10, false, 0},
+	{"mb", verifyKindNumber, 1e6, false, 1 << 20},
+	{"mib", verifyKindNumber, 1 << 20, false, 0},
+	{"gb", verifyKindNumber, 1e9, false, 1 << 30},
+	{"gib", verifyKindNumber, 1 << 30, false, 0},
+	{"tb", verifyKindNumber, 1e12, false, 1 << 40},
 }
 
 // verifyMagnitudes — büyüklük sözcükleri ve izinli ekleri.
@@ -738,6 +749,9 @@ func verifyNumberClaims(s string, general bool) []verifyNum {
 				half = math.Max(half, 0.05*v)
 			}
 			n.vals = append(n.vals, verifyVal{v: v, half: half})
+			if hasUnit && u.alt > 0 {
+				n.vals = append(n.vals, verifyVal{v: v / u.factor * u.alt, half: half / u.factor * u.alt})
+			}
 		}
 		out = append(out, n)
 	}

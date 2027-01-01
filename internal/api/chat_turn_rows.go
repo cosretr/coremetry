@@ -279,6 +279,28 @@ func contextStep(payload any) bool {
 	return json.Unmarshal(jsonOf(payload), &m) == nil && m.Context
 }
 
+// noDataStepTools — veri okumayan araçlar: yol tarifi, bilgi araması, ad
+// çözümü, çizim ve bağlantı.
+var noDataStepTools = map[string]bool{"product_guide": true, "search_knowledge": true, "resolve_entity": true,
+	"resolve_business_code": true, "resolve_oracle_operation": true, "render_chart": true, "build_link": true}
+
+// dataStep — SAF: step-result olayı başarılı bir veri okuması mı. Araç adı
+// taşımayan guided adımı da okumadır.
+func dataStep(payload any) bool {
+	var m struct {
+		Tool  string `json:"tool"`
+		OK    *bool  `json:"ok"`
+		Error string `json:"error"`
+	}
+	if contextStep(payload) || json.Unmarshal(jsonOf(payload), &m) != nil || (m.OK != nil && !*m.OK) || m.Error != "" {
+		return false
+	}
+	return !noDataStepTools[strings.TrimSpace(m.Tool)]
+}
+
+// readData — bu turda veri okundu mu. Durum kapalıyken (nil) bilinmez → true.
+func (t *chatStateTurn) readData() bool { return t == nil || t.dataRead }
+
 // answerHasSources — SAF: cevap belge / wiki kaynağı taşıyor mu.
 func answerHasSources(payload any) bool {
 	var m struct {
@@ -297,6 +319,7 @@ func (t *chatStateTurn) noteEvent(kind string, payload any) {
 			t.telemetry = true // v0.10.2623 — devam sorusu kaynak sormaz (chat_source_ask.go)
 		}
 		t.otherSource = t.otherSource || !contextStep(payload)
+		t.dataRead = t.dataRead || dataStep(payload)
 		if s := stepSummary(payload); s != "" && len(t.steps) < chatStepsMax {
 			t.steps = append(t.steps, s)
 		}

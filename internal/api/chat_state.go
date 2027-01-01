@@ -200,7 +200,10 @@ type chatStateTurn struct {
 	steps []string
 	// telemetry — v0.10.2623: bu turda başarılı bir telemetri okuması oldu.
 	telemetry bool
-	picked    int
+	// dataRead — bu turda veri okuyan bir adım başarıyla koştu (yol tarifi, ad
+	// çözümü ve çizim sayılmaz); varsayım cümlesi yalnız o zaman yazılır.
+	dataRead bool
+	picked   int
 	// skills — v0.10.2501 (chat_skill_mode.go): skill kipi etkin turda duruma
 	// yazılacak küme; nil = kip kapalı (alan yazılmaz).
 	skills func() []string
@@ -213,6 +216,25 @@ type chatStateTurn struct {
 	// tail — v0.10.2550: turun sunucu eki (döngü-önce; nil = yok). Öneri
 	// algısı yalnız modelin metnini okur.
 	tail func() string
+	// msgTopic — bu turda sorulan kuyruk / topic (operasyon eşleşmesinden
+	// çözüldü; chat_subject_prefetch.go). "" = yok.
+	msgTopic string
+	// question — turun kullanıcı metni.
+	question string
+}
+
+// setMsgTopic / topicAsked — nil-güvenli.
+func (t *chatStateTurn) setMsgTopic(topic string) {
+	if t != nil {
+		t.msgTopic = topic
+	}
+}
+
+func (t *chatStateTurn) topicAsked() string {
+	if t == nil {
+		return ""
+	}
+	return t.msgTopic
 }
 
 // setTailSource — v0.10.2550: sunucu ekinin kaynağı (nil-güvenli).
@@ -252,7 +274,7 @@ func (s *Server) beginChatStateTurn(ctx context.Context, req *chatRequest, st *c
 			st.ctx, st.dirty = next, true
 		}
 	}
-	stt := &chatStateTurn{st: st, svcNames: svcs, loc: loc, s: s, verify: verifyTurnFrom(ctx)}
+	stt := &chatStateTurn{st: st, svcNames: svcs, loc: loc, s: s, verify: verifyTurnFrom(ctx), question: lastUserText(req.Messages)}
 	// v0.10.2334 (G) — kullanıcının kaydı (önbellekli tek nokta okuma; değerlendirmede yok).
 	uid, prefs := s.cosreUserTurnPrefs(ctx)
 	stt.uid = uid
@@ -488,6 +510,13 @@ func (t *chatStateTurn) noteTool(name string, args json.RawMessage, content stri
 		c.WinLabel = fmtRangeTR(c.RangeS)
 	}
 	c = noteSearchTool(c, name, m, content) // v0.10.2356 — S2
+	if svc, rows := exceptionSampleRows(name, content); svc != "" {
+		// Okunan istisna grubunun servisi ve trace'leri sonraki tura taşınır.
+		if c.Service == "" || pastedErrorAsk(t.question) {
+			c.Service = svc
+		}
+		t.noteRows(rows)
+	}
 	if !chatContextEqual(t.st.ctx, c) {
 		t.st.ctx, t.st.dirty = c, true
 	}
@@ -552,7 +581,7 @@ func containsFold(list []string, v string) bool {
 
 // ledgerFactKeys — sayısal olgu adları (son ek eşleşmesi).
 var ledgerFactKeys = []string{"p50_ms", "p90_ms", "p95_ms", "p99_ms", "avg_ms", "latency_ms", "duration_ms",
-	"error_rate", "error_pct", "err_pct", "error_count", "errors", "rps", "request_count", "requests", "count", "open_problems"}
+	"error_rate", "error_pct", "err_pct", "error_count", "errors", "rps", "request_count", "requests", "open_problems"}
 
 // ledgerFacts — SAF: araç JSON çıktısının üst ve bir alt düzeyindeki bilinen
 // sayısal alanlar (sıra: anahtar adına göre deterministik).
@@ -562,6 +591,9 @@ func ledgerFacts(tool, scope, window, content string) []chatFact {
 		return nil
 	}
 	var out []chatFact
+	if f, ok := criticalStepFact(root, tool, window); ok {
+		out = append(out, f) // "neden yavaştı" takibinin cevabı; sayaçlardan önce
+	}
 	var walk func(m map[string]any, prefix string, depth int)
 	walk = func(m map[string]any, prefix string, depth int) {
 		keys := make([]string, 0, len(m))

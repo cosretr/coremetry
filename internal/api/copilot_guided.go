@@ -20,6 +20,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/mcptools"
 	"github.com/cilcenk/coremetry/internal/reqid"
 	"github.com/cilcenk/coremetry/internal/sourcestate"
+	"github.com/cilcenk/coremetry/internal/trword"
 )
 
 // Guided chat mode (v0.8.397 — AI audit A3, Davis-CoPilot-style).
@@ -475,8 +476,10 @@ type guidedRoute struct {
 // normalizeGuidedMsg lowercases for matching. Go's ToLower maps the
 // Turkish dotted capital İ to "i"+U+0307 (combining dot above); we
 // strip the combining dot so "İstek" matches keyword "istek".
+// Aksansız yazım da burada düzelir ("yavas" → "yavaş"; internal/trword): bütün
+// sözcük listeleri aynı metni görür.
 func normalizeGuidedMsg(s string) string {
-	return strings.ReplaceAll(strings.ToLower(s), "̇", "")
+	return trword.Restore(strings.ReplaceAll(strings.ToLower(s), "̇", ""))
 }
 
 // guidedTokens splits a normalized message into word tokens. The
@@ -4665,6 +4668,7 @@ func renderProblemsEvidenceTR(probs []chstore.Problem, service, env string, now 
 	fmt.Fprintf(&b, "Açık problemler%s: %s (kritik %d, uyarı %d, bilgi %d%s)\n",
 		scope, problemsCountPhraseTR(total, len(probs)), crit, warn, info,
 		problemsBreakdownCaveatTR(total, len(probs)))
+	b.WriteString(problemRecordNoteTR)
 	shown := len(probs)
 	if shown > guidedMaxLines {
 		shown = guidedMaxLines
@@ -4673,7 +4677,7 @@ func renderProblemsEvidenceTR(probs []chstore.Problem, service, env string, now 
 		if i >= guidedMaxLines {
 			break
 		}
-		name := p.RuleName
+		name := problemRuleNameTR(p.RuleName)
 		if name == "" {
 			name = p.Metric
 		} else if p.Metric != "" && p.Metric != p.RuleName {

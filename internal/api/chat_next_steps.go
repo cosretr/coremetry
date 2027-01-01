@@ -124,6 +124,9 @@ var nextStepRowByTool = map[string]string{
 	mcptools.LFMetricChartName:    nsRowMetrics,
 	mcptools.LFCompareWindowsName: nsRowChanges,
 	mcptools.LFDependenciesName:   nsRowTopology,
+	// İstisna araçları: açık problem değil hata satırı.
+	"list_exception_groups": nsRowErrors,
+	"get_exception_samples": nsRowErrors,
 }
 
 // nextStepRowBySkill — uzman aracın skill'i → tetikleyici alan (skill kipi
@@ -152,6 +155,7 @@ type nextStepIn struct {
 	Service string   // konuşma durumundaki servis
 	Trace   string   // konuşma durumundaki trace kimliği
 	Asked   []string // konuşmadaki kullanıcı metinleri
+	Prior   []string // önceki turda başarıyla yürüyen araçlar
 }
 
 // nextStepChips — SAF: cevabın sonraki adım çipleri (en çok üç; yoksa nil).
@@ -177,7 +181,7 @@ func nextStepChips(in nextStepIn) []chatFollowup {
 	var cands []chatFollowup
 	for _, kind := range nextStepRows[row] {
 		r := nextStepRules[kind]
-		if called[r.Tool] {
+		if called[r.Tool] || (containsString(in.Prior, r.Tool) && r.Tool == mcptools.LFCompareWindowsName && kind == nsCompareYesterday) {
 			continue // bu alışverişte zaten bakıldı
 		}
 		subject := ""
@@ -200,6 +204,18 @@ func nextStepChips(in nextStepIn) []chatFollowup {
 type nextSteps struct {
 	stt    *chatStateTurn
 	called []string
+}
+
+// okStepTools — SAF: saklanan adım özetlerinden ("araç · ok · …") başarılı araçlar.
+func okStepTools(steps []string) []string {
+	var out []string
+	for _, s := range steps {
+		p := strings.SplitN(s, " · ", 3)
+		if len(p) >= 2 && p[1] == "ok" {
+			out = append(out, p[0])
+		}
+	}
+	return out
 }
 
 // newNextSteps — ayar kapalıyken nil (cevap olayı ve akış bayt aynı).
@@ -233,6 +249,7 @@ func (n *nextSteps) apply(ans map[string]any, asked []string) {
 	in := nextStepIn{Called: n.called, Asked: asked}
 	if n.stt != nil && n.stt.st != nil {
 		in.Service, in.Trace = n.stt.st.ctx.Service, n.stt.st.ctx.Trace
+		in.Prior = okStepTools(n.stt.st.ctx.Steps)
 	}
 	chips := nextStepChips(in)
 	if len(chips) == 0 {

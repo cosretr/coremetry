@@ -49,10 +49,12 @@ import (
 type lfAnswerKind string
 
 const (
-	lfAnswerNone        lfAnswerKind = ""
-	lfAnswerTopology    lfAnswerKind = "topology"
-	lfAnswerOutbound    lfAnswerKind = "outbound"
-	lfAnswerHealthcheck lfAnswerKind = "healthcheck"
+	lfAnswerNone     lfAnswerKind = ""
+	lfAnswerTopology lfAnswerKind = "topology"
+	lfAnswerOutbound lfAnswerKind = "outbound"
+	// lfAnswerExternalHosts — hedefsiz outbound (chat_external_hosts.go).
+	lfAnswerExternalHosts lfAnswerKind = "external_hosts"
+	lfAnswerHealthcheck   lfAnswerKind = "healthcheck"
 )
 
 // lfTelemetry değerleri: servisin bu pencerede span gönderip göndermediği.
@@ -288,6 +290,12 @@ func lfPlanCompareWindows(a mcptools.LFCompareWindowsArgs) (lfCall, error) {
 }
 
 func lfPlanDependencies(a mcptools.LFDependenciesArgs) (lfCall, error) {
+	if strings.TrimSpace(a.View) == "outbound" && strings.TrimSpace(a.Target) == "" {
+		// Hedefsiz giden çağrı: bütün dış hedeflerin sağlığı (chat_external_hosts.go).
+		// Servis verildiyse yalnız onun çağırdıkları.
+		return lfCall{View: "outbound", Answer: lfAnswerExternalHosts, RangeS: int64(mcptools.LFRangeS(a.RangeS)),
+			Route: guidedRoute{Intent: guidedOutboundCall, Service: strings.TrimSpace(a.Service), Env: strings.TrimSpace(a.Env)}}, nil
+	}
 	svc, err := lfNeedService(a.Service)
 	if err != nil {
 		return lfCall{}, err
@@ -311,9 +319,6 @@ func lfPlanDependencies(a mcptools.LFDependenciesArgs) (lfCall, error) {
 			c.Route.TopoOperation = target
 		}
 	case "outbound":
-		if target == "" {
-			return lfCall{}, lfBadArgs("outbound için target boş", "URL yolunu (/ ile başlar) ya da tam dış host adını ver")
-		}
 		c.Route.Intent, c.Answer = guidedOutboundCall, lfAnswerOutbound
 		if strings.HasPrefix(target, "/") {
 			c.ProbePath = target
@@ -684,7 +689,7 @@ type lfResult struct {
 	Service string `json:"service,omitempty"`
 	Team    string `json:"team,omitempty"`
 	Env     string `json:"env,omitempty"`
-	WindowS int64  `json:"window_s"`
+	WindowS int64  `json:"window_s,omitempty"`
 	// Telemetry — yalnız tek servisli çağrıda: present | none. none = servis bu
 	// pencerede span göndermedi (ad yanlış ya da servis sessiz); "veri yok"
 	// kanıtın içindeki boş sonuçtan AYRI bir durumdur.
@@ -710,6 +715,7 @@ const (
 	lfTelemetryNoneNote = "bu servisten bu pencerede hiç span gelmedi: ad tam değilse resolve_entity ile doğrula; doğruysa servis sessiz (sağlıklı demek değil) — pencereyi genişlet ya da bunu söyle"
 	lfEmptyEvidenceNote = "rota bu girdiyle kanıt üretmedi; sayı uydurma, bunu söyle"
 	lfMaxLinks          = 3
+	lfOpenProblemsNote  = "şu an açık olan problemler; zaman aralığı uygulanmadı, cevapta aralık söyleme"
 )
 
 // lfServiceTelemetry — servisin penceredeki span varlığı (service_summary_5m;
@@ -811,6 +817,14 @@ func (s *Server) lfRun(ctx context.Context, c lfCall) (any, error) {
 	case res.Evidence == "" && res.Ask == "" && res.Note == "":
 		res.Note = lfEmptyEvidenceNote
 	}
+	if c.Tool == mcptools.LFProblemsName && c.View == "open" {
+		// Açık problemler anlık listedir; pencere yazılınca model "son 1 saatte
+		// şu kadar problem" diyordu.
+		res.WindowS = 0
+		if res.Note == "" {
+			res.Note = lfOpenProblemsNote
+		}
+	}
 	if res.Telemetry == lfTelemetryNone || (res.Evidence == "" && res.Ask == "") {
 		res.Returned = new(int)
 	}
@@ -846,6 +860,8 @@ func (s *Server) lfAnswer(ctx context.Context, cp *lfRecorder, c lfCall, rp *gui
 		return s.lfExceptionDetail(ctx, cp, route, c.Exception, from, to)
 	case lfAnswerErrSearch:
 		return s.lfErrorSearch(ctx, cp, route, c.Contains, from, to)
+	case lfAnswerExternalHosts:
+		return s.lfExternalHosts(ctx, cp, route, from, to)
 	case lfAnswerTopology:
 		handled, _ := s.guidedTopologyAnswer(ctx, cp.emit, route, nil, from, to, c.RangeS)
 		return handled, nil

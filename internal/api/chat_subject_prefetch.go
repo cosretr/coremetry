@@ -1,0 +1,263 @@
+package api
+
+// chat_subject_prefetch.go — öznesi sorudan belli olan dört sorunun ön okuması
+// (döngü-önce sohbeti).
+//
+// Sohbet turu 1 (2027-01-01) ortak kök neden: sunucu öznenin türünü (istisna
+// grubu, topic, dış hedefler, yavaş servis) bilmeden ya operasyon kataloğunda
+// bulanık eşleşiyor ya da işi modele bırakıyordu; küçük model aracı ıskalıyordu.
+// Veritabanı ön okumasının (chat_db_health_prefetch.go) kardeşi: SAF plan tek
+// araç çağrısı seçer, sunucu onu döngüden önce koşar, model hazır kanıtla başlar.
+
+import (
+	"context"
+	"encoding/json"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	agenttools "github.com/cilcenk/coremetry/internal/ai/agent/tools"
+	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/copilot"
+	"github.com/cilcenk/coremetry/internal/mcptools"
+)
+
+const (
+	subjectPrefetchCallID  = "loop-first-subject-id"
+	pastedExcRangeS        = 604800 // istisna grubu: son 7 gün
+	pastedExcLimit         = 20
+	pastedExcSamples       = 3
+	subjectPrefetchDefault = 3600
+)
+
+// pastedErrorAsk — SAF: kullanıcı bir hata metni yapıştırdı (hakkında tek
+// satırlık soru sorduğu bir tür adı değil).
+func pastedErrorAsk(raw string) bool { return looksLikePastedError(raw) && !pastedIsQuestion(raw) }
+
+// pastedSearchTerms — SAF: istisna gruplarında aranacak terimler, sırayla: ana
+// terim (ORA kodu, kök neden türü), sonra metindeki öteki türler.
+func pastedSearchTerms(raw string) []string {
+	var out []string
+	add := func(t string) {
+		if t != "" && len(out) < 3 && !containsFold(out, t) {
+			out = append(out, t)
+		}
+	}
+	if t, typed := pastedErrorTerm(raw); typed {
+		add(t)
+	}
+	for _, m := range pastedExcTypeRe.FindAllStringSubmatch(raw, -1) {
+		add(m[1])
+	}
+	return out
+}
+
+// pickPastedGroup — SAF: yapıştırılan metne en çok uyan grup. Türü metinde
+// geçen grup önce, sonra mesajının metinle ortak sözcükleri, sonra oluş sayısı.
+func pickPastedGroup(raw string, groups []chstore.ExceptionGroup) (chstore.ExceptionGroup, bool) {
+	if len(groups) == 0 {
+		return chstore.ExceptionGroup{}, false
+	}
+	low := strings.ToLower(raw)
+	score := func(g chstore.ExceptionGroup) int {
+		n := 0
+		if t := strings.ToLower(simpleTypeName(g.Type)); t != "" && strings.Contains(low, t) {
+			n += 100
+		}
+		seen := map[string]bool{}
+		for _, w := range strings.Fields(strings.ToLower(g.Message)) {
+			if w = strings.Trim(w, ".,:;()[]\"'"); len(w) >= 4 && !seen[w] && strings.Contains(low, w) {
+				seen[w] = true
+				n++
+			}
+		}
+		return n
+	}
+	in := append([]chstore.ExceptionGroup(nil), groups...)
+	sort.SliceStable(in, func(i, j int) bool {
+		if a, b := score(in[i]), score(in[j]); a != b {
+			return a > b
+		}
+		return in[i].Occurrences > in[j].Occurrences
+	})
+	return in[0], true
+}
+
+// topicVerbs — operasyon adında topic'in yanındaki eylem ve sistem sözcükleri.
+var topicVerbs = setOf("publish", "consume", "send", "receive", "process", "poll", "deliver", "settle", "create", "ack", "commit",
+	"kafka", "rabbitmq", "ibmmq", "jms", "producer", "consumer", "topic", "queue")
+
+// opTopicName — SAF: "risk.eod publish", "kafka.consume <risk.eod>" → "risk.eod".
+// Mesajlaşma eylemi taşımayan ya da başka sözcük de taşıyan ad → "".
+func opTopicName(op string) string {
+	topic, verb := "", false
+	for _, f := range strings.Fields(op) {
+		f = strings.Trim(f, "<>()[],:")
+		low := strings.ToLower(f)
+		parts := strings.Split(low, ".")
+		if topicVerbs[low] || (len(parts) == 2 && topicVerbs[parts[0]] && topicVerbs[parts[1]]) {
+			verb = true
+			continue
+		}
+		if f == "" {
+			continue
+		}
+		if topic != "" {
+			return ""
+		}
+		topic = f
+	}
+	if !verb {
+		return ""
+	}
+	return topic
+}
+
+// messagingTopicOf — SAF: bulanık çok eşleşmenin adayları tek bir topic'in
+// yayın / tüketim adlarıysa ve topic soruda geçiyorsa o topic. Kullanıcı
+// operasyon sözcüğü yazdıysa seçim sorusu aynen kalır.
+func messagingTopicOf(raw string, m opMatch) string {
+	if m.Kind != "fuzzy" || len(m.Ops) < 2 || hasOperationWord(guidedTokens(normalizeGuidedMsg(raw))) {
+		return ""
+	}
+	topic := ""
+	for _, op := range m.Ops {
+		t := opTopicName(op)
+		if t == "" || (topic != "" && !strings.EqualFold(topic, t)) {
+			return ""
+		}
+		topic = t
+	}
+	if !dbNameInText(raw, topic) {
+		return ""
+	}
+	return topic
+}
+
+// dropNavigationOps — SAF: tarayıcı sayfa geçişi ("Navigation: …") sunucu
+// işinin adı değildir; soru onu anmıyorsa bulanık adaylardan düşer.
+func dropNavigationOps(raw string, m opMatch) opMatch {
+	if m.Kind != "fuzzy" || len(m.Ops) < 2 || strings.Contains(strings.ToLower(raw), "navigation") {
+		return m
+	}
+	kept := make([]string, 0, len(m.Ops))
+	for _, op := range m.Ops {
+		if !strings.HasPrefix(strings.ToLower(op), "navigation:") {
+			kept = append(kept, op)
+		}
+	}
+	if len(kept) > 0 {
+		m.Ops = kept
+	}
+	return m
+}
+
+var externalSubjectRe = regexp.MustCompile(`(^|\s)(dış|harici|external|third.?party|üçüncü parti)\s+(\S+\s+)?(servis|sistem|host|api|hedef|bağımlılık|çağrı|service|system|dependenc|call)`)
+
+// externalHostsAsk — SAF: "dış servislerden hata dönen var mı", "en yavaş dış
+// sistem hangisi". Ölçü sorusu olmalı; yol tarifi değil.
+func externalHostsAsk(q string) bool {
+	low := normalizeGuidedMsg(q)
+	toks := guidedTokens(low)
+	return externalSubjectRe.MatchString(low) && !hasHowToShape(toks) && outboundMeasureCue(low, toks) && !outboundExcluded(toks)
+}
+
+// serviceSlowAsk — SAF: "neden yavaş" sorusu; özne veritabanı, kuyruk,
+// operasyon ya da tek trace değil.
+func serviceSlowAsk(q, service string) bool {
+	low := normalizeGuidedMsg(q)
+	toks := guidedTokens(low)
+	return hasWhySignal(toks) && hasLatencyAsk(low) && !hasOperationWord(toks) && !depSignal(plainSubjectTokens(toks, service)) &&
+		!hasLogSignal(toks) && extractTraceID(low) == "" && !tokenHasPrefix(toks, "trace", "span", "istek", "sorgu", "query") && !strings.Contains(low, "/")
+}
+
+type subjectPrefetchIn struct {
+	Blocked  bool // errMsgPrefetchIn.Blocked ile aynı
+	Question string
+	Topic    string // operasyon eşleşmesinden çözülen kuyruk
+	Service  string // sorudaki ad ya da konuşmanın öznesi
+	RangeS   int64  // ekranın / konuşmanın penceresi (0 = bilinmiyor)
+	Offered  func(tool string) bool
+}
+
+// subjectPrefetchPlan — SAF: koşulacak tek çağrı (ok=false → koşmaz).
+// Yapıştırılan hatanın planı katalog okuması ister (pastedErrorCall).
+func subjectPrefetchPlan(in subjectPrefetchIn) (tool string, args json.RawMessage, ok bool) {
+	if in.Blocked || in.Offered == nil || strings.TrimSpace(in.Question) == "" || pastedErrorAsk(in.Question) {
+		return "", nil, false
+	}
+	rangeS := in.RangeS
+	if rs, explicit := guidedRangeSExplicit(normalizeGuidedMsg(in.Question)); explicit {
+		rangeS = rs
+	}
+	if rangeS <= 0 {
+		rangeS = subjectPrefetchDefault
+	}
+	var v any
+	switch {
+	case in.Topic != "":
+		tool, v = mcptools.MessagingFlowName, map[string]any{"topic": in.Topic, "range_s": rangeS}
+	case externalHostsAsk(in.Question):
+		a := mcptools.LFDependenciesArgs{View: "outbound", RangeS: int(rangeS)}
+		if in.Service != "" && dbNameInText(in.Question, in.Service) {
+			a.Service = in.Service // yalnız soruda yazılan servis daraltır
+		}
+		tool, v = mcptools.LFDependenciesName, a
+	case in.Service != "" && serviceSlowAsk(in.Question, in.Service):
+		tool, v = mcptools.LFProblemsName, mcptools.LFProblemsArgs{Service: in.Service, View: "root_cause", RangeS: int(rangeS)}
+	default:
+		return "", nil, false
+	}
+	if !in.Offered(tool) {
+		return "", nil, false
+	}
+	args, _ = json.Marshal(v)
+	return tool, args, true
+}
+
+// exceptionGroupsSeam — test dikişi (nil → gerçek okuma).
+var exceptionGroupsSeam func(ctx context.Context, f chstore.ExceptionGroupFilter) ([]chstore.ExceptionGroup, error)
+
+// pastedErrorCall — yapıştırılan hatanın grubunu bulur ve örneklerini okuyan
+// çağrıyı kurar. Grup yoksa ya da okuma düştüyse koşmaz (akış aynen).
+func (s *Server) pastedErrorCall(ctx context.Context, in subjectPrefetchIn) (string, json.RawMessage, bool) {
+	const tool = "get_exception_samples"
+	if in.Blocked || in.Offered == nil || !in.Offered(tool) || !pastedErrorAsk(in.Question) {
+		return "", nil, false
+	}
+	read := exceptionGroupsSeam
+	if read == nil {
+		if s.store == nil {
+			return "", nil, false
+		}
+		read = s.store.ListExceptionGroups
+	}
+	rctx, cancel := context.WithTimeout(ctx, depTargetReadTimeout)
+	defer cancel()
+	now := time.Now()
+	for _, term := range pastedSearchTerms(in.Question) {
+		groups, err := read(rctx, chstore.ExceptionGroupFilter{Search: term, ActiveFromNs: now.Add(-pastedExcRangeS * time.Second).UnixNano(),
+			ActiveToNs: now.UnixNano(), Sort: "occurrences", Dir: "desc", Limit: pastedExcLimit})
+		if err != nil {
+			return "", nil, false
+		}
+		if g, ok := pickPastedGroup(in.Question, groups); ok {
+			args, _ := json.Marshal(map[string]any{"fingerprint": g.Fingerprint, "range_s": pastedExcRangeS, "limit": pastedExcSamples})
+			return tool, args, true
+		}
+	}
+	return "", nil, false
+}
+
+// runSubjectPrefetch — plan eşleşirse tek araç döngüden önce koşar.
+func (s *Server) runSubjectPrefetch(ctx context.Context, emit func(string, any), exec *agenttools.Executor, in subjectPrefetchIn, conv []copilot.ChatMessage) pastedIDRun {
+	tool, args, ok := s.pastedErrorCall(ctx, in)
+	if !ok {
+		tool, args, ok = subjectPrefetchPlan(in)
+	}
+	if !ok {
+		return pastedIDRun{}
+	}
+	return s.runSeededLoopCall(ctx, emit, exec, tool, subjectPrefetchCallID, args, conv, func(string) bool { return true })
+}

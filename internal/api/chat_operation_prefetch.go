@@ -781,6 +781,12 @@ func (s *Server) chatOperationPrefetch(ctx context.Context, emit func(string, an
 	if topologyVetoesOpPrefetch(raw) {
 		return nil, false
 	}
+	// 2027-01-01 — yapıştırılan hata / stack trace operasyon sorusu değildir:
+	// içindeki SQL ya da sınıf adı operasyona bulanık eşleşip yanlış servisi özne
+	// yapıyordu (exception grubunu chat_subject_prefetch.go arar).
+	if pastedErrorAsk(raw) {
+		return nil, false
+	}
 	// v0.10.1416 — yapıştırılan PromQL guided metric_chart'ındır (http_route="/api/x"
 	// etiket değeri endpoint anması sanılmasın; copilot_metric_chart_promql.go).
 	if promqlVetoesOpPrefetch(raw) {
@@ -818,7 +824,11 @@ func (s *Server) chatOperationPrefetch(ctx context.Context, emit func(string, an
 		if err != nil || len(cands) == 0 {
 			return nil, false
 		}
-		m := matchOperationsIn(raw, toks, cands)
+		m := dropNavigationOps(raw, matchOperationsIn(raw, toks, cands))
+		if topic := messagingTopicOf(raw, m); topic != "" { // eşleşmeler tek topic'in yayın / tüketim adları
+			stateTurnFrom(ctx).setMsgTopic(topic)
+			return nil, false
+		}
 		switch {
 		case len(m.Ops) == 0, subjectVetoesFuzzyOp(raw, m): // DB / kuyruk sorusu bulanık eşleşmeye kapılmaz (chat_op_subject_veto.go)
 			return nil, false

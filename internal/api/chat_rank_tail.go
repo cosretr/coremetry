@@ -99,6 +99,10 @@ func rankRowsOf(ranked []chstore.ErrorRank, red []chstore.ServiceSummary) []rank
 	return out
 }
 
+// trThousands — SAF: kullanıcının okuduğu Türkçe sayı ("5.234"; ondalık: trDec).
+// fmtThousands (inbox.go) İngilizce ayraçla başka yüzeyleri besler; o değişmez.
+func trThousands(n uint64) string { return strings.ReplaceAll(fmtThousands(n), ",", ".") }
+
 // rankPick — SAF: oranına göre ilk n ve listede olmayan hata sayısı
 // liderleri (okuma sırasındaki ilk m). Sıra: oran azalan (eşitlikte hata).
 func rankPick(rows []rankRow, n, m int) (byRate, byCount []rankRow) {
@@ -164,13 +168,13 @@ func renderRankTailTR(v rankTailView) string {
 		mdCell(rankScopeTR(v)), v.windowTR(), len(v.Rows))
 	b.WriteString("| Servis | Hata oranı | Hata | İstek | p99 |\n| --- | ---: | ---: | ---: | ---: |\n")
 	row := func(r rankRow) {
-		rate := teamOverviewEmph(r.Rate >= teamErrTonePct, fmt.Sprintf("%%%.2f", r.Rate))
-		errs := teamOverviewEmph(maxErr > 0 && r.Errors == maxErr, fmtThousands(r.Errors))
+		rate := teamOverviewEmph(r.Rate >= teamErrTonePct, "%"+trDec(r.Rate, 2))
+		errs := teamOverviewEmph(maxErr > 0 && r.Errors == maxErr, trThousands(r.Errors))
 		p99 := "—"
 		if r.HasP99 {
 			p99 = fmt.Sprintf("%.0f ms", r.P99)
 		}
-		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s |\n", mdCell(r.Name), rate, errs, fmtThousands(r.Spans), p99)
+		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s |\n", mdCell(r.Name), rate, errs, trThousands(r.Spans), p99)
 	}
 	for _, r := range byRate {
 		row(r)
@@ -212,11 +216,11 @@ func rankTailBriefTR(v rankTailView) string {
 	parts := []string{"kapsam: " + rankScopeTR(v), "pencere: " + withZoneTR(v.windowTR(), v.loc)}
 	if len(byRate) == 1 {
 		r := byRate[0]
-		parts = append(parts, fmt.Sprintf("oranca en kötü: %s %%%.2f (%s hata / %s istek)", r.Name, r.Rate, fmtThousands(r.Errors), fmtThousands(r.Spans)))
+		parts = append(parts, fmt.Sprintf("oranca en kötü: %s %%%s (%s hata / %s istek)", r.Name, trDec(r.Rate, 2), trThousands(r.Errors), trThousands(r.Spans)))
 	}
 	if len(v.Rows) > 0 {
 		r := v.Rows[0]
-		parts = append(parts, fmt.Sprintf("hata sayısında ilk: %s %s hata (%%%.2f)", r.Name, fmtThousands(r.Errors), r.Rate))
+		parts = append(parts, fmt.Sprintf("hata sayısında ilk: %s %s hata (%%%s)", r.Name, trThousands(r.Errors), trDec(r.Rate, 2)))
 	}
 	return "Sıralama (sunucu hesabı): " + strings.Join(parts, " · ") + ".\n"
 }

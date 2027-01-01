@@ -283,9 +283,9 @@ var skillEvalPins = []string{
 	"conversation/style           cases=  5 zero_miss=4/4 100%     avg_bytes= 33647 today= 70378 (47%)",
 	"conversation/trace_followup  cases=  3 zero_miss=3/3 100%     avg_bytes= 55997 today= 70378 (79%)",
 	"exception_chat               cases=  5 zero_miss=-            avg_bytes= 31331 today= 70378 (44%)",
-	"intent                       cases= 33 zero_miss=-            avg_bytes= 27917 today= 70378 (39%)",
+	"intent                       cases= 33 zero_miss=-            avg_bytes= 28158 today= 70378 (40%)",
 	"real/seed                    cases= 27 zero_miss=13/13 100%   avg_bytes= 28804 today= 70378 (40%)",
-	"TOPLAM                       cases=278 zero_miss=177/178  99% avg_bytes= 30415 today= 70378 (43%)",
+	"TOPLAM                       cases=278 zero_miss=177/178  99% avg_bytes= 30444 today= 70378 (43%)",
 }
 
 func TestSkillShadowOfflineMeasurement(t *testing.T) {
