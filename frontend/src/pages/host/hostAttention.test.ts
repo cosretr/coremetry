@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import type { Problem } from '@/lib/types';
-import { attentionNotes, DISK_ATTENTION_PCT, indexProblems, isStale, problemsAt, STALE_AFTER_MS, usageTone, type AttentionInput } from './hostAttention';
+import { attentionNotes, DISK_ATTENTION_PCT, diskTone, indexProblems, isStale, problemsAt, STALE_AFTER_MS, usageTone, type AttentionInput } from './hostAttention';
 import { noteTexts, problemText } from './hostAttentionText';
 
 const NOW = 1_790_000_000_000;
@@ -75,7 +75,7 @@ describe('hostAttentionText', () => {
   it('durmuş havuzlar tek not, diskler ayrı, kök disk adıyla', () => {
     const notes = attentionNotes({ pools: [pool('a', 'stopped'), pool('b', 'stopped')], disks: [disk('E:', 97), disk('/', 88)], node: { unschedulable: true }, nowMs: NOW });
     expect(noteTexts(notes, 'tr')).toEqual([
-      { tone: 'err', text: '2 havuz durmuş' }, { tone: 'warn', text: 'E: diski %97 dolu' }, { tone: 'warn', text: 'kök disk %88 dolu' }, { tone: 'warn', text: 'yeni pod almıyor' },
+      { tone: 'err', text: '2 havuz durmuş' }, { tone: 'err', text: 'E: diski %97 dolu' }, { tone: 'warn', text: 'kök disk %88 dolu' }, { tone: 'warn', text: 'yeni pod almıyor' },
     ]);
   });
   it('problem notu: kritik olan önce; boş liste not değil', () => {
@@ -84,4 +84,12 @@ describe('hostAttentionText', () => {
     expect(problemText([row('1', 'warning')], 'tr')).toMatchObject({ tone: 'warn', text: 'açık problem: kural 1', href: '/problems?problem=1' });
     expect(problemText([row('1', 'warning'), row('2', 'critical', 'pay')], 'tr')).toMatchObject({ tone: 'err', text: '2 açık problem', href: '/problems?problem=2' });
   });
+});
+
+it('disk rengi tek kural: %85 sarı, %95 kırmızı; not da aynı tonu taşır', () => {
+  expect([84.9, 85, 94.9, 95, 100].map(diskTone)).toEqual([undefined, 'warn', 'warn', 'err', 'err']);
+  expect(attentionNotes({ disks: [{ name: 'C:', usedPct: 96 }, { name: 'D:', usedPct: 88 }], nowMs: 0 }).map(n => n.tone)).toEqual(['err', 'warn']);
+  for (const f of ['HostServerView', 'HostStackSections', 'NodeServerView']) {
+    expect(readFileSync(resolve(__dirname, `../../components/coremetry/host/${f}.tsx`), 'utf8'), f).toContain('diskTone(');
+  }
 });

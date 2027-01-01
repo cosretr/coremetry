@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { StatementAlertModal } from './alerts/StatementAlertModal';
 import { useAuth } from '@/components/AuthProvider';
 import { Link, useSearchParams } from 'react-router';
-import { navHref } from '@/lib/navHref';
+import { backHref } from '@/lib/navHref';
 import { Topbar } from '@/components/Topbar';
 import { Spinner, Empty } from '@/components/Spinner';
 import { PageShell } from '@/components/coremetry/PageShell';
@@ -88,7 +88,7 @@ export default function StatementDetailPage() {
         <PageShell>
           <Empty icon="⚠" title={t('stmtD.noRef', lang)}>
             {t('stmtD.noRefA', lang)} <code>stmt</code> {t('stmtD.noRefB', lang)}
-            {' '}<Link to={navHref('/databases', search)}>{t('stmtD.backDb', lang)}</Link>
+            {' '}<Link to={backHref('/databases', search)}>{t('stmtD.backDb', lang)}</Link>
           </Empty>
         </PageShell>
       </>
@@ -106,10 +106,10 @@ export default function StatementDetailPage() {
             kuralı): bir geri linkinin bağlamı değiştirmesi, geri linki
             olmaktan çıkması demek. */}
         <div style={{ fontSize: 11.5, color: 'var(--text3)', marginBottom: 8 }}>
-          <Link to={navHref('/databases', search)}>{t('nav.databases', lang)}</Link>
+          <Link to={backHref('/databases', search)}>{t('nav.databases', lang)}</Link>
           {' › '}
           {/* v0.10.1525 (operatör) — "Top statements" değil: liste eşiksiz, sayfalı. */}
-          <Link to={navHref('/databases/slow-queries', search)}>{t('stmt.allStatements', lang)}</Link>
+          <Link to={backHref('/databases/slow-queries', search)}>{t('stmt.allStatements', lang)}</Link>
           {' › '}{t('stmtD.crumb', lang)}
         </div>
 
@@ -145,7 +145,7 @@ export default function StatementDetailPage() {
                 v0.10.1530 (operatör: "sağ üst köşede Alarm oluştur'da buton
                 olarak gözüksün") — başlık satırında, düğme olarak, sağa yaslı. */}
             <StmtTracesPivotRow hash={refObj.hash} system={refObj.system || undefined}
-              range={range} callers={detail?.callers} />
+              range={range} callers={detail?.callers} errors={detail?.summary?.errors} />
           </div>
         </div>
 
@@ -174,7 +174,7 @@ export default function StatementDetailPage() {
         {detail === null && (
           <Empty icon="⚠" title={t('ep.detailFailed', lang)}>
             {t('stmtD.failedBody', lang)}
-            {' '}<Link to={navHref('/databases/slow-queries', search)}>{t('stmtD.backCatalog', lang)}</Link>
+            {' '}<Link to={backHref('/databases/slow-queries', search)}>{t('stmtD.backCatalog', lang)}</Link>
           </Empty>
         )}
 

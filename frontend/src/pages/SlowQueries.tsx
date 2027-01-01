@@ -11,7 +11,8 @@ import { Button } from '@/components/ui';
 // verisi useSlowQueries üzerinden (React Query) geliyor.
 import { useDBStatements } from '@/lib/queries';
 import { Pager } from '@/components/Pager';
-import { timeRangeToNs, fmtNum, fmtMs, fmtFixed } from '@/lib/utils';
+import { timeRangeToNs, fmtNum, fmtMs } from '@/lib/utils';
+import { durationExact } from '@/lib/format/duration';
 import { slowQueryTracesHref } from '@/pages/slowqueries/tracesHref';
 import { useUrlRange, DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import {
@@ -47,12 +48,12 @@ const SLOW_COLS: ColumnDef<SlowQueryRow>[] = [
   // v0.10.1525 — sıra sunucuda (serverSort); normalize metin MV'de saklanmıyor
   // (örnekten türetiliyor), o yüzden bu kolon sıralanmaz.
   { id: 'statement',  label: 'slowq.col.statement', flex: true, minWidth: 352, priority: 1, mono: true },
-  { id: 'count',      label: 'slowq.col.calls',     sortValue: r => r.count,      numeric: true, width: 80, minWidth: 76, priority: 2 },
+  { id: 'count',      label: 'slowq.col.calls',     sortValue: r => r.count,      numeric: true, width: 96, minWidth: 76, priority: 2 },
   { id: 'avgMs',      label: 'slowq.col.avgMs',    sortValue: r => r.avgMs,      numeric: true, width: 80, minWidth: 76, priority: 3 },
   // v0.9.265 — P50 next to Avg so a row reads "typical" then "tail".
-  { id: 'p50Ms',      label: 'P50 ms',     sortValue: r => r.p50Ms,      numeric: true, width: 80, minWidth: 76, priority: 4 },
-  { id: 'p99Ms',      label: 'P99 ms',     sortValue: r => r.p99Ms,      numeric: true, width: 80, minWidth: 76, priority: 2,
-    tone: r => (r.p99Ms > 1000 ? 'err' : r.p99Ms > 200 ? 'warn' : undefined) },
+  { id: 'p50Ms',      label: 'P50',        sortValue: r => r.p50Ms,      numeric: true, width: 80, minWidth: 76, priority: 4 },
+  { id: 'p99Ms',      label: 'P99',        sortValue: r => r.p99Ms,      numeric: true, width: 80, minWidth: 76, priority: 2,
+    tone: r => (r.p99Ms > 1000 ? 'err' : undefined) },
   { id: 'totalMs',    label: 'slowq.col.total', sortValue: r => r.totalMs,    numeric: true, width: 112, minWidth: 112, priority: 1 },
   { id: 'errorCount', label: 'slowq.col.errors',    sortValue: r => r.errorCount, numeric: true, width: 72, minWidth: 68, priority: 2,
     tone: r => (r.errorCount > 0 ? 'err' : 'faint') },
@@ -357,9 +358,9 @@ export default function SlowQueriesPage() {
                       {/* v0.10.943 — maxWidth yerleşim (sınıf karşılığı yok), satır içinde kalır. */}
                       <td {...dt.cellProps(r, 'statement', r.statement)} style={{ maxWidth: 540 }}>{r.statement}</td>
                       <DataTableCell dt={dt} col="count" row={r} value={fmtNum(r.count)} />
-                      <DataTableCell dt={dt} col="avgMs" row={r} value={fmtFixed(r.avgMs, 1)} />
-                      <DataTableCell dt={dt} col="p50Ms" row={r} value={fmtFixed(r.p50Ms, 1)} />
-                      <DataTableCell dt={dt} col="p99Ms" row={r} value={fmtFixed(r.p99Ms, 0)} />
+                      <DataTableCell dt={dt} col="avgMs" row={r} value={fmtMs(r.avgMs)} title={durationExact(r.avgMs, lang)} />
+                      <DataTableCell dt={dt} col="p50Ms" row={r} value={fmtMs(r.p50Ms)} title={durationExact(r.p50Ms, lang)} />
+                      <DataTableCell dt={dt} col="p99Ms" row={r} value={fmtMs(r.p99Ms)} title={durationExact(r.p99Ms, lang)} />
                       <DataTableCell dt={dt} col="totalMs" row={r} value={totalLabel} className="cell-strong" />
                       <DataTableCell dt={dt} col="errorCount" row={r} value={fmtNum(r.errorCount)} />
                       {/* v0.10.652 (operatör) — trace araması her satırda, en sağda. */}

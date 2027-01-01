@@ -2902,6 +2902,8 @@ export interface ClusterNodeRow {
 export interface NodePodUsage {
   namespace: string;
   pod: string;
+  /** Cluster pod listesiyle aynı eşleme; yok = eşlenemedi. */
+  service?: string;
   cpuCores: number | null;
   memBytes: number | null;
   cpuLimitCores: number | null;
@@ -13486,7 +13488,8 @@ export interface EntityDetailResponse {
   /** ["children"]: alt varlık sayıları okunamadı. */
   failed?: string[];
   entity: EntityRecord;
-  parents: EntityRecord[];
+  /** null: eski sunucu, üstü olmayan (ör. namespace'siz servis) varlıkta. */
+  parents: EntityRecord[] | null;
   children: Record<string, number>;
   lifetimes: EntityRecord[];
   node?: string;

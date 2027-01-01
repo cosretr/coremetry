@@ -7,9 +7,10 @@
 // tablo, takasın hangi seride olduğunu ve süre biçimlendiricisinin HER
 // birim dalını (ms / s, v0.6.36 birim-karışımı disiplini) sabitler.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { SpanMetricSeries } from '@/lib/types';
-import { weightedStatAvg, buildVolumeSeries, volumeBucketCaption, fmtStepShort, fmtVolumeDuration, volumeUnitLabel, stripBarStep, stripScope, isEntrySpanKey, volumeUnitFor, volumeHint, dataExtent, stripRootOnly, volumeEmptyNote, VOLUME_EMPTY_DEFAULT, errorStripUnit, errorStripHint, stripHeaderStats, stripReadState, stripStateNote } from './volumeSeries';
+import { t } from '@/lib/i18n';
+import { weightedStatAvg, buildVolumeSeries, volumeBucketCaption, fmtStepShort, fmtVolumeDuration, volumeUnitLabel, stripBarStep, stripScope, isEntrySpanKey, volumeUnitFor, volumeHint, dataExtent, stripRootOnly, volumeEmptyNote, volumeAxis, volumeTipTime, errorStripUnit, errorStripHint, stripHeaderStats, stripReadState, stripStateNote } from './volumeSeries';
 
 const S = 1_000_000_000; // 1 saniye, ns
 const T0 = 1_700_000_000 * S;
@@ -121,6 +122,20 @@ describe('volumeUnitLabel — v0.10.268 çubuk birimi', () => {
     const cfg = buildVolumeSeries(mk([1]), null, null, 'requests');
     expect(byKey(cfg, 'total').label).toBe('requests');
     expect(byKey(cfg, 'error').label).toBe('error requests');
+  });
+  it('Türkçede seri adı yarı İngilizce kalmaz', () => {
+    const names = (u: string) => ['total', 'error'].map(k => byKey(buildVolumeSeries(mk([1]), null, null, u), k).label);
+    const localStorage = { getItem: () => 'tr' };
+    vi.stubGlobal('window', { localStorage }); vi.stubGlobal('localStorage', localStorage);
+    try {
+      expect(names('requests')).toEqual(['istek', 'hatalı istek']);
+      expect(names('spans')).toEqual(['span', 'hatalı span']);
+      expect(names('traces')).toEqual(['trace', 'hatalı trace']);
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it('ızgarasız seyrek seri: kova boyu en küçük aralık, ilk boşluk değil', () => {
+    const sparse: SpanMetricSeries[] = [{ groupKey: [], points: [0, 600, 660].map(s => ({ time: T0 + s * S, value: 1 })) }];
+    expect(buildVolumeSeries(sparse, null, null).barStepSec).toBe(60);
   });
 });
 
@@ -312,7 +327,7 @@ describe('stripScope', () => {
       expect(note).toContain("hata aynı trace'in başka bir span'inde");
       expect(note).toContain("Errors'u kaldırın");
     } else {
-      expect(note).toBe(VOLUME_EMPTY_DEFAULT);
+      expect(note).toBe('Bu aralıkta eşleşen kayıt yok');
     }
   });
   it('Errors şeridi: birim ve ipucu sunucu kipinden', () => {
@@ -363,7 +378,7 @@ describe('stripScope', () => {
       for (const lang of ['tr', 'en'] as const) {
         const note = stripStateNote(st, lang);
         expect(note).toBeTruthy();
-        expect(note).not.toBe(VOLUME_EMPTY_DEFAULT);
+        expect(note).not.toBe(t('trc.vol.empty', lang));
       }
     }
     expect(stripStateNote('failed', 'en')).toContain('not');
@@ -428,5 +443,46 @@ describe('dataExtent', () => {
     expect(dataExtent(null, win.from, win.to)).toBeNull();
     const e = dataExtent(series([3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), win.from, win.to)!;
     expect(e.fromSec).toBe(win.from); // sol pay pencere başına kelepçeli
+  });
+});
+
+// 2027-01-01 (operatör onayı) — eksen seçili aralığın bütünü: v0.9.93'ün "veriye
+// otur" kuralı bu şeritte kalktı. Tek kayıt bütün grafiği kaplayan bir çubuk oluyordu.
+describe('buildVolumeSeries — pencere', () => {
+  const t0 = 1_700_000_040; // 60 sn'ye hizalı
+  const pt = (sec: number, v: number): SpanMetricSeries[] => [{ groupKey: [], points: [{ time: sec * 1e9, value: v }] }];
+  const grid = { lineStepSec: 20, barStepSec: 60 };
+
+  it('tek kayıt: bütün kovalar eksende, boş kova 0, kayıt kendi zamanında, süre yalnız orada', () => {
+    const cfg = buildVolumeSeries(pt(t0 + 140, 1), null, pt(t0 + 140, 50), 'traces', 'avg', grid, { from: t0 + 30, to: t0 + 290 });
+    expect(volumeAxis(cfg.times, cfg.barStepSec)).toEqual({ from: t0, to: t0 + 300 });
+    const total = byKey(cfg, 'total').data;
+    expect([0, 3, 6, 9, 12].map(i => total[i])).toEqual([0, 0, 1, 0, 0]);
+    expect(total[1]).toBeUndefined();
+    expect(byKey(cfg, 'error').data[0]).toBe(0);
+    expect(byKey(cfg, 'rt').data.filter(v => v != null)).toEqual([50]);
+  });
+
+  it('yalnız en yeni kayıtlar sayıldıysa (cut) ilk kayıttan öncesi 0 değil bilinmiyor; sonraki boş kova 0', () => {
+    const cfg = buildVolumeSeries(pt(t0 + 140, 1), pt(t0 + 140, 1), null, 'traces', 'avg', grid, { from: t0, to: t0 + 300, cut: true });
+    expect([0, 3, 6, 9, 12].map(i => byKey(cfg, 'total').data[i])).toEqual([null, null, 1, 0, 0]);
+    expect([0, 3, 6, 9, 12].map(i => byKey(cfg, 'error').data[i])).toEqual([null, null, 1, 0, 0]);
+    expect(cfg.times[0]).toBe(t0); // eksen yine bütün aralık
+  });
+
+  it('kayıt yok / hepsi 0 → boş durum (sıfır çubuklar çizilmez)', () => {
+    expect(buildVolumeSeries([], null, null, 'traces', 'avg', grid, { from: t0, to: t0 + 300 }).times).toEqual([]);
+    expect(buildVolumeSeries(pt(t0, 0), null, null, 'traces', 'avg', grid, { from: t0, to: t0 + 300 }).times).toEqual([]);
+  });
+});
+
+describe('volumeTipTime — çubuğun aralığı', () => {
+  const at = new Date(2027, 0, 1, 10, 0).getTime() / 1000;
+  it('dolmuş çubuk aralığı, dolmamış çubuk ne kadarının geçtiğini yazar', () => {
+    expect(volumeTipTime(at, 120, null, 'tr')).toBe('01.01.2027 10:00 - 10:02');
+    expect(volumeTipTime(at, 90, null, 'tr')).toBe('01.01.2027 10:00:00 - 10:01:30');
+    expect(volumeTipTime(at, 120, { startSec: at, filledSec: 40 }, 'tr')).toBe('01.01.2027 10:00 - 10:02 · hâlâ doluyor, 40 sn / 2 dk');
+    expect(volumeTipTime(at, 120, { startSec: at, filledSec: 40 }, 'en')).toContain('still filling, 40s of 2m');
+    expect(volumeTipTime(at - 120, 120, { startSec: at, filledSec: 40 }, 'en')).not.toContain('filling');
   });
 });

@@ -38,7 +38,7 @@ export function PodIdentityLine({ detail, clusterName, namespace, pod, row, at, 
   const lang = useLang(); // v0.10.2246 — metinler arayüz dilinde (podpage.id.*)
   const live = detail ? entityLiveness(detail.entity) : null;
   const hrefOpts = { range: pageRange, at: at || undefined, clusterName: detail?.cluster?.name ?? clusterName };
-  const chain = detail ? [...detail.parents].reverse().filter(p => p.type !== 'cluster') : [];
+  const chain = [...(detail?.parents ?? [])].reverse().filter(p => p.type !== 'cluster');
   const nodeRec = detail?.node
     ? { type: 'node' as const, id: detail.node, name: short(detail.node), clusterId: detail.entity.clusterId }
     : null;

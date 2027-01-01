@@ -9,10 +9,17 @@ const TIERS: Record<string, { tr: string; en: string } | undefined> = {
   K: { tr: 'bin', en: 'K' }, Mil: { tr: 'mn', en: 'M' }, Bil: { tr: 'mr', en: 'B' }, Tri: { tr: 'tn', en: 'T' },
 };
 
-/** Birimsiz eksen etiketi: 10.000 ve üstü tam sayı binlik ayraçlı ("30.000" / "30,000"); değer yuvarlanmaz. */
+// Süre ekleri (Grafana 1'in üstünde "s" ekler): sayfanın süre yazımıyla aynı ("4,17 dk").
+// ns, µs, ms ve s iki dilde aynıdır.
+const TIME_TR: Record<string, string | undefined> = {
+  min: 'dk', mins: 'dk', hour: 'sa', hours: 'sa', day: 'gün', days: 'gün',
+  week: 'hafta', weeks: 'hafta', year: 'yıl', years: 'yıl',
+};
+
+/** Birimsiz eksen ve lejant sayısı: tam sayı YAZILAN 10.000 ve üstü binlik ayraçlı ("30.000" / "30,000"); yazılan değer yuvarlanmaz. */
 export function axisLabel(value: number, d: { text: string; suffix?: string }): string {
-  return !d.suffix && Number.isInteger(value) && Math.abs(value) >= 1e4 && /^-?\d+$/.test(d.text)
-    ? fmtInt(value) : `${d.text}${d.suffix ?? ''}`;
+  return !d.suffix && Math.abs(value) >= 1e4 && /^-?\d+$/.test(d.text)
+    ? fmtInt(Number.isInteger(value) ? value : Number(d.text)) : `${d.text}${d.suffix ?? ''}`;
 }
 
 /** Yerelleşmiş metni ölçek okuyan yer (displayScaleOf) için noktalı sayıya çevirir: "%6,85" → "6.85". */
@@ -28,6 +35,8 @@ export function localizeDisplay(proc: DisplayProcessor): DisplayProcessor {
     const d = tier ? { ...raw, suffix: activeLang() === 'tr' ? ` ${tier.tr}` : tier.en } : raw;
     if (activeLang() !== 'tr' || !/\d/.test(d.text)) return d;
     const text = d.text.replace(/\./g, ',');
+    const time = d.suffix ? TIME_TR[d.suffix.trim()] : undefined;
+    if (time) return { ...d, text, suffix: ` ${time}` };
     return d.suffix === '%'
       ? { ...d, text: text.startsWith('-') ? `-%${text.slice(1)}` : `%${text}`, suffix: '' }
       : { ...d, text };

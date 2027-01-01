@@ -21,7 +21,7 @@ describe('effectiveTraceSearch', () => {
     expect(scope).toContain('search: effectiveTraceSearch(f)');
     expect((src.match(/\.\.\.traceScopeParams\(\{ filter, env, cluster: clusterScope/g) ?? []).length).toBe(1);
     expect(src).not.toMatch(/search: filter\.search \|\| /);
-    expect(src).toContain("stripScope([...chartFilters, ...groupLeaves(grouped ? advGroup : null)], effectiveTraceSearch(filter) ?? '')");
+    expect(src).toContain("stripScope([...(!grouped ? advFiltersEff : []), ...groupLeaves(grouped ? advGroup : null)], effectiveTraceSearch(filter) ?? '')");
     // şerit effect'i kimlik kutusunu da izler (v0.10.1082: tüm filter — süre /
     // services Errors şeridi uygunluğunu da belirler)
     expect(src).toMatch(/\[view, listRangeNs, filter, env, clusterScope, advFiltersEff, grouped/);

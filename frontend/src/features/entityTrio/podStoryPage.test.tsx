@@ -44,6 +44,7 @@ vi.mock('@/components/MultiLineChart', () => ({
   MultiLineChart: ({ series, unit }: { series: { groupKey: string[] }[]; unit?: string }) => { m.charts.push({ unit, names: series.map(s => s.groupKey[0]) }); return null; },
 }));
 vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => 'tr' as const }));
+vi.mock('@/components/AuthProvider', async (orig) => ({ ...(await orig<typeof import('@/components/AuthProvider')>()), useAuth: () => ({ user: null }) }));
 vi.mock('@/pages/pod/PodRuntimeSection', () => ({ default: () => <div data-testid="rt" /> }));
 
 import EntityTrio from './index';
@@ -88,12 +89,12 @@ function base(): Record<string, (...a: unknown[]) => unknown> {
 let host: HTMLDivElement | null = null;
 let root: Root | null = null;
 const tick = (ms = 15) => act(async () => { await new Promise(r => setTimeout(r, ms)); });
-async function mount(url = `/pod?cluster=kume-a&namespace=shop&pod=${POD}&range=1h`) {
+async function mount(url = `/pod?cluster=kume-a&namespace=shop&pod=${POD}&range=1h`, kind: 'pod' | 'endpoint' = 'pod') {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
-  await act(async () => { root!.render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={[url]}><EntityTrio kind="pod" /></MemoryRouter></QueryClientProvider>); });
+  await act(async () => { root!.render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={[url]}><EntityTrio kind={kind} /></MemoryRouter></QueryClientProvider>); });
   for (let i = 0; i < 25; i++) await tick();
   return host;
 }
@@ -252,5 +253,94 @@ describe('pod sayfası — Kubernetes olayları', () => {
     await act(async () => { b.click(); });
     for (let i = 0; i < 20; i++) await tick();
     expect(ids()).toEqual([`pod:c-1/shop/${POD}`]);
+  });
+});
+
+describe('pod sayfası — birbiriyle çelişmeyen sayılar', () => {
+  const at = (tab: string) => `/pod?cluster=kume-a&namespace=shop&pod=${POD}&range=1h&tab=${tab}`;
+  const restarted = () => ({ cluster: 'c-1', count: 1, pods: [{ cluster: 'c-1', namespace: 'shop', pod: POD, cpuCores: 0.3, memBytes: 1.7 * GiB, phase: 'Running', restarts: 1, lastTermReason: 'OOMKilled' }] });
+  const trend = () => [{ bucket: sec(2), cpuCores: 0.3, memBytes: 1.6 * GiB }, { bucket: sec(1), cpuCores: 0.31, memBytes: 1.7 * GiB }];
+  const row = (el: HTMLElement) => [...el.querySelectorAll('tr')].find(r => r.textContent?.includes('Yeniden başladı'));
+
+  it('yeniden başlamanın anı okunamadıysa olay yine listede, yeniden denenebilir', async () => {
+    m.over.podEvents = () => ({ state: 'ok', events: [] });
+    m.over.clusterPods = restarted;
+    m.over.clusterPodDetail = () => ({ trend: trend(), restartsFailed: true });
+    const el = await mount(at('events'));
+    expect(row(el)?.textContent).toMatch(/^zamanı okunamadıYeniden başladı \(toplam 1\)OOMKilled/);
+    const before = count('clusterPodDetail');
+    await act(async () => { row(el)!.querySelector('button')!.click(); });
+    await tick();
+    expect(count('clusterPodDetail')).toBe(before + 1);
+  });
+
+  it('okuma iyi ama an yoksa "okunamadı" denmez; an biliniyorsa satır zamanıyla bir kez çıkar', async () => {
+    m.over.clusterPods = restarted;
+    m.over.clusterPodDetail = () => ({ trend: trend() });
+    let el = await mount();
+    expect(row(el)?.textContent).toContain('bu aralıkta görülmedi');
+    expect(el.textContent).toContain('toplam; bu aralıkta görülmedi');
+    expect(el.textContent).not.toContain('bu aralık okunamadı');
+    expect(row(el)?.querySelector('button')).toBeNull();
+    act(() => root?.unmount()); host?.remove();
+    m.over.clusterPodDetail = () => ({ trend: trend(), restarts: [sec(1)] });
+    el = await mount();
+    expect(row(el)).toBeUndefined();
+    expect([...el.querySelectorAll('td')].filter(d => d.textContent === 'Restart').length).toBe(1);
+  });
+
+  it('sayı yalnız konteyner kaydından geliyorsa an için "bilinmiyor" yazar', async () => {
+    m.over.clusterPods = () => ({ cluster: 'c-1', count: 0, pods: [] });
+    m.over.entityContainers = () => ({ entity: '', containers: [{ name: 'app', ready: true, readyKnown: true, restarts: 2 }] });
+    const el = await mount();
+    expect(row(el)?.textContent).toMatch(/^zamanı bilinmiyorYeniden başladı \(toplam 2\)/);
+  });
+
+  it('boş workload listesi nedenini söyler; üstteki listenin neyi saydığı yazılı', async () => {
+    const ent = m.over.entity;
+    m.over.entity = () => ({ ...(ent() as object), siblings: [] });
+    const el = await mount(at('relations'));
+    expect(el.textContent).toContain("aynı servisin bu namespace'teki pod'ları, bu pod dahil");
+    expect(el.textContent).toContain("Bu workload'un başka pod'u yok; üstteki liste servise göre.");
+    expect(el.textContent).not.toContain('0 pod');
+  });
+});
+
+describe('pod sayfası — yığın', () => {
+  const line = (el: HTMLElement, label: string) => [...el.querySelectorAll('.trio-vstack li')].find(l => l.querySelector('.trio-vstack__k')?.textContent === label)!.querySelector('.trio-vstack__v')!.textContent;
+  const URL = `/pod?cluster=kume-a&namespace=shop&pod=${POD}&range=1h&tab=relations`;
+  const noNode = () => ({ cluster: 'c-1', count: 1, pods: [{ cluster: 'c-1', namespace: 'shop', pod: POD, cpuCores: 0.3, memBytes: GiB, phase: 'Running', restarts: 0 }] });
+  it('ad kaynakta yoksa "bilinmiyor" yerine nedeni yazar', async () => {
+    const ent = m.over.entity;
+    m.over.clusterPods = noNode;
+    m.over.entity = () => ({ ...(ent() as object), node: '', parents: [] });
+    const el = await mount(URL);
+    expect([line(el, 'Node'), line(el, 'Workload'), line(el, 'Endpoint')]).toEqual(['pod verisinde yazmıyor', 'pod verisinde yazmıyor', 'seçilmedi']);
+  });
+  it('kayıt okunamadıysa "yazmıyor" denmez', async () => {
+    m.over.clusterPods = noNode;
+    m.over.entity = () => { throw new Error('x'); };
+    const el = await mount(URL);
+    expect([line(el, 'Node'), line(el, 'Workload')]).toEqual(['Okunamadı', 'Okunamadı']);
+  });
+});
+
+describe('endpoint sayfası — yığın', () => {
+  const URL = '/endpoint?service=shop-checkout&path=%2Fv1%2Fitems&method=GET&range=1h&tab=relations';
+  const line = (el: HTMLElement, label: string) => [...el.querySelectorAll('.trio-vstack li')].find(l => l.querySelector('.trio-vstack__k')?.textContent === label)!;
+  it("node ve workload pod'ların kaydından okunur, pod sayısı tabloya gider", async () => {
+    m.over.endpointSplit = () => ({ values: [{ value: POD, calls: 10, errorRate: 0, avgMs: 5 }] });
+    m.over.servicePods = () => ({ pods: [{ pod: POD, namespace: 'shop', cluster: 'kume-a', clusterId: 'c-1', node: 'worker-07', spans: 10, errors: 0, avgMs: 5, entity: { ...podRec('pod', POD), parentId: 'wl:c-1/shop/Deployment/shop-checkout' } }] });
+    const el = await mount(URL, 'endpoint');
+    expect(line(el, 'Node').querySelector('a')?.getAttribute('href')).toContain('/entity?id=node');
+    expect(line(el, 'Node').textContent).toContain('worker-07');
+    expect(line(el, 'Workload').textContent).toContain('Deployment/shop-checkout');
+    expect(line(el, 'Pod').querySelector('a')?.textContent).toBe('1 pod');
+  });
+  it('kayıtta yoksa satır kalır ve nedeni yazar', async () => {
+    m.over.endpointSplit = () => ({ values: [{ value: POD, calls: 10, errorRate: 0, avgMs: 5 }] });
+    const el = await mount(URL, 'endpoint');
+    expect(line(el, 'Node').textContent).toContain('pod verisinde yazmıyor');
+    expect(line(el, 'Workload').textContent).toContain('pod verisinde yazmıyor');
   });
 });

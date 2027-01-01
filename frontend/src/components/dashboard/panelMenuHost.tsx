@@ -19,6 +19,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import type { PanelMenuAction } from '@/lib/chart/panelMenu';
 
 const ActionsCtx = createContext<PanelMenuAction[] | undefined>(undefined);
+const TitleCtx = createContext<string | undefined>(undefined);
 const ClaimCtx = createContext<(() => () => void) | undefined>(undefined);
 
 /** Çerçeve: eylemleri sağlar; `hosted` = içeride menüyü taşıyan bir grafik var. */
@@ -31,14 +32,16 @@ export function usePanelMenuFrame(): { hosted: boolean; claim: () => () => void 
   return { hosted: n > 0, claim };
 }
 
-export function PanelMenuProvider({ actions, claim, children }: {
+export function PanelMenuProvider({ actions, title, claim, children }: {
   actions: PanelMenuAction[];
+  /** Çerçevedeki panel adı: grafik tam ekranda çerçeveden çıkınca adı kendisi yazar. */
+  title?: string;
   claim: () => () => void;
   children: ReactNode;
 }) {
   return (
     <ClaimCtx.Provider value={claim}>
-      <ActionsCtx.Provider value={actions}>{children}</ActionsCtx.Provider>
+      <ActionsCtx.Provider value={actions}><TitleCtx.Provider value={title}>{children}</TitleCtx.Provider></ActionsCtx.Provider>
     </ClaimCtx.Provider>
   );
 }
@@ -49,4 +52,9 @@ export function usePanelMenuHost(): PanelMenuAction[] | undefined {
   const claim = useContext(ClaimCtx);
   useEffect(() => (claim ? claim() : undefined), [claim]);
   return useContext(ActionsCtx);
+}
+
+/** Grafik: çerçevenin panel adı (yalnız tam ekranda yazılır). */
+export function usePanelFrameTitle(): string | undefined {
+  return useContext(TitleCtx);
 }

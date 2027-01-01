@@ -20023,3 +20023,16 @@ Operatör örneği onayladı: "Evet, Pod'lar sekmesini önerideki gibi yap" (`do
   "veri yok" yalnız boş dönen sorgu içindir. Pod anahtarı cluster + namespace + ad; cluster'ı eşlenmemiş aynı adlı pod "daha" diye sayılmaz.
 - **Operasyon süzgeci Metrik'te `?opkeep=`te bekler** (2027-01-02): `?tab=details&op=` eski derin bağlantıdır ve Operasyonlar'ı açar;
   Metrik'in adresi yenilenince ya da kopyalanınca Metrik açılsın diye ad ayrıldı.
+## 2027-01-01 — Traces grafikleri: eksen seçili aralığın bütünü, çubuk kendi aralığında
+
+Operatör: "süre barların üzerinde olsun, diğer önerilerin OK". Mockup: `docs/frontend/mockups/traces-grafikleri-once-sonra.html`.
+
+- **Süre çizgisi çubukların ÜZERİNDE kalır** (tek grafik, sayım solda, süre sağda). İki şeride ayırma önerisi reddedildi.
+- **Hacim şeridinde v0.9.93'ün "veriye otur" kuralı kalktı:** eksen hep seçili aralığın bütünü, kayıt olmayan kova 0. Tek kayıt bütün
+  grafiği kaplayan bir çubuk oluyordu. Diğer TimeChart kullanıcıları ve HTTP panelleri veriye oturmaya devam eder.
+- **Çubuk başlangıcından sağa çizilir**, sıfırdan büyükse en az 2 px; dolmamış son çubuk soluk ve ipucu ne kadarının geçtiğini yazar.
+- **Sayılar saklanan span'lerdir:** başlık "saklanan istek / saklanan hata / hata payı" der. Örneklemenin açık olduğunu önyüz bilmiyor,
+  bu yüzden etiket her kurulumda aynı.
+- **Uygulanmayan süzgeç yazılır** (süre, birlikte geçen servisler, span sayarken kök); sayıya çevirmek ham span taraması isterdi.
+- **Isı haritası:** sütun = sunucunun saate hizalı kovası (önce ilk sütuna iki kova düşüyordu; bütün kullanıcılarda düzeldi). Kutu seçimi
+  en alt satıra değmiyorsa en az süreyi de süzgece yazar, üst sınır asla yazılmaz.

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useEscLayer } from '@/lib/escLayer';
 import { SavedViewsBar } from '@/components/SavedViewsBar';
 import { Link, useSearchParams } from 'react-router';
+import { useRememberList } from '@/lib/listReturn';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { Topbar } from '@/components/Topbar';
 import { Empty } from '@/components/Spinner';
@@ -55,6 +56,7 @@ type MsgView = 'topics' | 'consumers';
 export default function MessagingPage() {
   const tn = useT(); // v0.10.2486 dilim 2 — Topbar başlığı katalogdan
   const [range, setRange] = useUrlRange(DEFAULT_RANGE_PRESET);
+  useRememberList('/messaging');
   const [params, setParams] = useSearchParams();
   // Prior-window comparison — off by default (second CH scan);
   // session-local like the endpoints toggle.

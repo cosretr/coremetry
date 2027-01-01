@@ -223,7 +223,7 @@ function PodDetail() {
   // Öteki pod'ların listesi (aynı namespace) yalnız tablonun bölümü açılınca okunur.
   const nsPodsQ = useNamespacePods(cluster, namespace, openSecs.has('labels'));
   const siblingRows = useMemo(() => joinSiblings(detail?.siblings ?? [], nsPodsQ.data?.pods), [detail, nsPodsQ.data]);
-  const nearest = detail?.parents[0];
+  const nearest = detail?.parents?.[0];
   const siblingLabel = nearest?.type === 'workload'
     ? tf('podpage.sibSame', lang, { wl: `${nearest.labels?.kind ?? 'workload'}/${nearest.name}` })
     : nearest?.type === 'namespace' ? tf('podpage.sibNs', lang, { ns: nearest.name }) : t('podpage.sibGeneric', lang);
@@ -254,7 +254,7 @@ function PodDetail() {
   const [nowMs] = useState(() => Date.now());
 
   // Cümle, kaynak seçimi: yeni görünümle aynı kural (usePodStory).
-  const metaWorkload = detail?.parents.find(p => p.type === 'workload');
+  const metaWorkload = detail?.parents?.find(p => p.type === 'workload');
   const metaServices = svcQ.data?.services ?? [];
   const problemServices = [...new Set([service, ...metaServices.map(x => x.service), row?.service ?? ''].filter(Boolean))];
   const problems = useOpenProblems(problemServices);

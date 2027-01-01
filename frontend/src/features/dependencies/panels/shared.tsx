@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { durationSec } from '@/lib/format/duration';
 import { bytes } from '@/lib/format/bytes';
+import { count } from '@/lib/format/number';
 import { activeLang } from '@/lib/format/lang';
 import { Link } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
 import { Empty, Spinner } from '@/components/Spinner';
 import { MultiLineChart } from '@/components/MultiLineChart';
 import { api } from '@/lib/api';
@@ -54,6 +56,11 @@ export type OracleDrill = {
   // filter chip above it — the UI asserting a filter that was never applied.
   // Typing it as FilterExpr makes the drift a compile error.
   filters?: FilterExpr[];        // e.g. tablespace_name = SYSTEM
+  /** Ölçü gruplara bölünmüş gelir (oturum türü × durumu): bu kırılımla okunur ve
+   *  toplanır, kutudaki sayı gibi. Verilmezse grupların ortalaması çizilir. */
+  sumBy?: string;
+  /** Kutunun sınırı: kesikli çizgi + eksen 0'dan. */
+  limit?: number;
 };
 
 export function Stat({ label, value, tone, onClick, sub }: {
@@ -198,6 +205,26 @@ export function GaugeStat({ label, usage, limit, sub, onClick, forecast }: {
   );
 }
 
+/**
+ * Grupları tek toplam çizgiye indirir. Bir zaman diliminde eksik kalan grup son
+ * bilinen değeriyle sayılır (kutu da her grubun son değerini toplar); yoksa yarım
+ * dolmuş son dilim sahte bir düşüş çizerdi. Tek grup aynen döner.
+ */
+export function sumSeries(series: SpanMetricSeries[], name: string): SpanMetricSeries[] {
+  if (series.length < 2) return series;
+  const last = series.map(() => undefined as number | undefined);
+  const at = new Map<number, [number, number][]>();
+  series.forEach((s, i) => s.points.forEach(p => {
+    const l = at.get(p.time);
+    if (l) l.push([i, p.value]); else at.set(p.time, [[i, p.value]]);
+  }));
+  const points = [...at.keys()].sort((a, b) => a - b).map(time => {
+    for (const [i, v] of at.get(time)!) last[i] = v;
+    return { time, value: last.reduce<number>((a, v) => a + (v ?? 0), 0) };
+  });
+  return [{ groupKey: [name], points }];
+}
+
 // OracleMetricDrillModal renders a time-series chart for one
 // metric over the panel's current window. Same MultiLineChart
 // the services / dashboards use, so an operator who already
@@ -225,6 +252,7 @@ export function OracleMetricDrillModal({ drill, range, instance, engine, onClose
   onZoomReset?: () => void;
 }) {
   const [series, setSeries] = useState<SpanMetricSeries[] | null | undefined>(undefined);
+  const limit = drill.limit ?? 0; // -1 = sınırsız
   const sig = rangeSig(range);
   useEffect(() => { setSeries(undefined); }, [drill, instance, engine, sig]);
   useEffect(() => {
@@ -239,9 +267,10 @@ export function OracleMetricDrillModal({ drill, range, instance, engine, onClose
       instance,
       engine,
       agg: 'avg',
+      groupBy: drill.sumBy,
       from, to,
     })
-      .then(r => { if (live) setSeries(r ?? []); })
+      .then(r => { if (live) setSeries(drill.sumBy ? sumSeries(r ?? [], drill.label) : r ?? []); })
       .catch(() => { if (live) setSeries(null); });
     return () => { live = false; };
   }, [drill, range, instance, engine]);
@@ -287,7 +316,8 @@ export function OracleMetricDrillModal({ drill, range, instance, engine, onClose
           </Empty>
         )}
         {series && series.length > 0 && (
-          <MultiLineChart series={series} unit={drill.unit} height={360} onZoom={onZoom} onZoomReset={onZoomReset} />
+          <MultiLineChart series={series} unit={drill.unit} height={360} zeroBase={limit > 0}
+            thresholds={limit > 0 ? [{ value: limit, label: uiT('ui.m.limitLine', { a: count(limit, activeLang()) }), severity: 'err' }] : undefined} onZoom={onZoom} onZoomReset={onZoomReset} />
         )}
       </div>
     </div>
@@ -300,9 +330,10 @@ export function OracleMetricDrillModal({ drill, range, instance, engine, onClose
 // Complementary to the span-derived "Top statements" further
 // down: V$SQL sees everything the DB executes, traces only see
 // what the application emits.
-export function TopSQLTable({ rows, instance, range, state }: {
+export function TopSQLTable({ rows, system, range, state }: {
   rows: TopSQLRow[];
-  instance: string;
+  /** Motorun db.system değeri; trace bağlantısı buna göre süzer. */
+  system: string;
   // v0.9.1324 (§3.1 K2) — the statement→/traces exemplar link was the last
   // windowless pivot in this file; HostLink next to it has carried the
   // window since v0.9.968.
@@ -342,10 +373,10 @@ export function TopSQLTable({ rows, instance, range, state }: {
                         {r.sql}
                         {/* Trace exemplars — V$SQL text is normalised
                             so the LIKE-prefix is best-effort. Scopes
-                            by the receiver instance as service +
-                            rootOnly=false (db.statement lives on the
-                            child DB span). */}
-                        <Link to={statementTracesHref({ window: range, statement: r.sql, service: instance })}
+                            by engine (db.system): the receiver instance
+                            is an address, not a service. rootOnly=false
+                            (db.statement lives on the child DB span). */}
+                        <Link to={statementTracesHref({ window: range, statement: r.sql, system })}
                           onClick={e => e.stopPropagation()}
                           title="Find traces running this statement (LIKE-prefix, best-effort)"
                           style={{
@@ -382,15 +413,15 @@ export function TopSQLTable({ rows, instance, range, state }: {
 // all three engines.
 // v0.10.954 — tablo standardı T12: boşken Empty tabloyu değiştirmez;
 // başlık durur, ipucu tablonun İÇİNDE boş satırda.
-export function TopSQLSection({ rows, instance, hint, range }: {
+export function TopSQLSection({ rows, system, hint, range }: {
   rows: { sql: string; elapsedSec: number; executions: number; avgElapsedMs: number }[];
-  instance: string;
+  system: string;
   hint: string;
   range: TimeRange;
 }) {
   const lang = useLang();
   return (
-    <TopSQLTable rows={rows} instance={instance} range={range}
+    <TopSQLTable rows={rows} system={system} range={range}
       state={{ kind: 'empty', message: tf('ui.g.theEngineReportsNoStatement', lang, { a: hint }) }} />
   );
 }
@@ -461,10 +492,16 @@ export function PanelHeader({ engineLabel, instance, status, color, extraBadge, 
 }
 
 // HostLink — unobtrusive cross-link from a receiver instance to
-// the host/service infra view (/service?name=…). Degrades
-// gracefully when the instance doesn't resolve to a known
-// service (the Service page shows its own empty state).
+// the host/service infra view (/service?name=…). Yalnız bu adda bir servis
+// varken çizilir (2027-01-02): receiver'ın adresi çoğu kurulumda servis adı
+// değildir ve bağlantı her bölümü boş bir sayfa açıyordu. Adres başlıkta yazar.
 export function HostLink({ instance, range }: { instance: string; range?: TimeRange }) {
+  const known = useQuery({
+    queryKey: ['service-name-known', instance],
+    queryFn: async () => ((await api.serviceNames(instance))?.names ?? []).includes(instance),
+    staleTime: 5 * 60_000,
+  }).data;
+  if (!known) return null;
   return (
     // v0.9.968 — the receiver panel's own window. Its metrics were read
     // over exactly this range; a host link that opens on the sticky one

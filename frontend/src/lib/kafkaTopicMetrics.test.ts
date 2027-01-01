@@ -1,7 +1,7 @@
 // v0.10.1539 — topic sayfası: yalnız topic etiketli Kafka metrikleri (operatör:
 // "Kafka istemcileri tabında topicle ilgisi olmayan metrikler geliyor").
 import { describe, it, expect } from 'vitest';
-import { kafkaTopicPanels, kafkaTopicSel, kafkaTopicClientQueries, kafkaTopicClientRows } from './kafkaTopicMetrics';
+import { kafkaTopicLimit, kafkaTopicPanels, kafkaTopicSel, kafkaTopicClientQueries, kafkaTopicClientRows } from './kafkaTopicMetrics';
 
 describe('kafkaTopicSel', () => {
   it('topic kesin, servis isteğe bağlı, kaçış', () => {
@@ -36,6 +36,20 @@ describe('kafkaTopicPanels', () => {
     expect(byId.min_lead.tone!(500)).toBe('warn');
     expect(byId.min_lead.tone!(50)).toBe('err');
     expect(byId.min_lead.tone!(null)).toBeUndefined();
+  });
+});
+
+describe('birim ve sınır', () => {
+  it('karo birimsiz (başlık "/sn" der), akış ve hata grafiği kayıt/sn', () => {
+    const unit = (id: string) => kafkaTopicPanels('orders').find(p => p.id === id)!.unit;
+    for (const id of ['send_rate', 'send_errors', 'consume_rate']) expect(unit(id), id).toBe('');
+    for (const id of ['flow', 'errors_by_client']) expect(unit(id), id).toBe('count:kayıt/sn');
+  });
+  it('rozet sınırı, rengin geçtiği sınırdır', () => {
+    for (const [id, tone, v] of [['max_lag', 'warn', 1000], ['max_lag', 'err', 10000], ['min_lead', 'warn', 1000], ['min_lead', 'err', 100]] as const) {
+      expect(kafkaTopicLimit(id, tone)).toBe(v);
+      expect(kafkaTopicPanels('orders').find(p => p.id === id)!.tone!(v)).toBe(tone);
+    }
   });
 });
 

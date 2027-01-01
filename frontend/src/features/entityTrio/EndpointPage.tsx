@@ -45,9 +45,11 @@ import { epLabel, parseEpId, parsePodId, scopedClusters, scopeIds, type TrioTab 
 import type { TrioNav } from './nav';
 import { endpointRefOf, useClusterRef, useEndpointSplit, useOpenProblems, useServiceMeta, useServicePods, useTrioWindow, useEndpointRed, useServiceRed } from './data';
 import { healthFromProblems } from './health';
+import { placementOf, type PlaceRef } from './placement';
+import { entityHref, nodeHref } from '@/lib/entityHref';
 import type { PodRowT, RedRowT } from './columns';
 import { podPanel, podRowsFromSplit, redPanel } from './rows';
-import { Card, Note, RedMetricPanels, StackList, TrioFrame, type PanelView, type StackLine } from './frame';
+import { Card, CappedList, Note, RedMetricPanels, StackList, TrioFrame, type PanelView, type StackLine } from './frame';
 import { ChangesTab, LogsTab, ProblemsTab, TracesTab, logPanel, rolloutRegions, useAnnotations } from './tabs';
 import { durText, pctText, rateText, PodTable, RedTable } from './tables';
 import { useS } from './i18n';
@@ -156,10 +158,23 @@ export default function EndpointPage({ nav }: { nav: TrioNav }) {
     return { kind: 'endpoint', id: service, route: key.path, ...(method ? { method } : {}), fromNs: w.from, toNs: w.to };
   }, [key.entry, key.method, key.path, service, w.from, w.to]);
 
+  // Node ve workload: bu endpoint'i sunan pod'ların servis pod listesindeki kaydından.
+  const place = useMemo(() => {
+    const pods = svcPods.data?.pods ?? [], one = podScope ? parsePodId(podScope) : null;
+    return one ? placementOf(pods, new Set([one.pod]), { clusters: [one.cluster, podRef.id, podRef.span].filter(c => !!c), namespace: one.namespace })
+      : placementOf(pods, new Set(podRowsAll.map(r => r.name)));
+  }, [svcPods.data, podScope, podRef.id, podRef.span, podRowsAll]);
+  const placeValue = (refs: PlaceRef[], href: (r: PlaceRef) => string | null) => {
+    if (!refs.length) {
+      if (svcPods.isPending || (!podKey && split.isPending)) return '…';
+      return s((svcPods.isError && !svcPods.data) || (!podKey && split.isError && !split.data) ? 'stack.podsUnread' : !podKey && !podRowsAll.length ? 'stack.noPods' : 'stack.notReported');
+    }
+    return <CappedList items={refs.map(r => r.name)} hrefAt={i => href(refs[i])} />;
+  };
   const stack: StackLine[] = [
-    { kind: 'node', label: s('stack.node'), value: s('stack.unknown') },
-    { kind: 'workload', label: s('stack.workload'), value: s('stack.unknown') },
-    { kind: 'pod', label: s('stack.pod'), value: podKey ? <Link to={nav.hopHref('pod', podScope!)} className="mono">{podKey.pod}</Link> : split.isError && !split.data ? s('stack.unknown') : s('stack.nPods', { n: podRowsAll.length }) },
+    { kind: 'node', label: s('stack.node'), value: placeValue(place.nodes, r => nodeHref(r.clusterId, r.name, w.range)) },
+    { kind: 'workload', label: s('stack.workload'), value: placeValue(place.workloads, r => entityHref({ type: 'workload', id: r.id!, name: r.name, clusterId: r.clusterId! }, { range: w.range })) },
+    { kind: 'pod', label: s('stack.pod'), value: podKey ? <Link to={nav.hopHref('pod', podScope!)} className="mono">{podKey.pod}</Link> : split.isError && !split.data ? s('stack.unknown') : <Link to={nav.href({ tab: 'genel', panel: '' })}>{s('stack.nPods', { n: podRowsAll.length })}</Link> },
     { kind: 'service', label: s('stack.service'), value: <Link to={nav.hopHref('service', service)}>{service}</Link> },
     { kind: 'endpoint', label: s('stack.endpoint'), value: <span className="mono">{name}</span>, here: true },
   ];

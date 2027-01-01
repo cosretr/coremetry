@@ -9,7 +9,7 @@ import { ChartHeadSlot, SeriesKey } from '@/components/coremetry/SeriesKey';
 import { useChartExplore } from '@/lib/chart/useChartExplore';
 import type { SpanChartAgg } from '@/pages/explore/spanChartHref';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { navHref } from '@/lib/navHref';
+import { backHref } from '@/lib/navHref';
 import { Turtle } from 'lucide-react';
 import { emitCosreQuestion } from '@/components/ai/aiEvents';
 import { AskCosreButton } from '@/components/ai/AskCosreButton';
@@ -24,6 +24,7 @@ import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState,
   type ColumnDef, type DataTableStateProps,
 } from '@/components/ui/DataTable';
+import { errorTone } from '@/lib/format/tone';
 import { dbTracesHref } from '@/lib/pivotHref';
 import { logsHref } from '@/lib/logsUrl';
 import { fmtNum } from '@/lib/utils';
@@ -97,6 +98,11 @@ import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 const CorePanelMultiLazy = lazy(() =>
   import('@/components/chart/corePanelEntry').then(m => ({ default: m.CorePanelMulti })));
 
+/** "Tüm sorgular" adresi: başlıktaki düğme ve karttaki bağlantı aynı yere, aynı aralıkla gider. */
+const allStatementsHref = (refObj: DatabaseRef, search: string) => backHref(
+  `/databases/slow-queries?dbsys=${encodeURIComponent(refObj.system)}${refObj.dbName ? `&dbname=${encodeURIComponent(refObj.dbName)}` : ''}`,
+  search);
+
 // ── kimlik başlığı ───────────────────────────────────────────────────────
 
 /**
@@ -118,6 +124,7 @@ export function DatabaseIdentityHeader({ refObj, env, range, physicalAddrs }: {
   // etiketi paylaşan adresler MV'de tek satıra çöküyor ve Scope satırı
   // bunu söylemiyordu (addressScope.ts).
   const addrNotice = addressScopeNotice(physicalAddrs, refObj.instance);
+  const { search } = useLocation();
   return (
     <>
       <div style={{
@@ -158,8 +165,7 @@ export function DatabaseIdentityHeader({ refObj, env, range, physicalAddrs }: {
               onClick={() => emitCosreQuestion(l => tf('dbDetail.ask.q', l, { db: refObj.dbName || refObj.instance, system: refObj.system, instance: refObj.instance }))} />
           )}
           <Button asChild variant="secondary" size="sm"><Link
-            to={`/databases/slow-queries?dbsys=${encodeURIComponent(refObj.system)}`
-              + (refObj.dbName ? `&dbname=${encodeURIComponent(refObj.dbName)}` : '')}>
+            to={allStatementsHref(refObj, search)}>
             <Turtle size={13} strokeWidth={1.75} /> {tr('stmt.allStatements')} →
           </Link></Button>
           <Button asChild variant="secondary" size="sm"><Link
@@ -242,7 +248,10 @@ export function DatabaseSignalStrip({ d, refObj, range }: {
   // ölçülmemiştir: "0.0 ms" bir ölçüm değil, yokluk. Ona karşı çizilen
   // "↓100%" bir iyileşme gibi okunuyordu. Gecikme farkları (Avg/P50/P95/P99)
   // o hâlde çizilmez; Calls / Errors farkı (trafik kesildi) kalır.
-  const cmpLatency = cmp && d.spanCount > 0;
+  const measured = d.spanCount > 0;
+  // Aynı gerekçe değerin kendisine de uygulanır: çağrı yokken oran ve süre "—", 0 değil.
+  const ms = (v: number | undefined) => (measured ? duration(v, lang) : '—');
+  const cmpLatency = cmp && measured;
   const priorTotal = (d.priorSpanCount ?? 0) * (d.priorAvgDurationMs ?? 0);
   // R1 — sayaçlar canlı pencerenin dolu kısmına oranlandıysa açıklama
   // satırı bunu SÖYLER (sunucu priorScale < 1 gönderir).
@@ -263,26 +272,26 @@ export function DatabaseSignalStrip({ d, refObj, range }: {
           {errHref && <Link className="dep-tile-link" data-testid="db-err-traces" to={errHref}>{tKey('dbDetail.errTraces', lang)} →</Link>}
         </StatTile>
         <StatTile label={tKey('dbDetail.tile.errRate', lang)}
-          tone={d.errorRate > 5 ? 'err' : d.errorRate > 0 ? 'warn' : undefined}>
-          {percent(d.errorRate, lang, { from: 'pct' })}
-          {cmp && d.priorErrorRate !== undefined && <PpDelta cur={d.errorRate} prior={d.priorErrorRate} />}
+          tone={measured ? errorTone(d.errorRate) : undefined}>
+          {measured ? percent(d.errorRate, lang, { from: 'pct' }) : '—'}
+          {cmpLatency && d.priorErrorRate !== undefined && <PpDelta cur={d.errorRate} prior={d.priorErrorRate} />}
         </StatTile>
         <StatTile label={tKey('dbDetail.tile.avg', lang)}>
-          {duration(d.avgDurationMs, lang)}
+          {ms(d.avgDurationMs)}
           {cmpLatency && <TrendDelta cur={d.avgDurationMs} prior={d.priorAvgDurationMs} kind="lowerBetter" zeroPrior="was-zero" />}
         </StatTile>
         <StatTile label="P50">
-          {duration(d.p50DurationMs, lang)}
+          {ms(d.p50DurationMs)}
           {cmpLatency && d.p50DurationMs !== undefined
             && <TrendDelta cur={d.p50DurationMs} prior={d.priorP50DurationMs} kind="lowerBetter" zeroPrior="was-zero" />}
         </StatTile>
         <StatTile label="P95">
-          {duration(d.p95DurationMs, lang)}
+          {ms(d.p95DurationMs)}
           {cmpLatency && d.p95DurationMs !== undefined
             && <TrendDelta cur={d.p95DurationMs} prior={d.priorP95DurationMs} kind="lowerBetter" zeroPrior="was-zero" />}
         </StatTile>
         <StatTile label="P99">
-          {duration(d.p99DurationMs, lang)}
+          {ms(d.p99DurationMs)}
           {cmpLatency && <TrendDelta cur={d.p99DurationMs} prior={d.priorP99DurationMs} kind="lowerBetter" zeroPrior="was-zero" />}
           {slowHref && <Link className="dep-tile-link" data-testid="db-slow-traces" to={slowHref}
             title={tf('dbDetail.slowTracesTip', lang, { ms: duration(p99Floor, lang) })}>{tKey('dbDetail.slowTraces', lang)} →</Link>}
@@ -585,9 +594,7 @@ export function DatabaseCallersSection({ callers, failed, onRetry, range, env, r
  * ifade hücresi <Link>, satırın boş yeri rowClickHandlers (Ctrl/⌘/orta tık
  * yeni sekme), klavye Enter/boşluk aynı adrese.
  */
-export function DatabaseStatementsSection({
-  refObj, rows, pending, error, err, onRetry, hrefOf, lens = 'total', onLensChange,
-}: {
+interface StatementsProps {
   refObj: DatabaseRef;
   /** 2026-12-18 (tur 2, madde 4) — sıralama merceği (?stmtLens): toplam süre /
    *  hata / P99. Satırlar sayfadan, merceğe göre sunucu sırasıyla iner. */
@@ -605,40 +612,13 @@ export function DatabaseStatementsSection({
   err?: unknown;
   onRetry: () => void;
   hrefOf: (r: SlowQueryRow) => string | null;
-}) {
+}
+
+export function DatabaseStatementsSection(p: StatementsProps) {
+  const { refObj, rows, error, err, onRetry, lens = 'total', onLensChange } = p;
   const lang = useLang();
-  const navigate = useNavigate();
-  // v0.9.874 (tutarlılık denetimi BT18) — kardeşi CallersCard primitifteydi,
-  // bu tablo elle <thead>'liydi. Genişlikler eski <th style={{width}}>
-  // değerlerinden AYNEN alındı; Statement kolonu esner.
-  // Kolon kümesi merceğe göre: P95 ve Toplam hep durur; Hata ve P99 yalnız
-  // kendi merceğinde (dar 340 px hücrede ifade metni sıkışmasın). Sıra kaydı
-  // mercek başına ayrı (bir merceğin sırası öbürünü ezmesin).
-  const cols = useMemo(() => dbDetailStmtCols(lang, lens), [lang, lens]);
-  const lensRows = useMemo(() => dbStmtLensRows(rows, lens), [rows, lens]);
-  const dt = useDataTable<SlowQueryRow>({
-    storageKey: lens === 'total' ? 'database-detail-statements' : `database-detail-statements-${lens}`, columns: cols,
-    rows: lensRows ?? [], initialSort: { id: DB_STMT_LENS_SORT[lens], dir: 'desc' },
-  });
-  // v0.10.954 — tablo standardı T12: yükleniyor / hata / boş tablonun
-  // İÇİNDE, başlık durur (eski üç kardeş dal, aynı öncelikle). Sunucu hata
-  // metni satırda kalır; yeniden dene aynı onRetry. Satır VARKEN hata (eski
-  // veriyle başarısız yenileme) eskisi gibi tablonun üstünde kutu — satırlar
-  // kalır, hata gizlenmez.
-  const hasRows = (lensRows ?? []).length > 0;
   const { search } = useLocation();
-  const allStatementsHref = navHref(
-    `/databases/slow-queries?dbsys=${encodeURIComponent(refObj.system)}${refObj.dbName ? `&dbname=${encodeURIComponent(refObj.dbName)}` : ''}`,
-    search);
-  const tableState: Omit<DataTableStateProps<SlowQueryRow>, 'dt'> =
-    pending ? { kind: 'loading', skeletonRows: 5 }
-    : error ? { kind: 'error', onRetry, error: err }
-    : {
-        kind: 'empty',
-        message: lens === 'errors'
-          ? tKey('dbDetail.stmt.noErrors', lang)
-          : tf('dbDetail.stmt.empty', lang, { scope: `${refObj.system}${refObj.dbName ? ` / ${refObj.dbName}` : ''}` }),
-      };
+  const title = tKey('dbDetail.stmt.title', lang);
   return (
     // v0.9.961 (UX denetimi G6/Ö11) — KAPSAM BEYANI. Bu panel instance'ı
     // HİÇ filtrelemiyor: sorgu yalnız (db_system, db_name) ile gidiyor ve
@@ -650,9 +630,10 @@ export function DatabaseStatementsSection({
     // aynı sayfadaki emsali gibi, kapsam ÖNCE söyleniyor.
     // 2026-12-19 (tasarım turu D4) — kapsam cümlesi başlığın yanında iki satıra taşıyordu; içerik aynen
     // HelpTip balonunda (ekran okuyucu düğmenin adı olarak okur).
+    // 2027-01-02 — veritabanı adı yokken liste motorun tamamı: bunu başlık da söyler.
     <Card header={
       <PanelTitle sub={<HelpTip text={tf('dbStmt.detailSub', lang, { db: refObj.dbName || tKey('dbStmt.everyDb', lang), sys: refObj.system })} />}>
-        {tKey('dbDetail.stmt.title', lang)}
+        {refObj.dbName ? title : `${title} · ${tf('dbDetail.stmt.allOf', lang, { sys: refObj.system })}`}
       </PanelTitle>
     }>
       {/* v0.9.865 (tutarlılık denetimi MT1) — hata dalı HİÇ YOKTU:
@@ -660,7 +641,7 @@ export function DatabaseStatementsSection({
           iskelet, ne mesaj), yani "bu pencerede pahalı ifade yok"
           diye okunuyordu. v0.10.954 — satır yokken hata tablonun
           içinde (tableState); bu kutu yalnız eski satırların üstünde. */}
-      {error && hasRows && (
+      {error && (dbStmtLensRows(rows, lens) ?? []).length > 0 && (
         <QueryError onRetry={onRetry} error={err}>
           {tKey('dbDetail.stmt.failed', lang)}
         </QueryError>
@@ -677,44 +658,90 @@ export function DatabaseStatementsSection({
               { value: 'p99', label: 'P99' },
             ]} />
         )}
-        <Link to={allStatementsHref} style={{ marginLeft: 'auto' }}>{tKey('stmt.allStatements', lang)} →</Link>
+        <Link to={allStatementsHref(refObj, search)} style={{ marginLeft: 'auto' }}>{tKey('stmt.allStatements', lang)} →</Link>
       </div>
-      <div className="table-wrap">
-        <table {...dt.tableProps}>
-          <DataTableColgroup dt={dt} />
-          <DataTableHead dt={dt} />
-          <tbody>
-            {dt.sortedRows.length === 0 ? <DataTableState dt={dt} {...tableState} /> : dt.sortedRows.map((r, i) => {
-              /* v0.10.933 (tablo standardı T2) — adressiz (stmtHash'siz) satır açılmaz:
-                 işaret yalnız açılan satıra; koşullu cursor yok.
-                 v0.10.943 (T7) — tam ifade ipucu satırdan onu gösteren hücreye.
-                 2026-12-18 (D4) — açılan satır gerçek link; klavye (Enter/boşluk) korunur. */
-              const href = hrefOf(r);
-              const go = () => { if (href) navigate(href); };
-              return (
-              <tr key={r.stmtHash ?? i}
-                {...(href ? { ...rowClickHandlers(href, go), tabIndex: 0, onKeyDown: (e: KeyboardEvent<HTMLTableRowElement>) => {
-                  if (e.target !== e.currentTarget) return;
-                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); }
-                } } : {})}>
-                <td className="mono"
-                  title={tf('dbDetail.stmt.rowTip', lang, { stmt: r.sampleStatement || r.statement, svc: r.service })}>
-                  {href
-                    ? <Link to={href} onClick={stopRowClick} className="cell-link cell-link--block">{r.statement}</Link>
-                    : r.statement}
-                </td>
-                <DataTableCell dt={dt} col="calls" row={r} value={fmtNum(r.count)} />
-                {lens === 'errors' && <DataTableCell dt={dt} col="errors" row={r} value={fmtNum(r.errorCount)} />}
-                <DataTableCell dt={dt} col="p95" row={r} value={duration(r.p95Ms, lang)} />
-                {lens === 'p99' && <DataTableCell dt={dt} col="p99" row={r} value={duration(r.p99Ms, lang)} />}
-                <DataTableCell dt={dt} col="total" row={r}><b>{duration(r.totalMs, lang)}</b></DataTableCell>
-              </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      {/* `key`: tablo sırasını açılışta bir kez okur. Mercek değişince yeniden
+          kurulmazsa eski merceğin sırasında kalır (P99 seçili, liste Toplam'a göre). */}
+      <StatementsTable key={lens} {...p} lens={lens} />
     </Card>
+  );
+}
+
+function StatementsTable({ refObj, rows, pending, error, err, onRetry, hrefOf, lens }: StatementsProps & { lens: DbStmtLens }) {
+  const lang = useLang();
+  const navigate = useNavigate();
+  const allDbs = !refObj.dbName;
+  // v0.9.874 (tutarlılık denetimi BT18) — kardeşi CallersCard primitifteydi,
+  // bu tablo elle <thead>'liydi. Genişlikler eski <th style={{width}}>
+  // değerlerinden AYNEN alındı; Statement kolonu esner.
+  // Kolon kümesi merceğe göre: P95 ve Toplam hep durur; Hata ve P99 yalnız
+  // kendi merceğinde (dar 340 px hücrede ifade metni sıkışmasın). Sıra kaydı
+  // mercek başına ayrı (bir merceğin sırası öbürünü ezmesin).
+  const cols = useMemo(() => dbDetailStmtCols(lang, lens, allDbs), [lang, lens, allDbs]);
+  const lensRows = useMemo(() => dbStmtLensRows(rows, lens), [rows, lens]);
+  const dt = useDataTable<SlowQueryRow>({
+    // Veritabanı sütunlu hali ayrı anahtar: o sütuna göre sıra, sütunu olmayan sayfaya taşınmasın.
+    storageKey: `database-detail-statements${allDbs ? '-alldb' : ''}${lens === 'total' ? '' : `-${lens}`}`, columns: cols,
+    rows: lensRows ?? [], initialSort: { id: DB_STMT_LENS_SORT[lens], dir: 'desc' },
+  });
+  // v0.10.954 — tablo standardı T12: yükleniyor / hata / boş tablonun
+  // İÇİNDE, başlık durur (eski üç kardeş dal, aynı öncelikle). Sunucu hata
+  // metni satırda kalır; yeniden dene aynı onRetry. Satır VARKEN hata (eski
+  // veriyle başarısız yenileme) eskisi gibi tablonun üstünde kutu — satırlar
+  // kalır, hata gizlenmez.
+  const tableState: Omit<DataTableStateProps<SlowQueryRow>, 'dt'> =
+    pending ? { kind: 'loading', skeletonRows: 5 }
+    : error ? { kind: 'error', onRetry, error: err }
+    : {
+        kind: 'empty',
+        message: lens === 'errors'
+          ? tKey('dbDetail.stmt.noErrors', lang)
+          : tf('dbDetail.stmt.empty', lang, { scope: `${refObj.system}${refObj.dbName ? ` / ${refObj.dbName}` : ''}` }),
+      };
+  return (
+    <div className="table-wrap">
+      <table {...dt.tableProps}>
+        <DataTableColgroup dt={dt} />
+        <DataTableHead dt={dt} />
+        <tbody>
+          {dt.sortedRows.length === 0 ? <DataTableState dt={dt} {...tableState} /> : dt.sortedRows.map((r, i) => {
+            /* v0.10.933 (tablo standardı T2) — adressiz (stmtHash'siz) satır açılmaz:
+               işaret yalnız açılan satıra; koşullu cursor yok.
+               v0.10.943 (T7) — tam ifade ipucu satırdan onu gösteren hücreye.
+               2026-12-18 (D4) — açılan satır gerçek link; klavye (Enter/boşluk) korunur. */
+            const href = hrefOf(r);
+            const go = () => { if (href) navigate(href); };
+            return (
+            <tr key={r.stmtHash ?? i}
+              {...(href ? { ...rowClickHandlers(href, go), tabIndex: 0, onKeyDown: (e: KeyboardEvent<HTMLTableRowElement>) => {
+                if (e.target !== e.currentTarget) return;
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); }
+              } } : {})}>
+              <td className="mono"
+                title={tf('dbDetail.stmt.rowTip', lang, { stmt: r.sampleStatement || r.statement, svc: r.service })}>
+                {href
+                  ? <Link to={href} onClick={stopRowClick} className="cell-link cell-link--block">{r.statement}</Link>
+                  : r.statement}
+              </td>
+              {allDbs && (
+                <DataTableCell dt={dt} col="dbName" row={r} title={r.dbName}>
+                  {r.dbName || '—'}
+                  {r.dbNameCount > 1 && (
+                    <span className="dep-sec-note" title={tf('dbList.stmt.multiDb', lang, { n: r.dbNameCount })}> +{r.dbNameCount - 1}</span>
+                  )}
+                </DataTableCell>
+              )}
+              <DataTableCell dt={dt} col="calls" row={r} value={fmtNum(r.count)} />
+              {lens === 'errors' && <DataTableCell dt={dt} col="errors" row={r} value={fmtNum(r.errorCount)} />}
+              <DataTableCell dt={dt} col="p95" row={r} value={duration(r.p95Ms, lang)} />
+              {lens === 'p99' && <DataTableCell dt={dt} col="p99" row={r} value={duration(r.p99Ms, lang)} />}
+              <DataTableCell dt={dt} col="total" row={r}><b>{duration(r.totalMs, lang)}</b></DataTableCell>
+            </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -741,7 +768,7 @@ export function DatabaseEnginePanels({ refObj, range, onZoom, onZoomReset }: {
         <PostgresPanel instance={refObj.instance} range={range} onZoom={onZoom} onZoomReset={onZoomReset} />
       )}
       {(engine === 'mysql' || engine === 'mariadb') && (
-        <MySQLPanel instance={refObj.instance} range={range} onZoom={onZoom} onZoomReset={onZoomReset} />
+        <MySQLPanel instance={refObj.instance} system={engine} range={range} onZoom={onZoom} onZoomReset={onZoomReset} />
       )}
       {engine === 'redis' && <RedisPanel instance={refObj.instance} range={range} onZoom={onZoom} onZoomReset={onZoomReset} />}
     </>
@@ -768,16 +795,24 @@ export function dbStmtLensRows(rows: SlowQueryRow[] | undefined, lens: DbStmtLen
   if (!rows || lens !== 'errors') return rows;
   return rows.filter(r => r.errorCount > 0);
 }
-function dbDetailStmtCols(lang: Lang, lens: DbStmtLens): ColumnDef<SlowQueryRow>[] {
-  return [
+export function dbDetailStmtCols(lang: Lang, lens: DbStmtLens, allDbs: boolean): ColumnDef<SlowQueryRow>[] {
+  const cols: ColumnDef<SlowQueryRow>[] = [
     { id: 'statement', label: tKey('dbList.stmt.col.statement', lang), sortValue: r => r.statement, naturalDir: 'asc', flex: true },
+    ...(allDbs ? [{ id: 'dbName', label: tKey('dbDetail.stmt.col.db', lang), sortValue: (r: SlowQueryRow) => r.dbName, naturalDir: 'asc' } as ColumnDef<SlowQueryRow>] : []),
     { id: 'calls',     label: tKey('dbList.stmt.col.calls', lang),     sortValue: r => r.count,     numeric: true, width: 80 },
     ...(lens === 'errors' ? [{ id: 'errors', label: tKey('dbDetail.stmt.col.errors', lang), sortValue: (r: SlowQueryRow) => r.errorCount, numeric: true, width: 80 } as ColumnDef<SlowQueryRow>] : []),
     { id: 'p95',       label: 'P95',       sortValue: r => r.p95Ms,     numeric: true, width: 90 },
     ...(lens === 'p99' ? [{ id: 'p99', label: 'P99', sortValue: (r: SlowQueryRow) => r.p99Ms, numeric: true, width: 90 } as ColumnDef<SlowQueryRow>] : []),
     { id: 'total',     label: tKey('dbList.stmt.col.total', lang),     sortValue: r => r.totalMs,   numeric: true, width: 90 },
   ];
+  // Eklenen sütun 1280'de (464 px kart) Çağrı ve P95'i katlıyordu: öteki sütunlar
+  // içeriği kadar yer tutar, kalan ifadenindir; tabanlarda altı sütun da sığar.
+  return allDbs ? cols.map(c => ({ ...c, ...ALL_DB_PX[c.id] })) : cols;
 }
+const ALL_DB_PX: Record<string, { width?: number; minWidth: number }> = {
+  statement: { minWidth: 100 }, dbName: { width: 96, minWidth: 88 }, calls: { width: 66, minWidth: 64 },
+  errors: { width: 66, minWidth: 64 }, p95: { width: 72, minWidth: 64 }, p99: { width: 72, minWidth: 64 }, total: { width: 84, minWidth: 82 },
+};
 
 // v0.10.943 (tablo standardı dilim 3) — hücre görünümü kolon bayraklarında;
 // pod 11px yerine renkle ikincil (S3), sayılar arayüz fontunda (S2).

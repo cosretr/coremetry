@@ -18,7 +18,7 @@ import { encodeRange } from '@/lib/urlState';
 import { clampThanosWindow, THANOS_MAX_WINDOW_LABEL } from '@/lib/thanosWindow';
 import type { ClusterNamedSeries, ClusterNodeRow, EntityRecord, EntityServicesResponse, NodePodUsage, TimeRange } from '@/lib/types';
 import { namedSeriesToSeries } from '@/pages/clusters/trendSeries';
-import { attentionNotes, isHigh, problemsAt, ROOT_DISK, usageTone } from '@/pages/host/hostAttention';
+import { attentionNotes, diskTone, isHigh, problemsAt, ROOT_DISK, usageTone } from '@/pages/host/hostAttention';
 import { pressureWord, problemText } from '@/pages/host/hostAttentionText';
 import { nodeMissing, nodeSentence, podServices, rootDiskPct } from '@/pages/host/nodePage';
 import { hasData } from '@/pages/host/serverPage';
@@ -90,10 +90,11 @@ export function NodeServerView({ entity, clusterName, gone, range, from, to, svc
   const services = useMemo(() => (svc?.services ?? []).map(s => s.service), [svc]);
   const byPod = useMemo(() => podServices(svc?.rows ?? []), [svc]);
   const pods = useMemo(() => {
+    const service = new Map((topQ.data?.pods ?? []).map(p => [p.pod, p.service]));
     const seen = new Set([...byPod.keys()].map(k => k.slice(k.indexOf('/') + 1)));
     return [
       ...[...byPod].map(([k, services]) => ({ name: k.slice(k.indexOf('/') + 1), services })),
-      ...[...new Set([...(svc?.pods ?? []).map(p => p.name), ...(topQ.data?.pods ?? []).map(p => p.pod)])].filter(n => !seen.has(n)).map(name => ({ name })),
+      ...[...new Set([...(svc?.pods ?? []).map(p => p.name), ...(topQ.data?.pods ?? []).map(p => p.pod)])].filter(n => !seen.has(n)).map(name => { const s = service.get(name); return s ? { name, services: [s] } : { name }; }),
     ];
   }, [byPod, svc, topQ.data]);
   const word = row?.ready === 'true' ? 'hosts.st.ready' : row?.ready === 'false' ? 'hosts.node.notReady' : row?.ready === 'unknown' ? 'hosts.node.unknown' : row ? 'nodepg.word.unknown' : '';
@@ -150,7 +151,7 @@ function NodeTiles({ row, pct, size, free }: { row: ClusterNodeRow | undefined; 
   if (!row && pct == null) return null;
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-5" data-testid="node-tiles">
-      {pct != null && <Stat label={t('nodepg.tile.disk', lang)} value={p0(pct)} tone={attentionNotes({ disks: [{ name: ROOT_DISK, usedPct: pct }], nowMs: 0 })[0]?.tone}
+      {pct != null && <Stat label={t('nodepg.tile.disk', lang)} value={p0(pct)} tone={diskTone(pct)}
         sub={size && free != null ? tf('nodepg.tile.diskSub', lang, { total: bytes(size, lang), free: bytes(free, lang) }) : undefined} />}
       {row && <Stat label={t('nodepg.cap.cpu', lang)} {...usage(row.cpuPct, decimal(row.cpuCores, lang), row.cpuCapacityCores ? decimal(row.cpuCapacityCores, lang) : undefined, 'nodepg.tile.cpuSub')} />}
       {row && <Stat label={t('nodepg.cap.mem', lang)} {...usage(row.memPct, bytes(row.memBytes, lang), row.memCapacityBytes ? bytes(row.memCapacityBytes, lang) : undefined, 'nodepg.tile.memSub')} />}
@@ -198,14 +199,15 @@ function TopPods({ rows, limitsFailed, state, entity, clusterName, range, byPod,
   const lang = useLang();
   const columns = useMemo(() => podCols(lang), [lang]);
   const cell = (p: NodePodUsage, id: string): ReactNode => {
-    const services = byPod.get(`${p.namespace}/${p.pod}`) ?? [];
+    // Node'un span kaydı pod'u bilmiyorsa sunucunun cluster listesiyle aynı eşlemesi.
+    const services = byPod.get(`${p.namespace}/${p.pod}`) ?? (p.service ? [p.service] : []);
     switch (id) {
       case 'pod': return (
         <EntityLink to={{ kind: 'record', rec: { type: 'pod', id: `pod:${entity.clusterId}/${p.namespace}/${p.pod}`, name: p.pod, namespace: p.namespace, clusterId: entity.clusterId }, opts: { range, clusterName } }}
           className="mono cell-link" title={`${p.namespace} / ${p.pod}`}>{p.pod}</EntityLink>
       );
       case 'service': {
-        if (services.length === 0) return svcRead ? <span title={t('nodepg.noTrace', lang)}>{'—'}</span> : '';
+        if (services.length === 0) return svcRead ? <span title={t('nodepg.noService', lang)}>{'—'}</span> : '';
         const [first, ...more] = services;
         return (
           <span title={services.join(', ')}>

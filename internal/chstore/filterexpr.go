@@ -193,6 +193,7 @@ func resolveSpanKey(alias, key string, wellKnown, resourceWellKnown, promoted ma
 	//   resource.X  →  res_values[indexOf(res_keys, 'X')]
 	//   span.X      →  attr_values[indexOf(attr_keys, 'X')]
 	//   X           →  well-known dedicated column if any, else span attr
+	//                  (k8s.pod.name gibi resource anahtarı: önce resource)
 	// kvhCol / arrKey — dizi yoluna düşüldüyse bloom kolonu ve ham anahtar
 	// (v0.10.300); terfi/bilinen kolonda boş kalır.
 	switch {
@@ -242,6 +243,16 @@ func resolveSpanKey(alias, key string, wellKnown, resourceWellKnown, promoted ma
 			lhs = qualCol(alias, col)
 		} else if col, ok := wellKnown[key]; ok {
 			lhs = qualCol(alias, col)
+		} else if a, ok := resourceScopedAttr(key); ok && resourceWellKnown != nil {
+			// Kolon açılışta doğrulanamadıysa da süzgeç aynı pod'u bulur: önce
+			// resource, sonra span, sonra kolonun yedeği (k8s_pod → host_name).
+			// Üç kaynak tek bloom'a sığmaz: kvhCol boş, kesin karşılaştırma yeter.
+			fb := "''"
+			if a.fallback != "" {
+				fb = qualCol(alias, a.fallback)
+			}
+			lhs = "coalesce(" + qualArr(alias, "nullIf(res_values[indexOf(res_keys, ?)], ''), nullIf(attr_values[indexOf(attr_keys, ?)], '')") + ", " + fb + ")"
+			args = append(args, key, key)
 		} else {
 			lhs = qualArr(alias, "attr_values[indexOf(attr_keys, ?)]")
 			args = append(args, key)
@@ -329,6 +340,9 @@ func (f FilterExpr) sql(alias string, wellKnown, resourceWellKnown, promoted map
 		default:
 			if _, ok := wellKnown[f.Key]; ok {
 				hasExpr = "(" + qualCol(alias, wellKnown[f.Key]) + " != '')"
+			} else if _, ok := resourceScopedAttr(f.Key); ok && resourceWellKnown != nil {
+				hasExpr = qualArr(alias, "(has(res_keys, ?) OR has(attr_keys, ?))")
+				hArgs = []any{f.Key, f.Key}
 			} else {
 				hasExpr = qualArr(alias, "has(attr_keys, ?)")
 				hArgs = []any{f.Key}

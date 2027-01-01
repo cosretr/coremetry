@@ -1,7 +1,9 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
@@ -43,6 +45,47 @@ func TestPublicComponents(t *testing.T) {
 				if rows[i].Status != w {
 					t.Errorf("%s: %q, beklenen %q", rows[i].Name, rows[i].Status, w)
 				}
+			}
+		})
+	}
+}
+
+// Oturumsuz uç: kural adı, eşik ve ham denetim hatası dışarı çıkmaz.
+func TestPublicComponentReasons(t *testing.T) {
+	svc := []chstore.StatusComponent{{ID: "s", Name: "Siparişler", ServiceName: "orders-api"}}
+	mon := []chstore.StatusComponent{{ID: "m", Name: "Giriş", MonitorID: "m1"}}
+	prob := func(rule, metric, cmp string) publicReads {
+		return publicReads{problems: []chstore.Problem{{Service: "orders-api", Severity: "warning", RuleID: rule, RuleName: "GIZLI >5%", Metric: metric, Comparator: cmp}}}
+	}
+	check := func(status, msg string, code uint16) publicReads {
+		return publicReads{monitors: map[string]chstore.MonitorResult{"m1": {Status: status, Message: msg, HTTPCode: code}}}
+	}
+	for _, tc := range []struct {
+		name  string
+		comps []chstore.StatusComponent
+		in    publicReads
+		want  string
+	}{
+		{"hata oranı", svc, prob("r", "error_rate", ">"), "errors"},
+		{"yanıt süresi", svc, prob("r", "http_p99_ms", ">"), "slow"},
+		{"motor: hata", svc, prob(chstore.EngineProblemPrefix+chstore.EngineClassError, "x", ""), "errors"},
+		{"anomali nedeni söylemez", svc, prob("anomaly-auto:x", "anomaly_ratio", ""), "issue"},
+		{"veritabanı süresi yanıt süresi değildir", svc, prob("r", "db_p99_ms", ">"), "issue"},
+		{"alt sınır", svc, prob("r", "p99_ms", "<"), "issue"},
+		{"bağlantı hatası", mon, check("down", `Get "http://GIZLI:8080": refused`, 0), "down"},
+		{"HTTP 500 yanıttır", mon, check("down", "GIZLI HTTP 500", 500), "issue"},
+		{"sertifika", mon, check("down", "certificate expires in 3 day(s) GIZLI", 0), "issue"},
+		{"monitör adresi hatalı", mon, check("down", "bad target: GIZLI", 0), "issue"},
+		{"yavaş", mon, check("degraded", "GIZLI", 200), "slowResponse"},
+		{"ölçüm yok", mon, publicReads{}, "noData"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rows, _ := publicComponents(tc.comps, tc.in, func(string) ([]float64, error) { return nil, nil })
+			if rows[0].Reason != tc.want || rows[0].Message == "" {
+				t.Errorf("neden %q, ileti %q; beklenen %q", rows[0].Reason, rows[0].Message, tc.want)
+			}
+			if b, _ := json.Marshal(rows); strings.Contains(string(b), "GIZLI") {
+				t.Errorf("iç metin dışarı çıktı: %s", b)
 			}
 		})
 	}

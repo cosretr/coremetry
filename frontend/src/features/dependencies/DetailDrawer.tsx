@@ -24,7 +24,8 @@ import { KafkaTopicMetrics } from './KafkaTopicMetrics'; // v0.10.1557 (v0.10.55
 // bayt-bayt aynı (yeni propların ikisi de opsiyonel ve çekmece geçmiyor).
 import { CallerSection } from './CallerSection';
 import { kindSeries } from './msgSeries'; // v0.10.575 — saniye→ns tek yerde
-import { opLabelTR, isOpMissing, msgOperationRows, opMissingTitle } from './msgOperations'; // v0.10.563
+import { HelpTip } from '@/components/coremetry/HelpTip';
+import { opLabelTR, isOpMissing, missingOpLast, msgOperationRows, opMissingTitle } from './msgOperations'; // v0.10.563
 import { t, tf, useLang, uiT } from '@/lib/i18n'; // v0.10.2311 — çekmece metinleri arayüz dilinde (TR aynı)
 import { duration } from '@/lib/format/duration';
 import { percent } from '@/lib/format/percent';
@@ -438,7 +439,7 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
         <PostgresPanel instance={name} range={range} />
       )}
       {source === 'receiver' && kind === 'db' && (system.toLowerCase() === 'mysql' || system.toLowerCase() === 'mariadb') && (
-        <MySQLPanel instance={name} range={range} />
+        <MySQLPanel instance={name} system={system.toLowerCase()} range={range} />
       )}
       {source === 'receiver' && kind === 'db' && system.toLowerCase() === 'redis' && (
         <RedisPanel instance={name} range={range} />
@@ -502,13 +503,13 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
                 <tbody>
                   {msgOpsDt.sortedRows.length === 0 ? (
                     <DataTableState dt={msgOpsDt} kind="empty" message={t('dd.opsEmpty', lang)} />
-                  ) : msgOpsDt.sortedRows.map((o, i) => {
+                  ) : missingOpLast(msgOpsDt.sortedRows).map((o, i) => {
                     const missing = isOpMissing(o.operation);
                     return (
                       <tr key={`${o.operation}|${i}`}>
                         <DataTableCell dt={msgOpsDt} col="operation" row={o}
                           title={missing ? opMissingTitle(lang) : o.operation}>
-                          {opLabelTR(o.operation, lang)}
+                          {opLabelTR(o.operation, lang)}{missing && <HelpTip text={opMissingTitle(lang)} />}
                         </DataTableCell>
                         <DataTableCell dt={msgOpsDt} col="count" row={o} value={fmtNum(o.spanCount)} />
                         <DataTableCell dt={msgOpsDt} col="errRate" row={o}>

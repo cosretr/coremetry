@@ -2,13 +2,14 @@ import { useMemo, useState } from 'react';
 import { stopRowClick } from '@/lib/a11y'; // v0.10.451 (dış denetim D3 kalan); v0.10.1356 R4
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Topbar } from '@/components/Topbar';
-import { useT, t, useLang, uiT } from '@/lib/i18n';
+import { useT, t, tf, useLang, uiT } from '@/lib/i18n';
 import { IconFlame } from '@/components/icons';
 import { ServicePicker } from '@/components/ServicePicker';
 import { MethodHotspotsView } from '@/components/coremetry/profiling/MethodHotspotsView';
 import { useProfiles, useProfileHotspots } from '@/lib/queries';
 import { copyToClipboard } from '@/lib/clipboard';
 import { tsShort, timeRangeToNs, fmtNum, rowClickHandlers, fmtFixed, fmtMs } from '@/lib/utils';
+import { profileListSpan } from '@/lib/profileListSpan';
 import { useUrlRange, DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableState,
@@ -36,6 +37,9 @@ const TYPES = [
   { v: 'goroutine', label: 'Goroutine' },
   { v: 'alloc', get label() { return uiT('ui.m.alloc'); } },
 ];
+
+/** Liste isteğinin tavanı: sunucu en yenileri döner. */
+const PROFILE_LIMIT = 200;
 
 /** v0.10.1356 (R4) — profil satırının TEK hedefi (Link, satır tıkı, j/k Enter). */
 const profileHref = (p: ProfileRow) => `/profile?id=${p.profileId}`;
@@ -86,12 +90,13 @@ export default function ProfilingPage() {
 
   // Per-profile list — only fetched on the list view.
   const listQ = useProfiles(
-    { service, type: ptype, from: rangeNs.from, to: rangeNs.to, limit: 200 },
+    { service, type: ptype, from: rangeNs.from, to: rangeNs.to, limit: PROFILE_LIMIT },
     view === 'list',
   );
   const data: ProfileRow[] | null | undefined =
     view !== 'list' || listQ.isPending ? undefined
       : listQ.isError ? null : listQ.data ?? [];
+  const listSpan = data ? profileListSpan(data, PROFILE_LIMIT) : null;
 
   // Hotspots fetch — service is a hard requirement; skip entirely
   // without one and let the empty-state nudge the operator to pick.
@@ -166,6 +171,7 @@ export default function ProfilingPage() {
 
         {setupOpen && <SetupRecipes />}
 
+        {listSpan && <div role="status" style={{ marginBottom: 8, fontSize: 12 }}>{tf('ui.g.newestProfiles', lang, { n: PROFILE_LIMIT, span: listSpan })}</div>}
         {view === 'list' && (
           <div className="table-wrap">
             <table {...profileDt.tableProps}>

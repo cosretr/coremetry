@@ -5,6 +5,7 @@
 // tablosu (arama + metot süzgeci + `?path=` odağı) ve odak başlığı.
 // Kabuk ve veri ExternalHostDetail.tsx'te; işlev eşlemesi functionMap.ts.
 import { ErrRate } from '@/components/coremetry/ErrRate';
+import { MsCell } from '@/components/coremetry/MsCell';
 import { useMemo, type ReactNode } from 'react';
 import { HelpTip } from '@/components/coremetry/HelpTip';
 import { SectionHead } from '@/components/coremetry/SectionHead';
@@ -20,7 +21,7 @@ import { ellipsizePathMiddle } from '@/components/ExternalPaths';
 import { MetricTile } from '@/pages/endpoints/MetricTile';
 import { dbTrendPanelTitle } from '@/pages/databases/trendBucket';
 import { dbTrendBridgeBuckets } from '@/pages/databases/trendGrid';
-import { count, decimal } from '@/lib/format/number';
+import { count } from '@/lib/format/number';
 import { percent } from '@/lib/format/percent';
 import { errorTone } from '@/lib/format/tone';
 import { t, tf, useLang, type Lang } from '@/lib/i18n';
@@ -95,16 +96,16 @@ export function HostTrendCharts({ points, bucketSec, range, fromSec, toSec, sett
 
 function pathCols(lang: Lang, targets: boolean): ColumnDef<ExternalPathRow>[] {
   return [
-    { id: 'path', label: t('extPaths.path', lang), sortValue: r => r.path, naturalDir: 'asc', flex: true, minWidth: 200, mono: true, priority: 1 },
+    { id: 'path', label: t('extPaths.path', lang), sortValue: r => r.path, naturalDir: 'asc', flex: true, minWidth: 192, mono: true, priority: 1 },
     { id: 'methods', label: t('outb.col.methods', lang), width: 110, minWidth: 70, priority: 3 },
     ...(targets ? [{ id: 'targets', label: t('outb.col.targets', lang), sortValue: (r: ExternalPathRow) => r.targets ?? 0, numeric: true, naturalDir: 'desc' as const, width: 80, minWidth: 64, priority: 2 }] : []),
-    { id: 'calls', label: t('extd.col.calls', lang), sortValue: r => r.calls, numeric: true, naturalDir: 'desc', width: 90, minWidth: 64, priority: 2 },
-    { id: 'errorRate', label: t('extd.col.errRate', lang), sortValue: r => r.errorRate, numeric: true, naturalDir: 'desc', width: 80, headPx: 88, minWidth: 60, priority: 2,
+    { id: 'calls', label: t('extd.col.calls', lang), sortValue: r => r.calls, numeric: true, naturalDir: 'desc', width: 90, minWidth: 68, priority: 2 },
+    { id: 'errorRate', label: t('extd.col.errRate', lang), sortValue: r => r.errorRate, numeric: true, naturalDir: 'desc', width: 80, headPx: 96, minWidth: 60, priority: 2,
       tone: r => errorTone(r.errorRate) },
-    { id: 'avgMs', label: t('extd.col.avg', lang), sortValue: r => r.avgMs ?? 0, numeric: true, naturalDir: 'desc', width: 80, minWidth: 60, priority: 3 },
-    { id: 'p50Ms', label: 'P50 ms', sortValue: r => r.p50Ms ?? 0, numeric: true, naturalDir: 'desc', width: 80, minWidth: 60, priority: 3 },
-    { id: 'p95Ms', label: 'P95 ms', sortValue: r => r.p95Ms ?? 0, numeric: true, naturalDir: 'desc', width: 80, minWidth: 60, priority: 3 },
-    { id: 'p99Ms', label: t('extd.col.p99', lang), sortValue: r => r.p99Ms, numeric: true, naturalDir: 'desc', width: 80, minWidth: 60, priority: 2 },
+    { id: 'avgMs', label: t('extd.col.avg', lang), sortValue: r => r.avgMs ?? 0, numeric: true, naturalDir: 'desc', width: 80, minWidth: 72, priority: 3 },
+    { id: 'p50Ms', label: 'P50', sortValue: r => r.p50Ms ?? 0, numeric: true, naturalDir: 'desc', width: 80, minWidth: 72, priority: 3 },
+    { id: 'p95Ms', label: 'P95', sortValue: r => r.p95Ms ?? 0, numeric: true, naturalDir: 'desc', width: 80, minWidth: 72, priority: 3 },
+    { id: 'p99Ms', label: t('extd.col.p99', lang), sortValue: r => r.p99Ms, numeric: true, naturalDir: 'desc', width: 80, minWidth: 72, priority: 2 },
   ];
 }
 
@@ -116,8 +117,11 @@ export interface HostPathsControls {
   onSort: () => void;
 }
 
+/** Ham span okumasının yol tavanı (sunucu). */
+const RAW_PATHS_CAP = 100;
+
 /** `group`: /external/group — aynı tablo + "Hedef" sütunu, kendi depolama / URL anahtarı. */
-export function HostPathsTable({ rows, pending, failed, focusPath, rowHref, controls, notes, group = false }: {
+export function HostPathsTable({ rows, pending, failed, focusPath, rowHref, controls, notes, rawWindow, group = false }: {
   rows: ExternalPathRow[] | undefined;
   pending: boolean;
   failed: boolean;
@@ -125,6 +129,8 @@ export function HostPathsTable({ rows, pending, failed, focusPath, rowHref, cont
   rowHref: (r: ExternalPathRow) => string | undefined;
   controls: HostPathsControls;
   notes?: ReactNode;
+  /** Yollar sayfanın aralığından değil ham span'lerin son bu kadarından okundu (ör. "6 sa"). */
+  rawWindow?: string;
   group?: boolean;
 }) {
   const lang = useLang();
@@ -138,9 +144,12 @@ export function HostPathsTable({ rows, pending, failed, focusPath, rowHref, cont
   const methods = [...new Set([...(controls.method ? [controls.method] : []), ...controls.methodOptions])];
   return (
     <>
-      <SectionHead id="ext-paths" title={t('extd.paths', lang)}
-        badges={<HelpTip text={t(group ? 'outb.grp.paths.help' : 'outb.paths.help', lang)} />}
-        meta={controls.total > 0 ? tf('outb.paths.total', lang, { n: count(controls.total, lang) }) : undefined} />
+      <SectionHead id="ext-paths" title={rawWindow ? tf('outb.paths.lastTitle', lang, { w: rawWindow }) : t('extd.paths', lang)}
+        badges={<HelpTip text={t(group ? 'outb.grp.paths.help' : 'outb.paths.help', lang)
+          + (rawWindow ? ` ${tf('outb.paths.raw', lang, { w: rawWindow })}` : '')} />}
+        meta={controls.total > 0
+          ? tf(rawWindow && controls.total >= RAW_PATHS_CAP ? 'outb.paths.first' : 'outb.paths.total', lang, { n: count(controls.total, lang) })
+          : undefined} />
       {/* 2026-12-27 — süzgeçler başlığın sağ ucundan kendi satırına (sol) alındı. */}
       <PageControls>
         <Input type="search" className={`${FIELD_SURFACE} ${FIELD_SM} ext-paths-q`} value={controls.q}
@@ -180,10 +189,10 @@ export function HostPathsTable({ rows, pending, failed, focusPath, rowHref, cont
             case 'targets': return count(r.targets ?? 0, lang);
             case 'calls': return count(r.calls, lang);
             case 'errorRate': return <ErrRate pct={r.errorRate}>{percent(r.errorRate, lang, { from: 'pct', digits: 2 })}</ErrRate>;
-            case 'avgMs': return r.avgMs ? decimal(r.avgMs, lang) : null;
-            case 'p50Ms': return r.p50Ms ? decimal(r.p50Ms, lang) : null;
-            case 'p95Ms': return r.p95Ms ? decimal(r.p95Ms, lang) : null;
-            case 'p99Ms': return decimal(r.p99Ms, lang);
+            case 'avgMs': return r.avgMs ? <MsCell ms={r.avgMs} /> : null;
+            case 'p50Ms': return r.p50Ms ? <MsCell ms={r.p50Ms} /> : null;
+            case 'p95Ms': return r.p95Ms ? <MsCell ms={r.p95Ms} /> : null;
+            case 'p99Ms': return <MsCell ms={r.p99Ms} />;
           }
           return null;
         }} />

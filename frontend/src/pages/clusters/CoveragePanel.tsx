@@ -207,6 +207,8 @@ export function CoveragePanel({ cluster = '', namespace = '', ownSearch = false 
     { label: statusLabel('none', lang), value: totals?.none, err: (totals?.none ?? 0) > 0 },
     { label: statusLabel('partial', lang), value: totals?.partial },
     { label: statusLabel('full', lang), value: totals?.full },
+    // Yalnız varsa: kutular toplamı tutsun.
+    ...((totals?.unknown ?? 0) > 0 ? [{ label: statusLabel('unknown', lang), value: totals?.unknown }] : []),
   ];
   const selectedGroup = summaryQ.data?.groups.find(g => g.key === u.cvGroup);
   const serveH = Math.round((summaryQ.data?.window.serveFreshSeconds ?? 93600) / 3600);
