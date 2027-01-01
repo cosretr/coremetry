@@ -25,10 +25,10 @@ export const TABS_BY_KIND: Record<Kind, readonly TrioTab[]> = {
 export const ALL_TABS: readonly TrioTab[] = ['genel', 'problem', 'trace', 'log', 'metrik', 'iliski', 'degisiklik', 'olay', 'operasyon', 'zaman', 'topoloji', 'backtrace', 'altyapi', 'gitops', 'http', 'mesaj', 'sunucu'];
 
 /** Servis sayfasının ana sekmeleri: her biri aynı satırda alt görünümlerini taşır (ilki
- *  varsayılan). Operasyonlar kendi sekmesi, Genel'in yanında (operatör 2027-01-01).
+ *  varsayılan). Sıra operatörün (2027-01-01): Operasyonlar, Metrik, Log yan yana, Problemler ardından.
  *  Alt görünümün adresi değişmez (?tab=topology …); eski bağlantılar aynı gövdeyi açar. */
 export const SERVICE_GROUPS: readonly (readonly TrioTab[])[] = [
-  ['genel'], ['operasyon'], ['problem'], ['metrik', 'http', 'mesaj'], ['log'], ['iliski', 'topoloji', 'backtrace'], ['altyapi', 'gitops', 'sunucu'],
+  ['genel'], ['operasyon'], ['metrik', 'http', 'mesaj'], ['log'], ['problem'], ['iliski', 'topoloji', 'backtrace'], ['altyapi', 'gitops', 'sunucu'],
 ];
 /** SAF: türün ana sekme grupları (endpoint / pod: sekme = grup); gizli görünüm düşer, boş grup kalmaz. */
 export function tabGroups(kind: Kind, hidden: readonly TrioTab[] = []): TrioTab[][] {

@@ -122,7 +122,7 @@ describe('Sunucu sekmesi (H1)', () => {
   it('sıradan servis: sekme yok, Genel açılır', async () => {
     const el = await mount('/service?name=branch-web');
     expect(el.textContent).not.toContain('classic');
-    expect(tabs(el)).toEqual(['Genel', 'Operasyonlar', 'Problemler', 'Metrik', 'Log', 'İlişkiler', 'Altyapı']);
+    expect(tabs(el)).toEqual(['Genel', 'Operasyonlar', 'Metrik', 'Log', 'Problemler', 'İlişkiler', 'Altyapı']);
     expect(selected(el)).toBe('Genel');
     expect(el.querySelector('[data-testid="golden"]')).toBeTruthy();
     await clickTab(el, 'Altyapı');
