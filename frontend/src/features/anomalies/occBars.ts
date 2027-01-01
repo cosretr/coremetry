@@ -71,9 +71,16 @@ export interface OccStateInput {
 const ongoing = (o: OccStateInput) =>
   !o.resolvedAtNs && o.nowSec - o.lastSeenNs / 1e9 <= OCC_ACTIVE_BUCKETS * o.rawStep;
 
-/** Başlığın yanındaki cümle: kaç kez, en yoğun ne zaman, son ne zaman. */
-export function occSummary(total: number, all: OccurrencePoint[], o: OccStateInput): string {
-  const parts = [tf('probD.occ.total', o.lang, { n: fmtInt(total) })];
+/**
+ * Başlığın yanındaki cümle: kaç kez, en yoğun ne zaman, son ne zaman.
+ * Çubuklar servisteki aynı türden BÜTÜN hataları sayar; toplamları grubun
+ * sayısını aşıyorsa kapsam yazılır. `groupOnly`: seri zaten grubun kendisi (Oracle).
+ */
+export function occSummary(total: number, all: OccurrencePoint[], o: OccStateInput, groupOnly = false): string {
+  const charted = all.reduce((s, p) => s + p.count, 0);
+  const parts = [!groupOnly && charted > total
+    ? tf('probD.occ.scope', o.lang, { n: fmtInt(total), all: fmtInt(charted) })
+    : tf('probD.occ.total', o.lang, { n: fmtInt(total) })];
   const b = occBars(all);
   const peak = b.counts.indexOf(Math.max(...b.counts));
   if (b.counts.filter(c => c > 0).length > 1) {

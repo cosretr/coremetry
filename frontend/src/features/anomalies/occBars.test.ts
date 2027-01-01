@@ -41,6 +41,11 @@ describe('cümle ve işaretler', () => {
     expect(occSummary(1065, p, { ...o, nowSec: t0 + 37700 })).toMatch(/ · sürüyor$/);
     expect(occSummary(1065, p, { ...o, nowSec: t0 + 37700, resolvedAtNs: (t0 + 37690) * 1e9 })).not.toContain('sürüyor');
   });
+  it('çubuklar grubun sayısını aşınca kapsam yazılır; aşmazsa ya da seri grubunsa eskisi gibi', () => {
+    expect(occSummary(13, p, o)).toMatch(/^bu grup: 13 · grafik: bu serviste aynı türden tüm hatalar \(1[.,]065\) · en yoğun .*: 450 · son 31\.12 10:28$/);
+    expect(occSummary(2000, p, o)).toMatch(/^2[.,]000 kez · /);
+    expect(occSummary(13, p, o, true)).toMatch(/^13 kez · /);
+  });
   it('işaretler: ilk, son, çözüldü; tek anlık hatada yalnız ilk', () => {
     expect(occMarks(o).map(m => m.label)).toEqual(['ilk 31.12 00:00', 'son 31.12 10:28']);
     expect(occMarks({ ...o, resolvedAtNs: (t0 + 39000) * 1e9 })).toHaveLength(3);

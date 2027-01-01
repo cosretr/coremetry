@@ -1,5 +1,7 @@
 import { queryErrorMessage, readErrorRaw } from '@/lib/readError';
 import { useKept } from '@/lib/useKept';
+import { durationSec } from '@/lib/format/duration';
+import { SPAN_SETTLE_NS, statWindow, type StatWindow } from './statWindow';
 import { useEffect, useState, useMemo } from 'react';
 import { bandThresholdLines } from '@/lib/chart/thresholdLines';
 import type { PanelThresholdBand } from '@/lib/types';
@@ -941,7 +943,8 @@ function SpanMetricPanel({ cfg, range, syncKey, onZoom, onZoomReset, dataOverrid
 //
 // Implementation: fetch the doubled time window in one query,
 // split the points into two halves on the time midpoint. The
-// recent half feeds the displayed value + sparkline; the older
+// recent half feeds the displayed value (last complete bucket),
+// its average + sparkline; the older
 // half computes the prior baseline. One round trip, no extra
 // API surface.
 
@@ -974,18 +977,19 @@ function singleValueSeries(cfg: StatPanelConfig | GaugePanelConfig, from: number
       });
 }
 
+const settleOf = (cfg: StatPanelConfig | GaugePanelConfig) => cfg.source === 'spanmetric' ? SPAN_SETTLE_NS : 0;
+
 function StatPanel({ cfg, range, height, dataOverride }: {
   cfg: StatPanelConfig; range: TimeRange; height?: PanelHeight;
   dataOverride?: PanelDataOverride; // v0.10.2003 — bundle slotu (iki kat pencere)
 }) {
   const boxPx = panelBoxHeight(height);
-  const [value, setValue] = useState<number | null | undefined>(undefined);
-  const [prior, setPrior] = useState<number | null>(null);
-  const [points, setPoints] = useState<{ time: number; value: number }[]>([]);
+  const lang = useLang();
+  const [win, setWin] = useState<StatWindow | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setValue(undefined); setPrior(null); setError(null);
+    setWin(undefined); setError(null);
     // Fetch DOUBLE the visible range so we have an equal-sized
     // prior period to compare against. The midpoint splits
     // recent (the operator's actual window) from prior.
@@ -994,32 +998,25 @@ function StatPanel({ cfg, range, height, dataOverride }: {
     const extendedFrom = from - span;
     const promise = bundledOr(dataOverride, () => singleValueSeries(cfg, extendedFrom, to));
     promise
-      .then(s => {
-        const flat = (s ?? []).flatMap(x => x.points);
-        flat.sort((a, b) => a.time - b.time);
-        // Split on the time midpoint between extended start
-        // and end. Some buckets may straddle the midpoint;
-        // we err on the side of "later" so the recent half
-        // owns any boundary point.
-        const recent = flat.filter(p => p.time >= from);
-        const priorPts = flat.filter(p => p.time < from);
-        setPoints(recent);
-        setValue(recent.length > 0 ? recent[recent.length - 1].value : null);
-        setPrior(priorPts.length > 0 ? mean(priorPts.map(p => p.value)) : null);
-      })
+      .then(s => setWin(statWindow((s ?? []).flatMap(x => x.points), from, to, settleOf(cfg))))
       .catch(e => setError(e.message));
   }, [JSON.stringify(cfg), range, JSON.stringify(dataOverride)]);
 
   if (error) return <PanelError msg={error} height={boxPx} />;
-  if (value === undefined) return <PanelLoading height={boxPx} />;
+  if (win === undefined) return <PanelLoading height={boxPx} />;
 
+  const { value, avg, prior, points, fullStepSec } = win;
   const agg = cfg.source === 'spanmetric' ? (cfg.span?.agg ?? '') : (cfg.metric?.agg ?? '');
   const display = formatStatValue(value, cfg.unit, cfg.decimals);
-  // Delta vs prior — only when we have both numbers AND the
-  // prior wasn't zero (avoid Infinity/-100% noise on rare
-  // empty earlier windows).
-  const delta = (value !== null && prior !== null && prior !== 0)
-    ? ((value - prior) / Math.abs(prior)) * 100
+  const valueNote = value === null ? null
+    : fullStepSec === null ? t('ui.m.statLatest', lang)
+    : fullStepSec === 60 ? t('ui.m.statLastFullMinute', lang)
+    : tf('ui.m.statLastFull', lang, { a: durationSec(fullStepSec, lang) });
+  // Delta = this period's average vs the prior period's average — only
+  // when we have both numbers AND the prior wasn't zero (avoid
+  // Infinity/-100% noise on rare empty earlier windows).
+  const delta = (avg !== null && prior !== null && prior !== 0)
+    ? ((avg - prior) / Math.abs(prior)) * 100
     : null;
   const tone = deltaTone(agg, delta);
 
@@ -1057,6 +1054,7 @@ function StatPanel({ cfg, range, height, dataOverride }: {
         transition: 'color 120ms ease' }}>
         {display}
       </div>
+      {valueNote && <div style={{ color: 'var(--text2)', fontSize: 12, lineHeight: 1.2 }}>{valueNote}</div>}
       {/* Delta chip — colour-coded by direction-vs-better.
           Aggs where lower-is-better (latency / errors) flip
           red on increase; rate / count etc. stay neutral. */}
@@ -1065,13 +1063,19 @@ function StatPanel({ cfg, range, height, dataOverride }: {
           // v0.10.929 (K5) — iyileşme ('good') nötr --text2; kötüleşme kırmızı kalır.
           color: tone === 'bad'  ? 'var(--err)'
                : 'var(--text2)',
-          display: 'inline-flex', alignItems: 'center', gap: 4,
+          textAlign: 'center',
         }}
              title={uiT('ui.m.vsSameLengthPriorWindow')}>
-          {delta > 0.05 ? '▲' : delta < -0.05 ? '▼' : '·'}
+          <span style={{ color: 'var(--text2)' }}>
+            {tf('ui.m.statAvgPrior', lang, { a: formatStatValue(avg, cfg.unit, cfg.decimals), b: formatStatValue(prior, cfg.unit, cfg.decimals) })}
+          </span>
           {' '}
-          {delta > 0 ? '+' : ''}{fmtPct(delta, Math.abs(delta) >= 100 ? 0 : 1)}
-          <span style={{ color: 'var(--text3)' }}>{uiT('ui.m.vsPrior')}</span>
+          {/* dar kutuda ok ile yüzde ayrı satıra düşmesin */}
+          <span style={{ whiteSpace: 'nowrap' }}>
+            {delta > 0.05 ? '▲' : delta < -0.05 ? '▼' : '·'}
+            {' '}
+            {delta > 0 ? '+' : ''}{fmtPct(delta, Math.abs(delta) >= 100 ? 0 : 1)}
+          </span>
         </div>
       )}
       {points.length > 1 && (
@@ -1088,8 +1092,8 @@ function StatPanel({ cfg, range, height, dataOverride }: {
 // wants "where am I in the safe / warning / breached bands" at
 // a glance (CPU %, SLO budget %, queue cap %).
 //
-// Same data fetch as StatPanel — picks the last point of the
-// recent half-window. No prior-period overlay (the gauge's
+// Same data fetch and same rule as StatPanel — the last complete
+// bucket (statWindow). No prior-period overlay (the gauge's
 // visual job is "current state", not "trend"; the Stat panel
 // covers the trend story).
 function GaugePanel({ cfg, range, height, dataOverride }: {
@@ -1105,11 +1109,7 @@ function GaugePanel({ cfg, range, height, dataOverride }: {
     const { from, to } = timeRangeToNs(range);
     const promise = bundledOr(dataOverride, () => singleValueSeries(cfg, from, to));
     promise
-      .then(s => {
-        const flat = (s ?? []).flatMap(x => x.points);
-        flat.sort((a, b) => a.time - b.time);
-        setValue(flat.length > 0 ? flat[flat.length - 1].value : null);
-      })
+      .then(s => setValue(statWindow((s ?? []).flatMap(x => x.points), from, to, settleOf(cfg)).value))
       .catch(e => setError(e.message));
   }, [JSON.stringify(cfg), range]);
 
@@ -1254,7 +1254,7 @@ function fmtBound(v: number): string {
 // caller didn't pin decimals; otherwise honour the explicit
 // decimals (preserving the old contract for stat tiles that
 // were tuned to a specific precision).
-function formatStatValue(value: number | null, unit: string | undefined, decimals: number | undefined): React.ReactNode {
+function formatStatValue(value: number | null, unit: string | undefined, decimals: number | undefined): string {
   if (value === null || !isFinite(value as number)) return '—';
   // If unit is a known-smart kind (ms, %, rps, etc.), defer to
   // fmtSmart for the auto-promotion (ms→s past 1k, etc.).
@@ -1297,13 +1297,6 @@ function pickThresholdBand(
     if (value >= t.value) pick = t;
   }
   return pick;
-}
-
-function mean(arr: number[]): number {
-  if (arr.length === 0) return 0;
-  let s = 0;
-  for (const v of arr) s += v;
-  return s / arr.length;
 }
 
 // Sparkline tints to match the delta tone: bad → red; good/neutral →

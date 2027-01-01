@@ -227,7 +227,8 @@ describe('/dashboards — dilim 3.3: şablon galerisi', () => {
     const el = await mount();
     const g = el.querySelector('section[aria-label="Şablondan oluştur"]')!;
     expect(g.textContent).toContain('Gereken metrikler: var');
-    expect(g.textContent).toContain('eksik: kube_pod_status_phase');
+    expect(g.textContent).toContain('1 metrik eksik');
+    expect(g.textContent).toContain('kube_pod_status_phase');
     expect(g.textContent).toContain('6 panel');
   });
   it('viewer galeriyi görmez', async () => {

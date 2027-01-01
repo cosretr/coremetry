@@ -1280,7 +1280,7 @@ export function CorePanel({
     // v0.9.1368 — lejant Son/Min/Maks sütunları da eksenin ondalığında;
     // dar bantta hepsi "6.85 TiB" okunuyordu (aynı kök neden).
     const d = keepSmall(disp(v, yTickDecimals > 0 ? yTickDecimals : undefined), () => disp(v), yTickDecimals); // v0.10.2696 — 0,04 çekirdek "0" okunmaz
-    return `${d.text}${d.suffix ?? ''}`;
+    return axisLabel(v, d);
   };
   // TOPLAM yalnız toplanabilir birimde anlamlı — v1 StatsLegend paritesi
   // (legendStats.isAdditiveUnit): pod'lar arası p95 latency'yi toplamak

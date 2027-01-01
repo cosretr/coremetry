@@ -42,6 +42,21 @@ describe('localizeDisplay — grafik yazısı sayfa yazısıyla aynı', () => {
     setLangSource(() => 'en');
     expect(axisLabel(30_500, { text: '30500' })).toBe('30,500');
   });
+  it('TR: süre ekleri tablodaki yazımla aynı (tekil ve çoğul); ms ve s değişmez', () => {
+    setLangSource(() => 'tr');
+    const S = 1000, H = 3600 * S, D = 24 * H;
+    expect(show(250 * S, 'ms')).toBe('4,17 dk');
+    expect(show(60 * S, 'ms', 0)).toBe('1 dk');
+    expect(show(1.5 * H, 'ms', 1)).toBe('1,5 sa');
+    expect(show(2 * D, 'ms', 0)).toBe('2 gün');
+    expect(show(50 * S, 'ms', 0)).toBe('50 s');
+    setLangSource(() => 'en');
+    expect(show(250 * S, 'ms')).toBe('4.17 mins');
+  });
+  it('ortalama gibi tam olmayan değer de yazıldığı tam sayıyla gruplanır', () => {
+    setLangSource(() => 'tr');
+    expect(axisLabel(133_722_746.4, { text: '133722746' })).toBe('133.722.746');
+  });
   it('ölçek TR metinden de doğru okunur (ondalık virgül 100 kat şişirmez)', () => {
     setLangSource(() => 'tr');
     const tib = 1024 ** 4;
