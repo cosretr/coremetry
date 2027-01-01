@@ -24,9 +24,11 @@ import (
 	"math"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/tzdefault"
@@ -35,7 +37,6 @@ import (
 const (
 	mailRed   = "#dc2626"
 	mailAmber = "#b45309"
-	mailBlue  = "#2563eb"
 	mailGreen = "#16a34a"
 	mailGrey  = "#6b7280"
 	mailInk   = "#111827"
@@ -77,6 +78,7 @@ func usesProblemMail(p chstore.Problem) bool {
 	return p.RuleID != "" && p.Kind != chstore.NotifyKindIncident &&
 		!strings.HasPrefix(p.RuleID, "incident:") &&
 		!strings.HasPrefix(p.RuleID, chstore.ExceptionGroupRulePrefix) &&
+		!strings.HasPrefix(p.RuleID, "exception:") && p.RuleID != "exception-storm" && // bütün exception bildirimleri eski düzende (operatör)
 		!strings.HasPrefix(p.ID, maintSummaryIDPrefix)
 }
 
@@ -136,6 +138,9 @@ func plainHeadline(h string) string {
 }
 
 var dbCallersRe = regexp.MustCompile(`([0-9]+) çağıran servis etkilendi \(([^)]+)\)`)
+
+// engineRootRe — yeni motorun "Kök neden: <ad> (güven …): <gerekçe>" satırı.
+var engineRootRe = regexp.MustCompile(`(?m)^Kök neden: (.+?)(?: \((?:güven zayıf|belirsiz)\))?(: .+)?$`)
 
 var hostDiskRe = regexp.MustCompile(`(\S+) diski %[0-9]+ dolu, ([0-9.]+) GB boş · sunucu (.+?)(?: · |$)`)
 
@@ -309,14 +314,7 @@ func problemStory(std chstore.ProblemStandard, p chstore.Problem) mailStory {
 			fact("Doluluk", chstore.TRPct(v), "", "")
 			limit(chstore.TRPct(n))
 		}
-	case "host_service", "iis_pool", "exception_storm", "self", "runtime.dotnet":
-		if d := mailDetail(p.Description); d != "" {
-			s.Rows = append(s.Rows, mailRow{"Ayrıntı", []mailSeg{seg(d)}})
-		}
-	case "exception_shared", "exception_fatal":
-		if std.Kind == "exception_fatal" && okV && v > 0 {
-			fact("Görülme", chstore.TRCount(v)+" kez", "", "")
-		}
+	case "host_service", "iis_pool", "self", "runtime.dotnet":
 		if d := mailDetail(p.Description); d != "" {
 			s.Rows = append(s.Rows, mailRow{"Ayrıntı", []mailSeg{seg(d)}})
 		}
@@ -337,7 +335,7 @@ func problemStory(std chstore.ProblemStandard, p chstore.Problem) mailStory {
 		}
 	case "anomaly.ext":
 		if okV && v > 0 {
-			fact("Ölçülen", chstore.TRNum(v), "normal", "")
+			fact("Değer", chstore.TRNum(v), "normal", "")
 			if okN {
 				s.NormalIn, s.Normal = "normal "+chstore.TRNum(n), "Normalde "+chstore.TRNum(n)+"."
 			}
@@ -352,6 +350,22 @@ func problemStory(std chstore.ProblemStandard, p chstore.Problem) mailStory {
 	case "engine":
 		if t := strings.TrimSpace(std.Impact.Primary.Text); t != "" {
 			s.Rows = append(s.Rows, mailRow{"Etki", []mailSeg{seg(strings.TrimPrefix(t, "Etkilenen: "))}})
+		}
+		if m := engineRootRe.FindStringSubmatch(p.Description); m != nil {
+			s.Rows = append(s.Rows, mailRow{"Olası neden", []mailSeg{bold(m[1]), seg(m[2] + "\nOtomatik tahmin, kesin değil.")}})
+		}
+		// Threshold burada olağan değer ya da (taban yoksa) sınırdır; hangisi
+		// olduğu satırdan okunamadığı için normali yazılmaz.
+		if !okV || v <= 0 {
+			return s
+		}
+		switch {
+		case p.Metric == "error_rate":
+			s.Noun = "hata oranı"
+			fact("Hata oranı", chstore.TRPct(v), "", "")
+		case strings.HasSuffix(p.Metric, "_ms"):
+			s.Noun = "yanıt süresi"
+			fact("Yanıt süresi", chstore.TRMs(v), "", "")
 		}
 	case "anomaly_cluster":
 		s.Title = sp + "sorun başka servislere yayılıyor"
@@ -381,7 +395,7 @@ func ruleStory(s *mailStory, std chstore.ProblemStandard, p chstore.Problem) {
 		}
 		return chstore.TRNum(v)
 	}
-	s.Fact = &mailFact{Label: "Ölçülen", Value: f(p.Value)}
+	s.Fact = &mailFact{Label: "Değer", Value: f(p.Value)}
 	s.NormalIn, s.Normal = "sınır "+f(p.Threshold), "Kuralın sınırı "+f(p.Threshold)+"."
 }
 
@@ -542,13 +556,14 @@ func atClock(ns int64, now time.Time, loc *time.Location) string {
 // ── Dedektör açıklaması ─────────────────────────────────────────────────
 
 // closeSuffixes — kapanışta açıklamaya eklenen gerekçelerin başı.
-var closeSuffixes = []string{" · auto-resolved: ", " · resolved: ", " · merged into ", " · kendiliğinden kapandı"}
+var closeSuffixes = []string{" · auto-resolved: ", " · resolved: ", " · merged into ", " Resolved on signal loss",
+	" · 1 saattir ölçüm gelmiyor", " · kural tanımı değişti", " · kendiliğinden kapandı"}
 
 // recovered — SAF: satır düzeldiği için mi kapandı. Kaynağı susan, kuralı
 // kapatılan, susturulan ya da başka Problem'e katılan satır "düzeldi" diye
 // anlatılmaz.
 func recovered(desc string) bool {
-	for _, x := range closeSuffixes[:3] {
+	for _, x := range closeSuffixes[:len(closeSuffixes)-1] {
 		if _, why, ok := strings.Cut(desc, x); ok && !strings.HasPrefix(why, "anomaly cleared") {
 			return false
 		}
@@ -614,17 +629,26 @@ func mailWindow(p chstore.Problem, now time.Time) string {
 	return fmt.Sprintf("custom:%d-%d", from, to)
 }
 
-// mailSlowMinMs — SAF: yavaş trace süzgecinin ms sınırı; 0 = bağlantı yok.
-// Birim kuralı slowTracesHref.ts ile aynı: yalnız adı "_ms" ile biten ölçü
-// milisaniyedir, birimi kanıtlanmayan eşikten bağlantı kurulmaz.
-func mailSlowMinMs(std chstore.ProblemStandard, p chstore.Problem) int64 {
-	if std.Kind == "svc_slowdown" || std.Kind == "svc_slowdown.collapse" {
-		return svcSlowdownMinMs
+// mailSlow — SAF: konu yavaşlık mı ve yavaş trace'in alt sınırı (ms).
+// minMs 0 = sınır bilinmiyor, liste en yavaş üstte sıralanır. Alt sınır yalnız
+// GERÇEK eşikten gelir (kural satırı): dedektör, ML ve yeni motor Threshold'a
+// olağan değeri yazar, onun hemen üstü yavaş sayılmaz. Birim kuralı
+// slowTracesHref.ts ile aynı: yalnız adı "_ms" ile biten ölçü milisaniyedir.
+func mailSlow(std chstore.ProblemStandard, p chstore.Problem) (minMs int64, slow bool) {
+	switch std.Kind {
+	case "svc_slowdown":
+		return svcSlowdownMinMs, true
+	case "svc_slowdown.collapse":
+		return 0, true
 	}
-	if p.Comparator == "<" || !strings.HasSuffix(strings.TrimSpace(p.Metric), "_ms") || !finite(p.Threshold) || p.Threshold <= 0 {
-		return 0
+	// "vm:" = operatörün serbest metrik kuralı; adından sinyal çıkarılmaz.
+	if p.Comparator == "<" || strings.HasPrefix(p.Metric, "vm:") || !strings.HasSuffix(strings.TrimSpace(p.Metric), "_ms") {
+		return 0, false
 	}
-	return int64(math.Round(p.Threshold))
+	if strings.HasPrefix(std.Kind, "rule.") && finite(p.Threshold) && p.Threshold > 0 {
+		return int64(math.Round(p.Threshold)), true
+	}
+	return 0, true
 }
 
 // serviceScoped — SAF: Problem gerçekten bir servisin mi (trace, log ve deploy
@@ -638,7 +662,7 @@ func serviceScoped(std chstore.ProblemStandard, p chstore.Problem) bool {
 		return false
 	}
 	switch std.Kind {
-	case "monitor", "host_service", "iis_pool", "runtime.host_disk", "exception_storm":
+	case "monitor", "host_service", "iis_pool", "runtime.host_disk":
 		return false
 	}
 	return true
@@ -647,7 +671,7 @@ func serviceScoped(std chstore.ProblemStandard, p chstore.Problem) bool {
 // errorProblem — SAF: konu hata mı (hatalı trace ve log bağlantıları). Hata
 // oranının DÜŞMESİ hata aramaz.
 func errorProblem(std chstore.ProblemStandard, p chstore.Problem) bool {
-	return (std.Family == chstore.StdFamilyError && p.Comparator != "<") || std.Kind == "exception_shared" || std.Kind == "exception_fatal"
+	return std.Family == chstore.StdFamilyError && p.Comparator != "<"
 }
 
 // mailLinks — büyük düğmenin dışındaki bağlantılar.
@@ -667,17 +691,24 @@ func (n *Notifier) mailLinks(v *alertView, p chstore.Problem, ex mailExtras) []m
 		if rng != "" {
 			u.Set("range", rng)
 		}
+		// Açıkça boş ortam = bütün ortamlar. Yazılmazsa sayfa, okuyanın
+		// tarayıcısında kalan ortam seçimiyle listeyi sessizce daraltır.
+		u.Set("env", "")
 		return u.Encode()
 	}
 	if v.Life == LifeUnmeasured {
 		if scoped {
 			return []mailLink{{"Servisi aç", base + "/service?" + q("name", p.Service)}}
 		}
-	} else if minMs := mailSlowMinMs(v.Std, p); scoped && (errorProblem(v.Std, p) || minMs > 0) {
+	} else if minMs, slow := mailSlow(v.Std, p); scoped && (errorProblem(v.Std, p) || slow) {
 		sample, all, allQ := "Hatalı bir trace'i aç", "Hatalı trace'lerin tümü", q("service", p.Service, "hasError", "true", "rootOnly", "false")
 		if !errorProblem(v.Std, p) {
 			sample, all = "Yavaş bir trace'i aç", "Yavaş trace'lerin tümü"
-			allQ = q("service", p.Service, "minMs", strconv.FormatInt(minMs, 10), "rootOnly", "false")
+			if minMs > 0 {
+				allQ = q("service", p.Service, "minMs", strconv.FormatInt(minMs, 10), "rootOnly", "false")
+			} else {
+				allQ = q("service", p.Service, "sort", "duration", "rootOnly", "false")
+			}
 		}
 		if v.Life == LifeResolved {
 			sample = "Sorun sırasındaki bir trace'i aç"
@@ -719,8 +750,6 @@ func (n *Notifier) mailLinks(v *alertView, p chstore.Problem, ex mailExtras) []m
 			label = "Veritabanlarını aç"
 		case strings.HasPrefix(h, "/monitors"):
 			label = "Kontrolleri aç"
-		case strings.HasPrefix(h, "/exceptions"):
-			label = "Hataları aç"
 		case strings.HasPrefix(h, "/external"):
 			label = "Dış kaynağı aç"
 		case strings.HasPrefix(h, "/system"):
@@ -728,6 +757,11 @@ func (n *Notifier) mailLinks(v *alertView, p chstore.Problem, ex mailExtras) []m
 		}
 		if strings.HasPrefix(h, "/service?") && rng != "" {
 			h += "&" + url.Values{"range": {rng}}.Encode()
+		}
+		for _, page := range []string{"/service", "/entity", "/databases", "/external"} { // ortam seçimini okuyan sayfalar
+			if path, _, query := strings.Cut(h, "?"); path == page && !strings.Contains(h, "env=") {
+				h += map[bool]string{true: "&env=", false: "?env="}[query]
+			}
 		}
 		add(label, base+h)
 	}
@@ -739,6 +773,7 @@ func (n *Notifier) mailLinks(v *alertView, p chstore.Problem, ex mailExtras) []m
 
 // ── İçerik ──────────────────────────────────────────────────────────────
 
+// mailColor — SAF: sürerken önceliğin, kapanınca sonucun rengi.
 func mailColor(v *alertView, p chstore.Problem) string {
 	switch v.Life {
 	case LifeResolved:
@@ -749,13 +784,27 @@ func mailColor(v *alertView, p chstore.Problem) string {
 	case LifeUnmeasured:
 		return mailGrey
 	}
-	switch strings.ToLower(p.Severity) {
-	case "critical":
+	switch strings.TrimSpace(p.Priority) {
+	case "P1":
 		return mailRed
-	case "warning":
+	case "P2":
 		return mailAmber
+	case "":
+		if strings.EqualFold(p.Severity, "critical") {
+			return mailRed
+		}
 	}
-	return mailBlue
+	return mailGrey
+}
+
+// lowerTR — SAF: cümle içi küçük harf ("Hata oranı" → "hata oranı"); kısaltma kalır ("SQL süresi").
+func lowerTR(s string) string {
+	r := []rune(s)
+	if len(r) < 2 || unicode.IsUpper(r[1]) {
+		return s
+	}
+	r[0] = unicode.TurkishCase.ToLower(r[0])
+	return string(r)
 }
 
 // mailTag — SAF: yaşam döngüsünün düz karşılığı.
@@ -790,8 +839,10 @@ func (n *Notifier) composeProblemMail(v *alertView, p chstore.Problem, rc *chsto
 	ended := v.Life == LifeResolved || v.Life == LifeUnmeasured
 	fixed := recovered(p.Description)
 
-	// Ölçü kutusu: sürerken normaliyle, bitince "sorun sırasında". ML servis
-	// satırının Value'su sorun boyunca görülen en yüksek değerdir.
+	// Ölçü kutusu: sürerken normaliyle. Kapanan satırda o anki değer YOKTUR
+	// (dedektörler Value'yu bilerek son ihlalde bırakır, v0.9.977); başlık
+	// değerin hangi ana ait olduğunu söyler ki şu anki sanılmasın. "En yüksek"
+	// yalnız ML servis satırında doğrudur: Value orada sorun boyunca en yükseği tutar.
 	if st.Fact != nil {
 		f := *st.Fact
 		if f.Sub == "" {
@@ -799,17 +850,20 @@ func (n *Notifier) composeProblemMail(v *alertView, p chstore.Problem, rc *chsto
 		}
 		f.Color = m.Color
 		if ended {
-			f.Color, f.Sub = mailInk, "sorun sırasında"
+			f.Color, f.Sub = mailInk, ""
+			when := "Sorun sırasındaki"
+			if v.Life == LifeUnmeasured {
+				when = "Son ölçülen"
+			}
 			if chstore.IsMLSvcProblem(p.RuleID) && finite(p.Value) && p.Value > 0 && v.Std.Lag == nil {
 				switch {
 				case p.Metric == "error_rate":
-					f.Value, f.Sub = chstore.TRPct(p.Value*100), "en yüksek"
+					f.Value, when = chstore.TRPct(p.Value*100), "En yüksek"
 				case strings.HasSuffix(p.Metric, "_ms"):
-					f.Value, f.Sub = chstore.TRMs(p.Value), "en yüksek"
+					f.Value, when = chstore.TRMs(p.Value), "En yüksek"
 				}
-			} else if v.Life == LifeUnmeasured {
-				f.Sub = "son ölçüm"
 			}
+			f.Label = when + " " + lowerTR(f.Label)
 		}
 		m.Facts = append(m.Facts, f)
 	}
@@ -918,7 +972,7 @@ func (n *Notifier) composeProblemMail(v *alertView, p chstore.Problem, rc *chsto
 		}
 		m.Rows = append(m.Rows, deployRow(p, rc, ex, v.Now, loc)...)
 	}
-	if rc != nil {
+	if rc != nil && !slices.ContainsFunc(st.Rows, func(r mailRow) bool { return r.Label == "Olası neden" }) { // yeni motor kökü kendi söyler
 		segs := []mailSeg{bold(rc.TopSuspect)}
 		if rc.TopSuspect == p.Service {
 			segs = append(segs, seg(" (servisin kendisi)"))

@@ -93,7 +93,8 @@ func readMailExtras(ctx context.Context, src mailStore, v *alertView, p chstore.
 		return mailExtras{}
 	}
 	isErr := errorProblem(v.Std, p)
-	slow := !isErr && mailSlowMinMs(v.Std, p) > 0
+	_, slow := mailSlow(v.Std, p)
+	slow = slow && !isErr
 	var reads []func() func(*mailExtras)
 	if isErr {
 		reads = append(reads, func() func(*mailExtras) {

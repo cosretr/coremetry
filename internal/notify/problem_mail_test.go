@@ -10,6 +10,7 @@ import (
 	"errors"
 	"html"
 	"math"
+	"net/url"
 	"regexp"
 	"strings"
 	"sync/atomic"
@@ -54,6 +55,8 @@ func problemMailCases() []mailCase {
 	rule := pr("r1", "user-rule-1", "Ödeme hata sınırı", "error_rate", 6, 5, "error_rate = 6.00 (threshold > 5.00)")
 	slo := pr("q1", "slo:1", "SLO burn-rate critical — ödeme", "burn_rate_5m", 14.4, 1, "SLO burn")
 	group := pr("g1", chstore.MLGroupRulePrefix+"ev-9", chstore.MLPromotedRuleNamePrefix+"anomali grubu", "ml_group_signals", 2, 2, "odeme-servisi: özet cümlesi. ")
+	eng := pr("n1", chstore.EngineProblemPrefix+chstore.EngineClassError, "odeme-servisi isteklerinin %15,4'ü hata veriyor", "error_rate", 15.4, 0.3,
+		"odeme-servisi isteklerinin %15,4'ü hata veriyor\nKök neden: stok-servisi (güven zayıf): bağlantı reddediliyor\nEtkilenen: sepet, web")
 	return []mailCase{
 		{"hata oranı", errP, mailExtras{TopOp: "POST /odeme/onayla", TopOpShare: 82, ErrType: "ConnectException", ErrMessage: "stok-servisi bağlantıyı reddediyor", TraceID: "4bf92f3577b34da6a3ce929d0e0e4736",
 			Deploy: &chstore.RecentDeploy{Version: "v2.3.1", TimeUnixNs: pinNow.Add(-9 * time.Minute).UnixNano()}}},
@@ -70,6 +73,7 @@ func problemMailCases() []mailCase {
 		{"kural", rule, mailExtras{}},
 		{"slo", slo, mailExtras{}},
 		{"ml grubu", group, mailExtras{}},
+		{"yeni motor", eng, mailExtras{}},
 	}
 }
 
@@ -106,19 +110,21 @@ func TestProblemMailSpeaksPlainlyPerKind(t *testing.T) {
 			"En çok nerede: POST /odeme/onayla. Hataların %82'si burada\n", "En sık hata: stok-servisi bağlantıyı reddediyor. ConnectException\n",
 			"Öncesinde: 09:18'de v2.3.1 yayına çıktı, sorundan 3 dakika önce. Neden bu olabilir, kesin değil.\n",
 			"Hatalı bir trace'i aç: https://apm.example.test/trace?id=4bf92f35", "Bu mail ekip yönlendirmesiyle, P1 olduğu için gönderildi.\n"},
-		"yanıt süresi":     {"yanıt süresi 1,45 sn'ye çıktı", "Yanıt süresi: 1,45 sn (en yavaş %1, normal 320 ms)", "Yavaş bir trace'i aç", "minMs=320"},
-		"ml yanıt süresi":  {"yanıt süresi 2,9 sn'ye çıktı", "(en yavaş %10, normal 750 ms)", "minMs=1750"},
+		"yanıt süresi":     {"yanıt süresi 1,45 sn'ye çıktı", "Yanıt süresi: 1,45 sn (en yavaş %1, normal 320 ms)", "Yavaş bir trace'i aç", "sort=duration"},
+		"ml yanıt süresi":  {"yanıt süresi 2,9 sn'ye çıktı", "(en yavaş %10, normal 750 ms)", "sort=duration"},
 		"yaygın yavaşlama": {"birçok işlem yavaşladı", "En çok nerede: POST /odeme. 18,2 sn, normalde 120 ms", "minMs=5000"},
 		"trafik düşüşü":    {"trafik %91,2 azaldı", "Trafik: 3,5 / sn (normal 40 / sn)", "Servisi aç"},
 		"servis sustu":     {"odeme-servisi: hiç istek gelmiyor", "Servisi aç"},
-		"veritabanı":       {"veritabanı çağrılarının %4,5'i hata veriyor", "(uyarı sınırı %2)", "Etkilenen: 2 servis: a, b", "/database?instance=db-1&name=siparis&"},
+		"veritabanı":       {"veritabanı çağrılarının %4,5'i hata veriyor", "(uyarı sınırı %2)", "Etkilenen: 2 servis: a, b", "/database?env=&instance=db-1&name=siparis&"},
 		"kafka birikmesi":  {"Kafka'da 12.400 mesaj birikti", "Bekleyen mesaj: 12.400 (normal 300)", "En çok nerede: siparis-olaylari. 2 topic daha", "tab=messaging"},
 		"disk":             {"sunucu-1: C: diski doluyor", "Doluluk: %92 (uyarı sınırı %80)", "Boş yer: 4,1 GB"},
 		"pod bellek":       {"odeme: podlar bellek sınırını aştığı için kapatıldı", "Kapatılma: 5 kez (son 15 dakikada, 3 pod)", "Bellek sınırı: 512 Mi", "tab=infra"},
 		"windows servisi":  {"OrdersSvc servisi hatayla durdu", "Ayrıntı: OrdersSvc çalışmıyor", "/entity?id=host%3Asunucu-1"},
-		"kural":            {"Ödeme hata sınırı kuralı tetiklendi", "Ölçülen: %6 (sınır %5)", "hasError=true"},
+		"kural":            {"Ödeme hata sınırı kuralı tetiklendi", "Değer: %6 (sınır %5)", "hasError=true"},
 		"slo":              {"hata bütçesi hızla tükeniyor", "Tükenme hızı: 14,4 kat", "Servisi aç"},
 		"ml grubu":         {"odeme-servisi: özet cümlesi\n"},
+		"yeni motor": {"isteklerinin %15,4'ü hata veriyor\n", "Hata oranı: %15,4\n", "Etki: sepet, web\n",
+			"Olası neden: stok-servisi: bağlantı reddediliyor. Otomatik tahmin, kesin değil.\n", "hasError=true"},
 	}
 	n := pinNotifier()
 	for _, c := range problemMailCases() {
@@ -175,7 +181,7 @@ func TestProblemMailLifecycle(t *testing.T) {
 	c := problemMailCases()[0]
 	text, htm := renderCase(n, c.p, c.ex, LifeResolved)
 	must(t, "çözüldü", text, []string{"Çözüldü\nodeme-servisi: hata oranı normale döndü\n09:27'de düzeldi. Sorun 26 dakika sürdü.\n",
-		"Hata oranı: %15,4 (en yüksek)", "Süre: 26 dk (09:01 – 09:27)", "Sorun sırasındaki bir trace'i aç", "yönlendirmesiyle gönderildi."},
+		"\nEn yüksek hata oranı: %15,4\n", "Süre: 26 dk (09:01 – 09:27)", "Sorun sırasındaki bir trace'i aç", "yönlendirmesiyle gönderildi."},
 		[]string{"Toplam", "Hatalı istek", "P1", "sürüyor"})
 	must(t, "çözüldü rengi", htm, []string{mailGreen}, []string{mailRed})
 
@@ -193,7 +199,7 @@ func TestProblemMailLifecycle(t *testing.T) {
 		}
 		text, htm = renderCase(n, p, c.ex, LifeUnmeasured)
 		must(t, string(reason), text, []string{"Kapandı, ölçülemedi\nodeme-servisi: hata oranı 3 saattir ölçülemiyor\nProblem bu yüzden kapatıldı. Düzeldiği doğrulanmadı.\n",
-			"Ölçülemeyen süre: 3 sa", why, "Servisi aç: https://apm.example.test/service?name=odeme-servisi"},
+			"Ölçülemeyen süre: 3 sa", why, "Servisi aç: https://apm.example.test/service?env=&name=odeme-servisi"},
 			[]string{"Çözüldü", "düzeldi.", "normale döndü", "yeni mail", "P1", "En çok nerede"})
 		must(t, string(reason), htm, []string{mailGrey}, []string{mailGreen, mailRed})
 	}
@@ -201,13 +207,15 @@ func TestProblemMailLifecycle(t *testing.T) {
 	// Kaynağı susan, kuralı kapatılan, susturulan satır düzelmiş sayılmaz.
 	for desc, fixed := range map[string]bool{
 		"": true, " · auto-resolved: anomaly cleared": true, " · kendiliğinden kapandı: servis anomalisi bitti": true,
-		" · auto-resolved: source silent": false, " · auto-resolved: anomaly muted": false, " · merged into p9": false,
+		" · auto-resolved: source silent": false, " · auto-resolved: anomaly muted": false,
+		" Resolved on signal loss, not recovery — the service stopped emitting spans.": false, " · kural tanımı değişti, bu grup artık ölçülmüyor": false,
+		" · 1 saattir ölçüm gelmiyor (pod kaldırılmış olabilir)": false, " · merged into p9": false,
 	} {
 		p := c.p
 		p.Description += desc
 		text, htm = renderCase(n, p, c.ex, LifeResolved)
 		if fixed {
-			must(t, desc, text, []string{"Çözüldü\n", "hata oranı normale döndü", "Hata oranı: %15,4", "düzeldi."}, []string{"doğrulanmadı", "bitti"})
+			must(t, desc, text, []string{"Çözüldü\n", "hata oranı normale döndü", "\nEn yüksek hata oranı: %15,4\n", "düzeldi."}, []string{"doğrulanmadı", "bitti"})
 			continue
 		}
 		must(t, desc, text, []string{"Kapandı\n", "09:27'de kapandı. Sorun 26 dakika açık kaldı. Düzeldiği doğrulanmadı."}, []string{"Çözüldü", "normale döndü", "source silent"})
@@ -267,29 +275,86 @@ func TestProblemMailLinkWindowAndUnits(t *testing.T) {
 			t.Errorf("%s: %q, istenen %q", c.name, got, c.want)
 		}
 	}
-	// Birim yalnız "_ms" ekiyle kanıtlanır (slowTracesHref.ts ile aynı kural).
+	// Birim yalnız "_ms" ekiyle kanıtlanır (slowTracesHref.ts ile aynı kural);
+	// alt sınır yalnız kuralın eşiğinden gelir, olağan değerden asla.
 	for _, c := range []struct {
 		kind, metric, cmp string
 		threshold         float64
 		want              int64
+		slow              bool
 	}{
-		{"", "p99_ms", ">", 320.4, 320}, {"", "http_p99_ms", "", 3573.6, 3574}, {"", "p99_ms", "<", 320, 0},
-		{"", "duration_seconds", ">", 3, 0}, {"", "latency", ">", 300, 0}, {"", "p99_s", ">", 3, 0}, {"", "p99_ms", ">", 0, 0},
-		{"", "p99_ms", ">", math.Inf(1), 0}, {"", "error_rate", ">", 5, 0}, {"svc_slowdown", "svc_p99_ms", ">", 700, 5000},
+		{"rule.user", "p99_ms", ">", 320.4, 320, true}, {"rule.builtin", "http_p99_ms", "", 3573.6, 3574, true}, {"rule.user", "p99_ms", "<", 320, 0, false},
+		{"rule.user", "duration_seconds", ">", 3, 0, false}, {"rule.user", "latency", ">", 300, 0, false}, {"rule.user", "p99_s", ">", 3, 0, false},
+		{"rule.user", "vm:app_ms", ">", 3, 0, false}, {"rule.user", "p99_ms", ">", 0, 0, true}, {"rule.user", "p99_ms", ">", math.Inf(1), 0, true},
+		{"rule.user", "error_rate", ">", 5, 0, false}, {"anomaly.p99_ms", "p99_ms", ">", 320, 0, true}, {"anomaly_auto", "p90_ms", ">=", 750, 0, true},
+		{"engine", "p50_ms", ">=", 90, 0, true}, {"svc_slowdown", "svc_p99_ms", ">", 700, 5000, true}, {"svc_slowdown.collapse", "p99_ms", ">", 700, 0, true},
 	} {
-		if got := mailSlowMinMs(chstore.ProblemStandard{Kind: c.kind}, chstore.Problem{Metric: c.metric, Comparator: c.cmp, Threshold: c.threshold}); got != c.want {
-			t.Errorf("%s %s %v: %d, istenen %d", c.metric, c.cmp, c.threshold, got, c.want)
+		got, slow := mailSlow(chstore.ProblemStandard{Kind: c.kind}, chstore.Problem{Metric: c.metric, Comparator: c.cmp, Threshold: c.threshold})
+		if got != c.want || slow != c.slow {
+			t.Errorf("%s %s %s %v: %d %v, istenen %d %v", c.kind, c.metric, c.cmp, c.threshold, got, slow, c.want, c.slow)
 		}
 	}
 	text, _ := renderCase(pinNotifier(), problemMailCases()[0].p, mailExtras{}, LifeOpened)
 	must(t, "bağlantılar", text, []string{
-		"/traces?hasError=true&range=custom%3A1798791660000-1798796220000&rootOnly=false&service=odeme-servisi",
-		"/logs?range=custom%3A1798791660000-1798796220000&service=odeme-servisi&severity=17"}, nil)
+		"/traces?env=&hasError=true&range=custom%3A1798791660000-1798796220000&rootOnly=false&service=odeme-servisi",
+		"/logs?env=&range=custom%3A1798791660000-1798796220000&service=odeme-servisi&severity=17"}, nil)
 	// Hata oranının düşmesi hatalı trace aratmaz.
 	p := pinProblem()
 	p.Value, p.Threshold, p.Comparator = 0.05, 2, "<"
 	text, _ = renderCase(pinNotifier(), p, mailExtras{}, LifeOpened)
 	must(t, "düşüş", text, []string{"olağandan düşük"}, []string{"hasError"})
+}
+
+// Listeyi açan her bağlantı bütün ortamları ister; yoksa okuyanın tarayıcısında
+// kalan ortam seçimi listeyi sessizce daraltır.
+func TestProblemMailLinksAllEnvs(t *testing.T) {
+	n := pinNotifier()
+	for _, c := range problemMailCases() {
+		for _, life := range []string{LifeOpened, LifeResolved, LifeUnmeasured} {
+			for _, l := range n.mailLinks(pinView(c.p, life), c.p, c.ex) {
+				u, err := url.Parse(l.Href)
+				if err != nil {
+					t.Fatal(err)
+				}
+				switch u.Path {
+				case "/traces", "/logs", "/service", "/database", "/databases", "/entity", "/external":
+					if v, ok := u.Query()["env"]; !ok || len(v) != 1 || v[0] != "" {
+						t.Errorf("%s / %s: %s bütün ortamları istemiyor", c.name, life, l.Href)
+					}
+				}
+			}
+		}
+	}
+}
+
+// Renk önceliği izler, dedektörün şiddetini değil.
+func TestMailColorFollowsPriority(t *testing.T) {
+	for _, c := range []struct{ prio, sev, want string }{
+		{"P1", "warning", mailRed}, {"P2", "critical", mailAmber}, {"P3", "critical", mailGrey}, {"", "critical", mailRed}, {"", "warning", mailGrey},
+	} {
+		if got := mailColor(&alertView{Life: LifeOpened}, chstore.Problem{Priority: c.prio, Severity: c.sev}); got != c.want {
+			t.Errorf("%s/%s: %s, istenen %s", c.prio, c.sev, got, c.want)
+		}
+	}
+}
+
+// Kapanan satırda o anki değer yoktur: kutunun başlığı değerin hangi ana ait
+// olduğunu söyler, "en yüksek" yalnız gerçekten en yükseği tutan satırda.
+func TestClosedValueIsNotReadAsCurrent(t *testing.T) {
+	n := pinNotifier()
+	for _, c := range problemMailCases() {
+		for _, life := range []string{LifeResolved, LifeUnmeasured} {
+			text, _ := renderCase(n, c.p, mailExtras{}, life)
+			must(t, c.name+" / "+life, text, map[string][]string{
+				"hata oranı/" + LifeResolved: {"\nEn yüksek hata oranı: %15,4\n"}, "hata oranı/" + LifeUnmeasured: {"\nEn yüksek hata oranı: %15,4\n"},
+				"ml yanıt süresi/" + LifeResolved: {"\nEn yüksek yanıt süresi: 2,9 sn\n"},
+				"yanıt süresi/" + LifeResolved:    {"\nSorun sırasındaki yanıt süresi: 1,45 sn\n"},
+				"veritabanı/" + LifeResolved:      {"\nSorun sırasındaki hata oranı: %4,5\n"},
+				"disk/" + LifeUnmeasured:          {"\nSon ölçülen doluluk: %92\n"},
+				"kafka birikmesi/" + LifeResolved: {"\nSorun sırasındaki bekleyen mesaj: 12.400\n"},
+			}[c.name+"/"+life], []string{"\nHata oranı:", "\nYanıt süresi:", "\nDoluluk:", "\nBekleyen mesaj:", "\nDeğer:", "\nTrafik:"})
+		}
+	}
 }
 
 func TestMailWords(t *testing.T) {
