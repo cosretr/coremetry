@@ -4,6 +4,7 @@ import { multiplier } from '@/lib/format/number'; // v0.10.2487
 import { percent } from '@/lib/format/percent';
 import { healthDotTitle } from '@/lib/healthDotTitle';
 import { DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
+import { useOperationChanges } from './service/operationChanges';
 import { TabStrip as UiTabStrip } from '@/components/ui/TabStrip'; // v0.10.456 (D5) — sayfanın yerel TabStrip sarmalayıcısıyla ad çakışmasın
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { navHref } from '@/lib/navHref';
@@ -511,6 +512,10 @@ function ServiceDetailInner() {
   );
   const routeRows = routeRowsForBundle(routesQ, opsWindow, svc, normalized);
   const rawOps = useMemo(() => expandBareVerbRows(operations, routeRows), [operations, routeRows]);
+  const opChanges = useOperationChanges({
+    service: svc, from: rangeNs.from ?? 0, to: rangeNs.to ?? 0, env, normalized,
+    ready: tab === 'operations' && !!(normalized ? normOpsQ.data : operations)?.length,
+  });
   // The table's data source flips with the toggle: bundle ops when raw,
   // the op_group query when normalized. Everything downstream (row
   // renderer, useDataTable sort, sparkline) is unchanged — only `rows`.
@@ -717,7 +722,7 @@ function ServiceDetailInner() {
                 evi (Performance bölümü) de operatör kararıyla kalktı.
                 Yeniden ekleme. */}
             {tab === 'operations' && (
-              <OperationsTable service={svc} rows={displayedOps} range={range}
+              <OperationsTable service={svc} changes={opChanges} rows={displayedOps} range={range}
                 preset={range.preset}
                 onWiden={() => setRange({ preset: DEFAULT_RANGE_PRESET })}
                 normalized={normalized}

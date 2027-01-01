@@ -3,7 +3,7 @@ import { unreadParts } from '@/lib/unreadParts';
 import { useOperatorEvents } from '@/lib/queries/events';
 import { ErrRate } from '@/components/coremetry/ErrRate';
 import { usePivotCtx, withPivotCtx } from '@/lib/pivotContext';
-import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { trendSparkWidth, nextOpDetail } from './operationsTableLayout';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/Button';
@@ -27,6 +27,8 @@ import { t, tf, useLang, type Lang, uiT } from '@/lib/i18n';
 import { ScopeNote } from './ScopeNote';
 import { duration } from '@/lib/format/duration';
 import { percent } from '@/lib/format/percent';
+import { multiplier } from '@/lib/format/number';
+import type { OperationChanges } from './operationChanges';
 
 // OperationsTable — per-operation aggregate (count / err / avg / p50 /
 // p95 / p99 / apdex). Click an operation to drill into Traces with
@@ -59,7 +61,7 @@ export type OpMetricKey = 'calls' | 'errors' | 'p99';
 // Üç mini sparkline tek hücrede; her biri kendi tıklama hedefi.
 // v0.9.498 — Trend hücresindeki üç serinin KİMLİK renkleri. Renk metriği
 // gösterir, şiddeti değil: aynı seri tablonun her satırında aynı renktir,
-// yoksa göz "turuncu = calls" eşlemesini kuramaz. Şiddet sinyali zaten iki
+// yoksa göz "gri = calls" eşlemesini kuramaz. Şiddet sinyali zaten iki
 // yerde var — Err% rozeti ve errors serisinin kendisi.
 // Uygulamanın chart-serisi token'ları (globals.css), üç temada da tanımlı.
 // v0.9.501 — mini grafik genişliği. Varsayılan 80 üçlü hücrede dardı
@@ -70,7 +72,7 @@ export type OpMetricKey = 'calls' | 'errors' | 'p99';
 const TREND_W = 160; // v0.10.697 — tek geniş trend grafiği
 
 const TREND_C = {
-  calls:  'var(--orange)',
+  calls:  'var(--text3)',
   errors: 'var(--err)',
   p99:    'var(--otel-blue)', // v0.10.2153 — TrendSpark SERIES_C ile aynı
 } as const;
@@ -120,7 +122,9 @@ const OP_COLS: DataTableColumn<OperationRow>[] = [
 ];
 const opColsFor = (lang: Lang) => OP_COLS.map(c => ({ ...c, label: t(c.label, lang) }));
 
-export function OperationsTable({ service, rows: rawRows, range, preset, onWiden, normalized, onToggleNormalized, splitVerbs = 0, onZoom, onZoomReset, loading, error, limit }: {
+export function OperationsTable({ service, rows: rawRows, range, preset, onWiden, normalized, onToggleNormalized, splitVerbs = 0, onZoom, onZoomReset, loading, error, limit, changes }: {
+  /** Önceki döneme göre belirgin değişen satırların işaretleri (operationChanges). */
+  changes?: OperationChanges;
   service: string;
   // Yeni görünüm (entityTrio): Genel kartında sıralı ilk N satır; verilmezse hepsi.
   limit?: number;
@@ -424,6 +428,7 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
               ? tf('opsT.matching', lang, { shown: dt.sortedRows.length, total: rows.length })
               : tf(!normalized && splitVerbs > 0 ? 'opsT.countSplit' : normalized ? 'opsT.countShapes' : 'opsT.countNames',
                 lang, { n: rows.length, svc: service })}
+            {changes?.note && <> · {t(`opsT.cmp.${changes.note}`, lang)}</>}
           </span>
         </div>
       )}
@@ -517,13 +522,14 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
               // v0.9.498 — calls sparkline'ı ARTIK şiddet rengiyle
               // boyanmıyor (eski sparkColor kaldırıldı). Üç seri yan yana
               // duruyorsa renk METRİĞİ göstermeli: aynı seri her satırda
-              // aynı renkte olmazsa "turuncu = calls" eşlemesi kurulamaz
+              // aynı renkte olmazsa "gri = calls" eşlemesi kurulamaz
               // ve lejant yalan söyler. Şiddet iki yerde zaten okunuyor:
               // Err% rozeti ve errors serisinin kendisi.
               // dt.rowProps(i) → data-row-idx (auto-scroll target) +
               // .row-selected accent when j/k lands here. Index tracks
               // dt.sortedRows (the agg "All" row above is NOT counted).
               const rp = dt.rowProps(i);
+              const ch = changes?.of(op);
               /* v0.10.933 (tablo standardı T2) — rp'nin data-row-action işareti
                  satıra el imleci + hover veriyordu ama satırda FARE işleyicisi
                  yoktu (yalnız j/k + Enter/o). rowClickHandlers imleci gerçek
@@ -639,15 +645,20 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
                     <ImpactBar value={impactOf(op)}
                                max={Math.max(...rows.map(impactOf))} />
                   </td>
-                  <td className="num">{fmtNum(op.spanCount)}</td>
+                  <td className="num">{fmtNum(op.spanCount)}
+                    {ch?.calls && <ChangeMark bad={!ch.calls.up}>{ch.calls.up ? '▲' : '▼'} {multiplier(ch.calls.times, lang)}</ChangeMark>}
+                  </td>
                   <td className="num">{duration(op.avgDurationMs, lang)}</td>
                   <td className="num">
                     <ErrRate pct={op.errorRate}>
                       {percent(op.errorRate, lang, { from: 'pct' })}
                     </ErrRate>
+                    {ch?.errorsWere !== undefined && <ChangeMark bad>{tf('opsT.was', lang, { v: percent(ch.errorsWere, lang, { from: 'pct' }) })}</ChangeMark>}
                   </td>
                   <td className="num">{duration(op.p50DurationMs, lang)}</td>
-                  <td className="num">{duration(op.p99DurationMs, lang)}</td>
+                  <td className="num">{duration(op.p99DurationMs, lang)}
+                    {ch?.p99Times && <ChangeMark bad>▲ {multiplier(ch.p99Times, lang)}</ChangeMark>}
+                  </td>
                 </tr>
               );
             }).flatMap((rowEl, i) => {
@@ -701,6 +712,12 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
           bağlantıları) aynen korundu, yalnız kabı değişti. */}
     </div>
   );
+}
+
+/** Hücrenin ikinci satırı: önceki eş süreli döneme göre belirgin değişim. */
+function ChangeMark({ bad, children }: { bad: boolean; children: ReactNode }) {
+  const lang = useLang();
+  return <div data-testid="op-change" title={t('opsT.cmpTip', lang)} className={`text-xs font-semibold leading-4 ${bad ? 'cell-err' : 'cell-faint'}`}>{children}</div>;
 }
 
 // OperationMetricPanel — v0.9.347'de OperationMetricModal'dan dönüştü.

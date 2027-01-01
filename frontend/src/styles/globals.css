@@ -5230,12 +5230,12 @@ thead th:hover .th-remove, .th-remove:focus-visible { opacity: 1; }
    kesinleşmeden sökülmedi. */
 .row-cell { position: relative; }
 /* v0.10.697 — Operations tablosu tek geniş trend grafiği (TrendSpark):
-   çubuk = çağrı (turuncu, yarı saydam), kırmızı pay = hata, çizgi = p99.
+   çubuk = çağrı (gri, yarı saydam), kırmızı pay = hata, çizgi = p99.
    v0.10.2153 (operatör: "süre çizgisi yeşil, OpenTelemetry mavisi olabilir") —
    p99 çizgisi ve son nokta --otel-blue (eskiden --teal). */
 .trend-spark { position: relative; display: inline-block; vertical-align: middle; }
 .trend-spark svg { display: block; overflow: visible; }
-.trend-spark .ts-bar { fill: var(--orange); opacity: .45; }
+.trend-spark .ts-bar { fill: var(--text3); opacity: .45; }
 .trend-spark .ts-err { fill: var(--err); }
 .trend-spark .ts-p99 { fill: none; stroke: var(--otel-blue); stroke-width: 1.5; stroke-linejoin: round; }
 .trend-spark .ts-cur { fill: var(--otel-blue); }

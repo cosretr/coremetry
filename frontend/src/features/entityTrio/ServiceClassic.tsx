@@ -16,6 +16,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { OperationsTable } from '@/pages/service/OperationsTable';
+import { useOperationChanges } from '@/pages/service/operationChanges';
 import { expandBareVerbRows, routeRowsForBundle } from '@/pages/service/operationRoutes';
 import { isBareHTTPMethod } from '@/lib/opDisplayName';
 import { useServiceOperationRoutes } from '@/lib/queries';
@@ -200,8 +201,9 @@ export function ServiceOpsClassic({ service, range, setRange, from, to, env, lim
   const routesQ = useServiceOperationRoutes(win, !normalized && bareVerb && !!win && !win.env);
   const routeRows = routeRowsForBundle(routesQ, win, service, normalized);
   const rawOps = useMemo(() => expandBareVerbRows(operations, routeRows), [operations, routeRows]);
+  const changes = useOperationChanges({ service, from, to, env, normalized, ready: !!(normalized ? normOpsQ.data : bundle.data?.operations)?.length });
   return (
-    <OperationsTable service={service} rows={normalized ? (normOpsQ.data ?? []) : rawOps.rows} range={range} preset={range.preset}
+    <OperationsTable service={service} changes={changes} rows={normalized ? (normOpsQ.data ?? []) : rawOps.rows} range={range} preset={range.preset}
       onWiden={() => setRange({ preset: DEFAULT_RANGE_PRESET })} normalized={normalized} onToggleNormalized={setNormalized}
       splitVerbs={normalized ? 0 : rawOps.split} onZoom={onZoom} onZoomReset={onZoomReset}
       loading={bundle.isPending || (normalized && normOpsQ.isLoading)} limit={limit}
