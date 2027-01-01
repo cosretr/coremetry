@@ -66,7 +66,6 @@ describe('v0.10.922 — tek durum → ton sözlüğü', () => {
   });
 
   it('yüzeyler sözlükten okur, kendi tonunu seçmez', () => {
-    expect(inbox).toContain(`<TriageStatusBadge s={k} label={stateText(k)} title={tf('inbox.cell.status', lang, { s: stateText(s) })} />`); // v0.10.2283
     expect(anomalies).toContain('<TriageStatusBadge s={s} label={label}');
     expect(detail).toContain('<ProblemStatusBadge status={problem.status} />');
     expect(detail).toContain('<TriageStatusBadge s={state} label={stateText(STATE_LABEL[state], true)} />');
@@ -143,10 +142,6 @@ describe('v0.10.922 — bir olgu = bir sinyal (renk yalnız öncelikte)', () => 
     for (const src of [inbox, detail].map(code)) {
       expect(src).not.toContain('b-info');
     }
-  });
-
-  it('Inbox problem değeri kırmızı değil', () => {
-    expect(code(inbox)).toContain("<b style={{ color: 'var(--text)', fontWeight: 600 }}>{fmtFixed(it.problem.value, 2)}</b>");
   });
 });
 

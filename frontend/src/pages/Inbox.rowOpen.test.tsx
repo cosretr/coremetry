@@ -85,8 +85,6 @@ const base = {
 const ROWS: InboxItem[] = [
   { ...base, id: 'problem:p1', kind: 'problem', title: 'High error rate',
     problem: { id: 'p1', ruleId: 'r1', metric: 'error_rate', value: 9, threshold: 1 } },
-  { ...base, id: 'anomaly:e1', kind: 'anomaly', title: 'trace_op · POST /pay',
-    anomaly: { id: 'e1', kind: 'trace_op', pattern: 'POST /pay', peakRatio: 4, currentRatio: 2 } },
   { ...base, id: 'incident:i1', kind: 'incident', title: 'Checkout outage',
     priorityReason: 'kaynak önceliği korundu (kritik incident) · Declared incident, critical',
     description: 'orders-db veritabanında hata oranı %100 (eşik %5), 3 çağıran servis etkilendi',
@@ -149,14 +147,14 @@ afterEach(() => {
 describe('Problems kuyruğu — satır tıkı nereye açılır', () => {
   it('alarm kuralı satırı: ?problem= yerinde tam sayfa, kuyruk gizli ama mount\'lu', async () => {
     const el = await mount();
-    act(() => { row(el, 'High error rate').click(); });
+    act(() => { row(el, 'hata veriyor').click(); });
     await settle();
     expect(params(el).get('problem')).toBe('p1');
     expect(params(el).get('prio')).toBe('P1,P2,P3'); // süzgeç korunur
     expect(el.querySelector('[data-host="problem"]')?.getAttribute('data-id')).toBe('p1');
     expect(anyDrawer(el)).toBeNull();
     expect(queueHidden(el)).toBe(true);
-    expect(row(el, 'High error rate')).toBeTruthy(); // gizli ama DOM'da
+    expect(row(el, 'hata veriyor')).toBeTruthy(); // gizli ama DOM'da
   });
 
   // 2026-12-31 — detay yeni geçmiş adımıdır; "← Problems" o adımı geri alır.
@@ -164,7 +162,7 @@ describe('Problems kuyruğu — satır tıkı nereye açılır', () => {
     const el = await mount();
     const key = () => el.querySelector('[data-loc]')?.getAttribute('data-key');
     const list = key();
-    act(() => { row(el, 'High error rate').click(); });
+    act(() => { row(el, 'hata veriyor').click(); });
     await settle();
     expect(key()).not.toBe(list);
     act(() => { (el.querySelector('[data-host="problem"] button') as HTMLButtonElement).click(); });
@@ -173,29 +171,32 @@ describe('Problems kuyruğu — satır tıkı nereye açılır', () => {
     expect(key()).toBe(list);
   });
 
-  it('anomali satırı: /anomalies/:id tam sayfaya gider (C1, v0.10.1770)', async () => {
-    const el = await mount();
-    act(() => { row(el, 'POST /pay').click(); });
-    await settle();
-    expect(loc(el).split('?')[0]).toBe('/anomalies/e1');
+  // 2027-01-01 — henüz Problem olmayan olaylar Sinyaller'de; eski bağlantı kaybolmaz.
+  it('yalnız ?kind=anomaly taşıyan eski bağlantı Sinyaller sekmesine, servisiyle', async () => {
+    const el = await mount('/inbox?kind=anomaly&prio=P1,P2,P3&service=checkout');
+    expect(loc(el)).toBe('/inbox?tab=signals&service=checkout');
+  });
+  it('karışık türde anomali istenmez', async () => {
+    await mount('/inbox?kind=problem,anomaly');
+    expect(m.calls.at(-1)!.kind).toBe('problem');
   });
   it('klavye: Tab durağı başlık linki, Enter (link etkinleştirme) fare tıkıyla AYNI yere açar', async () => {
     const el = await mount();
-    const r = row(el, 'POST /pay');
+    const r = row(el, 'SocketTimeout');
     expect(r.getAttribute('role')).toBeNull();
     expect(r.hasAttribute('tabindex')).toBe(false);
-    const a = r.querySelector('td a[href="/anomalies/e1"]') as HTMLAnchorElement;
+    const a = r.querySelector('td a[href^="/problems"]') as HTMLAnchorElement;
     expect(a).not.toBeNull();
     a.focus();
     expect(document.activeElement).toBe(a);
     act(() => { a.click(); });
     await settle();
-    expect(loc(el).split('?')[0]).toBe('/anomalies/e1');
+    expect(loc(el).split('?')[0]).toBe('/problems');
   });
 
   it('incident satırı: çekmece YOK — incident tam sayfasına gezinir, geri bağlantı kuyruğa', async () => {
     const el = await mount();
-    act(() => { row(el, 'Checkout outage').click(); });
+    act(() => { row(el, '3 çağıran servis').click(); });
     await settle();
     expect(loc(el)).toBe('/incident?id=i1');
     expect(back(el)).toBe('/inbox?prio=P1,P2,P3&kind=problem,exception,httperror,anomaly,incident');
@@ -204,7 +205,7 @@ describe('Problems kuyruğu — satır tıkı nereye açılır', () => {
 
   it('incident satırı: başlık linki (klavye durağı) da tam sayfaya gider, geri bağlantı kuyruğa', async () => {
     const el = await mount();
-    const a = row(el, 'Checkout outage').querySelector('td a[href="/incident?id=i1"]') as HTMLAnchorElement;
+    const a = row(el, '3 çağıran servis').querySelector('td a[href="/incident?id=i1"]') as HTMLAnchorElement;
     expect(a).not.toBeNull();
     act(() => { a.click(); });
     await settle();
@@ -214,7 +215,7 @@ describe('Problems kuyruğu — satır tıkı nereye açılır', () => {
 
   it('incident satırı düz cümleyi gösterir, "Declared incident" gerekçesini değil', async () => {
     const el = await mount();
-    const r = row(el, 'Checkout outage');
+    const r = row(el, '3 çağıran servis');
     expect(r.textContent).toContain('orders-db veritabanında hata oranı %100 (eşik %5), 3 çağıran servis etkilendi');
     expect(r.textContent).not.toContain('Declared incident');
     expect(r.textContent).not.toContain('kaynak önceliği korundu');
@@ -222,7 +223,7 @@ describe('Problems kuyruğu — satır tıkı nereye açılır', () => {
 
   it('satır onay kutusu gezinmez; toplu seçim çalışır', async () => {
     const el = await mount();
-    const box = row(el, 'Checkout outage').querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    const box = row(el, '3 çağıran servis').querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     act(() => { box.click(); });
     await settle();
     expect(loc(el).startsWith('/inbox')).toBe(true);
@@ -359,16 +360,16 @@ describe('Incidents emekliyken Problems türleri', () => {
   it('parametresiz /inbox → tüm türler (v0.10.2598)', async () => {
     m.incidents = false;
     await mount('/inbox');
-    expect(last().kind).toBe('problem,exception,anomaly'); // v0.10.2616 httperror kapalı
+    expect(last().kind).toBe('problem,exception'); // 2027-01-01 anomali Sinyaller'de
   });
   it('eski ?kind=incident linki hatasız varsayılana düşer', async () => {
     m.incidents = false;
     await mount('/inbox?kind=incident');
-    expect(last().kind).toBe('problem,exception,anomaly'); // v0.10.2616 httperror kapalı
+    expect(last().kind).toBe('problem,exception'); // 2027-01-01 anomali Sinyaller'de
   });
   it('açıkken varsayılan tüm türler (v0.10.2598)', async () => {
     await mount('/inbox');
-    expect(last().kind).toBe('problem,exception,anomaly,incident'); // v0.10.2616
+    expect(last().kind).toBe('problem,exception,incident');
   });
 });
 
@@ -376,7 +377,7 @@ describe('Incidents emekliyken Problems türleri', () => {
 // gözükmüyor" → varsayılan tüm türler (2479 geri alındı); varsayılan URL'e
 // yazılmaz, çipler sunucunun sayılarıyla kalır.
 describe('varsayılan tüm türler — çipler sayılarıyla', () => {
-  it('parametresiz /inbox: URL temiz, anomali / HTTP hatası sayıları çipte', async () => {
+  it('parametresiz /inbox: URL temiz, HTTP hatası sayısı çipte', async () => {
     m.counts = { P1: 3, P2: 0, P3: 0, problem: 2, exception: 0, httperror: 41, anomaly: 970, incident: 1 };
     const el = await mount('/inbox');
     expect(loc(el)).toBe('/inbox');
@@ -385,7 +386,7 @@ describe('varsayılan tüm türler — çipler sayılarıyla', () => {
     act(() => { btn!.click(); });
     await settle();
     const txt = document.body.textContent ?? '';
-    expect(txt).toMatch(/Sinyaller\D*970/);
+    expect(txt).not.toMatch(/970/); // anomali çipi yok: Sinyaller sekmesinde
     expect(txt).toMatch(/HTTP hataları\D*41/);
   });
 });

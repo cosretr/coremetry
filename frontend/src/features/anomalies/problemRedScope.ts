@@ -131,3 +131,8 @@ export function trPossessive(n: number): string {
   if (v % 1e6) return "'i";
   return "'u";
 }
+
+/** SAF: serilerin durumu. Seri geldiyse pencere özetinin ayrı okuması (useVmRed) düşse de grafik çizilir. */
+export function redSeriesState(r: Pick<RedSeries, 'state' | 'rps' | 'p95' | 'p50'>): RedSeries['state'] {
+  return [r.rps, r.p95, r.p50].some(x => x.some(y => (y.points ?? []).length > 0)) ? 'ok' : r.state;
+}

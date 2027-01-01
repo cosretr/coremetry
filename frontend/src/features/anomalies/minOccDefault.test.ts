@@ -16,6 +16,7 @@ const anom = readFileSync(resolve(__dirname, 'AnomaliesPage.tsx'), 'utf8');
 // v0.10.2170 (Problems S10) — DEFAULT_MIN_OCC pages/inbox/inboxFilters.ts'te.
 const inbox = ['Inbox.tsx', 'inbox/inboxFilters.ts']
   .map(f => readFileSync(resolve(__dirname, '../../pages', f), 'utf8')).join('\n');
+const inboxCells = readFileSync(resolve(__dirname, '../../pages/inbox/InboxCells.tsx'), 'utf8');
 const go = readFileSync(resolve(__dirname, '../../../../internal/api/inbox.go'), 'utf8');
 const i18n = readFileSync(resolve(__dirname, '../../lib/i18n.tr.ts'), 'utf8');
 
@@ -41,7 +42,7 @@ describe('varsayılan occurrence tabanı (v0.10.740 → v0.10.949)', () => {
       expect(src).toContain("uiRich(spreadOff ? 'ui.m.floorPlain' : 'ui.m.floorSpread', {");
       expect(EN['ui.m.floorSpread']).toContain('groups (2+ occurrences) seen in ≥2 services at the same time');
       expect(EN['ui.m.floorHiddenBelow']).toContain('single service, hidden');
-      expect(src).toContain('spreadTitle(spread.n, spread.partners,');
+      expect(name === 'Inbox' ? inboxCells : src).toContain('spreadTitle(spread.n, spread.partners,');
       expect(src).not.toContain('5+ only');
     });
   }

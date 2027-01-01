@@ -49,7 +49,7 @@ describe('Problems durum pivotu', () => {
 
   it('Kapanan görünümünde zaman kolonu "Kapandı"', () => {
     expect(inboxCols('tr', true).find(c => c.id === 'firstSeen')?.label).toBe('Kapandı');
-    expect(inboxCols('tr').find(c => c.id === 'firstSeen')?.label).toBe('Ne zamandan beri');
+    expect(inboxCols('tr').find(c => c.id === 'firstSeen')?.label).toBe('Ne zamandır');
   });
 
   it('kapanış anı + süre çizilir', () => {

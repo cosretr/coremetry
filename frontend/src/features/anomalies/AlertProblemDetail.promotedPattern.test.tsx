@@ -118,9 +118,9 @@ async function mount(p: Problem): Promise<HTMLElement> {
 const title = (s: Element) => (s.querySelector(':scope > .h')?.textContent ?? '').replace(/^[▸▾]\s*/, '');
 const sect = (el: HTMLElement, t: string) =>
   [...el.querySelectorAll<HTMLElement>('.pb-sect')].find(s => title(s).startsWith(t));
-// v0.10.2127 (S7) — Correlated signals / kök neden KAPALI "Teknik kanıt"ta.
+// v0.10.2127 (S7) — Correlated signals / kök neden KAPALI "Teknik ayrıntı"da.
 const openTech = async (el: HTMLElement) => {
-  act(() => { sect(el, 'Teknik kanıt')!.querySelector<HTMLButtonElement>(':scope > .h button[aria-expanded]')!.click(); });
+  act(() => { el.querySelector<HTMLButtonElement>('[data-fold="tech"] button[aria-expanded]')!.click(); });
   await settle();
 };
 
@@ -132,22 +132,17 @@ afterEach(() => {
 });
 
 describe('AlertProblemDetail — terfi Problem\'inde desen sayısı grafiği (v0.10.1106)', () => {
-  // v0.10.2127 (S7) — grafik artık SAĞ sütunun ilk bölümü (dört kutunun yanında).
-  it('log deseni kaynaklı terfi Problem\'i: gövdenin ilk bloğu "Desen sayısı", açık; desen log pivotu', async () => {
+  it('log deseni kaynaklı terfi Problem\'i: ana grafik "Desen sayısı"; desen log pivotu', async () => {
     m.source = { sourceEvent: {
       id: FP, kind: 'log_pattern', pattern: 'Oracle errors (ORA-)', service: 'svc-orders',
       startedAt: T0, lastSeen: T0 + 20 * MIN, status: 'active',
     } };
     const el = await mount(promoted());
     expect(m.sourceCalls).toEqual([`anomaly-auto:${FP}:svc-orders`]);
-    const s = sect(el, 'Desen sayısı');
-    expect(s, 'Desen sayısı bölümü').toBeTruthy();
-    expect(s!.querySelector(':scope > .h button[aria-expanded]'), 'kapanır olmamalı — açık gelir').toBeNull();
-    expect(s!.querySelector('[data-panel]')?.getAttribute('data-viz')).toBe('bars');
-    expect(s!.querySelector('[data-panel]')?.getAttribute('data-regions')).toContain('başladı');
-    // v0.10.2510 — grafik gövdenin ilk bloğu (iki kolonun üstünde).
-    expect(s!.compareDocumentPosition(el.querySelector('.pd-cols')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(el.querySelector('.pd-cols')!.contains(s!)).toBe(false);
+    const s = el.querySelector('[data-testid="pd-main-chart"][data-plan="pattern"]')!;
+    expect(s.querySelector('h2')?.textContent).toBe('Desen sayısı');
+    expect(s.querySelector('[data-panel]')?.getAttribute('data-viz')).toBe('bars');
+    expect(s.querySelector('[data-panel]')?.getAttribute('data-regions')).toContain('başladı');
     // Grafik ve pivot AYNI anahtarla okur: desen adı olaydan, aktif olayda to yok.
     expect(m.seriesCalls.length).toBeGreaterThan(0);
     expect(m.seriesCalls.every(c => c.pattern === 'Oracle errors (ORA-)' && c.toNs === undefined)).toBe(true);
@@ -168,7 +163,7 @@ describe('AlertProblemDetail — terfi Problem\'inde desen sayısı grafiği (v0
     } };
     const el = await mount(promoted({ description: 'Auto-promoted from anomaly: trace_op / POST /checkout' }));
     expect(m.sourceCalls).toHaveLength(1);
-    expect(sect(el, 'Desen sayısı')).toBeUndefined();
+    expect(el.textContent).not.toContain('Desen sayısı');
     expect(m.seriesCalls).toHaveLength(0);
     await openTech(el);
     expect(el.textContent).not.toContain('Logları aç (desen)');
@@ -178,7 +173,7 @@ describe('AlertProblemDetail — terfi Problem\'inde desen sayısı grafiği (v0
     m.source = {};
     const el = await mount(promoted());
     expect(m.sourceCalls).toHaveLength(1);
-    expect(sect(el, 'Desen sayısı')).toBeUndefined();
+    expect(el.textContent).not.toContain('Desen sayısı');
     expect(m.seriesCalls).toHaveLength(0);
   });
 
@@ -189,7 +184,7 @@ describe('AlertProblemDetail — terfi Problem\'inde desen sayısı grafiği (v0
     }));
     expect(m.sourceCalls).toHaveLength(0);
     expect(m.seriesCalls).toHaveLength(0);
-    expect(sect(el, 'Desen sayısı')).toBeUndefined();
+    expect(el.textContent).not.toContain('Desen sayısı');
     await openTech(el);
     expect(sect(el, 'Kök neden analizi')).toBeTruthy();
   });

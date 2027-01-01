@@ -1,6 +1,6 @@
 // TriageTitleCell — v0.10.1084 (operatör: "tekilleştir, Exceptions'taki format
-// güzel"). Triyaj satırının başlık hücresi: Exceptions listesi (AnomaliesPage)
-// ile Problems kuyruğu (/inbox) AYNI bileşeni çizer — ikinci bir tasarım yok.
+// güzel"). Exceptions listesinin (AnomaliesPage) başlık hücresi. Problemler listesi
+// 2027-01-01'den beri kendi sade satırını çizer (coremetry/problems/ProblemRowTitle).
 //
 //   1. satır  kalın başlık (exception tipi ya da olay cümlesi) + satır içi çipler
 //             (durum rozeti, "<1h", yinelenen, runbook, deploy …)
@@ -14,7 +14,6 @@
 // DIŞINDA kalır (<a> içinde <a> geçersiz).
 import type { ReactNode } from 'react';
 import { AiGeneratedMark } from '@/components/ai/AiGeneratedMark'; // wave 3 — AI içeriği etiketi (✨ yerine)
-import { tf, useLang } from '@/lib/i18n'; // v0.10.2283 — AI yaş ipucu arayüz dilinde
 
 export interface TriageTitleCellProps {
   /** Kalın başlık (title özniteliğinde tam hâli). */
@@ -34,12 +33,9 @@ export interface TriageTitleCellProps {
   detailMono?: boolean;
   /** stripMarkdown'dan geçmiş AI özeti; boşsa hiçbir şey çizilmez. */
   ai?: string;
-  /** AI özetinin yaşı ("3 dk önce"); varsa satır sonunda soluk. */
-  aiAge?: string;
 }
 
-export function TriageTitleCell({ title, titleNode, code, chips, detail, detailTitle, detailMono, ai, aiAge }: TriageTitleCellProps) {
-  const lang = useLang();
+export function TriageTitleCell({ title, titleNode, code, chips, detail, detailTitle, detailMono, ai }: TriageTitleCellProps) {
   return (
     <>
       <div className={code ? 'triage-title triage-title--code mono' : 'triage-title'} title={title}>
@@ -52,10 +48,9 @@ export function TriageTitleCell({ title, titleNode, code, chips, detail, detailT
         </div>
       )}
       {ai && (
-        <div className="triage-ai" title={aiAge ? `${ai}\n\n${tf('inbox.aiAge', lang, { age: aiAge })}` : ai}>
+        <div className="triage-ai" title={ai}>
           <AiGeneratedMark />
           <span className="triage-ai__text">{ai}</span>
-          {aiAge && <span className="triage-ai__age">· {aiAge}</span>}
         </div>
       )}
     </>

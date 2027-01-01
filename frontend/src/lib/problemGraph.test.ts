@@ -45,7 +45,7 @@ describe('graph section helpers', () => {
 
 // ── v0.10.2279 (S2) — köken, kanıt, liste alt satırı, yol çizimi ─────────
 import {
-  originLineText, originRuleText, graphRowSubText, graphDiagramLayout, namesPlus, DIAGRAM_MAX_NODES,
+  originLineText, originRuleText, graphDiagramLayout, namesPlus, DIAGRAM_MAX_NODES,
   type ProblemGraphOrigin, type ProblemGraphMember,
 } from './problemGraph';
 
@@ -77,13 +77,6 @@ describe('origin sentences', () => {
     expect(originRuleText(strong.rules[3], trT, hm)).toBe('Ayırmadı. orders-db t2, cart-api t4. Fark 5 dakikanın altında, eşit sayılır.');
     expect(originRuleText(strong.rules[1], enT, hm)).toBe('orders-db leads. cart-api, checkout-api depend on it.');
     expect(originRuleText({ rule: 'K-ROLLOUT', separated: false, off: true, source: 'rollout' }, enT, hm)).toContain('No data');
-  });
-  it('list sub-line: origin, unclear, nothing for a single service', () => {
-    expect(graphRowSubText({ origin: 'orders-db', confidence: 'strong', entities: 4, events: 5 }, trT)).toBe('köken orders-db · 4 varlık · 5 olay');
-    expect(graphRowSubText({ confidence: 'unclear', earliest: 'inventory-api', entities: 2, events: 3 }, trT))
-      .toBe('köken belirsiz · en erken başlayan inventory-api · 2 varlık · 3 olay');
-    expect(graphRowSubText(undefined, trT)).toBeNull();
-    expect(graphRowSubText({ origin: 'x', confidence: 'weak', entities: 1, events: 2 }, trT)).toBeNull();
   });
   it('names plus remainder', () => {
     expect(namesPlus(['a', 'b'], 5)).toBe('a, b +3');

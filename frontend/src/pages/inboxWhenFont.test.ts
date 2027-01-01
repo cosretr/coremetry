@@ -6,38 +6,12 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-// v0.10.2170 (Problems S10) — kolonlar inbox/inboxColumns.ts'te.
-const page = ['Inbox.tsx', 'inbox/inboxColumns.ts']
-  .map(f => readFileSync(resolve(__dirname, f), 'utf8')).join('\n');
 const css = readFileSync(resolve(__dirname, '../styles/globals.css'), 'utf8');
 
-describe('Inbox tarih hücreleri (v0.10.736)', () => {
-  it('iki damga hücresi sınıfta (satır-içi 11 px yok); yaş alt satırı sınıfta', () => {
-    // v0.10.1068 — hücre tam damgayı `title`da taşır (yılsız gösterim).
-    // v0.10.1529 — "Ne zamandan beri" hücresi ib-when (metin satırı; damga yalnız
-    // std'siz yedekte mono span); Last seen mono ib-when.
-    // v0.10.2121 (Problems sadeleştirme S1, operatör onaylı mockup) — Last seen
-    // kolonu listeden kalktı; yalnız "Ne zamandan beri" hücresi kaldı.
-    expect((page.match(/<td className="mono ib-when"[ >]/g) ?? []).length).toBe(0);
-    expect((page.match(/<td className="ib-when"[ >]/g) ?? []).length).toBe(1);
-    expect(page).not.toContain('<td className="mono" style={{ fontSize: 11 }}>');
-    expect(page).toContain('<div className="ib-when__ago">');
-  });
+describe('tarih hücresi sınıfı (v0.10.736)', () => {
   it('CSS: damga --fs-md (13 px), yaş --fs-xs soluk', () => {
     expect(css).toContain('.ib-when { font-size: var(--fs-md); }');
     expect(css).toMatch(/\.ib-when__ago \{ color: var\(--text3\);[^}]*font-size: var\(--fs-xs\)/);
-  });
-  // v0.10.1068 (operatör: "Kolonlar kayıyor, sığmıyor") — damga yılsız
-  // (tsCompact "03.10 06:26:09", tam damga title'da); 136 px'te kırpılmaz ve
-  // taban = genişlik, yani sığdırma onu ezemez (gizler).
-  it('kolon genişlikleri 13 px damgayı sığdırır', () => {
-    // v0.10.1529 — first seen "Ne zamandan beri" oldu (aynı sıralama kimliği, 160 px).
-    // v0.10.2283 — etiket lib/i18n inbox.col.firstSeen (TR "Ne zamandan beri").
-    // v0.10.2476 — Kapanan görünümünde aynı kolon "Kapandı" (inbox.col.closedAt).
-    expect(page).toContain("{ id: 'firstSeen', label: t(closed ? 'inbox.col.closedAt' : 'inbox.col.firstSeen', lang), sortValue: it => it.startedAt, naturalDir: 'desc', width: 160, minWidth: 140, priority: 2 }");
-    // v0.10.2121 — Last seen kolonu kalktı (S1); tek damga hücresi.
-    expect(page).not.toContain("id: 'lastSeen'");
-    expect((page.match(/\{tsCompact\(it\.(startedAt|lastSeen)\)\}/g) ?? []).length).toBe(1);
   });
 });
 

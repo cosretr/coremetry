@@ -1688,9 +1688,6 @@ export const api = {
   // v0.10.2478 — Problems kaynak dökümü (hangi kural kaç Problem açıyor), 5 dk cache; refresh=1 önbelleği atlar.
   problemSourceBreakdown: (since: import('./types').ProblemSourceWindow, refresh: boolean, signal?: AbortSignal) =>
     get<import('./types').ProblemSourceBreakdownResponse>(`/api/problems/breakdown?${qs({ since, refresh: refresh ? '1' : undefined })}`, signal),
-  // v0.10.2279 (entity grafı S2) — Problems listesi alt satırı (gölge özet).
-  problemGraphSummary: (signal?: AbortSignal) =>
-    get<import('./problemGraph').ProblemGraphSummaryResponse>(`/api/problems/graph-summary`, signal),
   // v0.10.1106 — terfi Problem'inin kaynak olay özeti (desen sayısı grafiği), 30 s cache.
   problemSourceEvent: (id: string, signal?: AbortSignal) =>
     get<import('./types').ProblemSourceEventResponse>(`/api/problems/${encodeURIComponent(id)}/source-event`, signal),

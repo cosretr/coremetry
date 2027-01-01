@@ -201,7 +201,6 @@ describe('Problems — S5 (v0.10.2125)', () => {
     };
     expect(await labels('payments-api')).toContain('Üstlen');
     expect(await labels('checkout')).not.toContain('Üstlen');
-    expect(await labels('orders-api')).not.toContain('Üstlen');
   });
 
   it('sayfa ProblemsSection mount etmiyor (alt tablo yok)', () => {

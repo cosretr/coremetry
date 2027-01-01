@@ -63,6 +63,7 @@ vi.mock('@/features/anomalies/ProblemsSection', () => ({
 }));
 
 import Inbox from './Inbox';
+import { showAllInboxColumns } from '@/test/inboxColumns';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 Element.prototype.scrollIntoView = function scrollIntoView() {};
@@ -150,7 +151,7 @@ describe('/inbox — yeni Problem motoru devredeyken', () => {
 
   it('gölgede varsayılan değişmez, eski satır cümlesi yok', async () => {
     const el = await mount();
-    expect(m.calls[0].kind).toBe('problem,exception,anomaly');
+    expect(m.calls[0].kind).toBe('problem,exception');
     expect(m.calls[0].old).toBeUndefined();
     expect(el.querySelector('[data-testid="inbox-old-rows"]')).toBeNull();
   });
@@ -206,7 +207,7 @@ describe('/inbox — kontroller (liste şablonu FAZ 4 öncesi envanter)', () => 
     expect(el.querySelector('[data-lp-slot="actions"]')!.textContent).toContain('Breakdown');
     expect(el.querySelector('[data-testid="inbox-count-sentence"]')).toBeTruthy();
     // K27 — Take it satırın ⋯ menüsünde.
-    expect((await openRowMenu(row(el, 'svc-pay error rate'))).map(i => i.textContent)).toContain('Take it');
+    expect((await openRowMenu(row(el, 'of svc-pay requests are failing'))).map(i => i.textContent)).toContain('Take it');
   });
   it('kırpma rozeti yalnız sunucu kırptığında', async () => {
     const el = await mount();
@@ -277,7 +278,7 @@ describe('/inbox — toplu seçim', () => {
   it('toplu eylem notu şeritte kalır; liste süzgeci değişince silinir', async () => {
     const el = await mount();
     const note = () => el.querySelector('[data-lp-zone="tableTop"] [role="status"]');
-    act(() => { row(el, 'svc-pay error rate').querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
+    act(() => { row(el, 'of svc-pay requests are failing').querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
     await settle();
     await act(async () => { byText(el, 'button', 'Acknowledge (1)')!.click(); });
     await settle();
@@ -372,9 +373,10 @@ describe('/inbox — Kronik görünümü', () => {
 // Liste şablonu K27 (a), 2026-12-18 — satır eylemleri tek ⋯ menüsünde; İlgilenen ve Ekip yalnız gösterir.
 describe('/inbox — K27 satır menüsü', () => {
   it('editor: altı eylem (+ yeniden ata) menüde; her biri bugünkü işleyiciyi çağırır', async () => {
+    showAllInboxColumns();
     m.items = [{ ...PROBLEM, eventCount: 2 }, EXC];
     const el = await mount('/inbox?prio=P1,P2,P3');
-    const r = () => row(el, 'svc-pay error rate');
+    const r = () => row(el, 'of svc-pay requests are failing');
     // İlgilenen ve Ekip hücrelerinde düğme yok
     const cells = () => r().querySelectorAll('td');
     const head = [...el.querySelectorAll('.page-body thead th')].map(th => th.textContent?.trim() ?? '');
@@ -440,7 +442,7 @@ describe('/inbox — K27 satır menüsü', () => {
 
   it('klavye: tetik Tab durağı, Enter menüyü açar, satırı açmaz', async () => {
     const el = await mount();
-    const trig = rowMenuTrigger(row(el, 'svc-pay error rate'))!;
+    const trig = rowMenuTrigger(row(el, 'of svc-pay requests are failing'))!;
     expect(trig.tagName).toBe('BUTTON');
     expect(trig.getAttribute('aria-label')).toBe('Row actions: svc-pay error rate');
     expect(trig.tabIndex).toBe(0);
@@ -453,9 +455,10 @@ describe('/inbox — K27 satır menüsü', () => {
 
   it('viewer: yazma eylemi yok, okuma eylemleri var; atanan ve karar durumu salt okunur', async () => {
     m.role = 'viewer';
+    showAllInboxColumns();
     m.items = [{ ...PROBLEM, assignee: 'team-a', eventCount: 2 }, EXC];
     const el = await mount('/inbox?prio=P1,P2,P3');
-    const r = row(el, 'svc-pay error rate');
+    const r = row(el, 'of svc-pay requests are failing');
     const head = [...el.querySelectorAll('.page-body thead th')].map(th => th.textContent?.trim() ?? '');
     expect(r.querySelectorAll('td')[head.findIndex(h => h.includes('Assignee'))].textContent).toContain('team-a');
     const labels = (await openRowMenu(r)).map(i => i.textContent);
@@ -471,7 +474,7 @@ describe('/inbox — K29 açıklama ipucu', () => {
     const tip = el.querySelector<HTMLButtonElement>('[data-testid="inbox-desc-tip"]')!;
     expect(tip.tagName).toBe('BUTTON');
     expect(tip.closest('.ib-tabs')?.querySelector('[role="tablist"]')).toBeTruthy();
-    expect(tip.getAttribute('aria-label')).toBe('Everything needing a human — Problems (alert rules), open Exception groups, and active Anomaly detections. Default view: all priorities, Rules + Errors + Signals, P1 first. Click any row to open its detail page.');
+    expect(tip.getAttribute('aria-label')).toBe('Everything needing a human: Problems and open error groups. Events that are not a problem yet are on the Signals tab. Default view: all priorities, Rules + Errors, P1 first. Click a row for its detail.');
     tip.focus();
     expect(document.activeElement).toBe(tip);
     expect(el.querySelector('.page-body p')).toBeNull();
@@ -485,7 +488,7 @@ describe('/inbox — tam sayfa detay (?problem=)', () => {
     act(() => { box.click(); });
     await settle();
     expect(el.textContent).toContain('1 selected');
-    act(() => { row(el, 'svc-pay error rate').click(); });
+    act(() => { row(el, 'of svc-pay requests are failing').click(); });
     await settle();
     expect(params(el).get('problem')).toBe('p1');
     expect(document.querySelectorAll('#content')).toHaveLength(1);

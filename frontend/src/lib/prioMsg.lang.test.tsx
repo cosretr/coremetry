@@ -1,5 +1,3 @@
-// @vitest-environment jsdom
-//
 // v0.10.2300 (sunucu metinleri S3) — öncelik gerekçesi anahtarları + yerleşik
 // kural adının EN görünümü. Pin:
 //   - Go matrislerinin ürettiği her anahtar (internal/chstore|api/testdata/
@@ -7,31 +5,13 @@
 //     argümanlar dışında Türkçe harf kalmaz;
 //   - Go kaynağındaki her gerekçe anahtarı literali katalogda;
 //   - TR arayüz sunucu metnini AYNEN çizer (fikstürdeki metin bayt bayt);
-//   - süre biçimi Go shortDur'un dallarını izler;
-//   - satır alt çizgisi (DetailLine): EN'de gerekçe İngilizce, TR'de aynen.
-import { describe, it, expect, vi, afterEach } from 'vitest';
+//   - süre biçimi Go shortDur'un dallarını izler.
+import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter } from 'react-router';
 import { t } from '@/lib/i18n';
-import type { InboxItem, StdMsg } from '@/lib/types';
+import type { StdMsg } from '@/lib/types';
 import { enDur, prioReasonView, detailPrioReasonMsg, problemTitleView, stdMsgText } from './problemStandardView';
-
-const m = vi.hoisted(() => {
-  // InboxCells → ProblemDetail → uPlot modül yüklemesinde matchMedia ister.
-  window.matchMedia = ((q: string) => ({
-    matches: false, media: q, onchange: null,
-    addListener: () => {}, removeListener: () => {},
-    addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
-  })) as unknown as typeof window.matchMedia;
-  return { lang: 'en' as 'en' | 'tr' };
-});
-vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => m.lang }));
-import { DetailLine } from '@/pages/inbox/InboxCells';
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const ROOT = resolve(__dirname, '../../..');
 const GO = (rel: string) => readFileSync(resolve(ROOT, rel), 'utf8');
@@ -145,42 +125,5 @@ describe('S3 — yerleşik kural adı (yalnız görünüm)', () => {
   it('TR: kalıcı ad aynen', () => {
     for (const [n, k] of [['Exception fırtınası', 'exception_storm'], ['HTTP hatası · 503', 'exception_group.http'], ['ML · servis anomalisi', 'anomaly_auto']])
       expect(v(n, k, 'tr')).toEqual({ text: n, orig: false });
-  });
-});
-
-describe('S3 — satır alt çizgisi (DetailLine)', () => {
-  let host: HTMLDivElement | null = null;
-  let root: Root | null = null;
-  afterEach(() => { act(() => { root?.unmount(); }); host?.remove(); host = null; root = null; });
-  const render = async (it: InboxItem) => {
-    host = document.createElement('div');
-    document.body.appendChild(host);
-    root = createRoot(host);
-    await act(async () => { root!.render(<MemoryRouter><DetailLine it={it} /></MemoryRouter>); });
-    return host.textContent ?? '';
-  };
-  const keepFx = FX.find(f => f.name === 'fold:incident:i-1')!;
-  const row = {
-    id: 'problem:p-1', kind: 'problem', source: 'Alert rule', priority: 'P1', severity: 'critical', service: 'svc-a',
-    title: 'rule-1', description: '', startedAt: 0, lastSeen: 0, status: 'open',
-    priorityReason: keepFx.tr, priorityReasonMsg: keepFx.msg,
-    problem: { id: 'p-1', ruleId: 'svc-slowdown:svc-a', metric: 'p99_ms', value: 1, threshold: 1 },
-  } as unknown as InboxItem;
-  it('EN: gerekçe İngilizce, Türkçe yok', async () => {
-    m.lang = 'en';
-    const txt = await render(row);
-    expect(txt).toContain('critical + 2.5x threshold');
-    expect(TR_CHARS.test(txt)).toBe(false);
-  });
-  it('EN: anahtarsız gerekçe özgün dil işaretiyle', async () => {
-    m.lang = 'en';
-    await render({ ...row, priorityReasonMsg: undefined });
-    expect(host!.querySelector('[lang="tr"]')?.textContent).toBe(`${keepFx.tr}TR`);
-  });
-  it('TR: sunucu metni aynen, işaret yok', async () => {
-    m.lang = 'tr';
-    const txt = await render(row);
-    expect(txt).toContain(` · ${keepFx.tr}`);
-    expect(host!.querySelector('[lang="tr"]')).toBeNull();
   });
 });

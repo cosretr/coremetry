@@ -130,7 +130,15 @@ export function subjectLabel(service: string): string {
   if (ext) return [ext.source, ...ext.values].join(' · ');
   const db = parseDbSubject(service);
   if (db) return `${db.system} · ${db.instance}`;
-  return service;
+  return parseRolloutSubject(service)?.workload ?? service;
+}
+
+export interface RolloutSubject { clusterId: string; namespace: string; workload: string; revision: string }
+
+/** `rollout:<cluster>/<ns>/<iş yükü>@<revizyon>` (Go rollout.SubjectID); değilse null. */
+export function parseRolloutSubject(subject: string): RolloutSubject | null {
+  const m = /^rollout:([^/]*)\/([^/]*)\/([^@]+)@(.+)$/.exec(subject);
+  return m && { clusterId: m[1], namespace: m[2], workload: m[3], revision: m[4] };
 }
 
 /**

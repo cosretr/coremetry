@@ -211,7 +211,7 @@
 
 /* ── trace başlığı ── çerçevesiz; işlem adı sayfanın başlığıdır */
 /* Sayfa başlığı her yoğunlukta 16px: globals.css'te olsa `[data-density="dense"] h1, h2` (13px) yenerdi. */
-[data-sade-shell] :is(.trace-hdr__title, .pd-title) { font-size: 16px; }
+[data-sade-shell] .trace-hdr__title { font-size: 16px; }
 [data-sade-shell] .trace-hdr__actrow button.accent { --accent-bg: color-mix(in srgb, var(--text) 8%, transparent); height: 31px; padding: 0 14px; border-color: var(--border-strong); font-size: 12.5px; font-weight: 500; }
 
 /* ── servis, endpoint ve pod ── başlık çerçevesiz; kart içinde kart yok */

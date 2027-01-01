@@ -15,8 +15,6 @@
 package api
 
 import (
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
@@ -33,41 +31,5 @@ func TestIncidentInboxItemCarriesStatus(t *testing.T) {
 		if it.Incident == nil || it.Incident.Status != st {
 			t.Errorf("Incident.Status=%v, beklenen %q", it.Incident, st)
 		}
-	}
-}
-
-func TestInboxIncidentDetailHasNoSecondStatusBadge(t *testing.T) {
-	// v0.10.2170 (Problems S10) — satır hücreleri pages/inbox/InboxCells.tsx'te.
-	b, err := os.ReadFile("../../frontend/src/pages/inbox/InboxCells.tsx")
-	if err != nil {
-		t.Skipf("InboxCells.tsx okunamadı: %v", err)
-	}
-	src := string(b)
-
-	i := strings.Index(src, "if (it.kind === 'incident' && it.incident) {")
-	if i < 0 {
-		t.Fatal("incident DetailLine dalı bulunamadı")
-	}
-	body := src[i:]
-	if end := strings.Index(body, "\n  if ("); end > 0 {
-		body = body[:end]
-	}
-	// Yorumlar hariç: düzeltmenin kendi açıklaması eski kodu anlatıyor
-	// (aynı tuzak v0.9.564'te çıktı).
-	var code []string
-	for _, line := range strings.Split(body, "\n") {
-		t := strings.TrimSpace(line)
-		if strings.HasPrefix(t, "//") || strings.HasPrefix(t, "*") ||
-			strings.HasPrefix(t, "{/*") || strings.HasPrefix(t, "/*") {
-			continue
-		}
-		code = append(code, line)
-	}
-	joined := strings.Join(code, "\n")
-
-	if strings.Contains(joined, "it.incident.status") {
-		t.Error("incident detay satırı KENDİ durum rozetini basıyor — başlıkta " +
-			"zaten paylaşılan StatusBadge var, aynı durum iki kez ve iki farklı " +
-			"tonda çizilir (\"open open\")")
 	}
 }

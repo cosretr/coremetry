@@ -2495,10 +2495,8 @@ tbody td.cell-wrap > .row-link { white-space: normal; overflow: visible; text-ov
   font-weight: 600; font-size: 11.5px; color: var(--text);
 }
 .triage-title--code { color: var(--err); }
-/* v0.10.2564 — başlık tabanı: satır içi çipler (uzun deploy tag'i) başlığı
-   sıfıra ezmesin. Deploy çipi 18ch'te "…" ile kesilir, tam metin title'da. */
+/* v0.10.2564 — başlık tabanı: satır içi çipler başlığı sıfıra ezmesin. */
 .triage-title > .dt-trunc { flex: 1 1 auto; min-width: 12ch; }
-.triage-deploy-chip { display: inline-block; max-width: 18ch; min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .triage-sub {
   font-size: 10.5px; color: var(--text3); margin-top: 1px; min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -2508,7 +2506,6 @@ tbody td.cell-wrap > .row-link { white-space: normal; overflow: visible; text-ov
   font-size: 10.5px; color: var(--text2);
 }
 .triage-ai__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.triage-ai__age { color: var(--text3); flex: none; }
 /* v0.10.1068 — "+N sütun" (ui/DataTable/HeadMenu.tsx): kaba sığmadığı için
    gizlenen kolon varken ⋯'nin yerini alır ve HEP görünür (hover beklemez);
    zemin ⋯ ile aynı (altındaki etiket ucunu örter). Yer, sığdırmada son
@@ -4870,23 +4867,16 @@ thead th:hover .th-remove, .th-remove:focus-visible { opacity: 1; }
 /* v0.10.1062 — "Ne yapabilirim" kartındaki kısa not satırı ("En çok: …",
    "servis adı yok"). */
 .pd-pivot-note { font-size: 12px; color: var(--text3); overflow-wrap: anywhere; }
-/* v0.10.2126 (Problems S6) — detay başlığı (öncelik · tek düz cümle) ve tek
-   satırlık üst veri (Servis · Ekip · Tür · Ne zamandır · İlgilenen). Şerit
-   değil, yapışkan değil; dar ekranda sarar. */
-.pd-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-3); margin: var(--sp-4) 0 var(--sp-2); font-weight: 600; line-height: 1.4; color: var(--text); min-width: 0; }
-.pd-title__prefix { flex: none; }
-.pd-title__sep { color: var(--text3); font-weight: 400; }
-.pd-title__text { min-width: 0; overflow-wrap: break-word; }
+/* v0.10.2126 (Problems S6) — detayın tek satırlık üst verisi; dar ekranda sarar. */
 .pd-meta { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-6); margin: 0 0 var(--sp-6); font-size: 12px; min-width: 0; }
 .pd-meta__item { display: inline-flex; align-items: baseline; gap: var(--sp-2); min-width: 0; }
 .pd-meta__item > dt { color: var(--text3); }
 .pd-meta__item > dd { margin: 0; color: var(--text2); min-width: 0; overflow-wrap: anywhere; }
 .pd-meta__none { color: var(--text3); }
 .pd-meta__when { white-space: normal; }
-/* v0.10.2127 (Problems S7) — dört kısa kutu, Teknik kanıt, kısa geçmiş. */
+/* v0.10.2127 (Problems S7) — Teknik ayrıntı ve olay sırası. */
 .pd-col { min-width: 0; }
-.pd-box-text { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text); overflow-wrap: anywhere; }
-.pd-act-link { display: inline-block; margin: 0 0 var(--sp-4); font-size: 12px; color: var(--accent2); }
+.pd-act-link { font-size: 12px; color: var(--accent2); }
 .pd-rule { display: grid; grid-template-columns: max-content 1fr; gap: var(--sp-2) var(--sp-6); margin: 0; font-size: 12px; }
 .pd-rule > dt { color: var(--text3); }
 .pd-rule > dd { margin: 0; color: var(--text2); overflow-wrap: anywhere; }
@@ -4915,18 +4905,8 @@ thead th:hover .th-remove, .th-remove:focus-visible { opacity: 1; }
    şablonu K27 (2026-12-18): düğmeler satırın ⋯ menüsünde; burada yalnız durum
    metni ve yazım hatası (hover gizlemesi kalktı, gizlenecek düğme yok). */
 .pv-row { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-/* v0.10.1529 — standart satır hücreleri (pages/Inbox.tsx StdCells) ve detay
-   başlığı (features/anomalies/ProblemStandardHeader.tsx). */
+/* v0.10.1529 — detay başlığı (features/anomalies/ProblemStandardHeader.tsx). */
 .std-subject { font-family: var(--font-mono); font-weight: 500; }
-.std-src { flex: none; font-size: 10px; font-weight: 600; padding: 0 5px; border-radius: var(--radius-xs);
-  background: var(--bg3); color: var(--text2); margin-right: 5px; }
-.std-ctx { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 2px;
-  font-size: 10.5px; color: var(--text3); min-width: 0; }
-.std-impact { font-size: 12px; min-width: 0; }
-/* v0.10.2395 — Etki kolonu arayüz fontunda (mockup; mono yalnız kimlik/kod), sayılar tabular. */
-.std-impact__main { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.std-impact__sub { color: var(--text3); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .std-head { display: flex; flex-direction: column; gap: 12px; margin: 4px 0 14px; }
 .std-head__title { margin: 0; font-size: 17px; font-weight: 600; color: var(--text); }
 /* Kartlar paylaşılan .grid-4 ızgarasında (1024 → 2, 640 → 1 kolon). */
@@ -6198,13 +6178,11 @@ tbody td.pods-jmx { padding: 0; background: var(--bg); }
    dokunulmadı). */
 .ib-when { font-size: var(--fs-md); }
 .ib-when__ago { color: var(--text3); margin-top: var(--sp-1); font-size: var(--fs-xs); }
-/* v0.10.2121 — Problems sadeleştirme S1: İlgilenen hücresi (atanan + hover
-   triyajı alt alta), çok ekipli satır sayısı, alt satırdaki oluşum sayısı. */
+/* v0.10.2121 — İlgilenen hücresi (atanan + karar durumu alt alta), çok ekipli satır sayısı. */
 .ib-owner { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); }
 .ib-owner > .badge { max-width: 100%; }
 .ib-team { color: var(--text2); white-space: nowrap; }
-.ib-occ { font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* v0.10.2122 — S2 üst sayım cümlesi (tek satır, akışta; şerit değil). */
+/* Liste üstü soluk cümleler (kronik sayısı, eski satırlar). */
 .ib-summary { margin: 0; font-size: var(--fs-sm); color: var(--text2); }
 /* v0.10.2124 (S4) — Ekip açılırı (önde). Sayfa altı bağlantıları K26'da kalktı. */
 .ib-team-select { min-width: 130px; }

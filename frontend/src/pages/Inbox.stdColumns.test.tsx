@@ -1,14 +1,7 @@
 // @vitest-environment jsdom
 //
-// Inbox.stdColumns — v0.10.2395 (operatör 2026-11-20, onaylı triage mockup'ı
-// liste dilimi): v0.10.2121'de kalkan Etki · Güven · Kanıt kolonları geri.
-//   • Etki = standardın etki çekirdeği (detay kartıyla aynı): hata oranı
-//     Problem'inde "Dakikada N başarısız · M başarılı", pay alt satırda; kısa
-//     biçim artık "Ne bozuk" bağlam satırında İKİNCİ KEZ yazılmaz;
-//   • Güven = std.confidence rozeti (YÜKSEK yeşil / ORTA sarı / DÜŞÜK nötr),
-//     güvene göre sıralanır;
-//   • Kanıt = bağlı olay sayısı (eventCount); sayı yoksa soluk "—".
-// Saat / saat dilimi bağımsız: zaman hücresi sınanmaz.
+// Inbox.stdColumns — Etki (ölçülmüş tek büyüklük, yoksa "—"), varsayılan gizli Güven ve Kanıt
+// kolonları ve sunucu sıralaması.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // v0.10.2283 — metinler arayüz dilinde; bu test bugünkü Türkçe metni pinler.
@@ -55,6 +48,7 @@ vi.mock('@/features/anomalies/ProblemsSection', () => ({
 }));
 
 import Inbox from './Inbox';
+import { showAllInboxColumns } from '@/test/inboxColumns';
 import { inboxCols } from './inbox/inboxColumns';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -137,7 +131,7 @@ function cellByHead(el: HTMLElement, r: HTMLTableRowElement, label: string): HTM
   return r.querySelectorAll('td')[i] as HTMLTableCellElement;
 }
 
-beforeEach(() => { m.items = [FAIL_RATE, PLAIN, LOW, BARE]; m.calls = []; try { localStorage.clear(); } catch { /* jsdom */ } });
+beforeEach(() => { m.items = [FAIL_RATE, PLAIN, LOW, BARE]; m.calls = []; localStorage.clear(); showAllInboxColumns(); });
 afterEach(() => {
   act(() => { root?.unmount(); });
   host?.remove();
@@ -145,33 +139,14 @@ afterEach(() => {
 });
 
 describe('Problems listesi — Etki · Güven · Kanıt (v0.10.2395)', () => {
-  // v0.10.2482 — Etki = etki özeti tek satır; renk yalnız sapan değerde (başarısız istek).
-  it('hata oranı satırı: Etki özeti tek satır, renk yalnız başarısız istekte; önceki cümle title\'da', async () => {
-    const el = await mount();
-    const r = rowOf(el, 'svc-fr');
-    const impact = cellByHead(el, r, 'Etki');
-    expect(impact.querySelector('.std-impact__main')?.textContent).toBe("~340 istek/dk başarısız · trafiğin %14'ü");
-    expect(impact.querySelector('.cell-err')?.textContent).toBe('~340 istek/dk başarısız');
-    expect(impact.querySelectorAll('.cell-err, .cell-warn')).toHaveLength(1);
-    expect(impact.querySelector('.std-impact__sub')).toBeNull();
-    expect(impact.querySelector('.std-impact')?.getAttribute('title')).toContain('Dakikada 210 başarısız');
-    expect(cellByHead(el, r, 'Ne bozuk').querySelector('.std-ctx')?.textContent ?? '').not.toContain('Dakikada');
-  });
-
-  // Dal 2 — özet yok, standardın cümlesi var: v0.10.2395 hücresi aynen (görünür).
-  it('düz satır: Etki standardın etki cümlesi aynen', async () => {
-    const el = await mount();
-    const impact = cellByHead(el, rowOf(el, 'svc-pl'), 'Etki');
-    expect(impact.querySelector('.std-impact__main')?.textContent).toBe('%3,0 hata · normal %0,5 (6×)');
-    expect(impact.querySelector('[data-testid="ib-impact-std"]')?.getAttribute('title')).toContain('Bu kuralın etki ölçüsü yok');
-  });
-
-  it('istek bölümü var, özet yok: v0.10.2395 kısa biçim + pay alt satırda', async () => {
-    m.items = [{ ...FAIL_RATE, std: { ...FAIL_RATE.std!, impactSummary: undefined } }, BARE];
+  it('Etki: başarısız istek hızı; ölçülmemiş etki "—", ayrıntı ipucunda', async () => {
     const el = await mount();
     const impact = cellByHead(el, rowOf(el, 'svc-fr'), 'Etki');
-    expect(impact.querySelector('.std-impact__main')?.textContent).toBe('Dakikada 210 başarısız · 2.890 başarılı');
-    expect(impact.querySelector('.std-impact__sub')?.textContent).toContain("isteklerin %6,8'i");
+    expect(impact.textContent).toBe('dakikada 340 hatalı istek');
+    expect(impact.querySelector('[title]')?.getAttribute('title')).toContain('Dakikada 210 başarısız');
+    const plain = cellByHead(el, rowOf(el, 'svc-pl'), 'Etki');
+    expect(plain.textContent).toBe('—');
+    expect(plain.querySelector('[title]')?.getAttribute('title')).toContain('%3,0 hata');
   });
 
   it('Etki başlığı sıralanabilir: tık → istek sort=impact (büyük önce, desc); sortValue sayısal, özetsiz −1', async () => {
@@ -214,10 +189,10 @@ describe('Problems listesi — Etki · Güven · Kanıt (v0.10.2395)', () => {
     expect(r.textContent).not.toContain('4 olay');
   });
 
-  it('veri yoksa üç kolon da soluk "—" (sayı / güven uydurulmaz)', async () => {
+  it('veri yoksa iki kolon da soluk "—" (sayı / güven uydurulmaz)', async () => {
     const el = await mount();
     const r = rowOf(el, 'example.Err');
-    for (const h of ['Etki', 'Güven', 'Kanıt']) {
+    for (const h of ['Güven', 'Kanıt']) {
       const c = cellByHead(el, r, h);
       expect(c.textContent, h).toBe('—');
       expect(c.querySelector('.cell-faint'), h).not.toBeNull();

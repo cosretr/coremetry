@@ -1,30 +1,17 @@
 // @vitest-environment jsdom
 //
-// Inbox.rowFormat — v0.10.1084 (operatör: "tekilleştir, Exceptions'taki format
-// güzel"). Problems kuyruğu satırı Exceptions listesinin biçiminde:
-//   • kolonlar (v0.10.2121, Problems sadeleştirme S1 — operatör onaylı mockup;
-//     v0.10.2395 triage mockup'ı Etki · Güven · Kanıt'ı geri getirdi):
-//     Öncelik · Ne bozuk · Servis · Etki · Güven · Kanıt · Ekip · Tür · Ne zamandan beri · İlgilenen
-//     (ayrı Source kolonu yok; oluşum sayısı başlığın alt satırında);
-//   • başlık hücresi ORTAK bileşen (TriageTitleCell): 1. satır kalın başlık
-//     (incident/problem → olayın cümlesi, exception → tip; mono + hata rengi)
-//     + satır içi durum çipi, 2. satır soluk ayrıntı (kaynak · incident adı /
-//     exception mesajı);
-//   • sunucunun katladığı incident satırında Occurrences = "2 problem";
-//   • gerekçe ("Declared incident", "kaynak önceliği korundu") satırda yok.
+// Inbox.rowFormat — Problemler listesinin sade satırı (operatör 2027-01-01, onaylı örnek
+// docs/frontend/mockups/problemler-sade.html): beş sütun, tek cümle + tek soluk satır.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // v0.10.2283 — metinler arayüz dilinde; bu test bugünkü Türkçe metni pinler.
 vi.mock('@/lib/i18n', async (orig) => (await import('@/test/trLang')).trLang(await orig()));
 import { act } from 'react';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ConfirmProvider } from '@/components/ui/ConfirmDialog';
 import type { InboxItem } from '@/lib/types';
-import { openRowMenu } from '@/test/rowMenu';
 
 const m = vi.hoisted(() => {
   window.matchMedia = ((q: string) => ({
@@ -59,6 +46,7 @@ vi.mock('@/features/anomalies/ProblemsSection', () => ({
 }));
 
 import Inbox from './Inbox';
+import { showAllInboxColumns } from '@/test/inboxColumns';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 class NoopResizeObserver { observe() {} unobserve() {} disconnect() {} }
@@ -111,102 +99,95 @@ afterEach(() => {
   host = null; root = null;
 });
 
-describe('Problems satırı — Exceptions biçimi (v0.10.1084)', () => {
-  it('kolonlar Exceptions listesinin düzeninde; ayrı Source kolonu yok', async () => {
+const HOUR = 3600e9;
+const now = () => Date.now() * 1e6;
+const MLERR = (over: Partial<InboxItem> = {}): InboxItem => ({
+  id: 'problem:p1', kind: 'problem', source: 'Alert rule', priority: 'P2', priorityReason: 'x', severity: 'warning',
+  service: 'orders-api', title: 'ML · servis anomalisi', description: 'd', startedAt: now() - 5 * HOUR, lastSeen: now(), status: 'open',
+  aiSummary: 'AI özeti', clusters: ['cluster-a'], ownerTeam: 'team-a',
+  problem: { id: 'p1', ruleId: 'anomaly-auto:orders-api:error_rate', metric: 'error_rate', value: 23, threshold: 0.3 },
+  std: {
+    family: 'error', kind: 'anomaly_auto', subject: 'orders-api', headline: 'orders-api: hata oranı arttı',
+    headlineMsg: { k: 'h.errUp', a: { vPct: 23, nPct: 0.3 } },
+    impact: { primary: { text: 'x', value: 23 }, known: true, failedPerMin: 140 },
+    since: { startedAt: now() - 5 * HOUR, durationSec: 18000, ongoing: true },
+    evidence: { sentence: '30 dk boyunca eşiğin üstünde', source: 'vm', sampled: false },
+    confidence: { level: 'high', gates: [] }, nextStep: { text: 'x' }, context: ['yakın deploy: v2.3.1'],
+  },
+  ...over,
+} as InboxItem);
+const heads = (el: HTMLElement) => [...table(el).querySelectorAll('thead th')].map(th => th.textContent?.replace(/[▲▼↕]/g, '').trim() ?? '');
+const what = (r: HTMLElement) => r.querySelector('[data-testid="ib-what"]')!;
+const sub = (r: HTMLElement) => r.querySelector('[data-testid="ib-sub"]')?.textContent;
+
+describe('Problemler satırı — tek cümle, tek soluk satır', () => {
+  it('beş varsayılan sütun; gizliler "Kolonlar"dan açılmışsa görünür', async () => {
+    let el = await mount();
+    expect(heads(el).filter(h => h && h !== '⋯')).toEqual(['Öncelik', 'Ne oldu', 'Etki', 'Ne zamandır', 'İlgilenen']);
+    expect([...el.querySelectorAll('button')].some(b => b.textContent?.startsWith('Kolonlar'))).toBe(true);
+    act(() => { root?.unmount(); }); host?.remove();
+    showAllInboxColumns();
+    el = await mount();
+    for (const h of ['Servis', 'Güven', 'Kanıt', 'Ekip', 'Tür']) expect(heads(el)).toContain(h);
+  });
+  // Tablo türsüzken "+N sütun"dan açılmış kolonlar (eski kayıt) yeni düzende de açık kalır.
+  it('eski kişisel kolon seçimi bozulmaz', async () => {
+    localStorage.setItem('dt.inbox2.widths', JSON.stringify({ sig: 'eski', widths: { service: 150 }, shown: ['team'] }));
     const el = await mount();
-    const heads = [...table(el).querySelectorAll('thead th')].map(th => th.textContent?.trim() ?? '');
-    // v0.10.2121 (Problems sadeleştirme S1, operatör onaylı mockup) — Etki /
-    // Güven / Karar / Occurrences / Last seen kalktı; Servis · Ekip · Tür geldi.
-    // v0.10.2395 (operatör 2026-11-20, triage mockup'ı) — Etki · Güven · Kanıt geri;
-    // Karar ayrı kolon olarak gelmedi (triyaj İlgilenen hücresinde).
-    const labels = ['Öncelik', 'Ne bozuk', 'Servis', 'Etki', 'Güven', 'Kanıt', 'Ekip', 'Tür', 'Ne zamandan beri', 'İlgilenen'];
-    let at = -1;
-    for (const l of labels) {
-      // Sıralama oku başlığın başında ya da sonunda olabilir (sayısal kolon).
-      const i = heads.findIndex((h, k) => k > at && h.includes(l));
-      expect(i, `${l} başlığı sırada yok: ${heads.join(' | ')}`).toBeGreaterThan(at);
-      at = i;
-    }
-    expect(heads.some(h => h.includes('Source'))).toBe(false);
-    for (const gone of ['Karar', 'Occurrences', 'Last seen']) {
-      expect(heads.some(h => h.includes(gone)), `${gone} listeden kalkmalı`).toBe(false);
-    }
+    expect(heads(el)).toContain('Ekip');
+    expect(heads(el)).not.toContain('Servis');
   });
 
-  it('katlanmış incident: kalın cümle + durum çipi, soluk kaynak · ad, "2 problem", gerekçe yok', async () => {
+  it('cümle + normal değer ve sürüm; kaynak, durum çipi, AI satırı, küme satırda yok', async () => {
+    const at = now() - 5 * HOUR;
+    m.items = [MLERR({ startedAt: at, recentDeploy: { version: '4.19.0', timeUnixNs: at - 360e9 } as InboxItem['recentDeploy'] })];
+    const el = await mount();
+    const r = rowOf(el, 'orders-api');
+    expect(what(r).querySelector('a')?.textContent).toBe("orders-api isteklerinin %23'ü hata veriyor");
+    expect(sub(r)).toBe('Normali %0,3. 4.19.0 sürümünden 6 dakika sonra başladı.');
+    const cells = r.querySelectorAll('td'); // gizli kolonların hücreleri de DOM'da (CSS düşürür)
+    expect(cells[4].textContent).toBe('dakikada 140 hatalı istek');
+    expect(cells[9].textContent).toBe('5 saat');
+    expect(cells[10].textContent).toBe('Kimse');
+    for (const gone of ['ML ·', 'Açık', 'AI özeti', 'cluster-a', 'VM', 'yakın deploy', 'eşiğin üstünde']) expect(r.textContent, gone).not.toContain(gone);
+    expect(what(r).querySelector('[title]')?.getAttribute('title')).toContain('cluster-a'); // küme ipucunda
+  });
+
+  it('sürüm yalnız sunucu neden saydıysa yazılır; üstlenilen ve ölçümü kesilen satır bunu söyler', async () => {
+    const at = now() - 5 * HOUR;
+    m.items = [
+      MLERR({ startedAt: at, status: 'acknowledged', priorDeploy: { version: 'v9', timeUnixNs: at - 60e9 } as InboxItem['priorDeploy'] }),
+      MLERR({ id: 'problem:p2', service: 'carts-api', std: { ...MLERR().std!, subject: 'carts-api', contextMsgs: [{ k: 'ctx.heldNoData' }], context: ['x'] } }),
+    ];
+    const el = await mount();
+    expect(sub(rowOf(el, 'orders-api'))).toBe('Üstlenildi. Normali %0,3. Nedeni henüz belli değil.');
+    expect(sub(rowOf(el, 'carts-api'))).toMatch(/^Ölçüsü şu an okunamıyor\. /);
+  });
+
+  it('exception: cümlede tip, soluk satırda mesaj, Etki oluşum sayısı', async () => {
+    const el = await mount();
+    const r = rowOf(el, 'checkout');
+    expect(what(r).querySelector('a')?.textContent).toBe('checkout hata veriyor: java.net.SocketTimeoutException');
+    expect(sub(r)).toBe('Read timed out');
+    expect(r.querySelectorAll('td')[4].textContent).toBe('42 kez görüldü');
+  });
+
+  it('katlanmış incident olayın cümlesini taşır, gerekçe yok', async () => {
     const el = await mount();
     const r = rowOf(el, SENT);
-    const cells = r.querySelectorAll('td');
-    const titleCell = cells[2];
-    const head = titleCell.querySelector('.triage-title')!;
-    expect(head.classList.contains('triage-title--code')).toBe(false);
-    expect(head.querySelector('.dt-trunc')?.textContent).toBe(SENT);
-    expect(head.textContent).toBe(SENT); // S5 — rozetler başlığı daraltmaz
-    expect(titleCell.querySelector('.std-ctx')?.textContent).toContain('Açık'); // durum çipi alt satırda
-    expect(titleCell.querySelector('.triage-sub')?.textContent).toBe('Incident · db:couchbase@orders — DB health · couchbase');
-    // v0.10.2121 — özne Servis kolonunda; katlanmış problem sayısı başlığın alt satırında.
-    expect(cells[3].textContent).toContain('orders');
-    expect(titleCell.querySelector('.std-ctx .ib-occ')?.textContent).toBe('2 problem');
-    expect(cells[8].textContent).toBe('Incident');
     expect(r.textContent).not.toContain('Declared incident');
     expect(r.textContent).not.toContain('kaynak önceliği korundu');
   });
 
-  it('exception: tip mono + hata rengi sınıfı, mesaj mono soluk satır, oluşum sayısı', async () => {
+  it('başlık ekrandaki satırları sayar; döküm ipucunda', async () => {
     const el = await mount();
-    const r = rowOf(el, 'SocketTimeoutException');
-    const cells = r.querySelectorAll('td');
-    const head = cells[2].querySelector('.triage-title')!;
-    expect(head.classList.contains('triage-title--code')).toBe(true);
-    expect(head.querySelector('.dt-trunc')?.textContent).toBe('java.net.SocketTimeoutException');
-    const sub = cells[2].querySelector('.triage-sub')!;
-    expect(sub.classList.contains('mono')).toBe(true);
-    expect(sub.textContent).toBe('Read timed out');
-    expect(cells[2].querySelector('.std-ctx .ib-occ')?.textContent).toBe('42 oluşum'); // v0.10.2121
-    expect(cells[8].textContent).toBe('Hata') // v0.10.2486 — tek ad (exception = Hata);
+    const h = el.querySelector('[data-testid="inbox-count-sentence"]')!;
+    expect(h.textContent).toBe('2 açık problem, hepsi acil');
+    expect(h.getAttribute('title')).toBe('5 açık problem: 2 P1, 0 P2, 3 P3.');
   });
 
-  it('v0.10.1529 — std satırı: özne mono · manşet, kaynak çipi + kanıt, etki, güven, ne zamandan beri, Karar', async () => {
-    const started = Date.now() * 1e6 - (5 * 3600 + 40 * 60) * 1e9;
-    m.items = [{
-      ...EXC, id: 'problem:p1', kind: 'problem', source: 'Alert rule', title: 'r', exception: undefined,
-      problem: { id: 'p1', ruleId: 'anomaly:mobile-bff:error_rate', metric: 'error_rate', value: 0.7, threshold: 0.05 },
-      service: 'mobile-bff', startedAt: started, lastSeen: started, status: 'open',
-      std: {
-        family: 'error', kind: 'anomaly.error_rate', subject: 'mobile-bff', headline: 'mobile-bff: teknik hata (5xx) sürekli artıyor',
-        impact: { primary: { text: '%0,7 hata · normal %0,05 (14×)', value: 0.7, normal: 0.05 }, known: true, failedPerMin: 420 },
-        since: { startedAt: started, durationSec: 5 * 3600 + 40 * 60, ongoing: true },
-        evidence: { sentence: '30 dk boyunca her 5 dk\'da eşiğin üstünde', source: 'vm', sampled: false },
-        confidence: { level: 'high', gates: [{ id: 'G1', name: 'trafik', status: 'pass' }] },
-        nextStep: { text: 'x' }, context: ['yakın deploy: v2.3.1'],
-      },
-    } as InboxItem];
-    const el = await mount();
-    const r = rowOf(el, 'teknik hata');
-    const cells = r.querySelectorAll('td');
-    const title = cells[2].querySelector('.triage-title .dt-trunc')!;
-    expect(title.querySelector('.std-subject')?.textContent).toBe('mobile-bff');
-    expect(title.textContent).toBe('mobile-bff · teknik hata (5xx) sürekli artıyor');
-    expect(cells[2].querySelector('.triage-sub .std-src')?.textContent).toBe('VM · örneklenmemiş');
-    expect(cells[2].querySelector('.triage-sub')?.textContent).toContain('eşiğin üstünde');
-    expect(cells[2].querySelector('.std-ctx')?.textContent).toContain('yakın deploy: v2.3.1');
-    // v0.10.2395 — Etki ve Güven listede yine (v0.10.2121'de kalkmıştı); Servis · Ekip · Tür kalır.
-    expect(cells[4].querySelector('.std-impact__main')?.textContent).toBe('%0,7 hata · normal %0,05 (14×)');
-    expect(cells[5].textContent).toBe('YÜKSEK');
-    expect(cells[3].textContent).toContain('mobile-bff');
-    expect(cells[8].textContent).toBe('Kural') // v0.10.2486 — tek ad (alarm kuralı = Kural);
-    expect(cells[9].textContent).toContain('beri');
-    expect(cells[9].textContent).toContain('5 sa 40 dk · sürüyor');
-    // D1 — liste şablonu K27 (a), 2026-12-18: İlgilenen yalnız gösterir (atanan yok → "—",
-    // karar yok → durum yazısı yok, düğme yok); editor triyajı satırın ⋯ menüsünde.
-    expect(cells[10].textContent).toBe('—');
-    expect(cells[10].querySelectorAll('button')).toHaveLength(0);
-    expect(cells[11].classList.contains('col-actions')).toBe(true);
-    const items = (await openRowMenu(r)).map(i => i.textContent);
-    expect(items).toEqual(expect.arrayContaining(['Gerçek problem', 'Problem değil']));
-  });
-
-  it('v0.10.2121 — Ekip: çok ekipli satır "N ekip" (liste title\'da), tek ekip adı (yalnız gösterir), sahipsiz soluk', async () => {
+  it('Ekip (açılınca): çok ekipli satır "N ekip", tek ekip adı, sahipsiz soluk; düğme yok', async () => {
+    showAllInboxColumns();
     m.items = [
       { ...EXC, ownerTeam: 'team-a', teams: ['team-a', 'team-b', 'team-c'] },
       { ...EXC, id: 'exception:fp2', title: 'java.lang.IllegalStateException', ownerTeam: 'team-a',
@@ -215,32 +196,11 @@ describe('Problems satırı — Exceptions biçimi (v0.10.1084)', () => {
         exception: { fingerprint: 'fp3', type: 'java.lang.NullPointerException', message: 'm', occurrences: 7 } },
     ] as InboxItem[];
     const el = await mount();
-    const multi = rowOf(el, 'SocketTimeoutException').querySelectorAll('td')[7];
-    expect(multi.textContent).toBe('3 ekip');
-    expect(multi.querySelector('[title]')?.getAttribute('title')).toBe('team-a, team-b, team-c');
-    // Liste şablonu K27 (a): Ekip hücresi yalnız gösterir (tıkla-süz satırın ⋯ menüsünde).
-    const single = rowOf(el, 'IllegalStateException').querySelectorAll('td')[7];
-    expect(single.querySelector('.ib-team')?.textContent).toContain('team-a');
-    expect(single.querySelectorAll('button, [role="button"]')).toHaveLength(0);
-    expect(rowOf(el, 'NullPointerException').querySelectorAll('td')[7].textContent).toBe('sahipsiz');
-  });
-
-  it('v0.10.2122 — üst sayım cümlesi tek satır, sunucu çip sayılarından; yapışkan değil', async () => {
-    const el = await mount();
-    const p = el.querySelector('[data-testid="inbox-count-sentence"]');
-    expect(p?.textContent).toBe('5 açık problem: 2 P1, 0 P2, 3 P3.');
-    const css = readFileSync(resolve(__dirname, '../styles/globals.css'), 'utf8');
-    const rule = css.match(/\.ib-summary \{[^}]*\}/)?.[0] ?? '';
-    expect(rule).not.toBe('');
-    expect(rule).not.toMatch(/sticky|fixed/);
-  });
-
-  it('iki liste AYNI başlık bileşenini kullanır (ikinci tasarım yok)', () => {
-    const read = (rel: string) => readFileSync(resolve(__dirname, rel), 'utf8');
-    expect(read('./Inbox.tsx')).toContain('<TriageTitleCell');
-    expect(read('../features/anomalies/AnomaliesPage.tsx')).toContain('<TriageTitleCell');
-    const css = read('../styles/globals.css');
-    expect(css).toMatch(/\.triage-title \{[^}]*font-size: 11\.5px/);
-    expect(css).toMatch(/\.triage-sub \{[^}]*font-size: 10\.5px[^}]*color: var\(--text3\)/);
+    const team = (needle: string) => rowOf(el, needle).querySelectorAll('td')[heads(el).indexOf('Ekip')];
+    expect(team('SocketTimeoutException').textContent).toBe('3 ekip');
+    expect(team('SocketTimeoutException').querySelector('[title]')?.getAttribute('title')).toBe('team-a, team-b, team-c');
+    expect(team('IllegalStateException').textContent).toContain('team-a');
+    expect(team('IllegalStateException').querySelectorAll('button, [role="button"]')).toHaveLength(0);
+    expect(team('NullPointerException').textContent).toBe('sahipsiz');
   });
 });

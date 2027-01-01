@@ -19,6 +19,7 @@ import { toast } from '@/lib/toast';
 import { fmtDateTime } from '@/lib/utils';
 import { SafeHref } from '@/components/ui/SafeHref';
 import type { RootCauseLabel, RootCauseLabelInput } from '@/lib/types';
+import { ReadFailed } from '@/components/coremetry/problems/ProblemTopCard';
 import { Sect } from './detailSections';
 import { t, tf, useLang } from '@/lib/i18n';
 import { categoryLabel, culpritIsService, independenceNote } from './incidentCaseView';
@@ -39,13 +40,14 @@ export function RootCauseLabelCard({ problemId }: { problemId: string }) {
   return (
     <Sect title={t('rcl.title', lang)} accent={!label} sub={sub}>
       <div data-testid="root-cause-label">
-        {editing && isEditor && q.data
+        {q.isError && !q.data ? <ReadFailed text={t('pp.d.rootGap', lang)} onRetry={() => { void q.refetch(); }} />
+          : editing && isEditor && q.data
           ? <LabelForm problemId={problemId} label={label} suggested={q.data.suggested ?? ''}
               categories={q.data.categories} onDone={() => setEditing(false)} />
           : label
             ? <LabelView label={label} />
             : <p style={{ margin: 0, fontSize: 13, color: 'var(--text2)' }}>{t('rcl.empty', lang)}</p>}
-        {!editing && (isEditor
+        {!editing && q.data && (isEditor
           ? (
             <div style={{ marginTop: 8 }}>
               <Button variant="secondary" size="sm" disabled={!q.data} onClick={() => setEditing(true)}>

@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 import { fmtMs } from '@/lib/format/duration';
 import { Link } from 'react-router';
 import { ArrowDownToLine } from 'lucide-react';
 import { DisclosureButton } from '@/components/ui/DisclosureButton';
+import { BareSection, CardSection } from '@/components/coremetry/problems/ProblemTopCard';
 import { uiT } from '@/lib/i18n';
 import { uiRich } from '@/lib/i18nRich';
 
@@ -25,6 +26,10 @@ import { uiRich } from '@/lib/i18nRich';
 // taşımaz — taşıdığı şey olayın kendisi). Başlık ui/DisclosureButton
 // (aria-expanded + tek ▸/▾ glif dili); iki detay sayfası da bu TEK
 // uygulamayı kullanır.
+// Sadeleşen Problem detayı (2027-01-01): aynı bölüm bileşenleri ana grafik kartında
+// yalnız başlıkla ('card'), açılır satırın içinde çerçevesiz ('bare') çizilir.
+export const SectLook = createContext<'sect' | 'card' | 'bare'>('sect');
+
 export function Sect({ title, accent, sub, actions, children, collapsible, defaultOpen }: {
   title: string; accent?: boolean; sub?: React.ReactNode; children: React.ReactNode;
   /** Başlık satırında `sub`ın sağındaki eylem (sağa yaslamayı `sub` yapar). */
@@ -32,7 +37,10 @@ export function Sect({ title, accent, sub, actions, children, collapsible, defau
   collapsible?: boolean; defaultOpen?: boolean;
 }) {
   const [open, setOpen] = useState(!collapsible || !!defaultOpen);
+  const look = useContext(SectLook);
   const subNode = sub && <span className="pb-sect-sub">{sub}</span>;
+  if (look === 'card') return <CardSection title={title} sub={sub} actions={actions}>{children}</CardSection>;
+  if (look === 'bare' && !collapsible) return <BareSection sub={subNode} actions={actions}>{children}</BareSection>;
   if (!collapsible) {
     return (
       <div className="pb-sect">
@@ -119,20 +127,9 @@ export function DeployBox({ version, ageSeconds, before = uiT('ui.m.beforeProble
   );
 }
 
-// DetailTitle / DetailMeta — v0.10.2126 (Problems sadeleştirme S6; operatör
-// mockup onayı 2026-11-13). Detay sayfasının en üstü: öncelik + TEK düz cümle
-// (başlık), altında tek satır üst veri "Servis · Ekip · Tür · Ne zamandır ·
-// İlgilenen". Kutu yok, şerit yok, yapışkan değil; değer yoksa öğe çizilmez
-// (uydurma "—" yerine yokluk), İlgilenen hariç: kimse yoksa bunu söyler.
-export function DetailTitle({ prefix, children }: { prefix?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <h1 className="pd-title" data-testid="pd-title">
-      {prefix && <><span className="pd-title__prefix">{prefix}</span><span className="pd-title__sep" aria-hidden="true">·</span></>}
-      <span className="pd-title__text">{children}</span>
-    </h1>
-  );
-}
-
+// DetailMeta — v0.10.2126 (Problems sadeleştirme S6): tek satır üst veri "Servis ·
+// Ekip · Tür · Ne zamandır · İlgilenen". Değer yoksa öğe çizilmez (uydurma "—"
+// yerine yokluk), İlgilenen hariç: kimse yoksa bunu söyler.
 export interface DetailMetaItem {
   /** Görünen anahtar ("Servis", "Ekip", …); aynı zamanda React anahtarı. */
   k: string;

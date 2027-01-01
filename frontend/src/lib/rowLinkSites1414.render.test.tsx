@@ -272,7 +272,7 @@ const SITES: Site[] = [
   {
     name: 'Inbox → alarm kuralı satırı (?problem= yerinde detay)',
     el: () => <Inbox />,
-    start: '/inbox?prio=P1,P2,P3', rowText: 'High error rate', primary: 2, text: 'High error rate', blankCell: 4,
+    start: '/inbox?prio=P1,P2,P3', rowText: 'requests are failing', primary: 2, text: 'requests are failing', blankCell: 4,
     href: s => withParam(s, 'problem', 'p1'),
   },
   {

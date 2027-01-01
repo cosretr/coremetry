@@ -23,6 +23,7 @@ import { toast } from '@/lib/toast';
 import { tsLong } from '@/lib/utils';
 import { agoLang, t, tf, useLang, type Lang } from '@/lib/i18n'; // v0.10.2285 — metinler arayüz dilinde (TR aynı)
 import type { ProblemInvestigationResponse, SREInvestigation, SREStatus } from '@/lib/types';
+import { ReadFailed } from '@/components/coremetry/problems/ProblemTopCard';
 import { Sect } from './detailSections';
 // v0.10.1287 — Faz 1b sonuç gövdesi (adım tablosu, bulgular + kanıt, AI özeti, Sohbette sor).
 import { InvestigationResult } from './InvestigationResult';
@@ -55,7 +56,7 @@ export function ProblemInvestigationPanel({ problemId }: { problemId: string }) 
     // İlk okuma düştü: boş kart yerine dürüst tek satır.
     return (
       <Sect title={t('inv.title', lang)}>
-        <div style={{ fontSize: 13, color: 'var(--text3)' }}>{t('inv.readErr', lang)}</div>
+        <ReadFailed text={t('inv.readErr', lang)} onRetry={() => { void q.refetch(); }} />
       </Sect>
     );
   }

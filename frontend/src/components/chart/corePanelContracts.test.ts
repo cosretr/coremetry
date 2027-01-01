@@ -592,7 +592,7 @@ describe('CorePanel tooltip pin (v0.9.792)', () => {
     expect(src).toContain("t('mx.x.pinTip', lang)");
     expect(readFileSync(resolve(__dirname, '../../lib/i18n.tr.ts'), 'utf8')).toContain('Shift+tık: sabitle');
     expect(src).toMatch(/color:var\(--text3\);font-size:10px/);
-    expect(src).toMatch(/\.join\(''\) \+ \(embedded \|\| quiet \? '' : PIN_TIP_HTML\);/ /* v0.10.1921: gömülü panelde ipucu yok */);
+    expect(src).toMatch(/\.join\(''\) \+ extraHTML \+ \(embedded \|\| quiet \? '' : PIN_TIP_HTML\);/ /* v0.10.1921: gömülü panelde ipucu yok */);
   });
 });
 

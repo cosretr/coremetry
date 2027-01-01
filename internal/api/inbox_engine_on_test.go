@@ -25,7 +25,7 @@ func TestInboxEngineShadowUnchanged(t *testing.T) {
 		oldKey, _ := s.inboxView(old)
 		badge, features := inboxCountKey(""), shellFeatures(false)
 		restore()
-		if q.Get("kind") != "problem,exception,anomaly" || key != oldKey || strings.Contains(key+badge, ":engine=") {
+		if q.Get("kind") != "problem,exception" || key != oldKey || strings.Contains(key+badge, ":engine=") {
 			t.Errorf("%s: kind=%s\n%s\n%s\n%s", mode, q.Get("kind"), key, oldKey, badge)
 		}
 		if features["problemEngine"] != false {

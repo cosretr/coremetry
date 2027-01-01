@@ -45,8 +45,8 @@ export interface ShareButtonProps {
  * (v0.8.102), and NOT a public/unauth link — recipients still sign in.
  */
 export function ShareButton({
-  label = 'Share',
-  copiedLabel = 'Link copied',
+  label = uiT('logs.dv.share'),
+  copiedLabel = uiT('ui.t.linkCopied'),
   title = uiT('ui.m.shareTip'),
   size = 'md',
 }: ShareButtonProps = {}) {

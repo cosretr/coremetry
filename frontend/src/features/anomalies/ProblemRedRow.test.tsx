@@ -20,6 +20,7 @@ vi.mock('@/components/chart/corePanelEntry', () => ({
   CorePanelMulti: (p: { ariaLabel: string; unit: string }) => <div data-panel={p.ariaLabel} data-unit={p.unit} />,
 }));
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ProblemRedRow from './ProblemRedRow';
 import { epFromOperation, failedCaption, redSourceNote, trPossessive } from './problemRedScope';
 
@@ -42,7 +43,7 @@ async function mount(scope: Parameters<typeof ProblemRedRow>[0]['scope']): Promi
   document.body.appendChild(host);
   root = createRoot(host);
   await act(async () => {
-    root!.render(<ProblemRedRow scope={scope} window={{ fromNs: 1e18, toNs: 1e18 + 3600e9 }} problemFromNs={1e18 + 1800e9} problemToNs={1e18 + 3600e9} />);
+    root!.render(<QueryClientProvider client={new QueryClient()}><ProblemRedRow scope={scope} window={{ fromNs: 1e18, toNs: 1e18 + 3600e9 }} problemFromNs={1e18 + 1800e9} problemToNs={1e18 + 3600e9} /></QueryClientProvider>);
   });
   await act(async () => { await new Promise(r => setTimeout(r, 20)); });
   return host;
@@ -86,8 +87,17 @@ describe('ProblemRedRow', () => {
     expect((m.svcArgs.at(-1) as unknown[])[3]).toBe(true);
   });
   it('yükleniyor / veri yok / okunamadı kartın içinde (panel durumu)', async () => {
-    m.red = red({ state: 'nometric' });
-    const el = await mount({ service: 'payments', ep: null, main: null });
+    const none = { rps: [], errPct: [], p95: [], p50: [] };
+    m.red = red({ state: 'nometric', ...none });
+    let el = await mount({ service: 'payments', ep: null, main: null });
+    expect(el.querySelectorAll('[data-panel]')).toHaveLength(3);
+    act(() => { root?.unmount(); }); host?.remove();
+    m.red = red({ state: 'error', ...none });
+    el = await mount({ service: 'payments', ep: null, main: null });
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Try again');
+    act(() => { root?.unmount(); }); host?.remove();
+    m.red = red({ state: 'error' }); // seri geldi, yalnız pencere özeti okunamadı
+    el = await mount({ service: 'payments', ep: null, main: null });
     expect(el.querySelectorAll('[data-panel]')).toHaveLength(3);
   });
 });

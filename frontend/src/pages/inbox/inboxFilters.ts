@@ -62,7 +62,9 @@ export const SORT_DEFAULT = { id: 'priority', dir: 'desc' as const };
 // v0.10.2482 — 'impact' (Etki kolonu, sunucu sortInboxItems "impact"). Varsayılan
 // 'priority' aynı kalır; sunucu aynı öncelikte büyük etkiyi önce dizer.
 export const INBOX_SORT_IDS = ['priority', 'service', 'detail', 'occurrences', 'firstSeen', 'lastSeen', 'assignee', 'confidence', 'evidence', 'impact'] as const;
-export const KIND_ALL: readonly InboxKind[] = ['problem', 'exception', 'httperror', 'anomaly', 'incident'];
+// 2027-01-01 — anomali listede yok: henüz Problem olmayan olaylar Sinyaller sekmesinde.
+// Yalnız `?kind=anomaly` taşıyan eski bağlantı oraya yönlenir (inboxKindRedirect).
+export const KIND_ALL: readonly InboxKind[] = ['problem', 'exception', 'httperror', 'incident'];
 // v0.9.328 — operator: "Problems ilk açtığında exception görsün, kullanıcılar
 // ona göre tasarlar." Exceptions are the signal operators trust: a thrown
 // exception is a fact from the code, not an inference from a threshold.
@@ -92,13 +94,13 @@ export const KIND_ALL: readonly InboxKind[] = ['problem', 'exception', 'httperro
 // v0.10.2616 (operatör 2026-12-07: "HTTP errors gelmesin, çok problem oluyor") —
 // httperror varsayılanda KAPALI; çip sayısıyla kalır, tek tıkla açılır. Diğer
 // türler açık kalır. Sunucu ikizi inbox.go inboxKindsDefault.
-export const KIND_DEFAULT: readonly InboxKind[] = ['problem', 'exception', 'anomaly', 'incident'];
+export const KIND_DEFAULT: readonly InboxKind[] = ['problem', 'exception', 'incident'];
 // v0.10.1827 — Incidents emekliyken (kabuk bayrağı user.features.incidents
 // kapalı; operatör kararı 2026-11-05) `incident` türü sözlükten, çiplerden ve
 // varsayılandan çıkar; eski ?kind=incident linki codec'te varsayılana düşer.
 // Sunucu ikizi inbox_incidents_retired.go (rozet aynı kümeyi sayar).
-export const KIND_ALL_RETIRED: readonly InboxKind[] = ['problem', 'exception', 'httperror', 'anomaly'];
-export const KIND_DEFAULT_RETIRED: readonly InboxKind[] = ['problem', 'exception', 'anomaly']; // v0.10.2616 — httperror kapalı
+export const KIND_ALL_RETIRED: readonly InboxKind[] = ['problem', 'exception', 'httperror'];
+export const KIND_DEFAULT_RETIRED: readonly InboxKind[] = ['problem', 'exception']; // v0.10.2616 — httperror kapalı
 // Yeni Problem motoru devredeyken varsayılan yalnız Problem; öteki çipler sayılarıyla
 // kalır. Sunucu ikizi inbox_engine_on.go inboxKindsDefaultEngine.
 export const KIND_DEFAULT_ENGINE: readonly InboxKind[] = ['problem'];
@@ -167,3 +169,14 @@ export const INBOX_STATUS_CODEC = zParam<InboxStatus>(z.enum(['open', 'chronic',
 // grup 5'in altında da görünür); istisna sunucuda, istemci varsayılan kipte
 // tabanı GÖNDERMEZ.
 export const DEFAULT_MIN_OCC = 5;
+
+/** SAF: yalnız `?kind=anomaly` isteyen eski bağlantının Sinyaller adresi; başka her
+ *  adreste null (karışık listede anomali codec'te düşer). */
+export function inboxKindRedirect(search: string): string | null {
+  const p = new URLSearchParams(search);
+  const kinds = (p.get('kind') ?? '').split(',').filter(Boolean);
+  if (p.get('tab') || kinds.length === 0 || kinds.some(k => k !== 'anomaly')) return null;
+  const q = new URLSearchParams({ tab: 'signals' });
+  for (const k of ['service', 'env']) { const v = p.get(k); if (v) q.set(k, v); }
+  return `/inbox?${q}`;
+}

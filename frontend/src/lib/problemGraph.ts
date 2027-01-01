@@ -279,22 +279,6 @@ export function namesPlus(names: string[] | undefined, total: number): string {
   return ns.join(', ') + (rest > 0 ? `${ns.length ? ' ' : ''}+${rest}` : '');
 }
 
-export interface ProblemGraphRowSummary {
-  origin?: string; confidence: string; earliest?: string; entities: number; events: number;
-  frequent?: { kind: string; prior24h: number; days7d: number }; // v0.10.2280 (S3)
-}
-export interface ProblemGraphSummaryResponse {
-  shadow: boolean; at?: number; rows: Record<string, ProblemGraphRowSummary>;
-  frequentEnforce?: boolean; // v0.10.2342 (S5): yalnız açıkken gelir
-}
-
-/** SAF: Problems listesi "Ne bozuk" alt satırı; tek servisli Problem'de null. */
-export function graphRowSubText(s: ProblemGraphRowSummary | undefined, t: GraphT): string | null {
-  if (!s || s.entities < 2) return null;
-  if (s.confidence === 'unclear' || !s.origin) return t('pg.row.unclear', { name: s.earliest ?? '', n: s.entities, e: s.events });
-  return t('pg.row.origin', { name: s.origin, n: s.entities, e: s.events });
-}
-
 // ── bağımlılık yolu çizimi (SAF yerleşim; çizim ProblemGraphDiagram) ──
 
 export const DIAGRAM_MAX_NODES = 25;

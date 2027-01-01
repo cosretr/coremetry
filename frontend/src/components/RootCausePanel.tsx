@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { ReadFailed } from '@/components/coremetry/problems/ProblemTopCard';
 import { Spinner, Empty } from './Spinner';
 import { IconFlame } from './icons';
 import { api } from '@/lib/api';
@@ -57,6 +58,7 @@ export function RootCausePanel({ problemId, service, window: win, onLoaded }: {
   // İstek DÜŞTÜ (500 / zaman aşımı / ağ) — "ayrışma yok"tan ayrı söylenir.
   // Manşet bu durumda bubbleUp'sız tam demetin manşetine döner (bu = null).
   const [buFailed, setBuFailed] = useState(false);
+  const [tries, setTry] = useState(0); // "Tekrar dene": iki okumayı baştan yapar
   const t = useT();
   const lang = useLang();
   const [coMoversOpen, setCoMoversOpen] = useState(false);
@@ -72,15 +74,13 @@ export function RootCausePanel({ problemId, service, window: win, onLoaded }: {
       .then(r => { if (!cancelled) setBu(r ?? null); })
       .catch(() => { if (!cancelled) { setBu(null); setBuFailed(true); } });
     return () => { cancelled = true; };
-    // onLoaded kimliği her render değişebilir; yalnız problemId tetikler.
+    // onLoaded kimliği her render değişebilir; yalnız problemId (ve Tekrar dene) tetikler.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [problemId]);
+  }, [problemId, tries]);
 
   if (rc === undefined) return <Spinner label={uiT('ui.m.loadingRootCauseSignals')} />;
   if (rc === null) {
-    return <div style={{ fontSize: 12, color: 'var(--err)' }}>
-      {uiT('ui.m.rootCauseAnalysisFailedToLoad')}
-    </div>;
+    return <ReadFailed text={uiT('ui.m.rootCauseAnalysisFailedToLoad')} onRetry={() => setTry(n => n + 1)} />;
   }
 
   // v0.10.1495 — kıyasın türü sunucudan (problem türü). none (runtime / db /
