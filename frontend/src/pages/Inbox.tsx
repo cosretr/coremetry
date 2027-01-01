@@ -524,6 +524,9 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
   // reasonably concluded "the owner filter does not work". Stale data may be
   // shown; it may not masquerade as the answer.
   const unread = failedParts(inboxQ.data?.failed, { anomalies: tl('unread.anomalies', lang), counts: tl('unread.counts', lang), teams: tl('unread.teams', lang) }, inboxQ.refetch, lang);
+  const unreadText = unread && tf('unread.listPartial', lang, { text: unread.text });
+  // Satırı eksilten okuma: liste boş çıkınca "Açık problem yok" denmez.
+  const rowsUnread = !!inboxQ.data?.failed?.includes('anomalies');
   const showingStale = inboxQ.isPlaceholderData && inboxQ.isFetching;
   // v0.10.2122 (S2) — üst sayım cümlesi; "şimdi" yanıt geldiğinde sabitlenir
   // (render başına değişmez, yalnız metin — sorgu anahtarına girmez).
@@ -575,7 +578,7 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
   const inboxRows = filtered ?? [];
   // Başlık ekrandaki satırları sayar; tavana takılan listede sunucunun (süzgeç sonrası) toplamı.
   const narrowed = prioSet.size < PRIO_ALL.length || otherNarrowed || verdictView === 'noise' || catSet.size < INBOX_CAT_ALL.length;
-  const heading = !filtered || (filtered.length === 0 && narrowed) ? '' : inboxHeading(statusFilter,
+  const heading = !filtered || (filtered.length === 0 && (narrowed || rowsUnread)) ? '' : inboxHeading(statusFilter,
     capped ? capped.total : filtered.length,
     capped ? (prioSet.has('P1') ? inboxQ.data?.counts?.P1 ?? 0 : 0) : filtered.filter(r => r.priority === 'P1').length, lang);
   const cols = useMemo(() => inboxCols(lang, closedView), [lang, closedView]); // v0.10.2283; v0.10.2476 Kapanan
@@ -638,6 +641,7 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
   const inboxState: Omit<DataTableStateProps<InboxItem>, 'dt'> =
     data === undefined ? { kind: 'loading' }
     : data === null ? { kind: 'error', onRetry: () => { void inboxQ.refetch(); } }
+    : unreadText && rowsUnread ? { kind: 'error', message: unreadText, onRetry: unread.onRetry }
     : verdictView === 'noise' ? { kind: 'no-match', message: tl('inbox.empty.noise', lang) } // v0.10.1015
     : chronicView && inboxQ.data?.chronicOn === false ? { kind: 'empty', message: tl('inbox.empty.chronicOff', lang) }
     : facetNarrowed ? { kind: 'no-match', message: tl('inbox.empty.facet', lang) }
@@ -1161,7 +1165,7 @@ function ProblemsTab({ tab }: { tab: InboxTab }) {
             multi-line exception message + team chips), which breaks the
             VirtualTable uniform-row assumption. content-visibility keeps the
             >100-row paint cheap while letting each row size to its content. */}
-        {unread && <QueryErrorInline {...unread} text={tf('unread.listPartial', lang, { text: unread.text })} />}
+        {unread && unreadText && !(rowsUnread && dt.sortedRows.length === 0) && <QueryErrorInline text={unreadText} onRetry={unread.onRetry} />}
         <div className="table-wrap soft-wait"
           aria-busy={showingStale}>
           <table {...dt.tableProps}>
