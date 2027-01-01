@@ -11,6 +11,7 @@ import { DEFAULT_RAMP_TOKENS, densityRamp, heatmapTimeLabel, type RampTokens } f
 // örneklerini senkronlar), o yüzden imleç izi bu otobüsten geliyor.
 import { useCursorTime } from '@/lib/chart/cursorBus';
 import { heatmapCursorCol, heatmapCursorX } from '@/lib/chart/heatmapCursor';
+import { decadeEdges, heatmapTimeTicks } from '@/lib/chart/heatmapAxis';
 import type { HeatmapOverlay } from '@/lib/chart/heatmapOverlay';
 import { HeatmapOverlayLayer } from '@/components/coremetry/HeatmapOverlayLayer';
 import { fmtInt } from '@/lib/format/number';
@@ -111,7 +112,7 @@ function computeHeatmapStats(data: Heatmap): HeatmapStats {
   return { mean, stddev, outliers };
 }
 
-export function LatencyHeatmap({ data, height = 220, onCellClick, onBoxSelect, overlay }: {
+export function LatencyHeatmap({ data, height = 220, onCellClick, onBoxSelect, overlay, clockAxis = false, legendNote }: {
   data: Heatmap;
   height?: number;
   // v0.5.260 — operator-clickable cells for trace exemplars.
@@ -132,6 +133,11 @@ export function LatencyHeatmap({ data, height = 220, onCellClick, onBoxSelect, o
   // gölgesi, oynatma imleci. Canvas'a DOKUNMAZ: mutlak konumlu div'ler
   // (paylaşılan imleç izinin emsali), imleç her karede canvas boyatmaz.
   overlay?: HeatmapOverlay;
+  // 2027-01-01 (ADDITIVE; Traces) — yuvarlak eksen: 1 ms / 10 ms / 100 ms / 1 s çizgileri, altı
+  // yuvarlak saat, 12 px yazı; `times` kova BAŞIDIR ve kutu seçimi o sınırları verir.
+  clockAxis?: boolean;
+  // Lejantın solundaki el hareketi notu.
+  legendNote?: string;
 }) {
   const lang = useLang();
   const themeTick = useThemeTick(); // v0.10.505 (D8) — tema değişiminde rampa yeniden çözülür
@@ -202,6 +208,11 @@ export function LatencyHeatmap({ data, height = 220, onCellClick, onBoxSelect, o
       const cellW = plotW / cols;
       const cellH = plotH / rows;
 
+      const css = getComputedStyle(document.documentElement);
+      const decades = clockAxis ? decadeEdges(data.durationBins) : [];
+      ctx.fillStyle = css.getPropertyValue('--border').trim();
+      for (const d of decades) ctx.fillRect(padL, Math.round(padT + plotH - d.edge * cellH), plotW, 1);
+
       const rampTokens = resolveRampTokens();
       const palette = densityRamp(rampTokens);
       const tokens = {
@@ -268,13 +279,13 @@ export function LatencyHeatmap({ data, height = 220, onCellClick, onBoxSelect, o
 
       // Y-axis labels — pick 4 evenly-spaced rows so the
       // axis isn't a smear of overlapping numbers.
-      const css = getComputedStyle(document.documentElement);
       ctx.fillStyle = css.getPropertyValue('--text2').trim() || '#7d8693';
-      ctx.font = chartMonoFont(10); // v0.10.980 — tek yığın (--font-mono)
+      ctx.font = chartMonoFont(clockAxis ? 12 : 10); // v0.10.980 — tek yığın (--font-mono)
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
+      for (const d of decades) ctx.fillText(fmtSmart(d.ms, 'ms'), padL - 4, Math.min(padT + plotH - 4, Math.max(padT + 6, padT + plotH - d.edge * cellH)));
       const yLabels = 4;
-      for (let i = 0; i <= yLabels; i++) {
+      for (let i = 0; i <= yLabels && decades.length === 0; i++) {
         const j = Math.floor((rows - 1) * (i / yLabels));
         const y = padT + (rows - 1 - j) * cellH + cellH / 2;
         // +Inf overflow top bin: label "> {top explicit bound}", not the
@@ -291,6 +302,14 @@ export function LatencyHeatmap({ data, height = 220, onCellClick, onBoxSelect, o
       ctx.textBaseline = 'top';
       // v0.10.505 (D8) — çok günlü pencerede tarih de yazılır.
       const spanNs = cols > 1 ? data.times[cols - 1] - data.times[0] : 0;
+      if (clockAxis) {
+        for (const tick of heatmapTimeTicks(data.times)) {
+          const label = heatmapTimeLabel(tick.ns, spanNs);
+          const half = ctx.measureText(label).width / 2; // kenarda kırpılmaz
+          ctx.fillText(label, Math.min(w - half, Math.max(half, padL + tick.at * cellW)), height - padB + 4);
+        }
+        return;
+      }
       const xPos = [0, Math.floor(cols / 2), cols - 1];
       for (const i of xPos) {
         const last = cols > 2 && i === cols - 1; // son etiket sağa yaslı: kenarda kırpılmaz
@@ -304,7 +323,7 @@ export function LatencyHeatmap({ data, height = 220, onCellClick, onBoxSelect, o
     const ro = new ResizeObserver(draw);
     ro.observe(wrap);
     return () => ro.disconnect();
-  }, [data, height, themeTick]);
+  }, [data, height, clockAxis, themeTick]);
 
   // ── Box-select geometry (Phase 4.2) ──────────────────────────────────────
   // Shared cell math so the drag handlers and the rubber-band overlay agree
@@ -384,8 +403,8 @@ export function LatencyHeatmap({ data, height = 220, onCellClick, onBoxSelect, o
     // the lowest row, this_bin of the highest row].
     const bw = data.times.length >= 2 ? (data.times[1] - data.times[0]) : 60 * 1e9;
     onBoxSelect({
-      timeFromNs: data.times[colLo] - bw / 2,
-      timeToNs: data.times[colHi] + bw / 2,
+      timeFromNs: clockAxis ? data.times[colLo] : data.times[colLo] - bw / 2,
+      timeToNs: data.times[colHi] + (clockAxis ? bw : bw / 2),
       lowDurMs: rowLo > 0 ? data.durationBins[rowLo - 1] : 0,
       highDurMs: data.durationBins[rowHi],
       count,
@@ -488,7 +507,7 @@ export function LatencyHeatmap({ data, height = 220, onCellClick, onBoxSelect, o
     <div ref={containerRef}
          style={{ position: 'relative', width: '100%' }}
          onMouseLeave={() => { setHover(null); setDrag(null); }}>
-      {sampledTag && (
+      {sampledTag && !clockAxis && (
         <div style={{
           position: 'absolute', top: 6, right: 6, zIndex: 4,
           fontSize: 10, padding: '2px 6px', borderRadius: 10,
@@ -594,12 +613,14 @@ export function LatencyHeatmap({ data, height = 220, onCellClick, onBoxSelect, o
           az → çok; tema tokenlarından (canvas ile aynı densityRamp). */}
       <div className="hm-legend">
         <span className="hm-legend__scale" title={t('hm.densityTip', lang)}>
-          <span>{t('hm.few', lang)}</span>
+          {legendNote && <span>{legendNote}</span>}
+          <span className={legendNote ? 'trl-ml8' : undefined}>{t('hm.few', lang)}</span>
           {densityRamp(resolveRampTokens()).slice(1).map((c, i) => (
             <span key={i} aria-hidden="true" className="hm-legend__stop" style={{ background: c }} />
           ))}
           <span>{t('hm.many', lang)}</span>
         </span>
+        {sampledTag && clockAxis && <span title={t('hm.sampledTip', lang)}>{sampledTag}</span>}
         {/* Yalnız sıra dışı hücre varken; sessiz harita gürültü taşımaz. */}
         {statsRef.current.outliers.size > 0 && (
           <span className="cell-warn" title={tf('hm.outlierTip', lang, { z: OUTLIER_Z })}>

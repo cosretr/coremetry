@@ -40,11 +40,11 @@ describe('TraceCountLine', () => {
     expect(tr.spanTitle).toBe('Sayılan trace\'lerdeki span sayısı: 345.000.');
   });
 
-  it('tavan: iki sayı da "+" taşır', () => {
+  it('tavan: span sayısı yalnız sayılanların, "+" taşımaz', () => {
     const en = render({ value: 10000, atLeast: true, spans: 97298 }, 'en');
-    expect(en.text).toBe('10,000+ traces · 97.3K+ spans');
+    expect(en.text).toBe('10,000+ traces (97.3K spans in those)');
     expect(en.spanTitle).toBe('At least 97,298 spans — counting stopped at the trace cap.');
-    expect(render({ value: 10000, atLeast: true, spans: 97298 }, 'tr').text).toBe('10.000+ trace · 97,3 bin+ span');
+    expect(render({ value: 10000, atLeast: true, spans: 97298 }, 'tr').text).toBe('10.000+ trace (bunlarda 97,3 bin span)');
   });
 
   it('küçük toplam kısaltılmaz; 0 span da yazılır', () => {

@@ -16,9 +16,12 @@
 import type { SpanMetricSeries } from '@/lib/types';
 import type { TimeChartSeries } from '@/components/charts/TimeChart';
 import { statusColor } from '@/lib/statusColor';
-import { t, type Lang, uiT } from '@/lib/i18n';
+import { t, tf, type Lang, uiT } from '@/lib/i18n';
+import { clock } from '@/lib/format/time';
+import { fmtTooltipTime } from '@/lib/chartFmt';
+import type { PartialBar } from '@/lib/chart/startBars';
 import { STRIP_STAT_DEFAULT, stripStatLabel, type StripStat } from './stripStat';
-import { fmtFixed, fmtMs } from '@/lib/utils';
+import { fmtMs } from '@/lib/utils';
 
 /** Süre ekseni formatı (v0.9.73; v0.9.843'e dek SAĞ eksendeydi, artık SOL):
  *  <1000ms ms, aksi s. "3100 ms" gibi okunmaz büyük değerleri "3.1s" yapar;
@@ -61,9 +64,12 @@ export function buildVolumeSeries(
   // döndürür (linePoints), çubuklar barStepSec'e toplanır. Verilmezse eski
   // tek-ızgara davranışı (her seri aynı kovada).
   grid?: { lineStepSec: number; barStepSec: number },
+  // 2027-01-01 (operatör onayı) — seçili aralık (unix sn): ızgara onu BÜTÜN
+  // kovalarla kaplar, satırı olmayan çubuk 0 olur. Yalnız `grid` ile.
+  win?: { from: number; to: number } | null,
 ): VolumeChartConfig {
   const cPts = count?.[0]?.points ?? [];
-  if (!cPts.length) return { times: [], series: [], barStepSec: 0, lineStepSec: 0 };
+  if (!cPts.length || (win && grid && !cPts.some(p => p.value > 0))) return { times: [], series: [], barStepSec: 0, lineStepSec: 0 };
   let t: number[];
   let total: (number | null | undefined)[];
   let err: (number | null | undefined)[];
@@ -71,7 +77,7 @@ export function buildVolumeSeries(
   let barSec: number;
   let lineSec: number;
   const fine = grid && grid.lineStepSec > 0
-    ? buildFineVolume(cPts, errors?.[0]?.points ?? [], latency?.[0]?.points ?? [], grid.lineStepSec, stripBarStep(grid.barStepSec, grid.lineStepSec))
+    ? buildFineVolume(cPts, errors?.[0]?.points ?? [], latency?.[0]?.points ?? [], grid.lineStepSec, stripBarStep(grid.barStepSec, grid.lineStepSec), win)
     : null;
   if (fine && grid) {
     t = fine.times; total = fine.total; err = fine.err; rtLine = fine.rt;
@@ -90,7 +96,8 @@ export function buildVolumeSeries(
       const v = pMap.get(p.time);
       return v && v > 0 ? v : null;
     });
-    barSec = lineSec = t.length > 1 ? t[1] - t[0] : 0;
+    // En küçük aralık: seyrek seride ilk iki nokta arası kova boyu değildir (çubuk ve eksen ondan çizilir).
+    barSec = lineSec = t.length > 1 ? Math.min(...t.slice(1).map((v, i) => v - t[i])) : 0;
   }
   // v0.10.2477 (operator-reported: "süre çizgisi … bazen net göstermiyor,
   // Dynatrace daha iyi çiziyor") — v0.10.322'nin 5 kovalık hareketli
@@ -104,8 +111,8 @@ export function buildVolumeSeries(
   // (Traces.tsx şerit filtresi) — istek ≈ trace.
   const series: TimeChartSeries[] = [
     // v0.9.843 — bar'lar SAĞ eksende (span sayısı).
-    { key: 'total', label: unit, data: total, color: 'var(--accent)', type: 'bar', axis: 'left' },
-    { key: 'error', label: uiT('ui.m.error') + ' ' + unit, data: err, color: statusColor('error'), type: 'bar', axis: 'left' },
+    { key: 'total', label: uiT(`trc.vol.u.${unit}`), data: total, color: 'var(--accent)', type: 'bar', axis: 'left' },
+    { key: 'error', label: uiT(`trc.vol.uErr.${unit}`), data: err, color: statusColor('error'), type: 'bar', axis: 'left' },
     // v0.9.73 — kalın çizgi + nokta: seyrek p50 örnekleri artık okunur.
     // v0.9.843 — süre SOL eksende (Grafana düzeni). v0.10.1180 (operatör): SAYIM sol, SÜRE SAĞ.
     { key: 'rt', label: uiT('ui.m.responseTime', { a: stripStatLabel(stat) }) /* v0.10.663 (operatör): "5-kova ort." ibaresi kalktı; yumuşatma penceresi ipucuda değil, davranışta */, data: rtLine, color: 'var(--orange)', type: 'line', axis: 'right', width: 2, pointsShow: t.length < 20,
@@ -143,6 +150,25 @@ export function volumeBucketCaption(unit: string, barStepSec: number, lineStepSe
 }
 
 
+/** volumeAxis — eksenin iki ucu (unix sn): ilk çubuğun başı, son çubuğun sonu. SAF. */
+export function volumeAxis(times: readonly number[], barStepSec: number): { from: number; to: number } | null {
+  if (times.length === 0 || !(barStepSec > 0)) return null;
+  const last = times[times.length - 1];
+  return { from: times[0], to: times[0] + (Math.floor((last - times[0]) / barStepSec) + 1) * barStepSec };
+}
+
+/** volumeTipTime — ipucunun zaman satırı: çubuğun aralığı ("01.01.2027 10:00 - 10:02");
+ *  dolmamış çubukta ne kadarının geçtiği de yazar. SAF. */
+export function volumeTipTime(startSec: number, barStepSec: number, partial: PartialBar | null, lang: Lang): string {
+  const res = barStepSec % 60 === 0 ? 60 : 1; // dakikaya bölünmeyen çubukta saniye de yazılır
+  const endSec = startSec + barStepSec;
+  const sameDay = new Date(startSec * 1000).toDateString() === new Date(endSec * 1000).toDateString();
+  const end = !sameDay ? fmtTooltipTime(endSec, res) : res === 60 ? clock(endSec * 1000).slice(0, 5) : clock(endSec * 1000);
+  const span = `${fmtTooltipTime(startSec, res)} - ${end}`;
+  if (partial?.startSec !== startSec) return span;
+  return `${span} · ${tf('trc.vol.filling', lang, { n: fmtStepShort(partial.filledSec, lang), of: fmtStepShort(barStepSec, lang) })}`;
+}
+
 /** stripBarStep — SAF (v0.10.2477): çubuk adımı = istenen çubuk adımını
  *  karşılayan, çizgi adımının EN KÜÇÜK katı. Kat olması şart: her ince kova
  *  tam bir çubuğa düşer, toplama kayıpsız (sayımlar toplanabilir). */
@@ -166,19 +192,25 @@ function buildFineVolume(
   lPts: { time: number; value: number }[],
   lineStepSec: number,
   barStepSec: number,
+  win?: { from: number; to: number } | null,
 ): { times: number[]; total: (number | undefined)[]; err: (number | undefined)[]; rt: (number | null)[] } | null {
   const lineNs = lineStepSec * 1e9;
   const barNs = barStepSec * 1e9;
   let lo = Infinity, hi = -Infinity;
   for (const p of cPts) { lo = Math.min(lo, p.time); hi = Math.max(hi, p.time); }
   for (const p of lPts) { if (p.value > 0) { lo = Math.min(lo, p.time); hi = Math.max(hi, p.time); } }
+  if (win) lo = Math.min(lo, win.from * 1e9);
   const first = Math.floor(lo / barNs) * barNs;
-  const n = Math.floor((hi - first) / lineNs) + 1;
+  // Pencereli: son çubuk da tam boy (bitişi = eksenin sonu).
+  const n = win
+    ? Math.round((Math.max(Math.ceil(win.to * 1e9 / barNs), Math.floor(hi / barNs) + 1) * barNs - first) / lineNs)
+    : Math.floor((hi - first) / lineNs) + 1;
   if (!(n > 0) || n > STRIP_GRID_MAX) return null;
   const times = Array.from({ length: n }, (_, i) => Math.round((first + i * lineNs) / 1e9));
   const total: (number | undefined)[] = new Array(n).fill(undefined);
   const err: (number | undefined)[] = new Array(n).fill(undefined);
   const rt: (number | null)[] = new Array(n).fill(null);
+  if (win) for (let i = 0; i < n; i += Math.round(barNs / lineNs)) total[i] = 0;
   const barIdx = (t: number) => Math.round((Math.floor(t / barNs) * barNs - first) / lineNs);
   for (const p of cPts) { const i = barIdx(p.time); total[i] = (total[i] ?? 0) + p.value; }
   for (const p of ePts) { const i = barIdx(p.time); if (i >= 0 && i < n) err[i] = (err[i] ?? 0) + p.value; }
@@ -286,13 +318,12 @@ export function stripRootOnly(scope: StripScope, rootOnly: boolean): boolean {
  * metric-batch yolu (span düzeyi — ör. serbest metin araması + Errors), birim
  * "spans", Errors açık VE liste dolu. Liste boşken neden "başka span" olsun.
  */
-export const VOLUME_EMPTY_DEFAULT = 'No traces in view to bucket.';
 // v0.10.2314 — Türkçe metinler katalogda (trc.vol.*); `lang` varsayılanı 'tr' (TR aynı).
 export function volumeEmptyNote(unit: string, hasError: boolean, listNonEmpty: boolean, errorStrip: boolean, lang: Lang = 'tr'): string {
   if (!errorStrip && listNonEmpty && unit === 'spans' && hasError) {
     return t('trc.vol.errElsewhere', lang);
   }
-  return VOLUME_EMPTY_DEFAULT;
+  return t('trc.vol.empty', lang);
 }
 
 /**

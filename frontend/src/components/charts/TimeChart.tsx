@@ -10,6 +10,7 @@ import { resolveVar, chartMonoFont } from '@/lib/chart/resolveVar';
 import { yRangeHeadroom } from '@/lib/chart/yRange';
 import { yRefitScale } from '@/lib/chart/zoomState';
 import { xRangePinned, type XPin } from '@/lib/chart/xRange';
+import { startBarIdx, startBarLineIdx } from '@/lib/chart/startBars';
 import { useChartEngine } from '@/lib/chart/engine';
 import { buildCursorOpts } from '@/lib/chart/cursorOpts';
 import { StatsLegend } from '@/components/chart/StatsLegend';
@@ -141,6 +142,12 @@ interface Props {
   // yanındaki tek hata görünür kalır; ipucu ham sayıyı yazar), `maxPx` genişlik
   // tavanı. Sol eksen yuvarlak tik alır. Mount başına sabit.
   countBars?: { minPx: number; maxPx: number };
+  // 2027-01-01 (ADDITIVE; Traces şeridi, operatör onaylı) — çubuk BAŞLANGICINDAN sağa, kendi
+  // aralığının içinde çizilir; eksen `xRange`e (bütün kovalar) oturur, sıfırdan büyük çubuk en az
+  // 2 px, `partialSec`te başlayan (dolmamış) çubuk %45 güçte. Varlığı mount başına sabit.
+  startBars?: { partialSec: number | null };
+  // Eksen yazı boyu (px, varsayılan 10). Mount başına sabit.
+  axisPx?: number;
   // Dikey işaretler (ilk/son görülme); etiket çizim alanının üstünde.
   xMarks?: ChartXMark[];
   // İpucunun zaman satırı (varsayılan fmtTooltipTime) — toplanmış çubuk aralık yazar.
@@ -153,12 +160,14 @@ interface Props {
 
 // Bir barın çizilebileceği en büyük piksel genişliği (v0.9.245).
 const MAX_BAR_PX = 18;
+// startBars: tek hatanın çubuğu büyük sayımın yanında kaybolmasın.
+const START_BAR_MIN_PX = 2;
 
 export function TimeChart({
   times, series, height = 150, leftUnit = '', rightUnit = '',
   deployMarkers, thresholds, regions, onBrush, onZoomReset, syncKey, fmtLeft, fmtRight, fmtX, xRange, leftInteger = false,
   legendCollapsed, hideLegend, barSize = 0.86, onSeriesPick, seriesPickable, playhead, onRegionClick, yAxisLeft = false,
-  countBars, xMarks, fmtTipX,
+  countBars, xMarks, fmtTipX, startBars, axisPx = 10,
 }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const ttRef = useRef<HTMLDivElement>(null);
@@ -172,6 +181,7 @@ export function TimeChart({
   const fmtRightRef = useRef(fmtRight); fmtRightRef.current = fmtRight;
   const fmtXRef = useRef(fmtX); fmtXRef.current = fmtX;
   const fmtTipXRef = useRef(fmtTipX); fmtTipXRef.current = fmtTipX;
+  const startBarsRef = useRef(startBars); startBarsRef.current = startBars;
   const playheadRef = useRef(playhead); playheadRef.current = playhead;
   const regionClickRef = useRef(onRegionClick); regionClickRef.current = onRegionClick;
   const regionsRef = useRef(regions); regionsRef.current = regions;
@@ -258,7 +268,7 @@ export function TimeChart({
     const colors = series.map(s => resolveVar(s.color));
     const gridc = resolveVar('var(--border)');
     const text3 = resolveVar('var(--text3)');
-    const axisFont = chartMonoFont(10); // v0.10.980 — tek yığın (--font-mono)
+    const axisFont = chartMonoFont(axisPx); // v0.10.980 — tek yığın (--font-mono)
     const hasRight = series.some(s => s.axis === 'right');
 
     // v0.9.245 — bar genişliğine TAVAN. `Infinity` (maks yok) demek, bucket
@@ -268,14 +278,20 @@ export function TimeChart({
     // maxBarWidth ile aynı tavanı koyar. Oran (0.86) korunuyor, yani bucket
     // yoğunken davranış birebir aynı — tavan yalnız seyrek bucket'ta devreye
     // girer.
+    const minHeight = (minPx: number): uPlot.Series.BarsPathBuilderDisplay => ({
+      y0: { unit: 1, values: (u, si) => (u.data[si] as (number | null)[]).map(() => 0) },
+      y1: { unit: 1, values: (u, si) => {
+        const floor = minPx * (u.scales.y.max ?? 0) * (window.devicePixelRatio || 1) / Math.max(1, u.bbox.height);
+        return (u.data[si] as (number | null)[]).map(v => (v ? Math.max(v, floor) : v));
+      } },
+    });
     const barPath = uPlot.paths.bars!(countBars ? {
-      size: [barSize, countBars.maxPx], align: 0, radius: 0.12,
-      disp: {
-        y0: { unit: 1, values: (u, si) => (u.data[si] as (number | null)[]).map(() => 0) },
-        y1: { unit: 1, values: (u, si) => {
-          const floor = countBars.minPx * (u.scales.y.max ?? 0) * (window.devicePixelRatio || 1) / Math.max(1, u.bbox.height);
-          return (u.data[si] as (number | null)[]).map(v => (v ? Math.max(v, floor) : v));
-        } },
+      size: [barSize, countBars.maxPx], align: 0, radius: 0.12, disp: minHeight(countBars.minPx),
+    } : startBars ? {
+      size: [barSize, MAX_BAR_PX], align: 1,
+      disp: { ...minHeight(START_BAR_MIN_PX),
+        // '73' ≈ %45 opaklık: dolmamış çubuk düşüş gibi okunmasın.
+        fill: { unit: 3, values: (u, si) => (u.data[0] as number[]).map(x => (x === startBarsRef.current?.partialSec ? colors[si - 1] + '73' : colors[si - 1])) },
       },
     } : { size: [barSize, MAX_BAR_PX], align: 0 });
     // v0.10.1871 — gölge çubuk: biraz daha geniş (yığının arkasında görünür).
@@ -366,13 +382,13 @@ export function TimeChart({
         // görsel dil oluyor.
         grid: { stroke: gridc, width: 1, dash: [3, 4] },
         ticks: { show: true, stroke: gridc, width: 1, size: 3 },
-        size: 20,
+        size: axisPx > 10 ? 22 : 20,
         font: axisFont,
         // v0.8.402 — house day-boundary formatter (fmtXTicks stamps MM-DD on
         // the first tick of each new day); space thins ticks so wider
         // date+time labels never overlap.
         values: (_u, sp) => (fmtXRef.current ? sp.map(fmtXRef.current) : fmtXTicks(sp)),
-        space: fmtX ? 90 : 70,
+        space: fmtX || axisPx > 10 ? 90 : 70,
       },
       yAxis('y', yAxisLeft ? 3 : 0, fmtLeftRef, true, leftUnit, leftInteger),
     ];
@@ -392,6 +408,9 @@ export function TimeChart({
         : undefined,
     });
 
+    const firstBar = series.findIndex(s => s.type === 'bar') + 1;
+    const barCells = (u: uPlot) => u.data[firstBar] as (number | null | undefined)[];
+
     return {
       width,
       height,
@@ -405,8 +424,12 @@ export function TimeChart({
         x: true, y: false, points: { size: 10, width: 2 },
         // v0.9.84 (madde 4) — seyrek (null'lu) line/area seride hover en
         // yakın DOLU örneğe snap'ler (±2 bucket, sınırsız arama yok).
-        dataIdx: (u, sidx, idx) => {
+        dataIdx: (u, sidx, idx, x) => {
           const st = series[sidx - 1];
+          if (startBars && st) {
+            // Çubukta imleç noktası yok (sol köşede yarım dururdu); ipucu indeksi kendisi bulur.
+            return st.type === 'bar' ? null : startBarLineIdx(u.data[0] as number[], barCells(u), u.data[sidx] as (number | null)[], x);
+          }
           if (!st || st.type === 'bar') return idx;
           return nearestFilledIdx(u.data[sidx] as (number | null)[], idx, 2);
         },
@@ -416,7 +439,7 @@ export function TimeChart({
       scales: {
         // countBars: kenar payı GERÇEKTEN uygulanır (xRangePinned etkisiz; v0.10.734
         // payı hiç çizilmiyor, ilk ve son çubuğun yarısı kesiliyordu).
-        x: { time: true, range: (u, mn, mx) => countBars && xRangeRef.current
+        x: { time: true, range: (u, mn, mx) => (countBars || startBars) && xRangeRef.current
           ? [xRangeRef.current.from, xRangeRef.current.to] : xRangePinned(u.data[0] as number[], xRangeRef.current, mn, mx) },
         y: { range: yRangeHeadroom },
         ...(hasRight ? { y2: { range: yRangeHeadroom } } : {}),
@@ -472,7 +495,8 @@ export function TimeChart({
           // swapped them without rebuilding this closure. series labels/colours/
           // axis are structural (rebuild on change), so closing over them is safe.
           const xs = u.data[0] as number[];
-          const tSec = xs[idx] as number;
+          const bar = startBars ? startBarIdx(xs, barCells(u), u.posToVal(u.cursor.left, 'x')) : null;
+          const tSec = xs[bar ?? idx] as number;
           if (tSec == null) { tt.style.display = 'none'; return; }
           // v0.8.402 gün ekleme kuralının yerini v0.9.488 aldı (operatör:
           // "burada ay gün yıl yazmıyor"): tarih artık KOŞULSUZ — OVC ile
@@ -489,12 +513,12 @@ export function TimeChart({
           // satırlık tooltip grafiği TAMAMEN örtüyordu. ≤8 satırda no-op,
           // yani dar panellerin çıktısı bayt-bayt aynı.
           const rows = capTooltipRows(sortedTooltipRows(series.map((s, i) => {
-            const si = u.cursor.idxs?.[i + 1] ?? idx;
+            const si = bar !== null && s.type === 'bar' ? bar : u.cursor.idxs?.[i + 1] ?? idx;
             return {
               label: s.label, color: colors[i],
               // Grafana-parite #2 — lejanttan gizlenen seri tooltip'ten de
               // düşer (value null → model satırı atar).
-              value: visRef.current?.[i] === false ? null
+              value: visRef.current?.[i] === false || (startBars && s.type !== 'bar' && u.cursor.idxs?.[i + 1] == null) ? null
                 // v0.10.1871 — yığın katmanı HAM değerini gösterir (çizim kümülatif).
                 : s.stack ? (seriesRef.current[i]?.data[si] ?? null)
                 : ((u.data[i + 1] as (number | null)[])?.[si] ?? null),

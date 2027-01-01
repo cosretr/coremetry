@@ -4,7 +4,7 @@
 // operatör: "Errors only" ile ortam seçiliyken şerit boş ve başlık 0 gösterdi;
 // sunucu sorgusu düşmüştü). Kural: cevap vermeyen kaynak sıfır gibi görünmez.
 //   · tracesErrorHistogram / spanMetricBatch reddi → başlık sayıları "—",
-//     şeritte "yüklenemedi" notu; "No traces in view" boş-sonuç metni YOK;
+//     şeritte "yüklenemedi" notu; "No matches in this range" boş-sonuç metni YOK;
 //   · başarılı boş cevap → başlık 0 (karşılaştırma: "—" yalnız hatada).
 import '@/test/pageJsdom'; // statik sayfa import'undan ÖNCE (matchMedia modül kapsamında)
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
@@ -30,6 +30,7 @@ vi.mock('@/lib/api', () => {
     attributeKeys: () => Promise.resolve([]),
     spanMetricBatch: strip({ series: { count: [], errors: [], rt: [] } }),
     tracesErrorHistogram: strip({ points: [], mode: 'scope', capped: false }),
+    spanHeatmap: () => Promise.resolve({ times: [1e18, 1.00006e18], durationBins: [1, 10, 100], counts: [[0, 1, 0], [0, 0, 1]], maxCount: 1, samplingRate: 1 }),
     savedViews: () => Promise.resolve([]),
     serviceNames: () => Promise.resolve({ names: [], total: 0 }),
     operationNames: () => Promise.resolve({ names: [], total: 0 }),
@@ -39,6 +40,12 @@ vi.mock('@/lib/api', () => {
     isCanceled: () => false,
   };
 });
+// Kutu: 1 700 000 000 – 060 sn; alt sınırı düğmenin adında.
+vi.mock('@/components/LatencyHeatmap', () => ({
+  LatencyHeatmap: ({ onBoxSelect }: { onBoxSelect: (b: unknown) => void }) => [0, 1778.2794].map(lowDurMs => (
+    <button key={lowDurMs} data-box={lowDurMs} onClick={() => onBoxSelect({ timeFromNs: 1.7e18, timeToNs: 1.70000006e18, lowDurMs, highDurMs: 9e5, count: 1 })} />
+  )),
+}));
 vi.mock('@/components/AuthProvider', () => ({
   useAuth: () => ({ user: { id: 'u-op', username: 'op', role: 'viewer' }, loading: false }),
 }));
@@ -61,7 +68,7 @@ async function mount(url: string) {
   await act(async () => {
     root!.render(
       <QueryClientProvider client={qc}>
-        <BrowserRouter><ConfirmProvider><Traces /></ConfirmProvider></BrowserRouter>
+        <BrowserRouter useTransitions={false}><ConfirmProvider><Traces /></ConfirmProvider></BrowserRouter>
       </QueryClientProvider>,
     );
   });
@@ -71,6 +78,7 @@ async function mount(url: string) {
 
 // Başlıktaki ilk üç sayı: TOTAL, ERROR, ERR RATE (dördüncüsü yanıt süresi, ayrı kural).
 const headerValues = () => [...host!.querySelectorAll('.trl-hstat-v')].slice(0, 3).map(e => e.textContent);
+const headerLabels = () => [...host!.querySelectorAll('.trl-hstat-l')].slice(0, 3).map(e => e.textContent);
 const text = () => document.body.textContent ?? '';
 
 beforeEach(() => { m.fail = false; try { localStorage.clear(); sessionStorage.clear(); } catch { /* özel pencere */ } });
@@ -87,7 +95,7 @@ describe('/traces şerit okunamazsa "—" ve hata notu, sıfır değil', () => {
     await mount('/traces?hasError=true&env=prod-a&range=1h');
     expect(headerValues()).toEqual(['—', '—', '—']);
     expect(text()).toContain('Could not load the strip');
-    expect(text()).not.toContain('No traces in view');
+    expect(text()).not.toContain('No matches in this range');
   }, 30000);
 
   it('süzgeçsiz: spanMetricBatch reddi → "—" ve yüklenemedi notu', async () => {
@@ -101,5 +109,36 @@ describe('/traces şerit okunamazsa "—" ve hata notu, sıfır değil', () => {
     await mount('/traces?range=1h');
     expect(headerValues()).toEqual(['0', '0', '0.00%']);
     expect(text()).not.toContain('Could not load the strip');
+  }, 30000);
+
+  // 2027-01-01 — başlık birimi istekle AYNI kapsamdan: operasyon seçiliyken span sayılır.
+  it('operasyon seçili → "matching spans"; seçili değilken "stored requests"', async () => {
+    await mount('/traces?range=1h&op=GET%20%2Fx');
+    expect(headerLabels()).toEqual(['matching spans', 'failed spans', 'error share']);
+  }, 30000);
+
+  it('uygulanmayan süzgeç şeridin altında ve sayıların ipucunda yazar; süzgeç yoksa not yok', async () => {
+    await mount('/traces?range=1h&minMs=500');
+    expect(headerLabels()[0]).toBe('stored requests');
+    expect(host!.querySelector('.trl-heat-note')?.textContent).toBe('Filters not applied to this view: duration.');
+    expect(host!.querySelector('.trl-hstat')?.getAttribute('title')).toContain('Filters not applied to this view: duration.');
+    expect(text()).toContain('No matches in this range');
+  }, 30000);
+
+  it('süzgeçsiz → not yok', async () => {
+    await mount('/traces?range=1h');
+    expect(host!.querySelector('.trl-heat-note')).toBeNull();
+  }, 30000);
+
+  // 2027-01-01 — ısı haritası kutusu: zaman VE en az süre; en alt satıra değen kutu yalnız zaman.
+  it.each([['1778.2794', '1778.28', null], ['0', null, '900']])('kutu alt sınırı %s ms → ?minMs=%s', async (low, minMs, maxMs) => {
+    await mount('/traces?range=1h&viz=heatmap&maxMs=900');
+    for (let i = 0; i < 40 && !host!.querySelector('[data-box]'); i++) await settle();
+    act(() => host!.querySelector<HTMLButtonElement>(`[data-box="${low}"]`)!.click());
+    for (let i = 0; i < 5; i++) await settle();
+    const q = new URLSearchParams(window.location.search);
+    expect(q.get('minMs')).toBe(minMs);
+    expect(q.get('maxMs')).toBe(maxMs);
+    expect(window.location.search).toContain('1700000060000');
   }, 30000);
 });

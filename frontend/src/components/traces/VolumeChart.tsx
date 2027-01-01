@@ -10,14 +10,15 @@
 // sözleşmesi volumeSeries.ts'te, tablo-testli.
 
 import { useMemo } from 'react';
-import { useLang } from '@/lib/i18n'; // v0.10.2314 — bucket ipucu arayüz dilinde (TR aynı)
+import { t, useLang } from '@/lib/i18n'; // v0.10.2314 — bucket ipucu arayüz dilinde (TR aynı)
 import type { SpanMetricSeries } from '@/lib/types';
 import { TimeChart } from '@/components/charts/TimeChart';
-import { volumeHint, buildVolumeSeries, fmtVolumeDuration, volumeBucketCaption, VOLUME_EMPTY_DEFAULT } from './volumeSeries';
+import { volumeHint, buildVolumeSeries, fmtVolumeDuration, volumeBucketCaption, volumeAxis, volumeTipTime } from './volumeSeries';
+import { partialBar } from '@/lib/chart/startBars';
 import { STRIP_STAT_DEFAULT, type StripStat } from './stripStat';
 
 export function VolumeChart({
-  count, errors, latency, stat = STRIP_STAT_DEFAULT, grid, height = 140, onBrush, onZoomReset, xRange, header, headerRight, unit = 'traces', collapsed = false, emptyNote, hint,
+  count, errors, latency, stat = STRIP_STAT_DEFAULT, grid, height = 140, onBrush, onZoomReset, xRange, header, headerRight, unit = 'traces', collapsed = false, emptyNote, hint, note,
 }: {
   count: SpanMetricSeries[] | null;
   errors: SpanMetricSeries[] | null;
@@ -33,7 +34,8 @@ export function VolumeChart({
   // v0.9.390 (Faz A-3) — çift-tık = brush'ı geri al; TimeChart'ın mevcut
   // dblclick altyapısına aynen iletilir. Verilmezse eski davranış.
   onZoomReset?: () => void;
-  // v0.9.83 — sorgu penceresi (unix sec); histogram x-ekseni buna sabitlenir.
+  // Seçili aralık (unix sn). 2027-01-01 (operatör onayı): eksen hep bu aralığın bütününü
+  // kapsar, v0.9.93'ün "veriye otur" kuralı bu şeritte kalktı; boş kova 0, tek kayıt tek çubuk.
   xRange?: { from: number; to: number } | null;
   // v0.9.246 — kartın başlık şeridine gömülen içerik (Volume/Latency anahtarı
   // + pencere istatistikleri). Grafiği kontrol eden düğme grafiğin İÇİNDE
@@ -50,17 +52,24 @@ export function VolumeChart({
   // çizim ve bucket ipucu çizilmez. Durumu çağıran tutar (Traces:
   // localStorage). Şerit sayfanın aracı; tablo sayfanın kendisi.
   collapsed?: boolean;
-  // v0.10.1011 — boş durum cümlesi (volumeEmptyNote); verilmezse eski metin.
+  // v0.10.1011 — boş durum cümlesi (volumeEmptyNote); verilmezse genel boş metin.
   emptyNote?: string;
   // v0.10.1082 — başlık ipucunu çağıran verir (Errors şeridi: errorStripHint);
   // verilmezse birimden (volumeHint).
   hint?: string;
+  // Şeride uygulanmayan süzgeçlerin notu; çizimin altında.
+  note?: string;
 }) {
   const lang = useLang();
+  const winFrom = xRange?.from, winTo = xRange?.to;
   const { times, series, barStepSec, lineStepSec } = useMemo(
-    () => buildVolumeSeries(count, errors, latency, unit, stat, grid),
-    [count, errors, latency, unit, stat, grid],
+    // Seri adları etkin dilde (uiT): dil değişince yeniden kurulur.
+    () => { void lang; return buildVolumeSeries(count, errors, latency, unit, stat, grid, winFrom && winTo ? { from: winFrom, to: winTo } : null); },
+    [count, errors, latency, unit, stat, grid, winFrom, winTo, lang],
   );
+  const axis = useMemo(() => volumeAxis(times, barStepSec), [times, barStepSec]);
+  // "Şimdi" = bu sayıların geldiği an (count bağımlılığı bilerek): sonraki çizimlerde çubuk dolmuş sayılmaz.
+  const partial = useMemo(() => { void count; return winTo ? partialBar(barStepSec, winTo, Date.now() / 1000) : null; }, [count, barStepSec, winTo]);
 
   return (
     // v0.9.301 — tighter card. The chart is the brush/overview TOOL for
@@ -73,7 +82,7 @@ export function VolumeChart({
       {/* v0.9.103 (Grafana-parity #1) — renk-anahtarı kaldırıldı; TimeChart
           artık altında StatsLegend (swatch+label+istatistik) gösteriyor.
           Yalnız bucket/sürükle ipucu üstte kalır (StatsLegend'de yok). */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: collapsed ? 0 : 4, fontSize: 10.5, color: 'var(--text-faint)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: collapsed ? 0 : 4, fontSize: 12, color: 'var(--text2)' }}>
         {header}
         {!collapsed && (
           <span style={{ fontFamily: 'var(--font-mono)' }}
@@ -89,8 +98,8 @@ export function VolumeChart({
       </div>
 
       {collapsed ? null : times.length === 0 ? (
-        <div style={{ height, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-faint)', fontSize: 12 }}>
-          {emptyNote ?? VOLUME_EMPTY_DEFAULT}
+        <div style={{ height, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text2)', fontSize: 12 }}>
+          {emptyNote ?? t('trc.vol.empty', lang)}
         </div>
       ) : (
         <TimeChart
@@ -117,7 +126,10 @@ export function VolumeChart({
           // diziliyordu: "150 … 75 … 0" çizimin üstünde, sıfırı süre ekseninin
           // tepesine düşüyordu. Sayım SOL dikey eksende (v0.10.1180 sözleşmesi).
           yAxisLeft
-          xRange={xRange}
+          xRange={axis}
+          startBars={{ partialSec: partial?.startSec ?? null }}
+          fmtTipX={sec => volumeTipTime(sec, barStepSec, partial, lang)}
+          axisPx={12}
           // v0.10.321 (operatör, prod ekran görüntüsü: "Series paneli kapalı
           // olsun. Shrink mode gelsin.") — lejant VARSAYILAN KAPALI: şerit
           // sayfanın aracı, tablo sayfanın kendisi; açık lejant ~150 px
@@ -128,6 +140,7 @@ export function VolumeChart({
           barSize={0.62}
         />
       )}
+      {!collapsed && note && <div className="trl-heat-note cell-warn">{note}</div>}
     </div>
   );
 }
