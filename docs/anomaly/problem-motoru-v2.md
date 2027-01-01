@@ -46,6 +46,19 @@ Problem içindeki en ağır olayın sınıfını alır. Sınıf ve öncelik yaln
 - **Kapanış:** 5 ölçülmüş temiz dakika. Ölçülmemiş dakika ne ihlal ne temiz; yük kapısına takılan yüksek dakika da öyle. Hata ölçüsünde, serinin olağan oynaklığıyla açıklanabilen (p ≥ 0,001) yüksek dakika temiz sayılır: tek başarısız istek ne kapanışı ne teyidi bozar.
 - **Kaynak:** yalnız örneklemesiz metrik (VM, Thanos). Collector başarılı trace'lerin %5'ini gönderdiği için span'den oran hesaplanmaz (`docs/anomaly/detector-roles-audit.md:562`). Metrik yoksa motor "ölçülemedi" der, span'e düşmez.
 - **Davis'ten ortak fark:** taban 7 gün yerine 21 gün ve takvim sınıflı (hafta içi, hafta sonu, resmî tatil). 15 dakikalık ikinci pencere yok; yerine havuz, güven şartı ve teyit (§3.1 adım 5) var.
+### 2.2a Ağır arızanın hızlı yolu (2027-01-01)
+Yalnız hata ölçülerinde. Dizi üç dakika sürmüş, etkisi P1 ölçüsünde (§2.5) ve rastlantıyla açıklanamıyorsa iki dakikalık teyit beklenmez (`detect/fast.go`). İki ağır dakika görülünce üçüncüsü bir dakika erken okunur (`problemdetect/early.go`); gelmemiş ölçüm "0 hata" sayılmaz, dakika yeniden istenir. Tik dakika sınırından 3 sn sonra koşar.
+
+| Parça | Önce | Şimdi |
+|---|---|---|
+| İhlal dakikaları | 3 | 3 |
+| Veri gecikmesi | 2 | 1 (yalnız üçüncü ağır dakika erken okunur) |
+| Teyit | 2 | 0 |
+| **Toplam, medyan / en kötü** | **7 / 8 dk** | **4 / 5 dk** |
+
+Üç dakikadan kısa ağır arıza Problem açmaz; geçmişe bildirimsiz tek satır düşer. Ek sorgu yoktur: erken okuma o dakikanın sırasını öne alır.
+### 2.2b Az trafikte süren hata (2027-01-01)
+Dakikada 12 istekte %5 hata, 5 dakikada en az 5 hata kapısını hiç geçemez ve saatlerce görünmez kalırdı. 30 dakikalık toplam da karar verir (`detect/steady.go`): üç 10 dakikalık dilimin her biri eşiğin üstünde, en az 10 başarısız istek, en az 6 dakikada hata, olağana göre p < 1e-6, son 5 dakikada hata var. Kapanış beklenen 15 hatalık sessizlik ister (5–30 dk). Bedel: bu arızalar 15–40 dakikada açılır.
 ### 2.3 Sinyal kuralları
 | Sinyal · özne | Kaynak | Eşik (taban üstü) | Asgari hacim | Rol | Davis'ten fark ve neden |
 |---|---|---|---|---|---|
@@ -58,7 +71,7 @@ Problem içindeki en ağır olayın sınıfını alır. Sınıf ve öncelik yaln
 | DB · veritabanı örneği | VM `db_client_operation_duration`, çağıran tarafından | Hata ≥ %1 (üç şart); p95 ≥ 2× VE +100 ms | 10 çağrı/dk, ≥ 5 hata | Çağıranda bağımlılık olayı (açar). DB'nin kendi olayı ve kök adaylığı §3.2 B-ORTAK ile | Davis DB servisini kendi tabanıyla ölçer. Bizde DB ajanı yok |
 | DB kapasite, yavaş SQL | VM alıcı gauge'ı; CH ifade özeti | %85 uyarı, %90 kritik; 1 sn, 5 sn | ≥ 20 yürütme | Kapasite kritik: açar (P3). SQL: kanıt | Sabit eşik; Davis önerisiyle aynı |
 | Dış bağımlılık · hedef host | VM `http_client_request_duration` | Hata ve süre: servis kuralıyla aynı | 10 çağrı/dk, ≥ 5 hata | Açar; çağıranın girişi 200 dönse de. Kök olarak adıyla gösterilir | Davis dış servisi kök göstermez. Hata oranı bugün ölçülmüyor: yeni (Faz 2) |
-| İş yükü · ayakta değil, OOM, çökme döngüsü | Thanos hazır pod, restart ve neden | 15 dk içinde ≥ 10 dk hazır pod yok → erişilemezlik, P1. 30 dk'da ≥ 3 kill ya da pod'ların ≥ %50'si → hata. Tek kill → P3 | — | Açar (karar 5) | İlki Davis önerisiyle aynı. OOM Davis'te uyarı; bizde operatör kararı 2026-11-26 (`ml/pod_oom.go:7-43`) |
+| İş yükü · ayakta değil, OOM, çökme döngüsü | Thanos hazır pod, restart ve neden | 15 dk içinde ≥ 10 dk hazır pod yok → erişilemezlik. Öncelik servise etkisinden: olağan istekleri kesilen ya da bağlı servisi bozulan P1, isteği süren servis P2, telemetrisi olmayan uygulama P3; telemetri göndermeyen namespace (platform) yalnız kanıt (`detect.Reached`, 2027-01-01). 30 dk'da ≥ 3 kill ya da pod'ların ≥ %50'si → hata. Tek kill → P3 | — | Açar (karar 5) | İlki Davis önerisiyle aynı. OOM Davis'te uyarı; bizde operatör kararı 2026-11-26 (`ml/pod_oom.go:7-43`) |
 | Node, host | Thanos `kube_node_*`; VM ajan | Node hazır değil: 20 dk içinde ≥ 10 dk; üstünde aynı anda bozuk ≥ 2 varlık (servis ya da çağıranlarında hatası görünen hedef) varsa 5 dk içinde ≥ 3 dk. CPU > %95 ya da bellek > %90: 3/5 dk. Disk boş < %3 ya da 24 saatte doluyor | — | Hazır değil ve disk: açar. CPU, bellek: kanıt | Node dedektörü bugün yok: yeni |
 | Host servisi, IIS havuzu | VM ajan, `server_logs` | Servis ≥ 10 dk duruk (üstünde bozuk ≥ 2 varlık varsa 5 dk içinde ≥ 3 dk); 15 dk'da ≥ 3 çökme | — | Açar | Bildirimsizlik kararı korunur (`evaluator/evaluator.go:657-659`) |
 | Kaynak baskısı · iş yükü, servis × pod | Thanos; VM (JVM, .NET) | CPU kısma: 30 dakikanın ≥ 25'inde ≥ %50. GC duraklama ≥ 3 sn, 5 dk; GC payı ≥ %25; GC sonrası heap ≥ %90; havuz ≥ %90 ve bekleyen > 0 | — | Kanıt; kök nedeni yalnız §3.3 K-KAYNAK şartlarıyla. Tek başına açmaz (karar 5) | Mevcut kritik eşikler (`chstore/runtime_alerts.go:36-47`) |
@@ -169,7 +182,7 @@ Adaylar: üye varlıklar, sentetik ortak bağımlılıklar, bilgi olayları. Sı
 - **Yük altında:** VM ailesi backoff'taysa yalnız o ailenin olayları dondurulur. CH yazılamıyorsa durum bellekte kalır, sonraki tikte yazılır; `on` kipinde yazılamayan Problem bildirilmez (satır yoksa devir de yok).
 
 ## 5. Eski motorla geçiş
-Tek ayar: `system_settings` anahtarı `problem_engine`, kip `off`, `shadow` ya da `on`. Hiçbir veri silinmez. Kayıt yokken kip `shadow`; ayar hiç okunamadıysa ya da bozuksa `off`. Kipi yönetici değiştirir: Ayarlar → Problem motoru ya da `GET`/`PUT /api/admin/problem-engine`, denetim kaydı `problem_engine.mode`. `on` yalnız elle açılır; açık Problemler kimlik dizinine sığmıyorsa 409 ile reddedilir, ölçüt dolmadıysa ekran uyarır ve onay ister. Rapor: `GET /api/admin/problem-engine/shadow`.
+Tek ayar: `system_settings` anahtarı `problem_engine`, kip `off`, `shadow` ya da `on`. Hiçbir veri silinmez. Kayıt yokken kip `on`, bildirim kapalı (2027-01-01); ayar hiç okunamadıysa ya da bozuksa `off`; kayıtlı `off` ve `shadow` aynen kalır. Kipi yönetici değiştirir: Ayarlar → Problem motoru ya da `GET`/`PUT /api/admin/problem-engine`, denetim kaydı `problem_engine.mode`. `on` yalnız elle açılır; açık Problemler kimlik dizinine sığmıyorsa 409 ile reddedilir, ölçüt dolmadıysa ekran uyarır ve onay ister. Rapor: `GET /api/admin/problem-engine/shadow`.
 
 | Kip | v2 ne yapar | Bildirim kimden |
 |---|---|---|
@@ -182,11 +195,16 @@ Tek ayar: `system_settings` anahtarı `problem_engine`, kip `off`, `shadow` ya d
 - **Faz 1 gölgesi neyi ölçer:** yalnız birleştirme ve kök kalitesini. Olay kaynağı 5 dakikalık ML tikidir (`chstore/ml_settings.go:364`) ve kapanış 3 kaçırma ister (`ml/quality.go:97`): tespit gecikmesi, kapanış süresi ve kapsama Faz 1'de ölçülmez; eski hattın kapsama tavanları gölgeye aynen taşınır. Faz 1'de `Measured` hep yanlıştır (hangi çağıran × hedef serisinin var olduğunu yalnız Faz 2 okuyucusu bilir): gölge fazla birleştirir, rapor zayıf bağ payını ayrı yazar. Karşılaştırma raporu iki motorun birlikte görmediğini "aynı" diye değil "ölçülmedi" diye yazar.
 - **`on` kipinin dokunduğu yerler (Faz 3); hepsi tek yüklemden geçer: `chstore.IsEngineProblem` (`pm:` öneki).** (1) `SendProblemAlert` girişi (`notify/notify.go:484`): v2'nin sahiplendiği ailenin eski bildirimi düşer, düşen açılış kaydedilir. (2) Exception P1 anons maili o kapıdan geçmez, `sendOne`'ı doğrudan çağırır (`notify/exception_notifier.go:586`); aynı sahiplik yüklemine bağlanır (karar 1). (3) Bayat süpürme 3 tik tazelenmeyen satırı kapatır (`evaluator/evaluator.go:1143-1197`): `pm:` muaf. (4) Yaşla yükseltme şiddeti artırıp yeniden bildirir (`evaluator.go:1278-1328`): `pm:` muaf. (5) `ProblemMergeClass` (`chstore/problem_owner.go:72`) ve `ProblemNotifyKind` (`chstore/notify_kind.go:68`) `pm:` için açık değer döner. (6) Graf kümesi görünümü ve hipotez işçisi `pm:` satırını atlar. (7) Problems listesi aynı aileleri varsayılandan süzer. (8) ÇÖZÜLDÜ döngüsü kapanışları `problems`'tan okur (`notify/resolved_notify.go:81-95`): "motor kapatıldı" kapanışı adlı nedenle muaf. Eski üreticiler hesaplamayı ve satır yazmayı **sürdürür**.
 - **Yapılan ile tasarımın farkı (2026-12-31):** (2) numara yapılmadı, operatör kararı: exception gruplarının kendi bildirimi ve P1 anons maili `on` kipinde de bugünkü gibi gider; tek yer `chstore/problem_engine_owner.go` `engineOwnsExceptions`. Kök ve zaman çizgisi `root_cause_hypotheses`'e değil satırın açıklamasına yazılır. Sahiplenilen eski satırlar listede gizlenir, `?old=1` getirir (`api/inbox_engine_on.go`).
-- **Açık kalan boşluk:** `on` kipinde motorun kendisi karar üretemez hâle gelirse (ör. kaynak okuması sürekli hata verir) eski bildirimler yine düşer, yenisi de gitmez. Bugün bunu yalnız ayar ekranındaki rapor yaşı gösterir; kendiliğinden geri dönüş ya da uyarı yoktur. `on` açılmadan önce karar ister.
+- **Motor karar veremezse (2027-01-01):** rapor 30 dakika yazılmazsa ya da tespit 30 dakika hiçbir servisi ölçemezse `self-problem-engine` öz sağlık Problemi açılır ve eski öz sağlık yolundan bildirilir (`evaluator/selfhealth_engine.go`); motorun yeniden gördüğü kanıtlanınca kapanır. Kendiliğinden eski motora dönüş yoktur. VictoriaMetrics'i olmayan kurulum varsayılan `on` ile bu satırı görür.
 - **Açılış (`shadow` → `on`):** ilk tikte, açık ve bildirilmiş eski satırların kapsadığı v2 Problemleri `PreNotified` işaretiyle açılır: açılış bildirimi gitmez, öncelik artışı gider. Neden: eski kimlik `anomaly-auto:svc:…`, yeni kimlik `pm:…`; tekrar defteri bunu aynı arıza saymaz.
 - **Geri dönüş (`on` → `shadow`):** v2 açık `pm:` satırlarını "motor kapatıldı" nedeniyle çözer. Kapı (1)'de düşen açılışlar kayıttan okunur; hâlâ açık olup v2'nin bildirmediği (kanıt saydığı, sık tekrar diye tuttuğu, teyitte bekleyen) eski satırlar bir kez bildirilir. Neden: eski motor yalnız açılışta ve P1'e yükselişte bildirir, tazelemede bildirmez (`ml/group_live.go:482-511`); düşen açılış kendiliğinden geri gelmez.
 - **v2 bildirimi** aynı `SendProblemAlert` yolundan gider: bakım, susturma, onay, politika kapıları aynen çalışır.
-- **`on` ölçütü (karar 3):** Faz 2 tespiti gölgede açıldıktan sonra en az 7 gün; operatörün bildiği gerçek arızaların tümü yakalanmış; eski motorun P1'lerinden v2'nin hiç açmadıkları tek tek gözden geçirilmiş; v2'nin günlük Problem sayısı eskisinden az; §7 sentetik eşikleri geçmiş. Kesintisiz gün, v2'nin açmadığı P1'ler (son 7 gün) ve iki motorun günlük Problem sayısı gölge raporunda birikir (`transition`; `problemengine/ledger.go`) ve Ayarlar → Problem motoru ekranında düz cümleyle durur. Birikim lider değişiminde son rapordan sürer; bir saatten uzun kesinti ya da `detect=legacy` dönemi baştan başlatır. Exception gruplarının P1'leri `problems` tablosunda olmadığından bu listeye girmez. Açılış, geri dönüş ve "tik ortasında lider değişimi, 320 açık Problem" `on` diliminin kabul testleridir.
+- **İki kez ya da hiç bildirilmeyenler (bildirim açıkken, koddan, 2027-01-01):**
+  - *İki kez:* `metric_anomaly` ya da `service_slowdown` anahtarı elle açılmışsa `anomaly:<servis>:*`, `anomaly-cluster:<servis>`, terfi ve `svc-slowdown:` satırları; yerleşik kuralı ya da aynı ölçüde kendi kuralı açık olan servis; hatası exception grubu da açan arıza (karar 1: grup maili sürer). Anahtarların ikisi de varsayılan kapalıdır.
+  - *Tek başına hiç:* eski ailenin maili düşer, v2 kanıt sayar: `runtime:*`, `db-slow-stmt`, kritik olmayan `db-capacity`, ML'in bellek sızıntısı, CPU kısma, uç nokta ve yayılım sinyalleri, platform iş yükleri, açılmadan biten kısa arıza. Host diski, servisi ve IIS havuzu operatör kararıyla zaten bildirimsizdir.
+  - *İşaret taşınmaz:* eski satırda verilen "problem değil" kararı eski kural kimliğine bağlıdır; yeni motorun aynı servisteki Problemi bir kez daha işaretlenmelidir.
+  - *Değişmeyen:* kullanıcı kuralı, ES log kuralı, watcher, SLO, `self-*`, exception bildirimi.
+- **Bildirimi açma ölçütü (karar 3; kip 2027-01-01'de varsayılan açıldı, ölçüt bildirim için geçerlidir):** Faz 2 tespiti gölgede açıldıktan sonra en az 7 gün; operatörün bildiği gerçek arızaların tümü yakalanmış; eski motorun P1'lerinden v2'nin hiç açmadıkları tek tek gözden geçirilmiş; v2'nin günlük Problem sayısı eskisinden az; §7 sentetik eşikleri geçmiş. Kesintisiz gün, v2'nin açmadığı P1'ler (son 7 gün) ve iki motorun günlük Problem sayısı gölge raporunda birikir (`transition`; `problemengine/ledger.go`) ve Ayarlar → Problem motoru ekranında düz cümleyle durur. Birikim lider değişiminde son rapordan sürer; bir saatten uzun kesinti ya da `detect=legacy` dönemi baştan başlatır. Exception gruplarının P1'leri `problems` tablosunda olmadığından bu listeye girmez. Açılış, geri dönüş ve "tik ortasında lider değişimi, 320 açık Problem" `on` diliminin kabul testleridir.
 
 | Eski üretici | Gölgede | `on` kipinde |
 |---|---|---|
@@ -263,6 +281,35 @@ Mevcut liste ve detayın işlev dökümü önce çıkarılır, sonra eşlenir; d
 - Hata oranlarının gerçek oynaklığı (§2.2; benzetimdeki sigma değerleri seçimdir) ve yanıt süresininki.
 - Günlük Problem sayısı ve eski motorla fark. Depodaki tek kayıtlı not: 7 günde 291 Problem (`api/inbox.go:1435`).
 - Operatörün bildiği gerçek arızalarda yakalama ve kök isabeti; liste operatörden gelmeli. Sentetik başarı gerçek isabeti kanıtlamaz. P1 eşikleri ve tik maliyeti de burada ölçülür.
+### 7.4 Sınav (2027-01-01)
+Beklenti önce yazıldı, motor sonra koştu (`sim/exam.go` 201–220; `e2e/exam_test.go`, `problemengine/exam_test.go`; eski motor: `ml/motor_exam_test.go`). Süreler dakika. Eski motorda yalnız `svc_error_rate` ve grup kapısının karar işlevleri koştu; uç nokta, pod, exception ve log dedektörleri o koşuda yoktur.
+
+| Vaka | Yeni: açılış / kapanış, Problem | Eski: açılış, Problem |
+|---|---|---|
+| Servis hata patlaması, 15 çağıran | 4 / 17, 1 Problem | 5, 16 Problem |
+| Tek uç nokta | 7 / 17, 1 | 5, 1 |
+| Dış adres, veritabanı | 4–5 / 17, 1 | 5, 30 (her çağıran ayrı) |
+| Bağımsız iki arıza | 4–5, 2 | 5, 2 |
+| Yavaş yükselen hata | 7 / 17, 1 | 16, 1 |
+| Gidip gelen hata | 5 / 18, 1; 8 dalga 8 Problem 3 mail | 8 mail |
+| Yük düşüşü, az trafik, gece, tatil, `-batch` | 0 | az trafikte 6, platform benzeri yükte 3 yanlış P1 |
+| Ölçüm boşluğu | boşlukta kapanmaz; 3 saat sonra "ölçülemedi" | boşlukta kapanır |
+| Az trafikte süren hata (219b, 219c) | 27 ve 40, 1 | 20 ve 7, 1 |
+| İş yükü ayakta değil | 12, P2/P3; platformda 0 | bu girdiyle koşmadı |
+
+- **Hız (doğrulama tohumu 101–110, ağır arıza):** önce medyan 7, en kötü 8; sonra medyan 4, en kötü 6; 101–103 son hâliyle yeniden koştu: medyan 4, en kötü 5. Arızasız 1.220 koşuda yanlış açılış önce 0, sonra 0.
+- **Geç veri:** 1, 2, 3 dakika gecikmede tespit 4, 5, 6 dakika; Problem sayısı değişmez.
+- **Sayılar (gerçek dedektör ve motor, `vmtest`):** oran, en yüksek, toplam başarısız istek, etkilenen sayısı, başlangıç ve bitiş %0 sapma; olağan değer +%0,1. Sayaç sıfırlanması ve çok pod sorgunun biçimiyle güvence altında (önce seri başına `increase`, sonra toplam); ayrı benzetimi yok.
+- **Servis sayfasıyla fark:** motor VictoriaMetrics'teki GİRİŞ isteklerini sayar, servis sayfasının VM grafikleriyle aynı metrik aileleri (`anomaly.REDFamilyPins`). ClickHouse özeti (`service_summary_5m`) bütün hatalı span'leri sayar, istemci ve iç span dahil: iki sayı eşit olmaz.
+### 7.5 Dışa aktarma ve çevrimdışı koşu (2027-01-01)
+Ayarlar → Problem motoru → Dışa aktar (1, 7, 14, 30 gün; yalnız yönetici; `GET /api/admin/problem-engine/export`). Tek JSON, gzip; denetim kaydı başta ve sonda, `no-store`.
+
+- **İçinde:** sürüm ve ayar; `pm:` Problemleri ve ilişkileri; aynı dönemin eski satırları; motorun okuduğu olaylar; kullanıcı değerlendirmeleri; karşılaştırma raporu (türe göre günlük sayılar dahil); "gönderilirdi" ve gerçek gönderim kayıtları (alıcı, konu, gövde yok); Problemlerin çevresindeki ölçüm dakikaları.
+- **Dakikalar saklanmaz, o an yeniden okunur:** en çok 40 pencere × 6 aralık sorgusu + yaklaşık 10 keşif sorgusu, sırayla, toplam 60 sn. Dakikada 8 sorguluk bütçenin dışındadır, yalnız elle istenince koşar. Pencere en çok 3 saat ve 40 servis; önce P1'ler ve kaçanlar.
+- **Tavan:** 20.000 olay, 20.000 gönderim, açılmış hâli 128 MiB. Kesilen her bölüm `truncated` altında nedeniyle durur.
+- **Yazılmaz:** anahtar, parola, belirteç, mail adresi; serbest metin ve kanıt alanları da süzülür (`problemexport/clean.go`).
+- **Çevrimdışı koşu:** `go run ./cmd/problem-replay dosya.json.gz` gerçek dedektörü ve motoru kayıtlı dakikalarla koşar, Problem başına "aynı / değişti / artık açılmıyor / yeni açılıyor / ölçümü dosyada yok" yazar. Örnek: `internal/problemreplay/testdata/ornek.json`.
+- **Koşulamayan:** uç nokta, iş yükü, pod, node, host, Kafka lag ve bağımlılık süresinin dakikaları dosyada yoktur ("ölçümü dosyada yok"). Olağan değer koşuda sabittir: gece ve hafta içi farkı sınanmaz.
 
 ## 8. Faz planı ve bu gecenin dilimleri
 Faz 0 bu belge → **Faz 1 (bu gece): ortak tipler + çekirdek + tespit kuralları + benzetimci + gölge kabuk** → Faz 2: kendi tespiti gölgede, prod ölçümü → Faz 3: `on` kipi ve arayüz → Faz 4: eski kodun silinmesi.

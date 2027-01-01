@@ -26,3 +26,17 @@ Liste kod okunarak çıkarıldı; silme denenmedi. Her sıra ayrı sürüm olur 
 1. `on` kipinde 30 gün kesintisiz: Ayarlar → Problem motoru.
 2. Eski motorun açıp yenisinin açmadığı P1 kalmamış olmalı.
 3. 30 gün içinde `shadow`a dönüş olmadı; olduysa süre baştan sayılır.
+
+## Silinince kaybolan (koddan, 2027-01-01)
+"Anahtar" = `native_detectors` (Ayarlar; hepsi varsayılan kapalı).
+
+| Sıra | Kaybolan | Yeni motorda karşılığı | Silmeden önce eklenecek |
+|---|---|---|---|
+| 1 | Sabit eşikli 9 kural: hata %5/%15/%50, HTTP p99 3/5 sn, DB p99 2,5/5 sn, kuyruk tüketim p99 30 sn/2 dk | Hata ve yanıt süresi: var, olağana göre. DB süresi: yalnız çağırandan (`dep_latency`). Kuyruk tüketim süresi: yok, lag var | Tüketim süresi istenirse kullanıcı kuralı; `mq_consume_p99_ms` kalır |
+| 2 | Tek 5 dakikalık kovada, en az 3 operasyonda 20 kat yavaşlama; span p99'u | Servis girişinde p90 ve medyan (§2.3): var. Yalnız iç operasyonu yavaşlatan olay: `svc_breadth` kanıtı, tek başına açmaz | Karar: iç yavaşlama tek başına Problem olsun mu |
+| 3 | Uzun süren anomalinin Problem'e terfisi; özne (uç nokta, DB, kuyruk) anomalisinin terfisi; tekrar sayacı (`episodeCount`) | Uç nokta, bağımlılık, lag: kendi kuralıyla açar. Tekrar sayacı: yok | Tekrar bilgisi Problem ayrıntısına (aynı kök, son 7 gün) |
+| 4 | ClickHouse'tan hata, gecikme, trafik, GC sonrası heap anomalisi; `anomaly_events` yazımı, Anomaliler sayfasındaki yeni satırlar | Hata ve süre VM'den: var. VM metriği olmayan servis: yok. Trafik: yalnız kanıt | VM'de giriş metriği olmayan servis sayısı prod'da ölçülmeli; 0 değilse yedek gerekir |
+| 5 | Grup Problem'i ve üye sinyal listesi, kısa pencerede P1 yükseltmesi, dedektör başına yanlış alarm sayımı | Birleştirme, yükseltme: var. Üye listesi: ilişki satırları. Sayım: değerlendirme `pm:` satırına bağlı | Yanlış alarm sayımı `pm:` değerlendirmesinden beslenmeli; AI SRE `pm:` satırını bugün atlar (`sre/enqueuer.go`), tersine çevrilmeli |
+| 6 | Listedeki "küme" satırı ve üye açılımı; kökeni gösteren manşet; kullanıcı kuralı satırlarının kümeye katılması | Arıza zaten tek satır, etkilenenler ayrıntıda. Kural satırı birleşmez | Karar: kural satırı açık `pm:` Problemine üye görünsün mü |
+| 7 | Puanlı aday listesi, deploy bağı, örnek trace, güven değeri. Okuyan: kök neden paneli, açıklama istemleri, CoSRE, MCP, AI SRE, rapor taslağı, bildirim metni, Oracle zenginleştirme, öğrenme vakaları (yaklaşık 40 dosya) | Tek kök ve düz cümle neden (`facts.root`, `facts.cause`). Aday listesi, örnek trace, deploy bağının ölçüsü: yok | Okuyanlar `facts`e bağlanır; örnek trace ve deploy alanı `facts`e eklenir. Bu yapılmadan silinemez |
+| 8 | Eski incident kayıtlarının okunması, bildirimden onaylama, RAG'a aktarma | Yeni incident açılmıyor (`IncidentsEnabled` hep false) | Yok; yalnız eski bağlantıların yönlendirmesi kalmalı |
