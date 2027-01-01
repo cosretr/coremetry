@@ -17,9 +17,10 @@ export function paletteServiceQuery(query: string): string | null {
   return q.length < 2 || TRACE_ID_RE.test(q) ? null : q;
 }
 
-export function usePaletteServices(query: string, open: boolean): { services: PaletteResult[]; searching: boolean } {
+export function usePaletteServices(query: string, open: boolean): { services: PaletteResult[]; searching: boolean; failed: boolean } {
   const [services, setServices] = useState<PaletteResult[]>([]);
   // Cevabı gelen son sorgu; yazılandan farklıysa arama sürüyor.
+  const [failed, setFailed] = useState(false);
   const [answered, setAnswered] = useState<string | null>(null);
   // v0.8.518 (perf raporu #11) — servis araması SUNUCUDA. Eski eager
   // /api/services fetch'i 200 ile kesiyordu: 1400+ servisli prod'da
@@ -41,11 +42,12 @@ export function usePaletteServices(query: string, open: boolean): { services: Pa
             to: serviceHref(name),
           })));
         })
-        .catch(() => { if (!cancelled) setServices([]); })
+        .then(() => { if (!cancelled) setFailed(false); })
+        .catch(() => { if (!cancelled) { setServices([]); setFailed(true); } })
         .finally(() => { if (!cancelled) setAnswered(q); });
     }, PALETTE_DEBOUNCE_MS);
     return () => { cancelled = true; clearTimeout(t); };
   }, [query, open]);
   const want = open ? paletteServiceQuery(query) : null;
-  return { services, searching: want !== null && want !== answered };
+  return { services, searching: want !== null && want !== answered, failed: failed && want !== null };
 }

@@ -17,6 +17,7 @@ import { pointPivot } from '@/lib/metricsExplorer/pointPivot';
 import { CAUSE_LABELS, causeIn, causeWindow, isAdditive, rankCauses, valueLevels, type Cause } from '@/lib/metricsExplorer/spikeCause';
 import { BREAKDOWN_LIMIT, breakdownLabels, breakdownQuery, withValueFilter } from '@/lib/metricsExplorer/tiles';
 import { labelsOptions } from './tileRun';
+import { isUnread } from '@/lib/unreadParts';
 
 const runCause = requestQueue(2);
 
@@ -89,6 +90,7 @@ export function WhyStrip({ query: q, spike, stepSec, cluster, scopeLabel, unit, 
   };
   const verdict = () => {
     if (pending) return <Spinner label={labels.length ? tf('mxWhy.looking', lang, { n: labels.length }) : t('mxWhy.lookingLabels', lang)} />;
+    if (isUnread(labelsQ)) return <span>{tf('readErr.short', lang, { name: t('unread.labels', lang) })}</span>;
     if (labels.length === 0) return <span>{t('mxWhy.noLabels', lang)}</span>;
     if (causes.length === 0) return <span>{t(failed.length === labels.length ? 'mxWhy.failed' : 'mxWhy.spread', lang)}</span>;
     return <ul className="m-0 flex list-none flex-col gap-1 p-0">{causes.slice(0, 3).map(line)}</ul>;

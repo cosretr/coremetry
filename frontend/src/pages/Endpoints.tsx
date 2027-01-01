@@ -404,7 +404,7 @@ export default function EndpointsPage() {
   // v0.9.257 — keyed `${service}@${since}`. v0.10.1408 — value carries the
   // downstream total (the response caps each side at 50).
   const [depsByService, setDepsByService] = useState<Record<string, {
-    deps: import('@/lib/types').NeighborStat[]; total: number;
+    deps: import('@/lib/types').NeighborStat[]; total: number; failed?: boolean;
   }>>({});
   // Window for the dependency strip. v0.10.1408 — the endpoint reads the
   // topology_edges_5m rollup now (no raw-span sampling), so the cap follows
@@ -445,7 +445,7 @@ export default function EndpointsPage() {
           ...prev, [ck]: { deps: r?.downstream ?? [], total: r?.downstreamTotal ?? 0 },
         })))
         .catch(() => setDepsByService(prev => prev[ck] ? prev : ({
-          ...prev, [ck]: { deps: [], total: 0 },
+          ...prev, [ck]: { deps: [], total: 0, failed: true },
         })));
     }
   }, [expandedRows, dep.since, depsByService]);
@@ -1365,7 +1365,7 @@ function DependencyStrip({ service, window: win, capped, entry, range }: {
   // it can never drift from the data the way the old hardcoded "1h" did.
   window: string;
   capped: boolean;
-  entry?: { deps: import('@/lib/types').NeighborStat[]; total: number };
+  entry?: { deps: import('@/lib/types').NeighborStat[]; total: number; failed?: boolean };
 }) {
   const lang = useLang();
   if (entry === undefined) {
@@ -1380,7 +1380,7 @@ function DependencyStrip({ service, window: win, capped, entry, range }: {
   if (deps.length === 0) {
     return (
       <span style={{ fontSize: 11, color: 'var(--text3)' }}>
-        {tf('ep.dep.none', lang, { s: service, w: win })}
+        {entry.failed ? tf('readErr.parts', lang, { list: t('unread.deps', lang) }) : tf('ep.dep.none', lang, { s: service, w: win })}
       </span>
     );
   }

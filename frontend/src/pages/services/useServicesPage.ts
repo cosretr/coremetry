@@ -80,6 +80,9 @@ export function useServicesPage(
   // Noktanın ölçütü: listeyi getiren İSTEĞİN aralığı (ns). Render'da memo'lanan
   // aralık ön ayarlı pencerede (Son 1 sa) eski 'to'da kalır ve sonradan
   // başlayan rollout noktasız çıkardı (inceleme bulgusu 2026-12-18).
+  // Listeyi düşürmeyen yan okumalar: düşen parça boş değil, adıyla söylenir (i18n anahtarları).
+  const [sideMissing, setSideMissing] = useState<readonly string[]>([]);
+  const miss = (key: string) => setSideMissing(m => (m.includes(key) ? m : [...m, key]));
   const [lastDeployRangeNs, setLastDeployRangeNs] = useState<{ from: number; to: number } | null>(back?.lastDeployRangeNs ?? null);
   const lang = useLang();
   const runtimes = useAllServiceRuntimes().data;
@@ -258,13 +261,14 @@ export function useServicesPage(
       setTotal(resp?.total ?? null);
       setRank(rankByMetric && resp ? { ranked: !!resp.ranked, metricRanked: resp.metricRanked ?? 0, notes: resp.notes, notesMsgs: resp.notesMsgs } : null);
       const names = (resp?.services ?? []).map(s => s.name);
+      setSideMissing(m => m.filter(k => k === 'unread.scopeFilters'));
       if (sideScopeRef.current !== scope) {
         sideScopeRef.current = scope;
         setSparklines({}); setRedMetric({}); setRedSpark({}); setLastDeploy({});
       }
       // Span sparkline MV'sinde env boyutu yok: env süzgecinde istenmez (alt şerit nedenini söyler).
       if (names.length > 0 && !env) {
-        api.serviceSparklines(r, names, sparkMaxSlotsForWidth(SPARK_DEFAULT_WIDTH)).then(d => { if (!cancelled) setSparklines(d ?? {}); }).catch(() => { if (!cancelled) setSparklines({}); });
+        api.serviceSparklines(r, names, sparkMaxSlotsForWidth(SPARK_DEFAULT_WIDTH)).then(d => { if (!cancelled) setSparklines(d ?? {}); }).catch(() => { if (!cancelled) { setSparklines({}); miss('unread.spark'); } });
       }
       // Son deploy: sayfa başına TEK istek, iki kaynakta da (metrik ucu yok); hata → "—".
       if (names.length > 0) {
@@ -272,7 +276,7 @@ export function useServicesPage(
           if (cancelled) return;
           setLastDeploy(d?.enabled ? d.services ?? {} : {});
           setLastDeployRangeNs(r);
-        }).catch(() => { if (!cancelled) setLastDeploy({}); });
+        }).catch(() => { if (!cancelled) { setLastDeploy({}); miss('unread.lastDeploy'); } });
       }
       // Metrik kaynağında sayfa başına tek RED çağrısı; başarısızsa span değerleri kalır.
       if (metricSource && names.length > 0) {
@@ -284,8 +288,8 @@ export function useServicesPage(
           const ms = Object.keys(rm).sort();
           if (ms.length === 0) { setRedSpark({}); return; }
           api.servicesRedMetricSpark(r, ms, ms.map(n => rm[n].source), sparkMaxSlotsForWidth(SPARK_DEFAULT_WIDTH), { env, cluster })
-            .then(sp => { if (!cancelled) setRedSpark(sp?.services ?? {}); }).catch(() => { if (!cancelled) setRedSpark({}); });
-        }).catch(() => { if (!cancelled) { setRedMetric({}); setRedSpark({}); } });
+            .then(sp => { if (!cancelled) setRedSpark(sp?.services ?? {}); }).catch(() => { if (!cancelled) { setRedSpark({}); miss('unread.spark'); } });
+        }).catch(() => { if (!cancelled) { setRedMetric({}); setRedSpark({}); miss('unread.redMetric'); } });
       }
     }).catch(e => {
       if (cancelled) return;
@@ -307,10 +311,11 @@ export function useServicesPage(
   // Cluster / namespace seçenekleri aralık değişince (sunucuda 60 s önbellekli).
   useEffect(() => {
     const { from, to } = timeRangeToNs(range);
+    setSideMissing(m => m.filter(k => k !== 'unread.scopeFilters'));
     api.clusters(from, to).then(r => setClusterOptions(r?.clusters ?? []))
-      .catch(() => setClusterOptions([]));
+      .catch(() => { setClusterOptions([]); miss('unread.scopeFilters'); });
     api.namespaces(from, to).then(r => setNamespaceOptions(r?.namespaces ?? []))
-      .catch(() => setNamespaceOptions([]));
+      .catch(() => { setNamespaceOptions([]); miss('unread.scopeFilters'); });
   }, [range]);
 
   const apply = () => setCommittedFilter(serviceFilter.trim());
@@ -328,7 +333,7 @@ export function useServicesPage(
   };
 
   return {
-    data, refreshing, loadErr, retry: () => setRetryNonce(n => n + 1),
+    data, refreshing, loadErr, sideMissing, retry: () => setRetryNonce(n => n + 1),
     sparklines, redMetric, redSpark, lastDeploy, lastDeployRangeNs, runtimes, pickerMeta, catalog,
     pinned, togglePin, hasMore, total, rank,
     uf, setUf, clusterOptions, namespaceOptions,

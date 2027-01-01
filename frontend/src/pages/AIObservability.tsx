@@ -39,6 +39,7 @@ import { t, tf, useLang, useT, type Lang } from '@/lib/i18n';
 import { duration } from '@/lib/format/duration';
 import { percent } from '@/lib/format/percent';
 import { count, fixed } from '@/lib/format/number';
+import { QueryErrorInline } from '@/components/QueryError';
 
 // /ai — Coremetry-native AI observability dashboard. The
 // Langfuse-alike: every Copilot Explain call lands as one
@@ -103,6 +104,8 @@ function AdminAIObservabilityPage() {
   const [stats, setStats] = useState<AIStats | null | undefined>(undefined);
   const [budget, setBudget] = useState<AIBudgetStatus | null>(null); // v0.10.411
   const [series, setSeries] = useState<AICallsTimePoint[] | undefined>(undefined);
+  const [seriesFailed, setSeriesFailed] = useState(false);
+  const [budgetFailed, setBudgetFailed] = useState(false);
   const [calls, setCalls] = useState<AICall[] | null | undefined>(undefined);
   const [surface, setSurface] = useState('');
   const [provider, setProvider] = useState('');
@@ -205,8 +208,8 @@ function AdminAIObservabilityPage() {
     const tick = () => {
       const { from, to } = timeRangeToNs(range);
       api.aiStats({ from, to, source }).then(s => { if (!cancelled) setStats(s); }).catch(() => { if (!cancelled) setStats(null); });
-      api.aiSeries({ from, to, source }).then(s => { if (!cancelled) setSeries(s ?? []); }).catch(() => { if (!cancelled) setSeries([]); });
-      api.aiBudget().then(b => { if (!cancelled) setBudget(b); }).catch(() => { if (!cancelled) setBudget(null); }); // v0.10.411 — sabit 24 sa pencere
+      api.aiSeries({ from, to, source }).then(s => { if (!cancelled) { setSeries(s ?? []); setSeriesFailed(false); } }).catch(() => { if (!cancelled) { setSeries([]); setSeriesFailed(true); } });
+      api.aiBudget().then(b => { if (!cancelled) { setBudget(b); setBudgetFailed(false); } }).catch(() => { if (!cancelled) { setBudget(null); setBudgetFailed(true); } }); // v0.10.411 — sabit 24 sa pencere
     };
     tick();
     // v0.5.248 — skip the refresh when the tab is hidden so
@@ -249,6 +252,9 @@ function AdminAIObservabilityPage() {
           )}
         </div>
 
+        {stats !== null && (seriesFailed || budgetFailed) && (
+          <QueryErrorInline text={tf('readErr.parts', lang, { list: [seriesFailed && tn('unread.aiSeries'), budgetFailed && tn('unread.aiBudget')].filter(Boolean).join(', ') })} />
+        )}
         {/* KPI cards */}
         {stats === undefined && <Spinner />}
         {stats === null && (

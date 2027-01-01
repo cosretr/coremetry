@@ -67,6 +67,7 @@ import { ROLLOUT_SORT_DEFAULT, ROLLOUT_SORT_IDS, ROLLOUT_SORT_URL_KEY, parseRoll
 import type { RolloutStats, WorkloadRollout } from '@/lib/types';
 import { t, tf, useLang, type Lang, uiT } from '@/lib/i18n'; // v0.10.2304 — sayfa metinleri arayüz dilinde (TR aynı)
 import { serverText } from '@/lib/serverText';
+import { isUnread } from '@/lib/unreadParts';
 
 const STATUSES = ['', 'in_progress', 'completed', 'rolled_back', 'superseded', 'stalled'] as const;
 
@@ -249,7 +250,7 @@ export default function RolloutsPage() {
               {/* v0.10.984 — v2'de koşular KSM dedektörünün (rollout_worker_runs, worker alanı dolu). */}
               {lastRun
                 ? <>{tf('ro.lastRun', lang, { who: t(lastRun.worker ? 'ro.who.detector' : 'ro.who.reconciler', lang), t: fmtDateTime(new Date(lastRun.startedAt)) })} · <span className={`badge ${lastRun.status === 'ok' || lastRun.status === 'skipped' ? 'b-gray' : lastRun.status === 'partial' ? 'b-warn' : 'b-err'}`}>{lastRun.status}</span></>
-                : runsQ.isPending ? null : tf('ro.notRun', lang, { who: t(v2 ? 'ro.who.detector' : 'ro.who.reconciler', lang) })}
+                : runsQ.isPending ? null : isUnread(runsQ) ? t('ro.runUnread', lang) : tf('ro.notRun', lang, { who: t(v2 ? 'ro.who.detector' : 'ro.who.reconciler', lang) })}
             </span>
           )}
         </div>

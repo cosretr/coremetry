@@ -14,8 +14,9 @@ import { QueryError } from '@/components/QueryError';
 import { readState } from '@/lib/readState';
 import { PageControls } from '@/components/coremetry/PageControls';
 import { PageShell } from '@/components/coremetry/PageShell';
-import { useT, t, useLang, uiT, stateText } from '@/lib/i18n';
+import { tf, useT, t, useLang, uiT, stateText } from '@/lib/i18n';
 import { uiRich } from '@/lib/i18nRich';
+import { isUnread } from '@/lib/unreadParts';
 
 // /monitors — synthetic uptime + heartbeat dashboard.
 //
@@ -252,7 +253,10 @@ function CertDaysChip({ days, warnDays }: { days: number; warnDays: number }) {
 }
 
 function Timeline({ monitorId }: { monitorId: string }) {
-  const rows = useMonitorTimeline(monitorId, 60).data ?? [];
+  const q = useMonitorTimeline(monitorId, 60);
+  const lang = useLang();
+  const rows = q.data ?? [];
+  if (isUnread(q)) return <span className="cell-warn">{tf('readErr.short', lang, { name: t('unread.monitorHistory', lang) })}</span>;
   if (rows.length === 0) return <span style={{ fontSize: 11, color: 'var(--text3)' }}>{uiT('ui.m.noHistoryYet')}</span>;
   // Status-bar style — 60 little blocks, leftmost = oldest, rightmost = newest.
   const ordered = [...rows].reverse();

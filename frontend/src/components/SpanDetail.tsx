@@ -37,6 +37,8 @@ import { percent } from '@/lib/format/percent';
 import { count, fixed } from '@/lib/format/number';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { CodeOriginLine } from '@/components/coremetry/CodeOriginLine';
+import { QueryErrorInline } from '@/components/QueryError';
+import { unreadParts } from '@/lib/unreadParts';
 
 const PANEL_MIN = 300;
 const PANEL_MAX = 1100;
@@ -183,6 +185,7 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
   const stmtQ = useDBStmtDetail(spanSql && stmtRefCtx ? {
     hash: stmtRefCtx.stmtHash, system: stmtRefCtx.system, from: span.startTime - 3_600_000_000_000, to: span.startTime,
   } : null);
+  const unread = unreadParts([[tr('unread.profiles'), profilesQ], [tr('unread.profiles'), hotspotsQ], [tr('unread.stmt'), stmtQ]], lang);
   const stmtCtx = useMemo(() => {
     const sum = stmtQ.data?.summary;
     if (!sum) return null;
@@ -572,6 +575,7 @@ export function SpanDetail({ span, onClose, logsFrom, logsTo, serviceLinks = tru
             contributed the most samples to it (we don't track
             attribution per-row at this granularity, so it
             opens the most recent profile in the window). */}
+        {unread && <QueryErrorInline {...unread} />}
         {spanHotspots && spanHotspots.profilesUsed > 0 && spanHotspots.hotspots.length > 0 && (
           <Section wide title={tr(spanHotspotsTitleKey(spanHotspots.match, span)).replace('{n}', String(spanHotspots.profilesUsed))}>
             <BreakdownBar b={spanHotspots.breakdown} />

@@ -52,6 +52,7 @@ import { dashboardPanelLoc, formatAiParam } from '@/lib/aiSubject';
 import { stageMetricPanelAsk, usePublishPageOverlay } from '@/lib/pageContextOverlay';
 import { t, useLang, tf, uiT } from '@/lib/i18n';
 import { seedDescription, seedPanels } from '@/lib/dashboardSeedText';
+import { QueryError } from '@/components/QueryError';
 
 // Wrapper handles the Suspense requirement of useSearchParams() in App
 // Router with static export.
@@ -77,6 +78,7 @@ function Inner() {
   // brush'ı. Panelin ✨'ı ikisini ayrı gönderir.
   const { range, setRange, handleZoom, handleZoomReset, zoomDepth, zoomBase } = usePageZoomRange(DEFAULT_RANGE_PRESET);
   const [doc, setDoc] = useState<Dashboard | null | undefined>(undefined);
+  const [docErr, setDocErr] = useState<unknown>(null);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Dashboard | null>(null);
   // v0.10.2004 (dilim 3.7) — açık panel düzenleyicisi URL'de (?edit=<id>).
@@ -163,7 +165,7 @@ function Inner() {
         () => qc.invalidateQueries({ queryKey: ['dashboards', 'recent'] }),
         () => undefined,
       );
-    }).catch(() => { if (g.ok()) setDoc(null); });
+    }).catch((e: unknown) => { if (g.ok()) { setDocErr(e); setDoc(null); } });
     return g.cancel;
   }, [id]);
 
@@ -268,6 +270,8 @@ function Inner() {
 
   if (!id) return <Empty icon="◫" title={uiT('ui.m.noDashboardSelected')} />;
   if (doc === undefined) return <Spinner />;
+  // 404 = pano yok; başka her hata = okunamadı.
+  if (doc === null && docErr instanceof Error && !docErr.message.startsWith('HTTP 404')) return <QueryError error={docErr} noRange data />;
   if (doc === null) return <Empty icon="⚠" title={uiT('ui.m.dashboardNotFound')} />;
   if (!draft) return <Spinner />;
 

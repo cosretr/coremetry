@@ -34,6 +34,8 @@ import {
 import { BREAKDOWN_LIMIT, isHeavy, sharedMax, tileSeries, tileTimes, tileWindow, type TileSeries, type TileWindow } from '@/lib/metricsExplorer/tiles';
 import { spanChartHref } from '../explore/spanChartHref';
 import { tileRunOptions } from './tileRun';
+import { isUnread } from '@/lib/unreadParts';
+import { QueryErrorInline } from '@/components/QueryError';
 
 const TOTAL_HEIGHT = 110;
 
@@ -103,6 +105,7 @@ export function SpanCharts({ from, to, cluster, caps, seriesOf }: SpanChartsProp
         )}
       </div>
       {looking && <Spinner label={t('mxTile.loading', lang)} />}
+      {isUnread(names) && <QueryErrorInline text={tf('readErr.parts', lang, { list: t('unread.metricNames', lang) })} onRetry={() => { void names.refetch(); }} />}
       {!looking && source === 'collector' && base && <CollectorView key={`${service}|${cluster}`} {...view} base={base} seriesOf={seriesOf} />}
       {!looking && source === 'traces' && <TraceView {...view} />}
     </div>

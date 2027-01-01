@@ -32,6 +32,8 @@ import { PageShell } from '@/components/coremetry/PageShell';
 import { t, tf, useLang, useT, type Lang, stateText } from '@/lib/i18n';
 import { useIsNarrow } from '@/lib/useNarrow';
 import { useMediaQuery, WIDE_QUERY } from '@/lib/useMediaQuery';
+import { QueryErrorInline } from '@/components/QueryError';
+import { unreadParts } from '@/lib/unreadParts';
 
 // alertTypeLabel — Type hücresinin bastığı rozet metni. Sıralama accessor'ı
 // buradan okuyor ki kolon GÖRÜNENE göre sıralansın (ham `metric` alanı
@@ -107,6 +109,7 @@ export default function AlertsPage() {
   // User-saved presets (v0.5.157). Loaded once per mount; mutations
   // re-fetch eagerly so the strip stays accurate without polling.
   const [presets, setPresets] = useState<UserPreset[]>([]);
+  const [presetsFailed, setPresetsFailed] = useState(false);
   const reloadPresets = () => {
     if (!user) { setPresets([]); return; }
     api.savedViews('alert-template')
@@ -119,7 +122,8 @@ export default function AlertsPage() {
           return [{ id: v.id, name: v.name, shared: v.ownerId === '', draft }];
         } catch { return []; }
       })))
-      .catch(() => setPresets([]));
+      .then(() => setPresetsFailed(false))
+      .catch(() => { setPresets([]); setPresetsFailed(true); });
   };
   useEffect(() => { reloadPresets(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [user]);
   const saveAsPreset = async () => {
@@ -292,7 +296,8 @@ export default function AlertsPage() {
   // değiştirirdi. id:null → satırlar sunucudan geldiği gibi kalıyor.
   // v0.9.1109 — kural başına açık problem sayısı; hata/boşta {} =
   // rozet görünmez, tablo asla bloklanmaz (soft dependency).
-  const problemCounts = useAlertRuleProblemCounts().data ?? {};
+  const problemCountsQ = useAlertRuleProblemCounts();
+  const problemCounts = problemCountsQ.data ?? {};
   const dt = useDataTable<AlertRuleRow>({
     // 'alert-rules' ALINMIŞ — tarihsel bir isimle /problems tablosuna ait
     // (ProblemsSection.tsx); aynı anahtarı kullanmak iki tablonun sırasını
@@ -302,12 +307,16 @@ export default function AlertsPage() {
   });
   // Metrik kurallarının son değerlendirme durumu; böyle kural yoksa istek yok.
   const hasMetricRules = !!rulesAll?.some(isMetricRule);
-  const metricStatus = useMetricRuleStatus(hasMetricRules).data?.rules ?? {};
+  const metricStatusQ = useMetricRuleStatus(hasMetricRules);
+  const metricStatus = metricStatusQ.data?.rules ?? {};
   const hasTraceRules = !!rulesAll?.some(isTraceRule);
   const traceStatusQ = useTraceRuleStatus(hasTraceRules || (showForm && whatOf(draft) === 'trace'));
   const traceStatus = traceStatusQ.data?.rules ?? {};
   const weightReady = traceStatusQ.data?.weightReady;
-  const condStatus = useConditionRuleStatus(!!rulesAll?.some(isConditionRule)).data?.rules ?? {};
+  const condStatusQ = useConditionRuleStatus(!!rulesAll?.some(isConditionRule));
+  const condStatus = condStatusQ.data?.rules ?? {};
+  const statusLabel = tn('unread.ruleStatus');
+  const rulesUnread = unreadParts([[tn('unread.presets'), { isError: presetsFailed, refetch: reloadPresets }], [tn('unread.ruleCounts'), problemCountsQ], [statusLabel, metricStatusQ], [statusLabel, traceStatusQ], [statusLabel, condStatusQ]], lang);
   // Eylemler yalnız tek satırda sığmayınca iki satıra dizilir. Ölçü tablonun kendi kabı
   // (menü açılıp kapandığı için pencere genişliği yetmez): Ad, Koşul, Önem ve sütun
   // düğmesinin tabanı ~480 px. 1280 altında sütun sağda sabit: tablo kaysa da düğmeler görünür.
@@ -681,6 +690,7 @@ export default function AlertsPage() {
             {tn('alertsP.builtInOff')}
           </div>
         )}
+        {rulesUnread && <QueryErrorInline {...rulesUnread} />}
         <div className="table-wrap" ref={listRef}>
           <table {...dt.tableProps}>
             <DataTableColgroup dt={dt} trailing={actionCol} />
