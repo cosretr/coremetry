@@ -66,7 +66,8 @@ export function buildVolumeSeries(
   grid?: { lineStepSec: number; barStepSec: number },
   // 2027-01-01 (operatör onayı) — seçili aralık (unix sn): ızgara onu BÜTÜN
   // kovalarla kaplar, satırı olmayan çubuk 0 olur. Yalnız `grid` ile.
-  win?: { from: number; to: number } | null,
+  // `cut` = sunucu yalnız en yeni kayıtları saydı: ilk kayıttan öncesi 0 değil, BİLİNMİYOR (null).
+  win?: { from: number; to: number; cut?: boolean } | null,
 ): VolumeChartConfig {
   const cPts = count?.[0]?.points ?? [];
   if (!cPts.length || (win && grid && !cPts.some(p => p.value > 0))) return { times: [], series: [], barStepSec: 0, lineStepSec: 0 };
@@ -192,8 +193,8 @@ function buildFineVolume(
   lPts: { time: number; value: number }[],
   lineStepSec: number,
   barStepSec: number,
-  win?: { from: number; to: number } | null,
-): { times: number[]; total: (number | undefined)[]; err: (number | undefined)[]; rt: (number | null)[] } | null {
+  win?: { from: number; to: number; cut?: boolean } | null,
+): { times: number[]; total: (number | null | undefined)[]; err: (number | null | undefined)[]; rt: (number | null)[] } | null {
   const lineNs = lineStepSec * 1e9;
   const barNs = barStepSec * 1e9;
   let lo = Infinity, hi = -Infinity;
@@ -207,15 +208,17 @@ function buildFineVolume(
     : Math.floor((hi - first) / lineNs) + 1;
   if (!(n > 0) || n > STRIP_GRID_MAX) return null;
   const times = Array.from({ length: n }, (_, i) => Math.round((first + i * lineNs) / 1e9));
-  const total: (number | undefined)[] = new Array(n).fill(undefined);
-  const err: (number | undefined)[] = new Array(n).fill(undefined);
+  const total: (number | null | undefined)[] = new Array(n).fill(undefined);
+  const err: (number | null | undefined)[] = new Array(n).fill(undefined);
   const rt: (number | null)[] = new Array(n).fill(null);
   if (win) for (let i = 0; i < n; i += Math.round(barNs / lineNs)) total[i] = 0;
   const barIdx = (t: number) => Math.round((Math.floor(t / barNs) * barNs - first) / lineNs);
   for (const p of cPts) { const i = barIdx(p.time); total[i] = (total[i] ?? 0) + p.value; }
   for (const p of ePts) { const i = barIdx(p.time); if (i >= 0 && i < n) err[i] = (err[i] ?? 0) + p.value; }
+  if (win?.cut) for (let i = 0; i < n && !total[i]; i++) if (total[i] === 0) total[i] = null;
   for (let i = 0; i < n; i++) {
-    if (total[i] !== undefined) err[i] = Math.min(err[i] ?? 0, total[i] as number);
+    if (total[i] === null) err[i] = null;
+    else if (total[i] !== undefined) err[i] = Math.min(err[i] ?? 0, total[i] as number);
     else err[i] = undefined;
   }
   for (const p of lPts) {

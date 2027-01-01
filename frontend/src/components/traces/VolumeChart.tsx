@@ -18,7 +18,7 @@ import { partialBar } from '@/lib/chart/startBars';
 import { STRIP_STAT_DEFAULT, type StripStat } from './stripStat';
 
 export function VolumeChart({
-  count, errors, latency, stat = STRIP_STAT_DEFAULT, grid, height = 140, onBrush, onZoomReset, xRange, header, headerRight, unit = 'traces', collapsed = false, emptyNote, hint, note,
+  count, errors, latency, stat = STRIP_STAT_DEFAULT, grid, height = 140, onBrush, onZoomReset, xRange, cut = false, header, headerRight, unit = 'traces', collapsed = false, emptyNote, hint, note,
 }: {
   count: SpanMetricSeries[] | null;
   errors: SpanMetricSeries[] | null;
@@ -37,6 +37,8 @@ export function VolumeChart({
   // Seçili aralık (unix sn). 2027-01-01 (operatör onayı): eksen hep bu aralığın bütününü
   // kapsar, v0.9.93'ün "veriye otur" kuralı bu şeritte kalktı; boş kova 0, tek kayıt tek çubuk.
   xRange?: { from: number; to: number } | null;
+  // Yalnız en yeni kayıtlar sayıldı (sunucu tavanı): daha eskisi 0 değil, bilinmiyor.
+  cut?: boolean;
   // v0.9.246 — kartın başlık şeridine gömülen içerik (Volume/Latency anahtarı
   // + pencere istatistikleri). Grafiği kontrol eden düğme grafiğin İÇİNDE
   // durur; daha önce kartın üstünde ayrı bir satırdı ve trace tablosunu
@@ -64,8 +66,8 @@ export function VolumeChart({
   const winFrom = xRange?.from, winTo = xRange?.to;
   const { times, series, barStepSec, lineStepSec } = useMemo(
     // Seri adları etkin dilde (uiT): dil değişince yeniden kurulur.
-    () => { void lang; return buildVolumeSeries(count, errors, latency, unit, stat, grid, winFrom && winTo ? { from: winFrom, to: winTo } : null); },
-    [count, errors, latency, unit, stat, grid, winFrom, winTo, lang],
+    () => { void lang; return buildVolumeSeries(count, errors, latency, unit, stat, grid, winFrom && winTo ? { from: winFrom, to: winTo, cut } : null); },
+    [count, errors, latency, unit, stat, grid, winFrom, winTo, cut, lang],
   );
   const axis = useMemo(() => volumeAxis(times, barStepSec), [times, barStepSec]);
   // "Şimdi" = bu sayıların geldiği an (count bağımlılığı bilerek): sonraki çizimlerde çubuk dolmuş sayılmaz.
@@ -85,8 +87,7 @@ export function VolumeChart({
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: collapsed ? 0 : 4, fontSize: 12, color: 'var(--text2)' }}>
         {header}
         {!collapsed && (
-          <span style={{ fontFamily: 'var(--font-mono)' }}
-            title={hint ?? volumeHint(unit ?? 'traces', lang)}>
+          <span title={hint ?? volumeHint(unit ?? 'traces', lang)}>
             {/* v0.10.2480 — çubuk + çizgi kovasının GERÇEK boyu (farklıysa ikisi) */}
             {volumeBucketCaption(unit ?? 'traces', barStepSec, lineStepSec, lang)}</span>
         )}

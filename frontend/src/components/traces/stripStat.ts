@@ -9,6 +9,8 @@
 // değildir (p99 orada = en yavaş tek trace). p99 yine seçilebilir; seçim
 // URL'de (`?rt=`), varsayılan URL'ye yazılmaz. SAF.
 
+import { uiT } from '@/lib/i18n';
+
 export type StripStat = 'avg' | 'p50' | 'p95' | 'p99';
 export const STRIP_STATS: readonly StripStat[] = ['avg', 'p50', 'p95', 'p99'];
 // v0.10.725 (operatör, 2026-09-13: "histogramda p50 default süre olsun") —
@@ -32,9 +34,9 @@ export function parseStripStat(raw: string | null | undefined): StripStat {
   return raw === 'avg' || raw === 'p50' || raw === 'p95' || raw === 'p99' ? raw : STRIP_STAT_DEFAULT;
 }
 
-/** Lejant etiketi: p50 "median" diye okunur (Dynatrace dili), avg "average", diğerleri adıyla. */
+/** Lejant etiketi, arayüz dilinde: p50 "median", avg "average", diğerleri adıyla. */
 export function stripStatLabel(stat: StripStat): string {
-  return stat === 'p50' ? 'median' : stat === 'avg' ? 'average' : stat;
+  return stat === 'p50' || stat === 'avg' ? uiT(`trc.vol.stat.${stat}`) : stat;
 }
 
 /** Başlık istatistiği etiketi: pencerenin istek-ağırlıklı ortalaması (v0.10.660). */

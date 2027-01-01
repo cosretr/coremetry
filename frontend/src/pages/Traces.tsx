@@ -774,12 +774,16 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
     // 2026-12-18 — the request failed: counts are unknown, not zero
     // (stripReadState; null = no answer yet).
     failed?: boolean;
+    // Bu cevabın penceresi (unix sn): aralık değişince yeni cevap gelene dek eksen ESKİ sayılarınkidir;
+    // yoksa henüz okunmamış saatler 0 çizilirdi.
+    win?: { from: number; to: number };
   } | null>(null);
   // Şeridin kapsamı TEK yerde: istek ve başlıktaki birim aynı karardan (operasyon ve gruplu süzgeç dahil).
   const batchScope = stripScope([...(!grouped ? advFiltersEff : []), ...groupLeaves(grouped ? advGroup : null)], effectiveTraceSearch(filter) ?? '');
   useEffect(() => {
     if (view !== 'list') return;
     const { from, to } = listRangeNs;
+    const win = { from: from / 1e9, to: to / 1e9 };
     const windowSec = Math.max(60, Math.round((to - from) / 1e9));
     // v0.9.707 (parite dilim 3) — sabit 30 kova, 1100px şeritte 0.03
     // nokta/px demekti (taban çizgisinin en kötü ihlalcisi). Bütçe artık
@@ -818,7 +822,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
           setVolSeries({
             count: r.series.count ?? [], errors: r.series.errors ?? [], rt: r.series.rt ?? [],
             errStrip: { mode: r.mode, capped: r.capped, scopeOnly },
-            grid: gridFor(r.stepSeconds),
+            grid: gridFor(r.stepSeconds), win,
           });
         })
         .catch((e: unknown) => { if (!cancelledE && !isCanceled(e)) setVolSeries(STRIP_FAILED); });
@@ -899,7 +903,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
           count: r.series.count ?? [],
           errors: r.series.errors ?? [],
           rt: r.series.rt ?? [],
-          grid: gridFor(r.stepSeconds),
+          grid: gridFor(r.stepSeconds), win,
         });
       })
       .catch((e: unknown) => { if (!cancelled && !isCanceled(e)) setVolSeries(STRIP_FAILED); });
@@ -1605,8 +1609,8 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
         // aynı kümeyi saydığı için orada boş şerit = boş liste.
         height={130} unit={volumeUnit} emptyNote={stripStateNote(stripState, lang) ?? volumeEmptyNote(volumeUnit, filter.hasError, traces.length > 0, !!errStrip, lang)}
         hint={errStrip ? errorStripHint(errStrip.mode, errStrip.capped, errStrip.scopeOnly, lang) : undefined} onBrush={applyBrush} onZoomReset={clearBrush}
-        collapsed={stripCollapsed} note={stripNote}
-        xRange={{ from: listRangeNs.from / 1e9, to: listRangeNs.to / 1e9 }}
+        collapsed={stripCollapsed} note={stripNote ?? (errStrip?.capped ? tl('trc.vol.hint.capped', lang).trim() : undefined)}
+        xRange={volSeries?.win} cut={!!errStrip?.capped}
         header={vizToggle}
         headerRight={<>{vizStats}
           {/* v0.10.513 (operatör: "seçilebilir olsun, çok yer kaplamasın,

@@ -463,6 +463,13 @@ describe('buildVolumeSeries — pencere', () => {
     expect(byKey(cfg, 'rt').data.filter(v => v != null)).toEqual([50]);
   });
 
+  it('yalnız en yeni kayıtlar sayıldıysa (cut) ilk kayıttan öncesi 0 değil bilinmiyor; sonraki boş kova 0', () => {
+    const cfg = buildVolumeSeries(pt(t0 + 140, 1), pt(t0 + 140, 1), null, 'traces', 'avg', grid, { from: t0, to: t0 + 300, cut: true });
+    expect([0, 3, 6, 9, 12].map(i => byKey(cfg, 'total').data[i])).toEqual([null, null, 1, 0, 0]);
+    expect([0, 3, 6, 9, 12].map(i => byKey(cfg, 'error').data[i])).toEqual([null, null, 1, 0, 0]);
+    expect(cfg.times[0]).toBe(t0); // eksen yine bütün aralık
+  });
+
   it('kayıt yok / hepsi 0 → boş durum (sıfır çubuklar çizilmez)', () => {
     expect(buildVolumeSeries([], null, null, 'traces', 'avg', grid, { from: t0, to: t0 + 300 }).times).toEqual([]);
     expect(buildVolumeSeries(pt(t0, 0), null, null, 'traces', 'avg', grid, { from: t0, to: t0 + 300 }).times).toEqual([]);
