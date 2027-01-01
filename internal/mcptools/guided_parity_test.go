@@ -709,7 +709,7 @@ func TestProblemWindowPayloadSemanticsAndCounters(t *testing.T) {
 func TestGuidedParityHandlersReturnViaPurePayloads(t *testing.T) {
 	src := guidedParitySource(t)
 	for _, want := range []string{
-		"return dbHealthPayload(data, windowS), nil",
+		"return withDBReadWindow(dbHealthPayload(data, windowS), from, to), nil",
 		"return messagingHealthPayload(data, windowS), nil",
 		"return podHealthPayload(data, windowS), nil",
 		"out := problemWindowPayload(data, service, windowS)", // v0.10.1274 — env künyesi sonra

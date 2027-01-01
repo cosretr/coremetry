@@ -1,10 +1,10 @@
 # CoSRE döngü-önce ölçüm seti (okunur liste)
 
-Kaynak: `internal/copilot/evalset/conversation/loopfirst.json` (koşucunun okuduğu gömülü küme). Bu listedeki kimlikler JSON'daki kimliklerle testle eşit tutulur (`TestLoopFirstSetListMatchesJSON`). 30 konuşma, 86 tur. Veri sahte, model çağrıları gerçek; yalnız nötr adlar (checkout, orders, payments, inventory). Beklentiler yapısaldır: hangi veri okunmalı / okunmamalı, argüman, varlık, pencere, en çok cümle, doğrulayıcı ve `clarify` (none = cevap soruyla bitmez, one = tam bir netleştirme sorusu; belirsiz sorunun ilk turu dışında her tur none). Cevap metninde sözcük aranmaz.
+Kaynak: `internal/copilot/evalset/conversation/loopfirst.json` (koşucunun okuduğu gömülü küme). Bu listedeki kimlikler JSON'daki kimliklerle testle eşit tutulur (`TestLoopFirstSetListMatchesJSON`). 31 konuşma, 88 tur. Veri sahte, model çağrıları gerçek; yalnız nötr adlar (checkout, orders, payments, inventory; veritabanı vakasında sepet, odeme, ora-1). Beklentiler yapısaldır: hangi veri okunmalı / okunmamalı, argüman, varlık, pencere, en çok cümle, doğrulayıcı ve `clarify` (none = cevap soruyla bitmez, one = tam bir netleştirme sorusu; belirsiz sorunun ilk turu dışında her tur none). Cevap metninde sözcük aranmaz.
 
 Koşu ve karne: `docs/cosre/eval/README.md` "Döngü-önce ölçüm seti".
 
-## Servis sağlığı (`servis_sagligi`) — 6 konuşma, 18 tur
+## Servis sağlığı (`servis_sagligi`) — 7 konuşma, 20 tur
 
 ### `lf-health-checkout-brief`
 
@@ -53,6 +53,13 @@ Sağlık kontrol listesi; veritabanı ve bağımlılık takipleri aynı serviste
 1. "checkout servisinin sağlık kontrolünü yap" — sağlık okuması, checkout, ≤ 6 cümle
 2. "veritabanı tarafı nasıl?" — veritabanı okuması, checkout
 3. "hangi servislere bağımlı?" — topoloji okuması, checkout
+
+### `lf-health-database-errors`
+
+Veritabanı sayfasından sorulan durum sorusu: hata sayısı, normale kıyas ve kırılım tek okumadan; hata varken "temiz" denmez.
+
+1. "SEPET veritabanının durumu nedir, bir sorun var mı? (oracle, ora-1)" — veritabanı okuması (`get_db_health`), log okuması yok, en çok 2 okuma, ≤ 5 cümle, doğrulayıcı geçer
+2. "en çok hangi servisten geliyor?" — önceki kanıttan, en çok 2 okuma, ≤ 3 cümle
 
 ## Kök neden (`kok_neden`) — 5 konuşma, 15 tur
 

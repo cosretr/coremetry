@@ -2,7 +2,7 @@ package api
 
 // ai_evalset_loopfirst_test.go — v0.10.2496 (döngü-önce ölçüm seti, dilim 2).
 //
-// Modelsiz kanıt: gömülü 30 konuşmalık set ve dağılımı, yükleyici
+// Modelsiz kanıt: gömülü 31 konuşmalık set ve dağılımı, yükleyici
 // doğrulaması (useCase kapalı küme, clarify), okunur listeyle kimlik
 // eşitliği, setin "tümü" / günlük / akıcılık koşusuna girmemesi, netleştirme
 // ve tur kararları, ilk olay ölçümü, karne (tek ve iki profil, toplam
@@ -39,10 +39,10 @@ func loopFirstSet(t *testing.T) []evalCase {
 
 func TestLoopFirstSetValid(t *testing.T) {
 	lf := loopFirstSet(t)
-	if len(lf) != 30 {
-		t.Fatalf("set 30 konuşma olmalı, %d", len(lf))
+	if len(lf) != 31 {
+		t.Fatalf("set 31 konuşma olmalı, %d", len(lf))
 	}
-	want := map[string]int{"servis_sagligi": 6, "kok_neden": 5, "trace_log_arama": 6, "takip_sorusu": 6, "bilgi_getirme": 4, "belirsiz_soru": 3}
+	want := map[string]int{"servis_sagligi": 7, "kok_neden": 5, "trace_log_arama": 6, "takip_sorusu": 6, "bilgi_getirme": 4, "belirsiz_soru": 3}
 	got := map[string]int{}
 	turns := 0
 	users := map[string]bool{}
@@ -168,7 +168,7 @@ func TestLoopFirstNotInAllDailyOrFluency(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(fluency) == 0 || len(fluency)+30+10 != len(conv) { // v0.10.2553 — + 10 çekimserlik vakası (abstain.json)
+	if len(fluency) == 0 || len(fluency)+31+10 != len(conv) { // v0.10.2553 — + 10 çekimserlik vakası (abstain.json)
 		t.Errorf("akıcılık kümesi %d, toplam %d", len(fluency), len(conv))
 	}
 	for _, c := range fluency {

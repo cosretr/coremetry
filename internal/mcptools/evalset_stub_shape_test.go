@@ -159,11 +159,13 @@ var evalStubShapes = map[string]evalStubShape{
 	// getCorrelatedChangesTool.
 	"get_correlated_changes": evalStubHand(map[string]reflect.Type{"changes": reflect.TypeOf([]chstore.ChangedService{}), "count": tInt,
 		"window_s": tInt, "baseline_s": tInt, "at_iso": tStr}),
-	// dbHealthPayload (filo geneli; servis alanı yok).
+	// dbHealthPayload (filo geneli; servis alanı yok) + DBTargetHealth (tek veritabanı).
 	"get_db_health": evalStubHand(map[string]reflect.Type{"window_s": tInt, "window_bucket_s": tInt, "scope": tStr,
 		"databases": reflect.TypeOf([]DBHealthRow{}), "count": tInt, "total": tInt, "truncated": tBool,
 		"slowest_by_p95": reflect.TypeOf([]DBHealthRow{}), "reasons": tStrs, "note": tStr, "store_capped": tBool,
-		"store_row_limit": tInt, "callers": tStr, "next": tStr}),
+		"store_row_limit": tInt, "callers": tStr, "next": tStr, "from_iso": tStr, "to_iso": tStr,
+		"database": tStr, "calls": tInt, "errors": tInt, "error_rate_pct": reflect.TypeOf(float64(0)), "p95_ms": reflect.TypeOf(float64(0)),
+		"verdict": tStr, "evidence": tStr, "found": tBool, "candidates": nil}),
 	// getLogsForTraceTool: yapı (degraded dalı reason ekler).
 	"get_logs_for_trace": func() evalStubShape {
 		s := evalStubTopFromStruct(reflect.TypeOf(getLogsForTraceResult{}), nil)

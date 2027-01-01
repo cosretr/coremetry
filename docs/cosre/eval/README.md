@@ -216,8 +216,8 @@ mevcut günlük koşunun saatinde). Günlük koşu dört küme daha koşar:
   Her vaka beklenen aracı (çoğunlukla `query_logs` / `query_traces` /
   `query_metrics`) ve `expectArgs` satırlarını taşır. Gömülü kümenin parçasıdır: elle koşuda
   "Tümü"ye girer ve `ChatDetail` çipiyle tek başına seçilir;
-- gömülü küme ve kabul edilmiş adaylardan SONRA döngü-önce seti: 30 konuşma,
-  86 tur (`internal/api/ai_evalset_daily_cover.go`);
+- gömülü küme ve kabul edilmiş adaylardan SONRA döngü-önce seti: 31 konuşma,
+  88 tur (`internal/api/ai_evalset_daily_cover.go`);
 - v0.10.2553: çekimserlik seti, 10 tek turlu konuşma
   (`conversation/abstain.json`, `conversationSet: "abstain"`; akıcılık
   koşusuna girmez). Tür başına 2 vaka: `unreachable` (kaynak erişilemedi →

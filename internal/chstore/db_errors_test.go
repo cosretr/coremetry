@@ -10,7 +10,8 @@ import (
 func TestDBErrorSQLShapes(t *testing.T) {
 	callers := dbErrorCallersSQL(" AND db_name = ?")
 	for _, w := range []string{
-		"FROM db_caller_summary_5m", // çağıranlar MV'den
+		"SELECT service_name, countMerge(error_count_state)", // Scan sırası: ad, hata
+		"FROM db_caller_summary_5m",                          // çağıranlar MV'den
 		"time_bucket >= ? AND time_bucket < ?",
 		"db_system = ? AND instance = ? AND db_name = ?",
 		"HAVING countMerge(error_count_state) > 0", // yalnız hata üretmiş çağıranlar
@@ -60,11 +61,11 @@ func TestFinishDBErrorGroups(t *testing.T) {
 }
 
 func TestCapDBErrorCallers(t *testing.T) {
-	few, capped := capDBErrorCallers([]string{"a", "b"})
+	few, capped := capDBErrorCallers([]DBErrorCaller{{Service: "a", Errors: 2}, {Service: "b", Errors: 1}})
 	if capped || len(few) != 2 {
 		t.Fatalf("tavan altı kesilmemeli")
 	}
-	many := make([]string, dbErrorCallerLimit+1)
+	many := make([]DBErrorCaller, dbErrorCallerLimit+1)
 	got, capped := capDBErrorCallers(many)
 	if !capped || len(got) != dbErrorCallerLimit {
 		t.Fatalf("tavan üstü kesilmeli: %d %v", len(got), capped)

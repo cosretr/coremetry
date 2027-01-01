@@ -86,7 +86,7 @@ var skillSizePins = map[string][2]int{
 	"core+logs":      {20, 17081}, // 2026-12-20 — get_log_histogram açıklaması kısaldı (−280 B); QA 2026-12-20 services[] (+237 B)
 	"core+metrics":   {23, 21222}, // QA 2026-12-20 — "filo" → "tüm servisler"
 	"core+changes":   {17, 14360},
-	"core+topology":  {22, 16091}, // QA 2026-12-20 — "filo" → "tüm servisler"
+	"core+topology":  {22, 16209}, // 2027-01-01 — get_db_health `database` argümanı (+118 B); QA 2026-12-20 — "filo" → "tüm servisler"
 	"core+problems":  {24, 17548},
 	"core+knowledge": {21, 14371}, // v0.10.2540 — + repo_overview
 }

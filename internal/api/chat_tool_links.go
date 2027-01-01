@@ -24,8 +24,10 @@ package api
 //                         içerir, :51), :149 'service'
 //   /service-map          App.tsx:132 gerçek rota (/topology redirect)
 //   /databases /messaging düz sayfalar, param yok
+//   /database?system=&instance=&name=  databaseParam.ts databaseDetailHref
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/url"
 	"strings"
@@ -40,6 +42,8 @@ import (
 type toolLinkArgs struct {
 	Service string `json:"service"`
 	Query   string `json:"query"`
+	// Database — get_db_health'in tek veritabanı hâli.
+	Database string `json:"database"`
 	// RangeS (v0.9.1321) — tool'ların ORTAK pencere argümanı
 	// (/mcp-tools sözleşmesi: ns damgası değil range_s). Modelin
 	// çağrıda verdiği değer, tool'un gerçekten sorguladığı aralıktır,
@@ -114,6 +118,13 @@ func toolCallLinkTarget(tool string, a toolLinkArgs) (guidedAnswerLink, bool) {
 	case "get_topology", "get_blast_radius":
 		return guidedAnswerLink{Label: "Servis haritası", Href: "/service-map"}, true
 	case "get_db_health":
+		if t, ok := mcptools.ParseDBTarget(a.Database); ok { // frontend databaseDetailHref aynası
+			p := url.Values{"system": {t.System}, "instance": {t.Instance}}
+			if t.DBName != "" {
+				p.Set("name", t.DBName)
+			}
+			return guidedAnswerLink{Label: "Veritabanı · " + cmp.Or(t.DBName, t.Instance), Href: "/database?" + p.Encode()}, true
+		}
 		return guidedAnswerLink{Label: "Veritabanları", Href: "/databases"}, true
 	case "get_messaging_health":
 		return guidedAnswerLink{Label: "Messaging", Href: "/messaging"}, true

@@ -63,18 +63,35 @@ func (s *Server) guidedDBHealthBundle(ctx context.Context, emit func(string, any
 	switch {
 	case target != "": // sınıflandırıcı hedefi adıyla verdi: yalnız o hedef
 		ev, src, rerr = renderDBTargetEvidenceTR(dbTargetRows(data.Rows, target), target, rangeS)
+		ev += s.guidedDBErrorsEvidence(ctx, data.Rows, target, from, to)
 	default:
 		ev, src, rerr = renderDBHealthEvidenceTR(truncDBHealth(data, guidedDepRows), service, rangeS)
 		// Router yolu: metindeki katalog adı filo görünümünü DÜŞÜRMEZ; hedefin
 		// ayrıntısı önce, filo kırılımı arkasında (genel adlar da güvenli).
 		if t := depTargetInText(question, dbNameTargets(data.Rows)); t != "" && service == "" {
 			tev, tsrc, _ := renderDBTargetEvidenceTR(dbTargetRows(data.Rows, t), t, rangeS)
+			tev += s.guidedDBErrorsEvidence(ctx, data.Rows, t, from, to)
 			ev, src = depTargetFirstTR(tev, ev), tsrc+" + "+src
 		}
 	}
 	ev = cnote + ev // hedef bulunamadı + katalog tavanlı: sessiz düşüş yok
 	emitGuidedStepResult(emit, nDB, "db_summary", ev, rerr)
 	return ev, src, rerr
+}
+
+// guidedDBErrorsEvidence — hedef TEK veritabanıysa hata sayısı, kıyas ve
+// kırılım (get_db_health{database} ile aynı okuma ve metin). Birden çok eşte ya
+// da hedef hatasızken "" (satırın kendisi yeter); okunamazsa bunu yazar.
+func (s *Server) guidedDBErrorsEvidence(ctx context.Context, rows []mcptools.DBHealthRow, target string, from, to time.Time) string {
+	m := mcptools.MatchDBTargets(rows, target)
+	if len(m) != 1 || s.store == nil {
+		return ""
+	}
+	sum, err := s.store.GetDatabaseErrorSummary(ctx, m[0].System, m[0].Instance, m[0].DBName, from, to)
+	if err != nil {
+		return "Hata kırılımı okunamadı (hata olmadığı anlamına gelmez).\n"
+	}
+	return localizeToolISOClocks(mcptools.RenderDBTargetHealthTR(sum), v2Loc(ctx))
 }
 
 // renderDBHealthEvidenceTR — SAF. (kanıt metni, kaynak) döndürür; hata

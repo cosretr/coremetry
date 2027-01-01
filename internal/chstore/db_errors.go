@@ -63,11 +63,17 @@ type DBErrors struct {
 	CallersCapped bool `json:"callersCapped"`
 }
 
+// DBErrorCaller — bu kimliğe hata üretmiş bir çağıran servis ve hata sayısı.
+type DBErrorCaller struct {
+	Service string `json:"service"`
+	Errors  uint64 `json:"errors"`
+}
+
 // dbErrorCallersSQL — SAF: bu kimliğe hata üretmiş çağıranlar (MV).
 // Arg sırası: bucketStart, to, system, instance, [dbName].
 func dbErrorCallersSQL(mvNameSQL string) string {
 	return `
-		SELECT service_name
+		SELECT service_name, countMerge(error_count_state)
 		FROM db_caller_summary_5m
 		WHERE time_bucket >= ? AND time_bucket < ?
 		  AND db_system = ? AND instance = ?` + mvNameSQL + `
@@ -113,11 +119,40 @@ func dbErrorGroupsSQL(whereSQL string) string {
 }
 
 // capDBErrorCallers — SAF: tavanı aşan çağıran listesini keser.
-func capDBErrorCallers(svcs []string) ([]string, bool) {
-	if len(svcs) > dbErrorCallerLimit {
-		return svcs[:dbErrorCallerLimit], true
+func capDBErrorCallers(callers []DBErrorCaller) ([]DBErrorCaller, bool) {
+	if len(callers) > dbErrorCallerLimit {
+		return callers[:dbErrorCallerLimit], true
 	}
-	return svcs, false
+	return callers, false
+}
+
+// dbErrorCallers — bu kimliğe hata üretmiş çağıranlar, en çok hata üreten önce
+// (MV, 5 dk ızgarasına hizalı; GetDatabaseDetail ile aynı). capped: tavan
+// aşıldı, liste en çok hata üretenler.
+func (s *Store) dbErrorCallers(ctx context.Context, system, instance, dbName string, from, to time.Time) (callers []DBErrorCaller, capped bool, err error) {
+	nameSQL, nameArgs := dbDetailNameFilter("db_name", dbName)
+	if instance == "" {
+		instance = "unknown"
+	}
+	bucketStart := from.Truncate(5 * time.Minute)
+	args := append([]any{bucketStart, to, system, instance}, nameArgs...)
+	rows, err := s.telemetryReadConn().Query(ctx, s.weighSQL(dbErrorCallersSQL(nameSQL), bucketStart, "db_caller_summary_5m"), args...)
+	if err != nil {
+		return nil, false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var c DBErrorCaller
+		if err := rows.Scan(&c.Service, &c.Errors); err != nil {
+			return nil, false, err
+		}
+		callers = append(callers, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, false, err
+	}
+	callers, capped = capDBErrorCallers(callers)
+	return callers, capped, nil
 }
 
 // finishDBErrorGroups — SAF: bir fazla okunan satırı "kesildi" işaretine çevirir
@@ -145,59 +180,54 @@ func (s *Store) GetDatabaseErrors(ctx context.Context, system, instance, dbName 
 	}
 	out := &DBErrors{System: system, Instance: instance, DBName: dbName, Groups: []DBErrorGroup{}}
 
-	mvNameSQL, mvNameArgs := dbDetailNameFilter("db_name", dbName)
-	rawNameSQL, rawNameArgs := dbDetailNameFilter(dbNameExpr, dbName)
-	mvInstance := instance
-	if instance == "" {
-		mvInstance = "unknown"
-	}
-	// 1) Hata üretmiş çağıranlar — MV, 5 dk ızgarasına hizalı (GetDatabaseDetail ile aynı).
-	mvArgs := append([]any{from.Truncate(5 * time.Minute), to, system, mvInstance}, mvNameArgs...)
-	rows, err := s.telemetryReadConn().Query(ctx, dbErrorCallersSQL(mvNameSQL), mvArgs...)
+	// 1) Hata üretmiş çağıranlar — MV.
+	callers, capped, err := s.dbErrorCallers(ctx, system, instance, dbName, from, to)
 	if err != nil {
 		return nil, err
 	}
-	var svcs []string
-	for rows.Next() {
-		var svc string
-		if err := rows.Scan(&svc); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		svcs = append(svcs, svc)
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return nil, err
-	}
-	rows.Close()
-	if len(svcs) == 0 {
+	if len(callers) == 0 {
 		return out, nil // bu pencerede hatalı çağrı yok — ham okuma yapılmaz
 	}
-	svcs, out.CallersCapped = capDBErrorCallers(svcs)
+	out.CallersCapped = capped
+	if err := s.dbErrorGroupsInto(ctx, out, callers, from, to); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
 
-	// 2) İmza kırılımı — ham spans, hatalı çağıranlara budanmış.
+// dbErrorGroupsWhere — SAF: ham okumanın kimlik + pencere + servis yüklemi.
+func dbErrorGroupsWhere(id *DBErrors, callers []DBErrorCaller, from, to time.Time) (string, []any) {
+	nameSQL, nameArgs := dbDetailNameFilter(dbNameExpr, id.DBName)
+	svcs := make([]string, len(callers))
+	for i, c := range callers {
+		svcs[i] = c.Service
+	}
 	instancePredicate := dbInstanceExpr + " = ?"
-	whereSQL := `time >= ? AND time <= ? AND db_system = ? AND ` + instancePredicate + rawNameSQL + ` AND service_name IN (?)`
-	args := append([]any{from, to, system}, argIfNeeded(instancePredicate, instance)...)
-	args = append(args, rawNameArgs...)
-	args = append(args, svcs)
+	args := append([]any{from, to, id.System}, argIfNeeded(instancePredicate, id.Instance)...)
+	args = append(args, nameArgs...)
+	return `time >= ? AND time <= ? AND db_system = ? AND ` + instancePredicate + nameSQL + ` AND service_name IN (?)`, append(args, svcs)
+}
+
+// dbErrorGroupsInto — 2) imza kırılımı: ham spans, hatalı çağıranlara ve
+// [from, to] aralığına budanmış. out kimliği taşır, gruplar ona yazılır.
+func (s *Store) dbErrorGroupsInto(ctx context.Context, out *DBErrors, callers []DBErrorCaller, from, to time.Time) error {
+	whereSQL, args := dbErrorGroupsWhere(out, callers, from, to)
 	grows, err := s.telemetryReadConn().Query(ctx, dbErrorGroupsSQL(whereSQL), args...)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer grows.Close()
 	groups := []DBErrorGroup{}
 	for grows.Next() {
 		var g DBErrorGroup
 		if err := grows.Scan(&g.Signature, &g.Kind, &g.Count, &g.Services, &g.TopService, &g.Sample, &g.LastSeen, &g.SampleTraceID); err != nil {
-			return nil, err
+			return err
 		}
 		groups = append(groups, g)
 	}
 	if err := grows.Err(); err != nil {
-		return nil, err
+		return err
 	}
 	finishDBErrorGroups(out, groups)
-	return out, nil
+	return nil
 }
