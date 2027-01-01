@@ -794,7 +794,8 @@ function TraceDetailInner() {
             {/* Trace vs Logs (Uptrace-style) — uses the shared
                 .tab-strip pattern so it visually matches Settings,
                 Exceptions inbox, and Status Page admin tabs. */}
-            <TabStrip ariaLabel={tr('traceD.tabsAria')} value={tab} onChange={setTab} style={{ marginBottom: 10 }} tabs={[
+            <div className="trace-tabs">
+            <TabStrip ariaLabel={tr('traceD.tabsAria')} value={tab} onChange={setTab} tabs={[
               { key: 'trace', label: <>{tn('tab.trace')} <span style={{ color: 'var(--text3)', marginLeft: 4 }} data-testid="trace-tab-count">{traceTabCount}</span></> },
               // v0.8.407 — count covers ES logs + span-event rows once fetched;
               // before the lazy ES fetch a ● hints that the trace already
@@ -810,13 +811,13 @@ function TraceDetailInner() {
               // v0.10.2548 — yalnız kısmi dev trace'te: bütün trace için adım özeti.
               ...(canNavigatePartial(partial) ? [{ key: 'steps' as const, label: tr('traceD.steps.tab') }] : []),
             ]} />
+            {/* Honest OTel provenance: W3C tracecontext linkage + sampling + dropped-span counts so the
+                operator never mistakes a partial trace for a complete one. Sekmelerle aynı satırda. */}
+            {tab === 'trace' && <TraceHonesty spans={spans} source={source} capped={!serverGrouped && spanCap.capped} totalSpans={spanCap.total} />}
+            </div>
 
             {tab === 'trace' && (
               <>
-                {/* Honest OTel provenance: W3C tracecontext linkage + sampling +
-                    dropped-span counts so the operator never mistakes a partial
-                    trace for a complete one. */}
-                <TraceHonesty spans={spans} source={source} capped={!serverGrouped && spanCap.capped} totalSpans={spanCap.total} />
                 <div ref={spanAreaRef} style={{ display: 'flex', alignItems: 'stretch', gap: 10, minHeight: 240 }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     {/* v0.10.2551 — gruplu kipte dilime özgü şerit / süzgeç / atlama / kritik yol
@@ -972,7 +973,7 @@ function SpanFilterBar({ spans, value, onChange, matchCount, flags, onFlags, err
       <input value={value} onChange={e => onChange(e.target.value)}
         aria-label={t('traceD.filter.aria')}
         placeholder={t('traceD.filter.ph')}
-        style={{ flex: 1, maxWidth: 360, padding: '4px 10px', fontSize: 12,
+        style={{ flex: 1, maxWidth: 280, padding: '4px 10px', fontSize: 12,
                  background: 'var(--field-bg)', color: 'var(--text)',
                  border: '1px solid var(--border)', borderRadius: 4 }} />
       <span style={{ fontSize: 11, color: 'var(--text3)' }}>

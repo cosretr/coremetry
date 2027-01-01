@@ -1,7 +1,6 @@
 import { MiddleEllipsis } from '@/components/coremetry/DataTable';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Server } from 'lucide-react';
 import { useVirtualizer, observeElementRect, observeElementOffset, elementScroll, observeWindowRect, observeWindowOffset, windowScroll, type VirtualizerOptions } from '@tanstack/react-virtual';
 import { findScrollParent, offsetWithinScrollParent } from '@/lib/scrollParent';
 import { Chip } from './ui/Chip';
@@ -849,6 +848,8 @@ export function TraceWaterfall({
         const rootCluster = clusterBadge(tree.clusterById.get(s.spanId), s.serviceName, parentSvc, !!s.parentSpanId);
         // v0.10.2557 — servis adı yalnız servis girişinde (Tempo); iç span'de yalnız işlem adı.
         const svcEntry = isServiceEntry(s.serviceName, parentSvc, !!s.parentSpanId);
+        // Küme satırda yazılmaz (dar sütunda "OC…" diye kesiliyordu): servis adının ipucunda ve span ayrıntısında.
+        const svcTitle = `service.name: ${s.serviceName}${rootCluster ? `\nCluster: ${rootCluster}` : ''}`;
         // Dalga 3 — çubuk görünür pencereye kırpılır; pencere dışıysa çubuk yok.
         const clip = clipBar(s.startTime, s.endTime, viewMin, viewTotal);
         const clipped = !!clip && (clip.s > s.startTime || clip.e < s.endTime);
@@ -941,10 +942,9 @@ export function TraceWaterfall({
                 <span key={i} className="wf-tree-v" style={{ left: i * INDENT_PX + 4 }} />
               ))}
 
-              {/* v0.10.2557 (operatör: "renkler nokta değil alt çizgi olsa, Tempo /
-                  Grafana'daki gibi") — servis rengi ad hücresinin ALTINDA, satırın
-                  girintisinden kolonun sonuna kadar 2px çizgi; nokta kalktı. */}
-              <span className="wf-svc-line" aria-hidden="true" style={{ left: depth * INDENT_PX + 8, background: color }} />
+              {/* Servis rengi ad hücresinin altında 2px çizgi; operatör 2027-01-01: yalnız
+                  servis girişinde (her satırda olunca hata satırı kayboluyordu, renk çubukta da var). */}
+              {svcEntry && <span className="wf-svc-line" aria-hidden="true" style={{ left: depth * INDENT_PX + 8, background: color }} />}
               <div className="wf-row-name-inner" style={{ paddingLeft: depth * INDENT_PX + 8 }}>
                 {/* v0.10.924 — buton bütünlüğü Faz 2: DisclosureButton
                     (aria-expanded + tek glif çifti ▸/▾). `wf-toggle` yalnız
@@ -960,17 +960,8 @@ export function TraceWaterfall({
                 {/* Servis adı düz, sönük metin; renk alt çizgide (wf-svc-line).
                     Yalnız servis girişinde yazılır; iç span'de ad ipucunda. */}
                 {svcEntry && (
-                  <span className="wf-svc"
-                        title={`service.name: ${s.serviceName}`}>
-                    <MiddleEllipsis className="svc-name__text" text={s.serviceName} title={`service.name: ${s.serviceName}`} />
-                  </span>
-                )}
-                {/* Küme, ait olduğu servisin yanında (operatör, 2026-12-17: çağrı tipiyle yan
-                    yana aynı gri yazı ayırt edilmiyordu). Küme özniteliği yoksa rozet yok. */}
-                {rootCluster && (
-                  <span lang="en" className="wf-cluster cluster-name" title={`Cluster: ${rootCluster}`}>
-                    <Server size={10} aria-hidden="true" />
-                    <span className="wf-cluster-t">{rootCluster}</span>
+                  <span className="wf-svc" title={svcTitle}>
+                    <MiddleEllipsis className="svc-name__text" text={s.serviceName} title={svcTitle} />
                   </span>
                 )}
                 {here && <span className="sr-only">{tt('trace.thisPod')}</span>}
@@ -988,12 +979,11 @@ export function TraceWaterfall({
                 <span className="wf-name"
                       title={(svcEntry ? '' : `${s.serviceName} · `) + (s.name === displayName ? s.name : `raw: ${s.name}`)}>
                   {displayName}
-                  {/* v0.10.2558 (operatör: "Tempo'da span parantez içinde süre de
-                      yazıyordu") — adın yanında süre; ×N satırında ortalama | en uzun
-                      (çubuk etiketi grubun duvar saati aralığıdır, tek çağrıyı anlatmaz). */}
+                  {/* Süre çubuğun ucunda yazar. Adın yanında yalnız çubuğun söyleyemediği: ×N
+                      satırında ortalama | en uzun; yakınlaştırmada çubuğu pencere dışında kalan span. */}
                   {groupCount && groupCount > 1
                     ? <span className="wf-name-dur" title={tt('trace.wf.durAvgMax')}>({fmtNs(groupAvgDur ?? 0)} | {fmtNs(groupMaxDur ?? 0)})</span>
-                    : <span className="wf-name-dur">({durLabel})</span>}
+                    : !clip && <span className="wf-name-dur">({durLabel})</span>}
                 </span>
                 {/* Group multiplier — only when this row collapses
                     N>1 sibling spans. Tooltip carries total / avg /

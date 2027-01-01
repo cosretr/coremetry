@@ -248,6 +248,7 @@ export function LogTable({
   onReorderColumns,
   state,
   exceptions = false,
+  framed = false,
   renderTrace,
   groupHeader,
   busy = false,
@@ -258,6 +259,8 @@ export function LogTable({
    *  satırda tam zaman, çekirdek alanlar, alan süzme kutusu ve açık duran kaynak
    *  alanları. Yalnız /logs verir; tabloyu kullanan diğer yüzeyler değişmez. */
   discover?: boolean;
+  /** Trace'in log sekmesi: geniş servis sütunu, hatada kırmızı şerit ve rozet. */
+  framed?: boolean;
   /** "Alan var" süzgeci (açılan satırın alan eylemi). */
   onFieldExists?: (key: string) => void;
   /** Yeni sorgunun yanıtı yolda; satırlar önceki sorgudan (soft-wait). */
@@ -388,10 +391,10 @@ export function LogTable({
     { id: 'time', label: 'Time', width: discover ? 168 : 150, keepWidth: true, priority: 1 },
     ...colIds.map(id => id === 'message'
       ? { id: 'message', label: 'Message', width: 480, minWidth: 290, flex: true, priority: 1 }
-      : { id, label: COL_LABELS[id] ?? id, width: COL_WIDTHS[id] ?? 140, minWidth: COL_MIN[id] ?? 110, priority: logColumnPriority(id, colIds) }),
+      : { id, label: COL_LABELS[id] ?? id, width: framed && id === 'service' ? 225 : COL_WIDTHS[id] ?? 140, minWidth: COL_MIN[id] ?? 110, priority: logColumnPriority(id, colIds) }),
     ...(hideTraceColumn ? [] : [TRACE_COL]),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [colKey, hideTraceColumn, discover]);
+  ], [colKey, hideTraceColumn, discover, framed]);
   // v0.10.1833 — sürükle-bırak: primitifin opt-in sırası (v0.10.1516). Model
   // tutulmaz (sıra zaten `columns` prop'unda); değişiklik orta kolonlara
   // indirgenip yalnız gerçekten değiştiyse iletilir.
@@ -490,6 +493,7 @@ export function LogTable({
                 permalink={permalink}
                 rowLines={rowLines}
                 exceptions={exceptions}
+                framed={framed}
                 renderTrace={renderTrace}
                 discover={discover}
                 onFieldExists={onFieldExists}
@@ -540,10 +544,11 @@ function ContextOpenButton({ l, onOpen }: { l: LogRow; onOpen: (pivot: LogRow) =
 
 function LogRow({
   l, idx, tableId, cols, colIds, highlightTerms, hideTraceColumn, selected, expanded, onClick, extraExpanded,
-  onFilterAdd, onFilterExclude, onToggleColumn, onTracePeek, onContextOpen, permalink, rowLines, exceptions = false, renderTrace,
+  onFilterAdd, onFilterExclude, onToggleColumn, onTracePeek, onContextOpen, permalink, rowLines, exceptions = false, framed, renderTrace,
   discover, onFieldExists,
 }: {
   discover: boolean;
+  framed: boolean;
   onFieldExists?: (key: string) => void;
   exceptions?: boolean;
   renderTrace?: (l: LogRow) => React.ReactNode;
@@ -649,7 +654,7 @@ function LogRow({
           /* content-visibility lets the browser skip layout/paint of
              off-screen log rows — the table > 100 rows hard constraint
              (v0.7.79). v0.10.945 (T6) — tahmin tek sınıftan: `cv-row`. */
-          className={`cv-row${selected ? ' row-selected' : ''}${l.severity >= 17 ? ' log-error' : l.severity >= 13 ? ' log-warn' : ''}`}>
+          className={`cv-row${selected ? ' row-selected' : ''}${l.severity >= 17 ? ' log-error' : l.severity >= 13 ? ' log-warn' : ''}${framed && (ex || l.severity >= 17) ? ' log-bad' : ''}`}>
         <td className="mono" title={discover ? tsLongMs(l.timestamp) : tsLong(l.timestamp)}>{discover ? tsCompactMs(l.timestamp) : tsCompact(l.timestamp)}</td>
         {colIds.map(id => {
           if (id === 'message') {
@@ -657,7 +662,7 @@ function LogRow({
               // v0.10.945 — satır içi maxWidth sabit düzende etkisizdi (genişlik colgroup'ta).
               <td key={id} className={clamp ? 'lt-clamp' : wrap ? 'lt-wrap' : undefined} title={wrap && shownBody === l.body ? undefined : l.body}>
                 <MessageBody clamp={clamp}>
-                {ex && <span className="lt-ex-badge"><ExceptionBadge e={ex} /></span>}
+                {ex && <span className="lt-ex-badge"><ExceptionBadge e={ex} asError={framed} /></span>}
                 {/* v0.8.407 — span-event pseudo rows (exceptions / log-bridge
                     records riding the trace's spans) are visibly distinct from
                     backend log rows so the merged trace Logs tab stays honest. */}

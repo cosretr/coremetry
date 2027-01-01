@@ -63,7 +63,7 @@ describe('TraceWaterfall × kategori etiketi nötr', () => {
 
 // v0.10.2558 (operatör: "Tempo'da span parantez içinde süre de yazıyordu").
 describe('TraceWaterfall × adın yanında süre', () => {
-  it('tek span: (süre); ×N satırı: (ortalama | en uzun)', () => {
+  it('tek span: süre yalnız çubukta; ×N satırı: (ortalama | en uzun)', () => {
     const spans = [
       span({ spanId: 'root', name: 'GET /x', startTime: 0, endTime: 100_000_000 }),
       span({ spanId: 'a', parentSpanId: 'root', name: 'SELECT', startTime: 0, endTime: 10_000_000 }),
@@ -71,26 +71,23 @@ describe('TraceWaterfall × adın yanında süre', () => {
     ];
     act(() => { root.render(<TraceWaterfall spans={spans} selectedId={null} onSelect={() => {}} groupSimilar />); });
     const durs = Array.from(host.querySelectorAll('.wf-name-dur')).map(e => e.textContent);
-    expect(durs).toEqual(['(100 ms)', '(20 ms | 30 ms)']);
-    expect(host.querySelector('.wf-name')!.textContent).toBe('GET /x(100 ms)');
+    expect(durs).toEqual(['(20 ms | 30 ms)']);
+    expect(host.querySelector('.wf-name')!.textContent).toBe('GET /x');
   });
 });
 
 // Operatör (2026-12-17): küme adı çağrı tipiyle yan yana aynı gri yazıydı, ayırt edilmiyordu.
-describe('TraceWaterfall × küme rozeti', () => {
-  it('yalnız servis girişinde, servis adının hemen ardında; çağrı tipi adın arkasında yalnız kalır', () => {
+describe('TraceWaterfall × küme ve servis çizgisi', () => {
+  it('küme servis adının ipucunda; renkli çizgi yalnız servis girişinde', () => {
     const res = { 'k8s.cluster.name': 'east-1' };
     const spans = [
       span({ spanId: 'root', name: 'GET /x', endTime: 100_000_000, attributes: { 'http.request.method': 'GET' }, resourceAttributes: res }),
       span({ spanId: 'db', parentSpanId: 'root', name: 'SELECT', attributes: { 'db.system': 'postgresql' }, resourceAttributes: res }),
     ];
     act(() => { root.render(<TraceWaterfall spans={spans} selectedId={null} onSelect={() => {}} />); });
-    const badges = host.querySelectorAll<HTMLElement>('.wf-cluster');
-    expect(badges.length).toBe(1);
-    expect(badges[0].textContent).toBe('east-1');
-    expect(badges[0].title).toBe('Cluster: east-1');
-    expect(badges[0].previousElementSibling?.className).toBe('wf-svc');
-    expect(badges[0].nextElementSibling?.className).toBe('wf-name');
+    expect(host.querySelector('.wf-svc')?.getAttribute('title')).toContain('Cluster: east-1');
+    expect(host.querySelectorAll('.wf-row').length).toBe(2);
+    expect(host.querySelectorAll('.wf-svc-line').length).toBe(1);
     expect(host.querySelector('.wf-cat')?.previousElementSibling?.className).toBe('wf-name');
   });
 });

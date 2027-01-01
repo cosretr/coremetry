@@ -124,10 +124,7 @@ export function TraceHonesty({
   if (chips.length === 0) return null;
 
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginBottom: 10 }}>
-      <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.4px', color: 'var(--text3)', textTransform: 'uppercase', marginRight: 2 }}>
-        {uiT('ui.m.provenance')}
-      </span>
+    <div role="group" aria-label={uiT('ui.m.provenance')} title={uiT('ui.m.provenance')} style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
       {chips.map((c, i) => <Chip key={i} {...c} />)}
     </div>
   );

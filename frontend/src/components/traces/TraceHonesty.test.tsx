@@ -29,10 +29,10 @@ describe('TraceHonesty × sade palet', () => {
     act(() => { root.render(<TraceHonesty spans={spans} source="clickhouse" />); });
     expect(host.textContent).not.toContain('complete');
   });
-  it('orphan → Provenance satırı + uyarı çipi; "complete" yine yok', () => {
+  it('orphan → Provenance adlı grup + uyarı çipi; "complete" yine yok', () => {
     const spans = [...HEALTHY, span({ spanId: 'o', parentSpanId: 'gone' })];
     act(() => { root.render(<TraceHonesty spans={spans} source="clickhouse" />); });
-    expect(host.textContent).toContain('Provenance');
+    expect(host.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe('Provenance');
     expect(host.textContent).toContain('1 orphan span');
     expect(host.textContent).not.toContain('complete');
   });
