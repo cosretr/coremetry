@@ -17,6 +17,8 @@ func oldP1(id, rule, svc string, start time.Time) chstore.Problem {
 	return chstore.Problem{ID: id, RuleID: rule, Service: svc, Severity: "critical", Status: "open", Value: 40, Threshold: 10, Comparator: ">", StartedAt: start.UnixNano()}
 }
 
+func noWhy(chstore.Problem) string { return "" }
+
 func lastReportOf(f *fake) chstore.ProblemEngineShadow { return f.reports[len(f.reports)-1] }
 
 // Karar 3'ün verisi: eski motorun P1'lerinden v2'nin hiç açmadıkları birikir,
@@ -121,17 +123,17 @@ func TestLegacyEndsOwnPeriod(t *testing.T) {
 // Kaçırılan P1 listesi sınırlıdır ve 7 günden eskisi düşer.
 func TestMissedIsBounded(t *testing.T) {
 	l := newLedger(nil)
-	l.tick(nil, nil, nil, 0, t0)
+	l.tick(nil, nil, nil, nil, noWhy, t0)
 	var open []chstore.Problem
 	for i := range chstore.EngineMissedMax + 50 {
 		open = append(open, oldP1(fmt.Sprintf("p%03d", i), "monitor:x", "x", at(1)))
 	}
-	l.tick(open, nil, nil, 0, at(1))
+	l.tick(open, nil, nil, nil, noWhy, at(1))
 	if len(l.d.Missed) != chstore.EngineMissedMax || l.d.MissedDropped != 50 {
 		t.Fatalf("%d kayıt, %d düşen", len(l.d.Missed), l.d.MissedDropped)
 	}
 	for m := 2; m < 9*24*60; m += 30 {
-		l.tick(nil, nil, nil, 0, at(m))
+		l.tick(nil, nil, nil, nil, noWhy, at(m))
 	}
 	if len(l.d.Missed) != 0 || len(l.d.Days) != chstore.EngineReadyDays+1 {
 		t.Errorf("%d kayıt, %d gün", len(l.d.Missed), len(l.d.Days))

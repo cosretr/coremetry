@@ -361,7 +361,7 @@ func (e *Engine) run(ctx context.Context, set chstore.ProblemEngineSetting, on b
 		}
 	}
 	rep := Compare(in.old, cur, now)
-	t.account(in, cur, t.openedNow(ops), now)
+	t.account(in, cur, t.openedBy(ops, cur), e.det, now)
 	t.fill(&rep, in, suppressed, now)
 	return errors.Join(failed, e.write(ctx, t, rep, now))
 }
@@ -714,7 +714,7 @@ func (e *Engine) lastReport(ctx context.Context, t *term, idx []pc.IndexEntry) e
 }
 
 // account — geçiş kararının birikimi; yalnız motor kendisi ölçerken.
-func (t *term) account(in input, cur []*pc.Problem, opened int, now time.Time) {
+func (t *term) account(in input, cur []*pc.Problem, opened map[string]int, det Detector, now time.Time) {
 	due := t.dueNow
 	t.dueNow = nil
 	if !t.own {
@@ -724,7 +724,7 @@ func (t *term) account(in input, cur []*pc.Problem, opened int, now time.Time) {
 	if t.ledger == nil {
 		t.ledger, t.history = newLedger(t.history), nil
 	}
-	t.ledger.tick(in.old, in.resolved, covered(t.notifying(cur), in.old, in.resolved), opened, now)
+	t.ledger.tick(in.old, in.resolved, covered(t.notifying(cur), in.old, in.resolved), opened, func(p chstore.Problem) string { return t.whyNot(det, p) }, now)
 	t.ledger.sent(due, now)
 }
 

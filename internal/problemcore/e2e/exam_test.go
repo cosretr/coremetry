@@ -9,7 +9,7 @@ import (
 
 // knownExam — sınavın bilinen düşüşleri; beklenti değiştirilmez, neden yazılır.
 var knownExam = map[string]string{
-	"201b": "çekirdek dış adresin hangi servis olduğunu bilmez; eşleme kabukta yapılır, problemengine/alias_test.go sınar",
+	"201b": "çekirdek dış adresin hangi servis olduğunu bilmez; eşleme kabukta yapılır, problemengine/exam_test.go sınar",
 }
 
 // TestExam — 2027-01-01 sınavı (docs/anomaly/problem-motoru-v2.md §7.4).

@@ -13,10 +13,12 @@ const (
 
 // ProblemEngineMissed — bugünkü motorun P1 dediği, v2'nin hiç açmadığı kayıt.
 type ProblemEngineMissed struct {
-	ID        string `json:"id"`
-	RuleID    string `json:"ruleId"`
-	Service   string `json:"service,omitempty"`
-	Reason    string `json:"reason,omitempty"` // eski motorun P1 gerekçesi
+	ID      string `json:"id"`
+	RuleID  string `json:"ruleId"`
+	Service string `json:"service,omitempty"`
+	Reason  string `json:"reason,omitempty"` // eski motorun P1 gerekçesi
+	// Why — yeni motorun açmama nedeni; boş = bilinmiyor.
+	Why       string `json:"why,omitempty"`
 	StartedAt int64  `json:"startedAt"`
 	P1At      int64  `json:"p1At"`             // ilk P1 görüldüğü an
 	Closed    bool   `json:"closed,omitempty"` // eski kayıt da kapandı
@@ -36,6 +38,10 @@ type ProblemEngineDay struct {
 	// bildireceği Problem; P1'e yükseliş ayrıca sayılır.
 	Would   int `json:"would"`
 	WouldP1 int `json:"wouldP1"`
+	// NewBy / OldBy — New ve Old'un dağılımı: yeni motorda kök olayın
+	// "tür:ölçü" adı, eskide kural ailesi.
+	NewBy map[string]int `json:"newBy,omitempty"`
+	OldBy map[string]int `json:"oldBy,omitempty"`
 }
 
 // ProblemEngineClusters — karar 9'un ölçümü; davranış değişmez.

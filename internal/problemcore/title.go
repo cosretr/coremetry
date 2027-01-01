@@ -48,6 +48,9 @@ func measureName(m string) string {
 	return "ölçülen değer"
 }
 
+// Num — trNum'un dışa açık adı.
+func Num(v float64) string { return trNum(v) }
+
 // trNum — en çok bir ondalıklı, virgüllü sayı.
 func trNum(v float64) string {
 	if math.Abs(v) >= 100 {

@@ -81,10 +81,10 @@ describe('ProblemEngineTab', () => {
   const TRANSITION: NonNullable<ProblemEngineReport['transition']> = {
     ownSince: 1.79e18 - 3 * DAY, lastAt: 1.79e18,
     missed: [
-      { id: 'm1', ruleId: 'anomaly-auto:svc:sepet', service: 'sepet', reason: 'critical + 4.0x threshold', startedAt: 1.79e18, p1At: 1.79e18, closed: true },
+      { id: 'm1', ruleId: 'anomaly-auto:svc:sepet', service: 'sepet', reason: 'critical + 4.0x threshold', why: 'dakikada 3 istek var, karar için en az 10 gerekir', startedAt: 1.79e18, p1At: 1.79e18, closed: true },
       { id: 'm2', ruleId: 'monitor:site', service: 'site', startedAt: 1.79e18, p1At: 1.79e18, pending: true },
     ],
-    days: [{ day: '2026-01-01', old: 14, oldP1: 3, new: 5, minutes: 1440 }, { day: '2026-01-02', old: 6, oldP1: 0, new: 2, minutes: 900 }],
+    days: [{ day: '2026-01-01', old: 14, oldP1: 3, new: 5, minutes: 1440, newBy: { 'service:error_rate': 1, 'workload:workload_down': 4 } }, { day: '2026-01-02', old: 6, oldP1: 0, new: 2, minutes: 900 }],
     clusters: { services: 3, extra: 3, series: 240 },
   };
 
@@ -108,6 +108,8 @@ describe('ProblemEngineTab', () => {
     const el = await mount();
     await vi.waitFor(() => { expect(el.textContent).toMatch(/Geçiş kararı|Switch decision/); });
     expect(el.textContent).toContain('anomaly-auto:svc:sepet');
+    expect(el.textContent).toContain('dakikada 3 istek var');
+    expect(el.textContent).toContain('iş yükü: hazır pod yok 4, servis: hata oranı 1');
     expect(el.textContent).not.toContain('monitor:site');
     expect(el.textContent).toContain("3 servis birden çok cluster'da çalışıyor");
   });

@@ -11,6 +11,7 @@ package problemdetect
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -127,6 +128,8 @@ type memory struct {
 	lv *levelMemory
 
 	early map[seriesKey]detect.Sample // bu tikte erken okunan dakika
+	long  map[seriesKey]*longRing
+	notes map[epKey]note // son tikin kararları (Explain)
 	late  lateness
 
 	need []int // servislerin kullandığı aileler, kalabalıktan aza
@@ -149,7 +152,7 @@ func (d *Detector) Reset() {
 	m := &memory{frames: map[int64]*frame{}, hours: map[int64]*frame{}, cuts: map[string][]cut{}, heavy: map[string]bool{},
 		ask: map[string]*family{}, asked: map[string]bool{}, splits: halvings{}, lastFam: map[string]int{}, open: map[series]int64{}, held: map[string]*held{},
 		pools: map[seriesKey][]slotPool{}, spread: map[seriesKey]float64{}, known: map[string][]span{},
-		own: map[series][]span{}, eps: map[epKey]*episode{}}
+		own: map[series][]span{}, eps: map[epKey]*episode{}, long: map[seriesKey]*longRing{}, notes: map[epKey]note{}}
 	for i, pin := range anomaly.REDFamilyPins() {
 		m.fams = append(m.fams, &family{idx: i, pin: pin, scale: ml.PinMsScale(pin), offs: maxOffsets})
 		m.slots = append(m.slots, map[int64]bool{})
@@ -269,6 +272,7 @@ func (d *Detector) prune(end int64) {
 			delete(d.frames, k)
 		}
 	}
+	maps.DeleteFunc(d.long, func(_ seriesKey, h *longRing) bool { return h.end < end-detect.LongRing*minuteSec })
 	old := end - keepDays*daySec
 	for k := range d.hours {
 		if k < old {

@@ -278,5 +278,40 @@ func examRows() []row {
 		b.fail(s, t0, 25, .4)
 		b.incident("svc:gun-sonu-batch", t0, 25)
 	})
+	// Prod gölge raporu (2026-12-31): eski motorun P1 deyip yeni motorun açmadığı
+	// kalıplar. Kat sayısı eski satırdaki oran ÷ eşiktir (taban 0 → eşik %0,5).
+	// 50 dakika: az trafikte karar 30 dakikalık toplamla verilir.
+	long := func(prio string) Expect {
+		e := exp(1, "svc:arsiv", "", prio)
+		e.DetectMaxMin, e.CloseMaxMin = 50, 45
+		return e
+	}
+	small := func(rate, base, bad float64) func(*bld) {
+		return func(b *bld) {
+			b.fail(b.svc("arsiv", rate, base, 100), t0, 240, bad)
+			b.incident("svc:arsiv", t0, 240)
+		}
+	}
+	p(219, "", "dakikada 12 istek, 4 saat %10,5 hata (21,1 kat)", 420, shortFx, long("P2"), small(12, 0, .105))
+	p(219, "b", "dakikada 12 istek, 4 saat %4,7 hata (9,4 kat)", 420, shortFx, long("P2"), small(12, 0, .047))
+	p(219, "c", "dakikada 60 istek, 4 saat %1,6 hata (3,2 kat)", 420, shortFx, long("P2"), small(60, 0, .016))
+	p(219, "d", "dakikada 15 istek, 4 saat yanıt süresi 10 katı", 420, shortFx, svcTimes(exp(1, "svc:arsiv", "", "P2")), func(b *bld) {
+		b.slow(b.svc("arsiv", 15, .002, 90), t0, 240, 10)
+		b.incident("svc:arsiv", t0, 240)
+	})
+	noise(219, "e", "dakikada 12 istek, 3 dk içinde 3 hata, sonra düzeliyor", 180, shortFx, func(b *bld) {
+		b.fail(b.svc("arsiv", 12, 0, 100), t0, 3, .1)
+	})
+	noise(220, "", "toplu kayıt: lag 0'dan 33.710'a çıkıp 6 dakikada eriyor, üç kez", 180, shortFx, func(b *bld) {
+		var k []knot
+		for _, at := range []float64{t0, t0 + 40, t0 + 80} {
+			k = append(k, knot{at, 0}, knot{at + 2, 33710}, knot{at + 8, 0})
+		}
+		b.queue("muhasebe", "toplu-kayit", 0, true, k...).capacity = 8000
+	})
+	p(220, "b", "lag 40.095'e çıkıp orada kalıyor", 180, shortFx, wlTimes(exp(1, "queue:muhasebe/toplu-kayit", "", "P2")), func(b *bld) {
+		b.queue("muhasebe", "toplu-kayit", 0, false, knot{t0, 0}, knot{t0 + 5, 40095}, knot{t0 + 60, 40095}, knot{t0 + 62, 0})
+		b.incident("queue:muhasebe/toplu-kayit", t0, 62)
+	})
 	return rs
 }
