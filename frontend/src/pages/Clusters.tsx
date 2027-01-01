@@ -130,19 +130,21 @@ const NS_COMPACT = { v: 1 as const, order: NS_COLS.map(c => c.id), hidden: ['res
 // v0.10.1068 tabanları (iki esneyen kolon) korunur. Satır = gerçek /pod bağlantısı (getRowHref, K3); servis hücresi
 // kendi bağlantısını taşır (ownLink).
 const POD_COLS: ColumnDef<ClusterPodRow>[] = [
-  { id: 'pod',       label: 'Pod',       sortValue: r => r.pod,       naturalDir: 'asc', flex: true, minWidth: 180, mono: true },
-  { id: 'namespace', label: 'Namespace', sortValue: r => r.namespace, naturalDir: 'asc', flex: true, minWidth: 110, tone: () => 'muted' },
-  { id: 'service',   label: 'page.service', sortValue: r => r.service ?? '', naturalDir: 'asc', width: 150, minWidth: 110, ownLink: true },
-  { id: 'phase',     label: 'clustersP.status', sortValue: podProblemCpuSort, width: 110, minWidth: 90,
+  { id: 'pod',       label: 'Pod',       sortValue: r => r.pod,       naturalDir: 'asc', flex: true, minWidth: 172, mono: true },
+  { id: 'namespace', label: 'Namespace', sortValue: r => r.namespace, naturalDir: 'asc', flex: true, minWidth: 100, tone: () => 'muted' },
+  { id: 'service',   label: 'page.service', sortValue: r => r.service ?? '', naturalDir: 'asc', width: 150, minWidth: 98, ownLink: true },
+  { id: 'phase',     label: 'clustersP.status', sortValue: podProblemCpuSort, width: 110, minWidth: 78,
     tone: r => nsPodStatusWord(r).tone ?? undefined },
   // v0.10.2245 — OpenShift Console "Ready" (hazır / toplam container); yalnız namespace kapsamında dolu.
   { id: 'ready',     label: 'clusters.wl.ready', sortValue: podReadySortValue, numeric: true, width: 80, minWidth: 64, tone: podReadyTone },
-  { id: 'cpuCores',  label: 'CPU',       sortValue: r => r.cpuCores,  numeric: true, width: 170, minWidth: 130 },
-  { id: 'memBytes',  label: 'clustersP.memory', sortValue: r => r.memBytes,  numeric: true, width: 160, minWidth: 110 },
+  // CPU ve bellek tabanı birimi ("0,346 çekirdek", "484,4 MiB") + yüzdeyi 1280'de de sığdırır;
+  // taban toplamı büyürse dar ekranda sütun gizlenir.
+  { id: 'cpuCores',  label: 'CPU',       sortValue: r => r.cpuCores,  numeric: true, width: 170, minWidth: 158 },
+  { id: 'memBytes',  label: 'clustersP.memory', sortValue: r => r.memBytes,  numeric: true, width: 160, minWidth: 124 },
   { id: 'restarts',  label: 'clustersP.restarts', sortValue: r => (r.restartsUnknown ? -1 : r.restarts ?? 0), numeric: true, width: 150, minWidth: 96,
     tone: r => (r.restartsUnknown ? 'faint' : (r.restarts ?? 0) > 8 ? 'err' : (r.restarts ?? 0) > 2 ? 'warn' : 'faint') },
   // v0.10.2622 — hazır olma süresi (kube-state-metrics, doğrudan); başlık dilde, tanım ipucunda.
-  { id: 'readyTime', label: 'clusters.pod.readyTime', sortValue: podReadyTimeSortValue, numeric: true, width: 110, minWidth: 80 },
+  { id: 'readyTime', label: 'clusters.pod.readyTime', sortValue: podReadyTimeSortValue, numeric: true, width: 110, minWidth: 88 },
   { id: 'cluster',   label: 'Cluster',   sortValue: r => r.cluster,   naturalDir: 'asc', width: 130, tone: () => 'muted' },
   { id: 'cpuPct',    label: 'clustersP.cpuLimit', sortValue: r => r.cpuPct ?? 0, numeric: true, width: 100, minWidth: 72, tone: r => pctTone(r.cpuPct) },
   { id: 'memPct',    label: 'clustersP.memLimit', sortValue: r => r.memPct ?? 0, numeric: true, width: 100, minWidth: 72, tone: r => pctTone(r.memPct) },

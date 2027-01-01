@@ -9,9 +9,9 @@ export const TilePct = ({ text }: { text: string }) => <b className="w-10 shrink
 /** Kullanım + limit yüzdesi; yer daralınca değer kısalır, yüzde kısalmaz. Limitsiz pod'da yüzdenin yeri boş durur. */
 export function UsageWithPct({ value, pct, tone, title }: { value: string; pct: string; tone: 'err' | 'warn' | 'faint'; title: string }) {
   return (
-    <span className="flex justify-end gap-1" title={title}>
+    <span className="flex justify-end gap-1" title={value ? `${value} · ${title}` : title}>
       <span className="min-w-0 truncate">{value || '—'}</span>
-      <span className="w-10 shrink-0"><span className={tone === 'err' ? 'cell-err' : tone === 'warn' ? 'cell-warn' : 'cell-faint'}>{pct}</span></span>
+      <span className="w-9 shrink-0"><span className={tone === 'err' ? 'cell-err' : tone === 'warn' ? 'cell-warn' : 'cell-faint'}>{pct}</span></span>
     </span>
   );
 }

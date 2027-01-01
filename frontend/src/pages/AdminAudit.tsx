@@ -250,7 +250,7 @@ export default function AuditPage() {
                     <DataTableCell dt={dt} col="actor" row={e}>
                       <div style={{ fontWeight: 600, fontSize: 12 }}>
                         {e.actorEmail
-                          ? <FilterClick value={e.actorEmail} onClick={() => setActor(e.actorEmail)} />
+                          ? <FilterClick value={e.actorEmail} keepLastWord onClick={() => setActor(e.actorEmail)} />
                           : '—'}
                       </div>
                       <div style={{ fontSize: 10, color: 'var(--text3)' }}>{e.actorRole}</div>
