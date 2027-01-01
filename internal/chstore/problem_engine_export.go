@@ -66,8 +66,8 @@ func engineExportSendsSQL(from, to time.Time, limit int) (string, []any) {
 		               ok = 1, 'sent', 'failed') AS what
 		FROM notification_log
 		WHERE sent_at >= toDateTime64(?, 9, 'UTC') AND sent_at < toDateTime64(?, 9, 'UTC')
-		  AND (channel_kind = 'policy' AND error IN (?, ?)
-		       OR related_kind = 'problem' AND channel_kind NOT IN ('none', 'unread', 'ignore', 'policy'))
+		  AND ((channel_kind = 'policy' AND error IN (?, ?))
+		       OR (related_kind = 'problem' AND channel_kind NOT IN ('none', 'unread', 'ignore', 'policy')))
 		ORDER BY sent_at DESC
 		LIMIT ?
 		SETTINGS max_execution_time = 20`,

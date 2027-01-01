@@ -135,7 +135,7 @@ func TestMissedIsBounded(t *testing.T) {
 	for m := 2; m < 9*24*60; m += 30 {
 		l.tick(nil, nil, nil, nil, noWhy, at(m))
 	}
-	if len(l.d.Missed) != 0 || len(l.d.Days) != chstore.EngineReadyDays+1 {
+	if len(l.d.Missed) != 0 || len(l.d.Days) != chstore.EngineLedgerDays+1 {
 		t.Errorf("%d kayıt, %d gün", len(l.d.Missed), len(l.d.Days))
 	}
 }

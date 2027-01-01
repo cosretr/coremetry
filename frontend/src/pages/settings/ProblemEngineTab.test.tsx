@@ -93,7 +93,7 @@ describe('ProblemEngineTab', () => {
 
   const DAY = 86_400e9;
   const TRANSITION: NonNullable<ProblemEngineReport['transition']> = {
-    ownSince: 1.79e18 - 3 * DAY, lastAt: 1.79e18,
+    ownSince: 1.79e18 - 2 * DAY, lastAt: 1.79e18,
     missed: [
       { id: 'm1', ruleId: 'anomaly-auto:svc:sepet', service: 'sepet', reason: 'critical + 4.0x threshold', why: 'dakikada 3 istek var, karar için en az 10 gerekir', startedAt: 1.79e18, p1At: 1.79e18, closed: true },
       { id: 'm2', ruleId: 'monitor:site', service: 'site', startedAt: 1.79e18, p1At: 1.79e18, pending: true },
@@ -104,7 +104,7 @@ describe('ProblemEngineTab', () => {
 
   it('geçiş cümleleri: süre, kaçırılan P1, günlük sayı', () => {
     expect(transitionSentences(TRANSITION)).toEqual([
-      'Yeni motor sorunları 3 gündür kesintisiz kendisi buluyor. Karar için en az 7 gün gerekir.',
+      'Yeni motor sorunları 2 gündür kesintisiz kendisi buluyor. Karar için en az 3 gün gerekir.',
       'Bugünkü motorun P1 saydığı 1 kaydı yeni motor hiç açmadı. Aşağıdan tek tek bak.',
       'Son günlerde bugünkü motor 20, yeni motor 7 Problem açtı.',
     ]);
@@ -171,7 +171,7 @@ describe('ProblemEngineTab', () => {
   it('devreye alma: eksik şart uyarısı; onaysız yazılmaz', async () => {
     expect(switchBlockers(undefined)).toHaveLength(1);
     expect(switchBlockers(TRANSITION)).toEqual([
-      'Yeni motor kesintisiz 3 gün koştu, en az 7 gün gerekir.',
+      'Yeni motor kesintisiz 2 gün koştu, en az 3 gün gerekir.',
       'Bugünkü motorun P1 saydığı 1 kaydı yeni motor hiç açmadı. Bunlara tek tek bakılmalı.',
     ]);
     expect(switchBlockers({ ...TRANSITION, ownSince: 1.79e18 - 8 * DAY, missed: [] })).toEqual([]);

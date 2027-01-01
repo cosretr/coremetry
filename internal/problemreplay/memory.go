@@ -21,14 +21,16 @@ const (
 // memory — dosyanın motora gösterdiği yüz: okumalar now anındaki görüntüdür,
 // yazımlar bellekte kalır.
 type memory struct {
-	f     *problemexport.File
-	now   time.Time
-	rels  []entity.Relation
-	index []byte
-	rows  map[string]chstore.Problem // motorun bu koşuda yazdığı satırlar
-	first map[string]time.Time       // satırın ilk yazıldığı tik
-	prio  map[string]string          // satırın gördüğü en yüksek öncelik
-	sent  int
+	f      *problemexport.File
+	now    time.Time
+	rels   []entity.Relation
+	index  []byte
+	rows   map[string]chstore.Problem // motorun bu koşuda yazdığı satırlar
+	first  map[string]time.Time       // satırın ilk yazıldığı tik
+	prio   map[string]string          // satırın gördüğü en yüksek öncelik
+	past   []chstore.EngineHistoryRow
+	report chstore.ProblemEngineShadow
+	sent   int
 }
 
 func newMemory(f *problemexport.File) *memory {
@@ -117,7 +119,15 @@ func (m *memory) GetProblemEngineShadow(context.Context) (json.RawMessage, bool,
 	return nil, false, nil
 }
 func (m *memory) GetMLConfig(context.Context) chstore.MLConfig { return chstore.MLConfig{} }
-func (m *memory) SaveProblemEngineShadow(context.Context, chstore.ProblemEngineShadow) error {
+func (m *memory) SaveProblemEngineShadow(_ context.Context, r chstore.ProblemEngineShadow) error {
+	m.report = r
+	return nil
+}
+func (m *memory) GetProblemEngineHistory(context.Context) ([]chstore.EngineHistoryRow, error) {
+	return m.past, nil
+}
+func (m *memory) SaveProblemEngineHistory(_ context.Context, rows []chstore.EngineHistoryRow) error {
+	m.past = rows
 	return nil
 }
 func (m *memory) SaveProblemEngineIndex(_ context.Context, raw []byte) error {

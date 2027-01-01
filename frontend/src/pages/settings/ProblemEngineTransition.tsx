@@ -9,7 +9,7 @@ import { tsCompact, tsLong } from '@/lib/utils';
 // P1'leri kaçırdı, günde kaç Problem açıyor.
 
 /** chstore.EngineReadyDays ile aynı. */
-export const READY_DAYS = 7;
+export const READY_DAYS = 3;
 const DAY_NS = 86_400e9;
 
 /** Kendi tespitiyle kesintisiz tam gün. */

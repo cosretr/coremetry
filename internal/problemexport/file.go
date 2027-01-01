@@ -26,6 +26,10 @@ type Problem struct {
 	// SendPriority — satırın önceliği (pm: satırında açıklamadan, eskilerde
 	// açılış anının hesabı).
 	SendPriority string `json:"sendPriority,omitempty"`
+	// OpenedAt, P1At — motorun satırında açılış ve P1 oluş anı (unix ns); gölgede
+	// problems tablosunda satır yoktur, geçmişten gelir.
+	OpenedAt int64 `json:"openedAt,omitempty"`
+	P1At     int64 `json:"p1At,omitempty"`
 }
 
 // Relation — topoloji bağı.

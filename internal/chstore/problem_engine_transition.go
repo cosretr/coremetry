@@ -6,7 +6,8 @@ package chstore
 
 // Geçiş kararının sınırları.
 const (
-	EngineReadyDays     = 7                    // kendi tespitiyle kesintisiz gün
+	EngineReadyDays     = 3                    // karar için kendi tespitiyle kesintisiz gün (operatör 2027-01-01: 2-3 gün)
+	EngineLedgerDays    = 7                    // raporda tutulan gün
 	EngineMissedMax     = 200                  // raporda taşınan kaçırılmış P1
 	EngineMissedGraceNs = 15 * 60 * int64(1e9) // v2'nin açması için beklenen süre
 )

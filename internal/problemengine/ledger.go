@@ -16,7 +16,7 @@ const (
 	// ledgerGap — kendi tespitinin bundan uzun arası kesintidir, dönem baştan
 	// başlar. Lider değişimi ve sürüm geçişi kesinti değildir.
 	ledgerGap     = time.Hour
-	ledgerKeep    = chstore.EngineReadyDays * day
+	ledgerKeep    = chstore.EngineLedgerDays * day
 	maxCovered    = 500
 	seriesPerUnit = 4 // istek, hata, p50, p90
 )
@@ -165,7 +165,7 @@ func (l *ledger) today(now time.Time) *chstore.ProblemEngineDay {
 	name := now.Local().Format(time.DateOnly)
 	if n := len(l.d.Days); n == 0 || l.d.Days[n-1].Day != name {
 		l.d.Days = append(l.d.Days, chstore.ProblemEngineDay{Day: name})
-		l.d.Days = l.d.Days[max(0, len(l.d.Days)-chstore.EngineReadyDays-1):]
+		l.d.Days = l.d.Days[max(0, len(l.d.Days)-chstore.EngineLedgerDays-1):]
 	}
 	return &l.d.Days[len(l.d.Days)-1]
 }

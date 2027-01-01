@@ -19878,5 +19878,6 @@ cluster'ında bulunamadı, Collector ise her cluster'a ayrı bir kurulum isterdi
 - **İş yükünün önceliği servise etkisinden gelir.** Platform bileşeni Problem açmaz, telemetrisiz uygulama en çok P3.
 - **Motor körse söyler:** `self-problem-engine`, 30 dakika. Eski motora kendiliğinden dönüş yok.
 - **Kapsama yüzdesi değil nedeni yazılır:** eskinin açıp yeninin açmadığı her P1'in yanında neden cümlesi durur.
+- **Gölgenin Problemleri `problem_engine_history` ayarında durur** (30 gün, 512 KiB). Gölge `problems` tablosuna yazmadığından dosya boş inerdi.
 - **Dışa aktarma ölçüm dakikalarını o an yeniden okur** (en çok ~250 sorgu, 60 sn); sürekli saklamak şema değişikliği isterdi. Dosya
   `cmd/problem-replay` ile gerçek motorda yeniden koşar. Anahtar, parola, belirteç, mail adresi yazılmaz.

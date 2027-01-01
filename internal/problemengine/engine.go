@@ -61,6 +61,7 @@ type Reader interface {
 	EntityRelationsFor(ctx context.Context, rel string, ids []string, byChild bool, at time.Time, limit int) ([]entity.Relation, error)
 	GetProblemEngineIndex(ctx context.Context) ([]byte, bool, error)
 	GetProblemEngineShadow(ctx context.Context) (json.RawMessage, bool, error)
+	GetProblemEngineHistory(ctx context.Context) ([]chstore.EngineHistoryRow, error)
 	GetMLConfig(ctx context.Context) chstore.MLConfig
 }
 
@@ -68,6 +69,7 @@ type Reader interface {
 type Writer interface {
 	SaveProblemEngineShadow(ctx context.Context, r chstore.ProblemEngineShadow) error
 	SaveProblemEngineIndex(ctx context.Context, raw []byte) error
+	SaveProblemEngineHistory(ctx context.Context, rows []chstore.EngineHistoryRow) error
 }
 
 // Live — canlı dizin (Redis). evaluator.GraphLiveSource ile aynı yüz.
@@ -170,6 +172,7 @@ type term struct {
 	shadowDetect string
 	lastRead     chstore.ProblemEngineRead
 
+	past   *past           // nil: henüz okunmadı (history.go)
 	live   *published      // yalnız `on` kipinde (live.go)
 	mark   liveRow         // dizindeki işaret: `on` ve bildirim ne zaman açıldı
 	dueNow []string        // bu tikte bildirilen ya da bildirilecek olanların önceliği
@@ -358,6 +361,7 @@ func (e *Engine) run(ctx context.Context, set chstore.ProblemEngineSetting, on b
 	} else {
 		suppressed = t.wouldSend(ops, now)
 	}
+	failed = errors.Join(failed, e.remember(ctx, t, in, ops, now))
 	state := t.byID()
 	for _, p := range cur { // kopyalar bildirimden önce alındı
 		if q := state[p.ID]; q != nil {

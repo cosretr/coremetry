@@ -89,14 +89,16 @@ func (s source) ListProblemVerdicts(context.Context) ([]chstore.ProblemVerdict, 
 }
 
 // export — dünyayı canlı gibi koşar ve dışa aktarır.
-func export(t *testing.T) []byte {
+func export(t *testing.T, mode string) []byte {
 	t.Helper()
-	defer chstore.SetProblemEngineForTest(chstore.DefaultProblemEngine())()
+	defer chstore.SetProblemEngineForTest(chstore.ProblemEngineSetting{Mode: mode})()
 	svcs, deps, rels := world()
 	vm, client, stop := vmtest.New(svcs...)
 	defer stop()
 	vm.Add(vmtest.Extra{Deps: deps})
-	m := newMemory(&problemexport.File{})
+	stale := chstore.Problem{ID: "eski-p1", RuleID: chstore.MLSvcRulePrefix + "error_rate", Service: "stok", Severity: "critical", Status: "resolved",
+		Metric: "error_rate", Value: 40, Threshold: 5, StartedAt: t0.Add(2 * time.Hour).UnixNano(), ResolvedAt: new(t0.Add(3 * time.Hour).UnixNano())}
+	m := newMemory(&problemexport.File{Old: []problemexport.Problem{{Problem: stale}}})
 	m.rels = rels
 	e := problemengine.New(m, nil, m, leader{})
 	e.SetPublisher(m, func(context.Context, chstore.Problem, bool) {}, nil)
@@ -108,6 +110,12 @@ func export(t *testing.T) []byte {
 			t.Fatal(err)
 		}
 	}
+	// Karar ekranı: türüne göre günlük sayı ve yeni motorun açmadığı P1'in nedeni.
+	tr := m.report.Transition
+	if tr == nil || len(tr.Missed) != 1 || tr.Missed[0].Why == "" || tr.Days[0].New != 2 || len(tr.Days[0].NewBy) == 0 {
+		t.Fatalf("geçiş verisi: %+v", tr)
+	}
+	t.Logf("kaçan P1: %s · türe göre %v", tr.Missed[0].Why, tr.Days[0].NewBy)
 	src := source{memory: m}
 	for _, p := range m.rows {
 		p.Assignee, p.AISummary = "kisi@ornek.test", "özet"
@@ -122,7 +130,7 @@ func export(t *testing.T) []byte {
 		t.Fatal(err)
 	}
 	t.Logf("%+v, %d bayt gzip, %d ara yazım", st, b.Len(), beats)
-	if st.Engine != len(m.rows) || st.Old != 1 || st.Windows != 2 || beats < st.VMQueries {
+	if want := map[string]int{"on": 2, "shadow": 0}[mode]; len(m.rows) != want || st.Engine != 2 || st.Old != 1 || st.Windows != 2 || beats < st.VMQueries {
 		t.Errorf("%+v", st)
 	}
 	gz, err := gzip.NewReader(&b)
@@ -136,8 +144,15 @@ func export(t *testing.T) []byte {
 	return raw
 }
 
+// Gölgede problems tablosuna satır düşmez; Problemler motorun geçmişinden iner.
 func TestRoundTrip(t *testing.T) {
-	raw := export(t)
+	for _, mode := range []string{"on", "shadow"} {
+		t.Run(mode, func(t *testing.T) { roundTrip(t, mode) })
+	}
+}
+
+func roundTrip(t *testing.T, mode string) {
+	raw := export(t, mode)
 	for _, s := range []string{"kisi@", "gizliSifre1", "ANAHTAR-42", "BELIRTEC99", "cokGizli7", "özet"} {
 		if bytes.Contains(raw, []byte(s)) {
 			t.Errorf("dosyada %q var", s)
@@ -153,7 +168,12 @@ func TestRoundTrip(t *testing.T) {
 	if !strings.Contains(f.Events[0].Evidence, `"n":3`) || !json.Valid([]byte(f.Events[0].Evidence)) {
 		t.Errorf("kanıt bozuldu: %s", f.Events[0].Evidence)
 	}
-	if *update {
+	for _, p := range f.Engine {
+		if late := time.Duration(p.OpenedAt - p.StartedAt); late <= 0 || late > 10*time.Minute || p.ResolvedAt == nil || p.Facts == nil {
+			t.Errorf("%s: açılış %s sonra, kapanış %v, alanlar %v", p.ID, late, p.ResolvedAt, p.Facts)
+		}
+	}
+	if *update && mode == "shadow" {
 		if err := os.WriteFile(sample, raw, 0o644); err != nil {
 			t.Fatal(err)
 		}

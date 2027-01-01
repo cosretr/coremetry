@@ -5,7 +5,7 @@ package chstore
 //
 //	problem_engine         {"mode":"off"|"shadow"|"on"}
 //	  off     motor hiç koşmaz, okuma da yapmaz
-//	  shadow  VARSAYILAN: motor koşar, yalnız kendi iki blob'una yazar; problems, bildirim
+//	  shadow  VARSAYILAN: motor koşar, yalnız kendi üç blob'una yazar; problems, bildirim
 //	          ve liste değişmez
 //	  on      motor `pm:` Problem satırlarını yazar, liste onları gösterir;
 //	          bildirimi ayrı anahtardır (notify). Yalnız yönetici değiştirir
@@ -17,6 +17,7 @@ package chstore
 //	  legacy  olaylar eski dedektörlerden gelir; motor VictoriaMetrics'e hiç sormaz
 //	  own     VARSAYILAN: servis, rota, bağımlılık ve kuyruk ölçülerini motor kendisi okur (§8b)
 //	problem_engine_shadow  iki motorun karşılaştırma raporu
+//	problem_engine_history açtığı ve kapattığı Problemler (dışa aktarma okur)
 //	problem_engine_index   lider devrinde Problem kimliğini taşıyan dizin
 
 import (

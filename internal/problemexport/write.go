@@ -39,6 +39,7 @@ const (
 type Source interface {
 	ReadProblemEngine(ctx context.Context) (chstore.ProblemEngineSetting, error)
 	GetProblemEngineShadow(ctx context.Context) (json.RawMessage, bool, error)
+	GetProblemEngineHistory(ctx context.Context) ([]chstore.EngineHistoryRow, error)
 	ReplayProblems(ctx context.Context, from, to time.Time) ([]chstore.Problem, bool, error)
 	OpenProblemsSnapshot(ctx context.Context) (*chstore.OpenProblems, error)
 	EngineExportEvents(ctx context.Context, from, to time.Time, limit int) ([]chstore.MLEvent, bool, error)
@@ -170,7 +171,15 @@ func Write(ctx context.Context, dst io.Writer, src Source, o Options) (Stats, er
 			}
 		}
 	}
+	past, err := src.GetProblemEngineHistory(ctx)
+	note("history", false, err, "")
+	rows, times := withHistory(rows, past, o.From.UnixNano(), o.To.UnixNano())
 	engine, old := split(rows, o.Priority)
+	for i := range engine {
+		if h, ok := times[engine[i].ID]; ok {
+			engine[i].OpenedAt, engine[i].P1At = h.OpenedAt, h.P1At
+		}
+	}
 	st.Engine, st.Old = len(engine), len(old)
 	list(w, "engine", engine)
 	list(w, "old", old)
@@ -260,6 +269,25 @@ func (w *writer) measure(ctx context.Context, o Options, ws []Window, st *Stats)
 	if over > 0 {
 		st.Truncated["windows"] = fmt.Sprintf("%d pencerenin ölçümü yok: pencere, süre ya da boyut sınırı", over)
 	}
+}
+
+// withHistory — SAF: tabloda satırı olmayan motor Problemleri (gölge) geçmişten
+// eklenir; tablodaki satır aynen kalır. Dönemde süren ya da başlayan alınır.
+func withHistory(rows []chstore.Problem, past []chstore.EngineHistoryRow, from, to int64) ([]chstore.Problem, map[string]chstore.EngineHistoryRow) {
+	have, times := map[string]bool{}, map[string]chstore.EngineHistoryRow{}
+	for _, p := range rows {
+		have[p.ID] = true
+	}
+	for _, h := range past {
+		if h.StartedAt >= to || h.ResolvedAt != nil && *h.ResolvedAt < from {
+			continue
+		}
+		times[h.ID] = h
+		if !have[h.ID] {
+			rows = append(rows, h.Problem)
+		}
+	}
+	return rows, times
 }
 
 // split — SAF: motorun satırları ve eskiler, başlangıç sırasıyla; aynı satır bir kez.
