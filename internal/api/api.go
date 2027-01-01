@@ -7565,7 +7565,7 @@ func (s *Server) updateAlertRule(w http.ResponseWriter, r *http.Request) {
 // acceptRuleTarget — v0.10.331: hedefli kural doğrulaması (400). Saf kural
 // chstore.ValidateRuleTarget; hedefli kuralda Service boş (tüm çağıranlar).
 func (s *Server) acceptRuleTarget(w http.ResponseWriter, rule chstore.AlertRule) bool {
-	if err := chstore.ValidateRuleTarget(rule); err != nil {
+	if err := s.validateRuleTarget(rule); err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return false
 	}

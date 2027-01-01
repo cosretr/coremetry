@@ -74,6 +74,8 @@ func (e *Evaluator) evaluateTargetRule(ctx context.Context, r chstore.AlertRule,
 		e.evaluateHTTPRouteTargetRule(ctx, r, openSnap)
 	case chstore.RuleTargetVMMetric:
 		// vm_rule.go: bütün kurallar birlikte, tavanlarla (startVMRules / finishVMRules).
+	case chstore.RuleTargetTraceQuery:
+		// trace_rule.go: aynı düzen (startTraceRules / finishTraceRules).
 	}
 }
 

@@ -53,6 +53,13 @@ type RuleTarget struct {
 	Aggregation   string             `json:"aggregation,omitempty"`
 	GroupBy       []string           `json:"groupBy,omitempty"`
 	NoData        string             `json:"noData,omitempty"`
+	// trace_query alanları (alert_target_trace.go); Service zorunlu, gerisi isteğe bağlı.
+	Operation     string       `json:"operation,omitempty"`
+	OnlyErrors    bool         `json:"onlyErrors,omitempty"`
+	MinDurationMs float64      `json:"minDurationMs,omitempty"`
+	Env           string       `json:"env,omitempty"`
+	Cluster       string       `json:"cluster,omitempty"`
+	TraceFilters  []FilterExpr `json:"traceFilters,omitempty"`
 }
 
 // IsKafkaClientMetric — kafka_client hedefinin metrik ailesi.
@@ -97,6 +104,9 @@ func ValidateRuleTarget(r AlertRule) error {
 		}
 		if r.Metric == VMRuleMetric {
 			return fmt.Errorf("metric %s requires a vm_metric target", r.Metric)
+		}
+		if IsTraceRuleMetric(r.Metric) {
+			return fmt.Errorf("metric %s requires a trace_query target", r.Metric)
 		}
 		return nil
 	}
@@ -149,6 +159,8 @@ func ValidateRuleTarget(r AlertRule) error {
 		return nil
 	case RuleTargetVMMetric:
 		return validateVMMetricTarget(r)
+	case RuleTargetTraceQuery:
+		return validateTraceQueryTarget(r)
 	}
 	return fmt.Errorf("unknown target kind %q", t.Kind)
 }

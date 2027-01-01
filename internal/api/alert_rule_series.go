@@ -178,6 +178,10 @@ func (s *Server) getAlertRuleSeries(w http.ResponseWriter, r *http.Request) {
 			rule = nil
 		}
 	}
+	if rule != nil && rule.Target != nil && rule.Target.Kind == chstore.RuleTargetTraceQuery { // alert_trace_rule.go
+		s.serveTraceRuleSeries(w, r, *rule, from, parseTime(q.Get("to")))
+		return
+	}
 	if reason := alertRuleSeriesUnsupported(rule); reason != "" {
 		writeJSONError(w, http.StatusNotFound, reason)
 		return

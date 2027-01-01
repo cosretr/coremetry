@@ -399,6 +399,9 @@ func TestTelemetryReadConnCallSurface(t *testing.T) {
 		"trace_column_lookup.go": true,
 		// 2026-12-31 (Kod yeri) — SAF telemetri: spans'te tek span (zaman sınırlı, LIMIT 1).
 		"trace_span.go": true,
+		// 2027-01-01 (trace araması kuralı) — SAF telemetri: spans / spanmetrics_1m
+		// (zaman sınırlı, LIMIT, satır, bellek ve süre tavanı).
+		"alert_trace_read.go": true,
 		// TAŞINMAZ ÜÇÜNCÜ SINIF: sysstats.go + cluster.go system.* okuyor.
 		// Bunlar NODE-LOKAL tablolar; RoundRobin'e verilirse disk/utilizasyon
 		// panelleri her çağrıda BAŞKA node'u raporlar (SQL konsolunun in-order

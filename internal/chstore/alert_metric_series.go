@@ -194,7 +194,7 @@ func alertMetricSeriesPlan(metric string, raw bool, smSource string) (alertSerie
 	// Hedefli kural metrikleri (DB ifadesi / http_route / Kafka istemcisi)
 	// span yolundan ölçülmez — db_/http_ önekleri TransportFilter'a düşüp
 	// YANLIŞ popülasyonu çizerdi; dizi yok.
-	for _, pre := range []string{"db_stmt_", "http_route_", "kafka_"} {
+	for _, pre := range []string{"db_stmt_", "http_route_", "kafka_", "trace_"} {
 		if strings.HasPrefix(metric, pre) {
 			return alertSeriesPlan{}, fmt.Errorf("alert series: hedefli kural metriği %q", metric)
 		}
