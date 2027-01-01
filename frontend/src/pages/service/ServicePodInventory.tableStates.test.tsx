@@ -238,13 +238,13 @@ describe('ServicePodInventory — durumlar pod tablosunun içinde (v0.10.973)', 
   });
 
   const heads = (el: HTMLElement) => [...el.querySelectorAll('thead th')].map(th => th.textContent?.trim() ?? '');
-  // v0.10.2508 (operatör: "cluster kolonu açık olsun") — Cluster varsayılan görünür.
-  it('varsayılan kolonlar dar: Kaynak / Node / Workload / Net gizli; Cluster görünür', async () => {
+  // 2027-01-01 (operatör onaylı yerleşim) — cluster satırı grup başlığı; Cluster "Tüm kolonlar"da.
+  it('varsayılan kolonlar dar: Kaynak / Cluster / Node / Workload / Net gizli', async () => {
     m.th = thStub({ rows: [thanosPod('orders-1')] });
     const el = await mount();
     const h = heads(el).join('|');
-    for (const want of ['Pod', 'Durum', 'Cluster', 'CPU', 'Bellek', 'Span']) expect(h).toContain(want);
-    for (const gone of ['Kaynak', 'Node', 'İş yükü', 'Ağ gelen / giden']) expect(h).not.toContain(gone);
+    for (const want of ['Pod', 'Durum', 'CPU', 'Bellek', 'Span']) expect(h).toContain(want);
+    for (const gone of ['Kaynak', 'Cluster', 'Node', 'İş yükü', 'Ağ gelen / giden']) expect(h).not.toContain(gone);
     // Hücre sayısı başlıkla aynı (gizli kolonun hücresi de çizilmez).
     expect(el.querySelectorAll('[id="pod-row-orders-1"] > td').length).toBe(el.querySelectorAll('thead th').length);
   });
@@ -289,6 +289,65 @@ describe('ServicePodInventory — durumlar pod tablosunun içinde (v0.10.973)', 
   });
 });
 
+// 2027-01-01 — onaylı Pod'lar yerleşimi: varsayılan sıra, limit payı, yalnız trace'te görülenler.
+describe('ServicePodInventory — sıra, limit payı, yalnız trace grubu', () => {
+  const ids = (el: HTMLElement) => [...el.querySelectorAll('[id^="pod-row-"]')].map(r => r.id.slice(8));
+  const rows = [
+    { ...thanosPod('a-ok'), phase: 'Running', restarts: 0, cpuCores: 0.2, cpuLimitCores: 2 },
+    { ...thanosPod('b-busy'), phase: 'Running', restarts: 0, cpuCores: 0.9 },
+    { ...thanosPod('c-rst3'), phase: 'Running', restarts: 3, cpuCores: 0.5 },
+    { ...thanosPod('d-rst9'), phase: 'Running', restarts: 9, cpuCores: 0.1 },
+    { ...thanosPod('e-hot'), phase: 'Running', restarts: 0, cpuCores: 1.9, cpuLimitCores: 2 },
+    { ...thanosPod('f-pend'), phase: 'Pending', restarts: 0, cpuCores: 0 },
+  ] as ClusterPodRow[];
+  it('önce sorunlular (Dikkat sırasıyla), sonra CPU; kayıtlı kullanıcı sırası korunur', async () => {
+    m.th = thStub({ rows });
+    let el = await mount();
+    expect(ids(el)).toEqual(['f-pend', 'e-hot', 'd-rst9', 'c-rst3', 'b-busy', 'a-ok']);
+    expect(el.querySelector('[data-testid="pod-order"]')?.textContent).toContain('önce sorunlular, sonra CPU');
+    await act(async () => { ([...el.querySelectorAll('thead th button')].find(b => b.textContent?.includes('Pod')) as HTMLElement ?? el.querySelector('thead th')!).click(); });
+    const own = ids(el);
+    expect(own).toEqual([...own].sort());
+    act(() => { root?.unmount(); }); host?.remove();
+    el = await mount();
+    expect(ids(el)).toEqual(own);
+    await act(async () => { (el.querySelector('[data-testid="pod-order"] button') as HTMLElement).click(); });
+    expect(ids(el)[0]).toBe('f-pend');
+  });
+  it('CPU hücresi limitin payı + çubuk; limit bilinmiyorsa yalnız sayı; Running düz yazı, Pending rozet', async () => {
+    m.th = thStub({ rows });
+    const el = await mount();
+    const row = (n: string) => el.querySelector(`[id="pod-row-${n}"]`)!;
+    expect(row('e-hot').textContent).toContain('1,90 · %95');
+    expect(row('e-hot').querySelector('.cell-err .tpm-bar-fill')).not.toBeNull();
+    expect(row('b-busy').textContent).toContain('0,90');
+    expect(row('b-busy').textContent).not.toContain('%');
+    expect(row('b-busy').querySelector('.tpm-bar')).toBeNull();
+    expect(row('a-ok').querySelector('.badge')).toBeNull();
+    expect(row('a-ok').textContent).toContain('Çalışıyor');
+    expect(row('f-pend').querySelector('.badge.b-err')?.textContent).toBe('Pending');
+  });
+  it('yalnız trace\'te görülen pod\'lar altta açık grup; kapanır; ?jpod= kapalı grubu açar', async () => {
+    m.entityEnabled = true;
+    m.entityQ = entityStub([entityPod('z-seen')]);
+    m.th = thStub({ rows: rows.slice(0, 2) });
+    const el = await mount();
+    expect(ids(el)).toEqual(['b-busy', 'a-ok', 'z-seen']);
+    const grp = el.querySelector('td.infra-grp') as HTMLElement;
+    expect(grp.textContent).toContain("Yalnız trace'lerde görülen 1 pod");
+    expect(grp.textContent).not.toMatch(/eski|kapan/);
+    await act(async () => { grp.click(); });
+    expect(ids(el)).toEqual(['b-busy', 'a-ok']);
+  });
+  it('hepsi yalnız trace\'te: ayrı grup başlığı yok', async () => {
+    m.entityEnabled = true;
+    m.entityQ = entityStub([entityPod('z-seen')]);
+    const el = await mount();
+    expect(el.querySelector('td.infra-grp')).toBeNull();
+    expect(ids(el)).toEqual(['z-seen']);
+  });
+});
+
 // v0.10.2622 — hazır olma süresi: kolon + tablonun üstünde tek satır özet
 // (medyan · en uzun · N pod); değeri olan satır yoksa özet çizilmez.
 describe('ServicePodInventory — hazır olma süresi (v0.10.2622)', () => {
@@ -301,7 +360,7 @@ describe('ServicePodInventory — hazır olma süresi (v0.10.2622)', () => {
     // Arayüz dili testte varsayılan (EN); TR metni podUsage.test'te.
     expect(line?.textContent).toBe('Time to Ready: median 40 s · longest 2 min 10 s (3 pods)');
     const heads = [...el.querySelectorAll('thead th')].map(th => th.textContent ?? '');
-    expect(heads.some(h => h.includes('Time to Ready'))).toBe(true);
+    expect(heads.some(h => h.includes('Ready in'))).toBe(true);
     expect(el.querySelector('[id="pod-row-orders-2"]')?.textContent).toContain('2 min 10 s');
     expect(el.querySelector('[id="pod-row-orders-4"]')?.textContent).toContain('—');
   });

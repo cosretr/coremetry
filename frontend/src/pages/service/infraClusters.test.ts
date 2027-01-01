@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { podTotals, summarizeInfraClusters, pctOfLimit, clusterStatus, mergeClusterSeries, limitThreshold, whereRows, whereNote, whereStatus, infraMode, hostNamesFromIds, hostInfraRows, dropHostInstances } from './infraClusters';
+import { podTotals, summarizeInfraClusters, clusterStatus, mergeClusterSeries, limitThreshold, whereRows, whereNote, whereStatus, infraMode, hostNamesFromIds, hostInfraRows, dropHostInstances } from './infraClusters';
+import { pctOfLimit } from './infraSummary';
 import type { ClusterPodRow } from '@/lib/types';
 
 // v0.10.718 — Infrastructure dilim 1: cluster tablosu + KPI toplamları saf
@@ -53,9 +54,9 @@ describe('pctOfLimit / clusterStatus', () => {
     expect(clusterStatus(podTotals([pod({ pod: 'a', cluster: 'c' })]))).toEqual({ text: 'durum bilinmiyor', tone: 'gray' });
     expect(clusterStatus(podTotals([pod({ pod: 'a', cluster: 'c', phase: 'Running' })]))).toEqual({ text: 'hepsi çalışıyor', tone: 'gray' }); // v0.10.929 (K5)
     const two = podTotals([pod({ pod: 'a', cluster: 'c', phase: 'Running' }), pod({ pod: 'b', cluster: 'c', phase: 'Pending' }), pod({ pod: 'c', cluster: 'c', phase: 'Running' })]);
-    expect(clusterStatus(two)).toEqual({ text: '1 hatalı', tone: 'warn' });
+    expect(clusterStatus(two)).toEqual({ text: '1 çalışmıyor', tone: 'warn' });
     const half = podTotals([pod({ pod: 'a', cluster: 'c', phase: 'Failed' }), pod({ pod: 'b', cluster: 'c', phase: 'Running' })]);
-    expect(clusterStatus(half)).toEqual({ text: '1 hatalı', tone: 'err' });
+    expect(clusterStatus(half)).toEqual({ text: '1 çalışmıyor', tone: 'err' });
   });
 });
 

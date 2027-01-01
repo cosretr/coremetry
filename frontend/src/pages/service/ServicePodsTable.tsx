@@ -6,17 +6,21 @@ import { DataTableHead, DataTableColgroup, DataTableState, type DataTable, type 
 import { Badge } from '@/components/ui/Badge';
 import { PodJmxInline } from './PodJmxInline';
 import { rowActivation } from '@/lib/a11y';
-import { fmtCores, fmtBps, podPhaseBadge, restartToneClass } from '@/pages/clusters/thresholds';
-import { fmtBytes, fmtNum, fmtDateTime, fmtFixed } from '@/lib/utils';
+import { fmtBps, podPhaseBadge, restartToneClass } from '@/pages/clusters/thresholds';
+import { fmtNum, fmtDateTime, fmtMs } from '@/lib/utils';
+import { bytes, bytesShort } from '@/lib/format/bytes';
+import { fixed, upTo } from '@/lib/format/number';
+import { percent } from '@/lib/format/percent';
 import { termReasonTone } from '@/lib/podTerm';
 import { entityLiveness } from '@/lib/entityHref';
 import { logsHref } from '@/lib/logsUrl';
 import { podDetailPath } from './podDetailPath';
-import type { MergedPodRow } from './podsMerge';
+import { isTraceOnly, type MergedPodRow } from './podsMerge';
+import { coresText, limitShare, pctOfLimit, podWord, usageTone } from './infraSummary';
 import type { TimeRange } from '@/lib/types';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { t, tf, useLang, uiT } from '@/lib/i18n';
-import { podReadyTimeText } from '@/pages/clusters/podUsage';
+import { podReadyTimeText, podStatusText } from '@/pages/clusters/podUsage';
 
 // ServicePodsTable — v0.10.720 (servis sekmeleri etüdü, Pods dilimi; mockup
 // 3b03fe22 Pods şerh 1; operatör onayı 2026-09-13). Entity tablosu
@@ -42,11 +46,6 @@ import { podReadyTimeText } from '@/pages/clusters/podUsage';
 // Hücreler kolon kimliğiyle çizilir: Kaynak / Cluster / Node / Workload / Net
 // varsayılan gizli, "Tüm kolonlar" ile gelir (columnModel, çağıranda).
 
-function ms(v?: number): string {
-  if (v === undefined || v <= 0) return '—';
-  return v < 10 ? fmtFixed(v, 1) : fmtFixed(v, 0);
-}
-
 /** `title` katalog anahtarı. */
 const SRC_LABEL: Record<MergedPodRow['source'], { text: string; title: string }> = {
   both: { text: 'E+T', title: 'ui.g.seenByBothTheEntity' },
@@ -54,10 +53,12 @@ const SRC_LABEL: Record<MergedPodRow['source'], { text: string; title: string }>
   thanos: { text: 'T', title: 'ui.g.thanosInventoryOnlyNoSpans' },
 };
 
-export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, cTo, rangeParam, state, jmx = true, onZoom, onZoomReset }: {
+export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, cTo, rangeParam, state, jmx = true, onRowOpen, onZoom, onZoomReset }: {
   /** 2026-11-21 — JMX (JVM/JBoss) yalnız JVM ya da runtime'ı bilinmeyen serviste;
    *  .NET / Go / Node / Python satırı yalnız pod kaynak kullanımını açar. */
   jmx?: boolean;
+  /** Bir satır açıldı (runtime tespiti bundan sonra başlar). */
+  onRowOpen?: () => void;
   onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
   onZoomReset?: () => void;
   dt: DataTable<MergedPodRow>;
@@ -82,19 +83,22 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
   const lang = useLang();
   const [params, setParams] = useSearchParams();
   const [openKey, setOpenKey] = useState<string | null>(null);
+  const [traceOpen, setTraceOpen] = useState(true);
+  useEffect(() => { if (openKey) onRowOpen?.(); }, [openKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const colCount = dt.visibleColumns.length;
 
-  // ?jpod= — tek seferlik derin link (ServiceClusterPods'tan taşındı).
-  const jpodConsumed = useRef(false);
+  // ?jpod= — derin link ve "Dikkat isteyenler"deki pod adı: satırı açar, kaydırır, parametreyi
+  // siler. Tablo bağlıyken yeni bir ?jpod= gelebilir; aynı parametre iki kez işlenmez.
+  const jpodSeen = useRef('');
   useEffect(() => {
-    if (jpodConsumed.current) return;
     const jpod = (params.get('jpod') ?? '').trim();
-    if (!jpod) { jpodConsumed.current = true; return; }
-    if (dt.sortedRows.length === 0) return; // envanter henüz yüklenmedi
-    jpodConsumed.current = true;
+    if (!jpod) { jpodSeen.current = ''; return; }
+    if (jpodSeen.current === jpod || dt.sortedRows.length === 0) return; // envanter henüz yüklenmedi
+    jpodSeen.current = jpod;
     const r = dt.sortedRows.find(x => x.pod === jpod);
     if (r) {
       if (r.thanos) setOpenKey(r.key);
+      if (isTraceOnly(r)) setTraceOpen(true);
       setTimeout(() => {
         document.getElementById(`pod-row-${jpod}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }, 80);
@@ -102,6 +106,7 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
     setParams(prev => {
       const next = new URLSearchParams(prev);
       next.delete('jpod');
+      if (r) next.set('icluster', r.cluster); // parametre silinince cluster kapanmasın
       return next;
     }, { replace: true });
   }, [params, dt.sortedRows, setParams]);
@@ -117,6 +122,22 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
     `/traces?service=${encodeURIComponent(service)}&filters=${encodeURIComponent(podFilters(r))}` +
     `${r.entity?.cluster ? `&cluster=${encodeURIComponent(r.entity.cluster)}` : ''}${rangeParam ? `&range=${encodeURIComponent(rangeParam)}` : ''}`,
     pctx, { carry: ['env'] });
+  // Kullanım · limitin payı + küçük çubuk; limit bilinmiyorsa yalnız sayı (0 / %0 yazılmaz).
+  const usageTd = (id: string, used: number | undefined, limit: number | undefined, text: (v: number) => string, full: (v: number) => string) => {
+    if (used == null) return <td key={id} className="num cell-faint">—</td>;
+    const pct = pctOfLimit(used, limit);
+    if (pct == null) return <td key={id} className="num" title={`${full(used)} · ${t('svcinfra.use.unknown', lang)}`}>{text(used)}</td>;
+    const tone = usageTone(pct);
+    return (
+      <td key={id} className={`num ${tone ? `cell-${tone}` : ''}`}
+        title={tf('svcinfra.pods.ofLimit', lang, { used: full(used), limit: full(limit!), share: limitShare(pct, lang) })}>
+        <span className="tpm-crit">
+          <span>{text(used)} · {percent(pct, lang, { from: 'pct', digits: 0 })}</span>
+          <span className="tpm-bar" aria-hidden="true"><span className="tpm-bar-fill" style={{ width: `${Math.min(100, pct)}%`, background: tone && 'currentColor' }} /></span>
+        </span>
+      </td>
+    );
+  };
   const cell = (r: MergedPodRow, id: string, open: boolean, expandable: boolean): ReactNode => {
     switch (id) {
       case 'pod': {
@@ -138,10 +159,13 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
           </td>
         );
       }
+      // "Çalışıyor" düz soluk yazı; rozet yalnız sapan fazda (2027-01-01).
       case 'status': return (
         <td key={id}>{r.statusKnown && r.phase
-          ? <span className={`badge ${podPhaseBadge(r.phase)}`}>{r.phase}</span>
-          : <span className="field-hint" title={t('ui.t.thanosHasNoSeries', lang)}>{t('svcinfra.st.unknown', lang)}</span>}</td>
+          ? r.phase === 'Running' || r.phase === 'Succeeded'
+            ? <span className="cell-faint">{podStatusText(r, lang)}</span>
+            : <span className={`badge ${r.phase === 'Pending' ? 'b-err' : podPhaseBadge(r.phase)}`} title={tf('svcinfra.attn.notRunning', lang, { phase: r.phase })}>{r.phase}</span>
+          : <span className="cell-faint" title={t('ui.t.thanosHasNoSeries', lang)}>{t('svcinfra.st.unknownShort', lang)}</span>}</td>
       );
       // v0.10.973 — tablo standardı T5/T9: ton satır içi renk yerine sınıf
       // (restartColor ile aynı eşik ve token; bilinmeyen = soluk).
@@ -152,7 +176,7 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
           {r.lastTermReason && (
             <span className={`badge b-${termReasonTone(r.lastTermReason)} pods-term`}
               title={`${r.lastTermReason} · Son sonlanma sebebi (kube-state-metrics)`}>
-              {r.lastTermReason}</span>
+              {r.lastTermReason === 'OOMKilled' ? 'OOM' : r.lastTermReason}</span>
           )}
         </td>
       );
@@ -162,7 +186,7 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
       }
       case 'src': {
         const src = SRC_LABEL[r.source];
-        return <td key={id}><span className="badge b-gray" title={src.title}>{src.text}</span></td>;
+        return <td key={id}><span className="badge b-gray" title={t(src.title, lang)}>{src.text}</span></td>;
       }
       case 'cluster': return (
         <td key={id} className="mono" onClick={e => e.stopPropagation()}>
@@ -183,8 +207,8 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
             : <span className="field-hint">{r.entity?.entity?.parentId?.startsWith('ns:') ? uiT('ui.m.noWorkload') : '—'}</span>}
         </td>
       );
-      case 'cpu': return <td key={id} className="num">{r.cpuCores != null ? fmtCores(r.cpuCores) : '—'}</td>;
-      case 'mem': return <td key={id} className="num">{r.memBytes != null ? fmtBytes(r.memBytes) : '—'}</td>;
+      case 'cpu': return usageTd(id, r.cpuCores, r.thanos?.cpuLimitCores, v => coresText(v, lang), v => `${upTo(v, 3, lang)} ${t('clusters.cores', lang)}`);
+      case 'mem': return usageTd(id, r.memBytes, r.thanos?.memLimitBytes, v => bytes(v, lang), v => bytesShort(v, lang));
       case 'net': return (
         <td key={id} className="num">{(r.netInBps ?? 0) > 0 || (r.netOutBps ?? 0) > 0
           ? `${fmtBps(r.netInBps ?? 0)} / ${fmtBps(r.netOutBps ?? 0)}` : '—'}</td>
@@ -192,53 +216,67 @@ export function ServicePodsTable({ dt, service, range, effNs, effDeploy, cFrom, 
       case 'spans': return <td key={id} className="num" title={r.spans == null ? t('ui.g.noSpansInThisWindow', lang) : undefined}>{r.spans == null ? '—' : fmtNum(r.spans)}</td>;
       case 'err': {
         const errPct = r.spans ? (100 * (r.errors ?? 0)) / r.spans : null;
-        return <td key={id} className={`num ${errPct != null && errPct >= 5 ? 'cell-err' : ''}`}>{errPct == null ? '—' : errPct.toFixed(1)}</td>;
+        return <td key={id} className={`num ${errPct != null && errPct >= 5 ? 'cell-err' : ''}`}>{fixed(errPct, 1, lang)}</td>;
       }
-      case 'p95': return <td key={id} className="num">{ms(r.p95Ms)}</td>;
+      case 'p95': return <td key={id} className="num">{r.p95Ms ? fmtMs(r.p95Ms) : '—'}</td>;
       case 'act': return (
         <td key={id} className="pods-act" onClick={e => e.stopPropagation()}>
-          {r.spans != null && <Link to={tracesHref(r)} className="accent">{uiT('ui.m.traces2')}</Link>}
-          <Link to={logsHref({ window: rangeParam ?? range, service, filters: podFilters(r) })} className="accent">{uiT('ui.m.logs')}</Link>
-          <Link to={podHref(r)} className="accent" title={t('ui.t.podDetailsPage', lang)}>/pod →</Link>
+          {r.spans != null && <Link to={tracesHref(r)} title={uiT('ui.m.traces2')}>{t('signalKind.trace', lang)}</Link>}{' '}
+          <Link to={logsHref({ window: rangeParam ?? range, service, filters: podFilters(r) })} title={uiT('ui.m.logs')}>{t('signalKind.log', lang)}</Link>
         </td>
       );
       default: return <td key={id} />;
     }
   };
 
+  // Yalnız trace'lerde görülen pod'lar altta ayrı grup; sıralama her grubun içinde.
+  const main = dt.sortedRows.filter(r => !isTraceOnly(r));
+  const seenOnly = dt.sortedRows.filter(isTraceOnly);
+  const podRow = (r: MergedPodRow) => {
+    const open = openKey === r.key;
+    const expandable = !!r.thanos;
+    const onRow = expandable ? () => setOpenKey(open ? null : r.key) : () => { window.location.assign(podHref(r)); };
+    return (
+      <Fragment key={r.key}>
+        <tr id={`pod-row-${r.pod}`} {...rowActivation(onRow)}
+          aria-expanded={expandable ? open : undefined}
+          className={many ? 'cv-row' : undefined}>
+          {dt.visibleColumns.map(col => cell(r, col.id, open, expandable))}
+        </tr>
+        {open && r.thanos && (
+          <tr>
+            {/* v0.10.973 — kenardan kenara (dolgusuz) JMX paneli; row-detail dolgulu ve --bg2. */}
+            <td colSpan={colCount} className="pods-jmx">
+              {/* ns = pod'un KENDİ namespace'i; çok-namespace serviste effNs yanlış olurdu. */}
+              <PodJmxInline cluster={r.cluster} ns={r.namespace || effNs} deploy={effDeploy}
+                pod={r.pod} cFrom={cFrom} cTo={cTo} jmx={jmx} onFull={() => { window.location.assign(podHref(r)); }} onZoom={onZoom} onZoomReset={onZoomReset} />
+            </td>
+          </tr>
+        )}
+      </Fragment>
+    );
+  };
+
   return (
-    <div className="table-wrap">
+    <div className="table-wrap infra-pods">
       <table {...dt.tableProps}>
         <DataTableColgroup dt={dt} />
         <DataTableHead dt={dt} renderLabel={c => (c.id === 'readyTime'
-          ? <span title={t('clusters.pod.readyTimeTip', lang)}>{t('clusters.pod.readyTime', lang)}</span>
+          ? <span title={t('clusters.pod.readyTimeTip', lang)}>{c.label}</span>
           : c.label)} />
         <tbody>
           {dt.sortedRows.length === 0 && <DataTableState dt={dt} {...(state ?? { kind: 'empty' })} />}
-          {dt.sortedRows.map(r => {
-            const open = openKey === r.key;
-            const expandable = !!r.thanos;
-            const onRow = expandable ? () => setOpenKey(open ? null : r.key) : () => { window.location.assign(podHref(r)); };
-            return (
-              <Fragment key={r.key}>
-                <tr id={`pod-row-${r.pod}`} {...rowActivation(onRow)}
-                  aria-expanded={expandable ? open : undefined}
-                  className={many ? 'cv-row' : undefined}>
-                  {dt.visibleColumns.map(col => cell(r, col.id, open, expandable))}
-                </tr>
-                {open && r.thanos && (
-                  <tr>
-                    {/* v0.10.973 — kenardan kenara (dolgusuz) JMX paneli; row-detail dolgulu ve --bg2. */}
-                    <td colSpan={colCount} className="pods-jmx">
-                      {/* ns = pod'un KENDİ namespace'i; çok-namespace serviste effNs yanlış olurdu. */}
-                      <PodJmxInline cluster={r.cluster} ns={r.namespace || effNs} deploy={effDeploy}
-                        pod={r.pod} cFrom={cFrom} cTo={cTo} jmx={jmx} onFull={() => { window.location.assign(podHref(r)); }} onZoom={onZoom} onZoomReset={onZoomReset} />
-                    </td>
-                  </tr>
-                )}
-              </Fragment>
-            );
-          })}
+          {main.map(podRow)}
+          {main.length > 0 && seenOnly.length > 0 && (
+            <tr {...rowActivation(() => setTraceOpen(v => !v))} aria-expanded={traceOpen}>
+              <td colSpan={colCount} className="infra-grp">
+                <span className="pods-caret" aria-hidden="true">{traceOpen ? '▾' : '▸'}</span>
+                <b>{tf('svcinfra.pods.traceOnly', lang, { n: seenOnly.length, podW: podWord(seenOnly.length, lang) })}</b>
+                <span className="cell-faint"> · {t('svcinfra.pods.traceOnlyWhy', lang)}</span>
+              </td>
+            </tr>
+          )}
+          {(traceOpen || main.length === 0) && seenOnly.map(podRow)}
         </tbody>
       </table>
     </div>

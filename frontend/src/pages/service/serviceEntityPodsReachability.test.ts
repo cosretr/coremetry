@@ -38,9 +38,9 @@ describe('Pods tek tablo — entity erişilebilirliği (v0.10.145 → 149 → 72
     const src = strip(read('ServicePodInventory.tsx'));
     const tbl = strip(read('ServicePodsTable.tsx'));
     expect(src).toContain("useEntityServicePods(service, '', win, entityEnabled)");
-    expect(src).toContain('mergePods(entityEnabled ? (entityQ.data?.pods ?? []) : [], th.rows, nameOf)');
+    expect(src).toContain('mergePods(dropHostInstances(entityEnabled ? (entityQ.data?.pods ?? []) : [], hosts), th.rows, nameOf)');
     // dt birleşik kümenin o cluster'a düşen satırlarından kurulur (S6: kaynak süzgeci yok).
-    expect(src).toContain('const rows = useMemo(() => merged.filter(p => p.cluster === cluster), [merged, cluster]);');
+    expect(src).toContain('const rows = useMemo(() => problemsFirst(merged.filter(p => p.cluster === cluster)), [merged, cluster]);');
     expect(src).toMatch(/useDataTable<MergedPodRow>\(\{\s*storageKey: 'service-pods-v2', columns, rows,/); // 2026-12-14 — podCols(lang)
     // Boş durum tablonun içinde, eski "No pods matched" kutusunun yerine.
     expect(src).toContain("message: t('svcinfra.empty', lang)"); // 2026-12-14 — 'Eşleşen pod yok' katalogda
@@ -65,7 +65,10 @@ describe('Pods tek tablo — entity erişilebilirliği (v0.10.145 → 149 → 72
     expect(tab).toContain('stickyLeft: true');
     expect(tab).toContain("storageKey: 'service-pods-v2'");
     expect(tbl).toContain("next.delete('jpod')");
-    expect(tbl).toContain('className="badge b-gray" title={src.title}');
-    expect(tbl).toContain('/pod →');
+    expect(tbl).toContain('className="badge b-gray" title={t(src.title, lang)}');
+    // 2027-01-01 — eylemdeki ikinci "/pod →" kalktı: pod adı aynı sayfaya gider (Thanos'un görmediği pod'da da).
+    expect(tbl).toContain('<Link to={podHref(r)} className="row-link">');
+    expect(tbl).toContain('to={tracesHref(r)}');
+    expect(tbl).toContain('to={logsHref(');
   });
 });

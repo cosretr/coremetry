@@ -1,4 +1,4 @@
-import { useContext, useMemo } from 'react';
+import { useContext, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useDataTable, type DataTableStateProps } from '@/components/ui/DataTable';
 import { ServicePodsTable } from './ServicePodsTable';
@@ -10,6 +10,10 @@ import { servicePodRegex } from '@/pages/clusters/podWorkload';
 import { podReadySummaryText, podReadyTimeSortValue } from '@/pages/clusters/podUsage';
 import { t, tf, useLang, type Lang } from '@/lib/i18n';
 import { mergePods, type MergedPodRow } from './podsMerge';
+import { dropHostInstances } from './infraClusters';
+import { problemsFirst } from './infraSummary';
+import { useServiceHosts } from './ServiceHostInfra';
+import { PodOrderHint } from './InfraTopBoxes';
 import { PodAllColumnsContext } from './podAllColumns';
 import type { ColumnModel } from '@/lib/columnModel';
 import type { DataTableColumn } from '@/lib/dataTable';
@@ -44,27 +48,27 @@ import { isUnread, unreadParts } from '@/lib/unreadParts';
 
 // 2026-12-14 — kolon adları arayüz dilinde (podCols(lang)); id / genişlik / sıralama aynı.
 const podCols = (lang: Lang): DataTableColumn<MergedPodRow>[] => [
-  { id: 'pod',      label: 'Pod',         sortValue: r => r.pod, naturalDir: 'asc', width: 280, minWidth: 226, stickyLeft: true },
-  { id: 'status',   label: t('svcinfra.col.status', lang), sortValue: r => (r.statusKnown ? r.phase ?? '' : ''), naturalDir: 'asc', width: 118, keepWidth: true },
-  { id: 'restarts', label: '↻ / OOM',     sortValue: r => (r.restartsUnknown ? -1 : r.restarts ?? 0), numeric: true, width: 92 },
+  { id: 'pod',      label: 'Pod',         sortValue: r => r.pod, naturalDir: 'asc', width: 330, minWidth: 226, stickyLeft: true },
+  { id: 'status',   label: t('svcinfra.col.status', lang), sortValue: r => (r.statusKnown ? r.phase ?? '' : ''), naturalDir: 'asc', width: 88, keepWidth: true },
+  { id: 'restarts', label: t('svcinfra.col.restarts', lang), sortValue: r => (r.restartsUnknown ? -1 : r.restarts ?? 0), numeric: true, width: 84 },
   // v0.10.2622 — hazır olma süresi (Thanos satırı, kube-state-metrics); başlık dilde (ServicePodsTable).
-  { id: 'readyTime', label: t('ui.g.timeToReady', lang), sortValue: r => podReadyTimeSortValue({ readySeconds: r.thanos?.readySeconds }), numeric: true, width: 138 },
-  { id: 'src',      label: t('svcinfra.col.src', lang), sortValue: r => r.source, naturalDir: 'asc', width: 72 },
-  { id: 'cluster',  label: 'Cluster',     sortValue: r => r.cluster, naturalDir: 'asc', width: 114, minWidth: 100 },
+  { id: 'readyTime', label: t('svcinfra.col.ready', lang), sortValue: r => podReadyTimeSortValue({ readySeconds: r.thanos?.readySeconds }), numeric: true, width: 94 },
+  { id: 'src',      label: t('svcinfra.col.src', lang), sortValue: r => r.source, naturalDir: 'asc', width: 88 },
+  { id: 'cluster',  label: 'Cluster',     sortValue: r => r.cluster, naturalDir: 'asc', width: 130 },
   { id: 'node',     label: 'Node',        sortValue: r => r.node ?? '', naturalDir: 'asc', width: 130 },
   { id: 'workload', label: 'Workload',    sortValue: r => r.workload?.name ?? '', naturalDir: 'asc', width: 170 },
-  { id: 'cpu',      label: 'CPU',         sortValue: r => r.cpuCores ?? -1, numeric: true, width: 80 },
-  { id: 'mem',      label: t('svcinfra.col.mem', lang), sortValue: r => r.memBytes ?? -1, numeric: true, width: 90 },
+  { id: 'cpu',      label: t('svcinfra.col.cpu', lang), sortValue: r => r.cpuCores ?? -1, numeric: true, width: 126 },
+  { id: 'mem',      label: t('svcinfra.col.mem', lang), sortValue: r => r.memBytes ?? -1, numeric: true, width: 146 },
   { id: 'net',      label: 'Net in / out', sortValue: r => (r.netInBps ?? 0) + (r.netOutBps ?? 0), numeric: true, width: 130 },
-  { id: 'spans',    label: 'Spans',       sortValue: r => r.spans ?? -1, numeric: true, width: 80 },
-  { id: 'err',      label: 'Err %',       sortValue: r => (r.spans ? (r.errors ?? 0) / r.spans : -1), numeric: true, width: 72 },
-  { id: 'p95',      label: 'P95 ms',      sortValue: r => r.p95Ms ?? -1, numeric: true, width: 80 },
-  { id: 'act',      label: '',            width: 170, keepWidth: true },
+  { id: 'spans',    label: 'Spans',       sortValue: r => r.spans ?? -1, numeric: true, width: 62 },
+  { id: 'err',      label: 'Err %',       sortValue: r => (r.spans ? (r.errors ?? 0) / r.spans : -1), numeric: true, width: 76 },
+  { id: 'p95',      label: 'P95',         sortValue: r => r.p95Ms ?? -1, numeric: true, width: 66 },
+  { id: 'act',      label: '',            width: 84, keepWidth: true },
 ];
-// Varsayılan gizli: Kaynak (E/T), Node, Workload, Net. "Tüm kolonlar" hepsini getirir.
-// v0.10.2508 (operatör: "cluster kolonu açık olsun") — Cluster varsayılan AÇIK; v0.10.2145'in
-// "satır zaten o cluster'ın altında" gerekçesiyle gizleme kararı tersine döndü (yeni görünümle aynı).
-const POD_DEFAULT_HIDDEN = ['src', 'node', 'workload', 'net'];
+// Varsayılan gizli: Kaynak (E/T), Cluster, Node, Workload, Net. "Tüm kolonlar" hepsini getirir.
+// Cluster v0.10.2508'de (operatör) açılmıştı; 2027-01-01 operatör onaylı yerleşimde cluster
+// satırı pod'ların grup başlığı oldu ve sütun yine "Tüm kolonlar"a döndü.
+const POD_DEFAULT_HIDDEN = ['src', 'cluster', 'node', 'workload', 'net'];
 const POD_COMPACT: ColumnModel = { v: 1, order: podCols('en').map(c => c.id), hidden: POD_DEFAULT_HIDDEN, sig: 'service-pods-compact' };
 
 // ServicePodInventory — v0.10.1206 (operatör: "çok cluster'lı projelerde Pods
@@ -92,13 +96,17 @@ export function ServicePodInventory({ service, range, cluster, onZoom, onZoomRes
   const entityQ = useEntityServicePods(service, '', win, entityEnabled);
   const nameOf = (cid: string) => entityClusters.find(c => c.id === cid)?.name ?? cid;
 
+  // Host'lar pod sayılmaz: sekmenin üst cümlesiyle AYNI küme (dropHostInstances).
+  const hosts = useServiceHosts(service).names;
   const merged = useMemo(
-    () => mergePods(entityEnabled ? (entityQ.data?.pods ?? []) : [], th.rows, nameOf),
+    () => mergePods(dropHostInstances(entityEnabled ? (entityQ.data?.pods ?? []) : [], hosts), th.rows, nameOf),
     // th.rows kimliği her render değişir (useServicePods memo'suz, bilinçli);
     // uzunluk + tazelik yeter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [entityEnabled, entityQ.data, th.rows.length, th.podsUpdatedAt, entityClusters]);
-  const rows = useMemo(() => merged.filter(p => p.cluster === cluster), [merged, cluster]);
+    [entityEnabled, entityQ.data, th.rows.length, th.podsUpdatedAt, entityClusters, hosts]);
+  // Varsayılan sıra satırların geliş sırasıdır (initialSort yok): önce sorunlular, sonra
+  // CPU. Başlığa basan ya da kayıtlı sırası olan kullanıcının sırası bunu ezer.
+  const rows = useMemo(() => problemsFirst(merged.filter(p => p.cluster === cluster)), [merged, cluster]);
   const lang = useLang();
   const columns = useMemo(() => podCols(lang), [lang]);
   // v0.10.2622 — tek satır özet; değeri olan satır yoksa çizilmez.
@@ -106,7 +114,6 @@ export function ServicePodInventory({ service, range, cluster, onZoom, onZoomRes
   const columnModel = useMemo(() => ({ value: allColumns ? null : POD_COMPACT }), [allColumns]);
   const dt = useDataTable<MergedPodRow>({
     storageKey: 'service-pods-v2', columns, rows,
-    initialSort: { id: 'cpu', dir: 'desc' },
     columnModel,
   });
 
@@ -138,7 +145,10 @@ export function ServicePodInventory({ service, range, cluster, onZoom, onZoomRes
   const unread = unreadParts([[t('svc.unread.pods', lang), entityQ]], lang);
   const depFailed = (th.depErrors ?? []).includes(cluster);
   // 2026-11-21 — runtime tespiti JMX'i sürer (.NET servis satırında JVM paneli yok).
-  const { family: rtFamily, pending: rtPending } = useRuntimeFamily(service);
+  // Yalnız açık satırın JMX'i için gerekli: satır açılmadan runtime isteği atılmaz
+  // (liste tek cluster'da kendiliğinden açılır).
+  const [rowOpened, setRowOpened] = useState(false);
+  const { family: rtFamily, pending: rtPending } = useRuntimeFamily(rowOpened ? service : '');
   // Kaynak tekilliği: JVM'in OTel heap serisi (VM / metric_points) varsa Runtime
   // bölümü onu çizer; JMX (Thanos) yalnız OTel JVM serisi YOKSA (yedek kaynak).
   const jvmLike = rtFamily === null || rtFamily === 'jvm';
@@ -152,10 +162,15 @@ export function ServicePodInventory({ service, range, cluster, onZoom, onZoomRes
           {t('svcinfra.pods.depFailed', lang)}
         </p>
       )}
-      {readySummary && <div className="field-hint" data-testid="pod-ready-summary">{readySummary}</div>}
+      {rows.length > 0 && (
+        <div className="field-hint" data-testid="pod-order">
+          {readySummary && <span data-testid="pod-ready-summary">{readySummary}</span>}{readySummary && ' · '}
+          <PodOrderHint sorted={!!dt.sort.id} onReset={() => dt.setSort({ id: null, dir: 'desc' })} lang={lang} />
+        </div>
+      )}
       <ServicePodsTable dt={dt} service={service} range={range}
         effNs={th.effNs} effDeploy={th.effDeploy} cFrom={th.cFrom} cTo={th.cTo} rangeParam={rangeParam}
-        state={podsState} jmx={jvmLike && !otelJvm} onZoom={onZoom} onZoomReset={onZoomReset} />
+        state={podsState} jmx={jvmLike && !otelJvm && !rtPending && !rtProf.isPending} onRowOpen={() => setRowOpened(true)} onZoom={onZoom} onZoomReset={onZoomReset} />
     </>
   );
 }

@@ -20005,3 +20005,17 @@ Operatör örneği onayladı: "servis sayfasını böyle uygula, veri kaybolmas�
   Backtrace'in ikinci satırı, rollout'ların Argo sütunu, sadeleştirilmiş karo çizgileri, anomali tablosunun kısa saati.
 - **Metrik'te üçüncü RED grafiği (İstek)** Kubernetes ve Linux servislerinde de çizilir; bütün grafikler tek imleçte.
 - **"Hata oranı" grafiğinin adı** "Başarılı ve hatalı istek (req/s)" oldu: grafik oran değil istek sayısı çizer, oran karodadır.
+
+## 2027-01-01 — Altyapı › Pod'lar: önce durum, sonra pod'lar; iki okuma tek sayım
+
+Operatör örneği onayladı: "Evet, Pod'lar sekmesini önerideki gibi yap" (`docs/frontend/mockups/servis-podlar-once-sonra.html`).
+
+- **Sayım hatası kapandı:** üst cümle ve CPU toplamı yalnız Thanos'un ada göre bulduğu pod'ları sayıyordu, tablo trace'lerde görülüp
+  durumu okunan pod'ları da yazıyordu (14 derken 20 satır). Cümle, toplam, cluster satırı ve tablo artık aynı kümeden (`knownPods`).
+  Durumu hiç bilinmeyenler "yalnız trace'lerde görülen" diye ayrı sayılır; kapanmış ya da eski oldukları söylenmez.
+- **Üstte üç kutu:** Dikkat isteyenler (yalnız sapma varken), CPU, Bellek. Grafikler eski "Kaynak kullanımı" bölümünün aynı sorguları.
+  Limit çizgisi yalnız kullanım %75'e yaklaşınca çizilir; uzaktayken yazıyla söylenir, çizgi eğriyi ezmez.
+- **Dikkat listesine limit payı** girer: %75 uyarı, %90 hata (`USAGE_WARN_PCT` / `USAGE_ERR_PCT`; tablo ve kutular aynı sabitten).
+- **Varsayılan sıra önce sorunlular, sonra CPU;** kullanıcının kendi sırası ve genişlikleri kayıtlı kalır, tek tıkla dönülür.
+- **v0.10.2508 GEÇERSİZ:** Cluster sütunu yine "Tüm kolonlar"da; cluster satırı pod'ların grup başlığı oldu.
+- **Tek cluster baştan açık.** Runtime tespiti ilk pod satırı açılınca istenir, açılış yeni istek getirmez.

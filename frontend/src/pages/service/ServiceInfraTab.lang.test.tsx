@@ -89,28 +89,28 @@ const TR_WORDS = /çalışıyor|Dikkat isteyenler|kez yeniden başladı|cluster 
 describe('ServiceInfraTab — arayüz dili (2026-12-14)', () => {
   it('EN: Türkçe metin yok; cümle, Dikkat, tablo üstü, kolonlar, satır notu, Kaynak satırı İngilizce', async () => {
     const el = await mount('en');
-    expect(el.querySelector('.infra-sum')?.textContent).toContain('2 pods running on 1 cluster.');
-    expect(el.querySelector('.infra-attn')?.textContent).toContain('Needs attention');
-    expect(el.querySelector('.infra-attn')?.textContent).toContain('restarted 3 times');
+    expect(el.querySelector('.infra-sum')?.textContent).toBe('2 pods: 1 running, 1 with unknown status');
+    expect(el.querySelector('[data-testid="infra-attn"]')?.textContent).toContain('Needs attention');
+    expect(el.querySelector('[data-testid="infra-attn"]')?.textContent).toContain('3 restarts');
     expect(el.querySelector('#infra-clusters')?.textContent).toContain('1 / 1 clusters scanned');
     expect(el.querySelector('#infra-clusters')?.textContent).toContain('All columns');
     expect(heads(el)).toEqual(expect.arrayContaining(['Memory', 'Status']));
     expect(el.querySelector('table')?.getAttribute('aria-label')).toBe('Where it runs');
     expect(el.querySelector('td.infra-where-note')?.textContent).toBe('1 pod (from spans) · not visible in Thanos — resources and status unknown');
-    expect(el.querySelector('#infra-source')?.textContent).toContain('Source');
+    expect(el.querySelector('#infra-source')?.textContent).toContain('Where does this list come from?');
     expect(el.textContent).not.toMatch(TR_WORDS);
   });
   it('TR: aynı yerler Türkçe', async () => {
     const el = await mount('tr');
-    expect(el.querySelector('.infra-sum')?.textContent).toContain("2 pod, 1 cluster'da çalışıyor.");
-    expect(el.querySelector('.infra-attn')?.textContent).toContain('Dikkat isteyenler');
-    expect(el.querySelector('.infra-attn')?.textContent).toContain('3 kez yeniden başladı');
+    expect(el.querySelector('.infra-sum')?.textContent).toBe("2 podun 1'i çalışıyor, 1'inin durumu bilinmiyor");
+    expect(el.querySelector('[data-testid="infra-attn"]')?.textContent).toContain('Dikkat isteyenler');
+    expect(el.querySelector('[data-testid="infra-attn"]')?.textContent).toContain('3 restart');
     expect(el.querySelector('#infra-clusters')?.textContent).toContain('1 / 1 cluster tarandı');
     expect(el.querySelector('#infra-clusters')?.textContent).toContain('Tüm kolonlar');
     expect(heads(el)).toEqual(expect.arrayContaining(['Bellek', 'Durum']));
     expect(el.querySelector('table')?.getAttribute('aria-label')).toBe('Nerede çalışıyor');
     expect(el.querySelector('td.infra-where-note')?.textContent).toBe("1 pod (span'lerden) · Thanos'ta görünmüyor — kaynak ve durum bilinmiyor");
-    expect(el.querySelector('#infra-source')?.textContent).toContain('Kaynak');
+    expect(el.querySelector('#infra-source')?.textContent).toContain('Bu liste nereden geliyor?');
   });
   it('Thanos eşleşmedi: tablo altı tanı satırı ve balonu dilde', async () => {
     const en = await mount('en', false);

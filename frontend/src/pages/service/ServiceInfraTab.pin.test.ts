@@ -23,13 +23,17 @@ describe('Infra satır davranışı (S0)', () => {
   it('?icluster satır seçimi, replace:true; seçili satırın altında pod envanteri', () => {
     expect(src).toContain("const icluster = params.get('icluster') ?? ''");
     expect(src).toMatch(/if \(c\) next\.set\('icluster', c\); else next\.delete\('icluster'\);\s*return next;\s*\}, \{ replace: true \}\)/);
-    expect(src).toContain("const toggle = () => setICluster(sel ? '' : r.cluster);");
+    expect(src).toContain("const toggle = () => { setClosed(sel ? r.cluster : ''); setICluster(sel ? '' : r.cluster); };");
     expect(src).toContain('{...(canOpen ? rowActivation(toggle) : {})}');
     expect(src).toContain('<ServicePodInventory service={service} range={range} cluster={r.cluster} onZoom={onZoom} onZoomReset={onZoomReset} />'); // 2026-12-21 — alan seçimi
   });
+  it('tek cluster kendiliğinden açılırken yeni istek yok: runtime tespiti ilk pod satırı açılınca', () => {
+    expect(readFileSync(resolve(__dirname, 'ServicePodInventory.tsx'), 'utf8')).toContain("useRuntimeFamily(rowOpened ? service : '')");
+  });
   it('?jpod= pod\'un cluster\'ını açar', () => {
     expect(src).toContain("const jpod = params.get('jpod') ?? ''");
-    expect(src).toContain('const effCluster = icluster || jpodCluster ||');
+    expect(src).toContain('const wantOpen = icluster || jpodCluster ||');
+    expect(pods).toContain("if (r) next.set('icluster', r.cluster);"); // parametre silinince cluster kapanmaz
     expect(pods).toContain("const jpod = (params.get('jpod') ?? '').trim();");
   });
   it('pod satırı: tık genişletir, yalnız ad bağlantısı pod sayfasına gider (v0.10.1210)', () => {
@@ -71,8 +75,8 @@ describe('Infra "Nerede çalışıyor" (S6)', () => {
     expect(src).toContain("const scopeCluster = clustersWithPods.includes(scopeWant) ? scopeWant : '';");
     expect(src).toContain('const targets = scopeCluster ? [scopeCluster] : clustersWithPods;');
   });
-  // v0.10.2508 (operatör: "cluster kolonu açık olsun") — Cluster artık varsayılan görünür.
-  it('pod tablosu: Kaynak / Node / Workload / Net varsayılan gizli; Cluster görünür', () => {
-    expect(inv).toContain("const POD_DEFAULT_HIDDEN = ['src', 'node', 'workload', 'net'];");
+  // 2027-01-01 (operatör onaylı yerleşim) — cluster satırı grup başlığı: Cluster sütunu yine gizli (v0.10.2508'de açılmıştı).
+  it('pod tablosu: Kaynak / Cluster / Node / Workload / Net varsayılan gizli', () => {
+    expect(inv).toContain("const POD_DEFAULT_HIDDEN = ['src', 'cluster', 'node', 'workload', 'net'];");
   });
 });

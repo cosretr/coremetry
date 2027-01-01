@@ -30,6 +30,7 @@ const m = vi.hoisted(() => ({
   failSources: false,
   entityPods: [] as unknown[],
   trend: false,
+  podCalls: 0,
 }));
 vi.mock('@/lib/api', async (importOriginal) => {
   const mod = await importOriginal<Record<string, unknown>>();
@@ -43,6 +44,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
         return { clusters: m.clusters };
       },
       clusterPods: (cluster: string) => {
+        m.podCalls++;
         if (m.holdPods) return new Promise(() => { /* bekler */ });
         if (m.failPods.has(cluster)) return Promise.reject(new Error('502 thanos'));
         const pods = (m.pods as { cluster: string }[]).filter(p => p.cluster === cluster);
@@ -63,6 +65,7 @@ vi.mock('./ServiceKafkaClientsPanel', () => ({ ServiceKafkaClientsPanel: () => n
 // v0.10.1206 — runtime bölümü (uPlot, modül yüklemede matchMedia) bu testin konusu değil.
 vi.mock('./ServiceRuntimeSection', () => ({ ServiceRuntimeSection: () => null }));
 vi.mock('@/pages/clusters/MetricArea', () => ({ MetricArea: () => null }));
+vi.mock('@/components/MultiLineChart', () => ({ MultiLineChart: () => <div data-testid="chart" /> }));
 // Pod envanteri (satır altı) kendi testinde; burada yalnız hangi cluster için açıldığı.
 vi.mock('./ServicePodInventory', () => ({ ServicePodInventory: ({ cluster }: { cluster: string }) => <div data-testid="inv">{cluster}</div> }));
 
@@ -122,7 +125,7 @@ const statGrid = (el: HTMLElement) => el.querySelector('.infra-sum');
 
 beforeEach(() => {
   m.clusters = ['c1']; m.pods = []; m.failPods = new Set(); m.holdPods = false; m.entity = false;
-  m.failSources = false; m.entityPods = []; m.trend = false;
+  m.failSources = false; m.entityPods = []; m.trend = false; m.podCalls = 0;
   try { localStorage.clear(); } catch { /* jsdom */ }
 });
 afterEach(() => {
@@ -163,20 +166,36 @@ describe('ServiceInfraTab — "Nerede çalışıyor" tek tablo (S6)', () => {
     expect(statGrid(el)).toBeNull();
   });
 
-  it('varsayılan 5 kolon; başlık rozetleri ve kaynak rozeti yok', async () => {
+  // 2027-01-01 (operatör onaylı yerleşim) — tek cluster'da üst tablonun kolon başlığı yok:
+  // cluster satırı pod'ların grup başlığı, pod'ları baştan açık; kapatılan kapalı kalır.
+  it('tek cluster: kolon başlığı yerine tek satır özet, pod\'ları baştan açık; tık kapatır', async () => {
     m.pods = [pod('c1', 'orders-5d9f7c6b8-abcde')];
+    const el = await mount();
+    expect(heads(el)).toEqual([]);
+    const row = rowOf(el, 'c1')!;
+    expect(row.querySelector('td.infra-grp')?.textContent).toContain('1 pod · 0,50 çekirdek · 1,00 KiB · durum bilinmiyor');
+    expect(el.querySelector('[data-testid="inv"]')?.textContent).toBe('c1');
+    await act(async () => { row.click(); });
+    expect(el.querySelector('[data-testid="inv"]')).toBeNull();
+    await wait();
+    expect(el.querySelector('[data-testid="inv"]')).toBeNull();
+  });
+  it('varsayılan 5 kolon; başlık rozetleri ve kaynak rozeti yok', async () => {
+    m.clusters = ['c1', 'c2'];
+    m.pods = [pod('c1', 'orders-5d9f7c6b8-abcde'), pod('c2', 'orders-5d9f7c6b8-fghij')];
     const el = await mount();
     expect(heads(el)).toEqual(['Cluster', 'Pod', 'CPU (çekirdek)', 'Bellek', 'Durum']);
     const head = el.querySelector('#infra-clusters')!;
     expect(head.querySelector('.badge')).toBeNull();
     expect(head.textContent).not.toContain('Thanos · kube-state');
-    expect(dataRows(el)).toBe(1);
+    expect(dataRows(el)).toBe(2);
     expect(stateRow(el)).toBeNull();
     expect(statGrid(el)).not.toBeNull();
   });
 
   it('"Tüm kolonlar": Namespace / Restart / Kaynak / Eylemler gelir', async () => {
-    m.pods = [pod('c1', 'orders-5d9f7c6b8-abcde')];
+    m.clusters = ['c1', 'c2'];
+    m.pods = [pod('c1', 'orders-5d9f7c6b8-abcde'), pod('c2', 'orders-5d9f7c6b8-fghij')];
     const el = await mount();
     const btn = [...el.querySelectorAll('button')].find(b => b.textContent === 'Tüm kolonlar')!;
     expect(btn.getAttribute('aria-pressed')).toBe('false');
@@ -194,7 +213,8 @@ describe('ServiceInfraTab — "Nerede çalışıyor" tek tablo (S6)', () => {
   });
 
   it('satır tıkı pod\'ları satırın altında açar (?icluster), ikinci tık kapatır', async () => {
-    m.pods = [pod('c1', 'orders-5d9f7c6b8-abcde')];
+    m.clusters = ['c1', 'c2'];
+    m.pods = [pod('c1', 'orders-5d9f7c6b8-abcde'), pod('c2', 'orders-5d9f7c6b8-fghij')];
     const el = await mount();
     expect(el.querySelector('[data-testid="inv"]')).toBeNull();
     await act(async () => { rowOf(el, 'c1')!.click(); });
@@ -207,7 +227,8 @@ describe('ServiceInfraTab — "Nerede çalışıyor" tek tablo (S6)', () => {
   // v0.10.2206 — satır tıkı gezinmez, açar/kapar; yalnız ↗ cluster detayına gider
   // (satır içi ikon, block bağlantı değil); klavye Enter/Space aynı geçiş.
   it('satır genişletir (aria-expanded, Enter/Space); yalnız ↗ cluster detayına bağlanır', async () => {
-    m.pods = [pod('c1', 'orders-5d9f7c6b8-abcde')];
+    m.clusters = ['c1', 'c2'];
+    m.pods = [pod('c1', 'orders-5d9f7c6b8-abcde'), pod('c2', 'orders-5d9f7c6b8-fghij')];
     const el = await mount();
     const row = rowOf(el, 'c1')!;
     expect(row.getAttribute('aria-expanded')).toBe('false');
@@ -255,7 +276,7 @@ describe('ServiceInfraTab — "Nerede çalışıyor" tek tablo (S6)', () => {
     expect(el.textContent).toContain("Thanos'ta eşleşen pod yok.");
     // 2026-12-14 — tanı kalıcı paragraf değil, cümlenin yanındaki (?) balonu.
     expect(diagTip(el)).toContain("yanıt veren 1 Thanos cluster'ında");
-    expect(statGrid(el)).toBeNull();
+    expect(statGrid(el)?.textContent).toBe("1 pod yalnız trace'lerde görülüyor, çalışma durumu bilinmiyor");
   });
 
   it('yanıt vermeyen cluster kendi satırı: "durum alınamıyor", tıklanmaz; "boş" denmez', async () => {
@@ -290,27 +311,27 @@ describe('ServiceInfraTab — "Nerede çalışıyor" tek tablo (S6)', () => {
 
   // v0.10.2144 (S5) — dört KPI karosu yerine düz cümle + kaynak cümlesi;
   // "Dikkat isteyenler" yalnız sapma varken.
-  it('S5: üst cümle + kaynak cümlesi; karo yok; sapma yokken Dikkat kutusu yok', async () => {
-    m.pods = [pod('c1', 'orders-5d9f7c6b8-abcde')];
+  it('S5: üst cümle + CPU / Bellek kutuları; karo yok; sapma yokken Dikkat kutusu yok', async () => {
+    m.pods = [{ ...pod('c1', 'orders-5d9f7c6b8-abcde'), phase: 'Running', cpuLimitCores: 2 }];
     const el = await mount();
     expect(el.querySelector('.stat-grid')).toBeNull();
-    const sum = statGrid(el)!;
-    expect(sum.textContent).toContain("1 pod, 1 cluster'da çalışıyor.");
-    expect(sum.textContent).toContain('CPU');
-    expect(sum.textContent).toContain('Bellek');
-    expect(el.querySelector('.infra-attn')).toBeNull();
+    expect(statGrid(el)?.textContent).toBe('1 pod çalışıyor');
+    expect(el.querySelector('#infra-resources')?.textContent).toContain("0,50 / 2 çekirdek · limitin %25'i");
+    expect(el.querySelector('#infra-memory')?.textContent).toContain('1,00 KiB · limit bilinmiyor');
+    expect(el.querySelector('[data-testid="infra-attn"]')).toBeNull();
   });
 
-  it('S5: restart eden pod "Dikkat isteyenler"de; "pod\'ları aç" cluster satırını seçer (?icluster)', async () => {
-    m.pods = [pod('c1', 'orders-5d9f7c6b8-abcde'), { ...pod('c1', 'orders-5d9f7c6b8-zzzzz'), phase: 'Running', restarts: 3 }];
+  it('S5: restart eden pod "Dikkat isteyenler"de; pod adı cluster satırını açar (?icluster)', async () => {
+    m.clusters = ['c1', 'c2'];
+    m.pods = [pod('c2', 'orders-5d9f7c6b8-abcde'), { ...pod('c1', 'orders-5d9f7c6b8-zzzzz'), phase: 'Running', restarts: 3 }];
     const el = await mount();
-    const attn = el.querySelector('.infra-attn')!;
+    const attn = el.querySelector('[data-testid="infra-attn"]')!;
     expect(attn.textContent).toContain('Dikkat isteyenler');
-    expect(attn.textContent).toContain('3 kez yeniden başladı');
+    expect(attn.textContent).toContain('3 restart');
     expect(attn.querySelectorAll('li').length).toBe(1);
-    const open = [...attn.querySelectorAll('button')].find(b => b.textContent?.includes("pod'ları aç"))!;
+    const open = [...attn.querySelectorAll('button')].find(b => b.textContent?.includes('zzzzz'))!;
     await act(async () => { open.click(); });
-    expect(el.querySelector('tbody tr[aria-expanded="true"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="inv"]')?.textContent).toBe('c1');
   });
 
   // 2026-11-21 (operatör): Thanos'ta görünmeyen pod Dikkat kutusuna girmez.
@@ -319,7 +340,7 @@ describe('ServiceInfraTab — "Nerede çalışıyor" tek tablo (S6)', () => {
     m.pods = [pod('c1', 'orders-5d9f7c6b8-abcde')];
     m.entityPods = [entityPod('c9', 'orders-7f9-aaa')];
     const el = await mount();
-    expect(el.querySelector('.infra-attn')).toBeNull();
+    expect(el.querySelector('[data-testid="infra-attn"]')).toBeNull();
   });
 
   it('bayat satır + yenileme düştü: satır durur, Durum "son okuma başarısız" der', async () => {
@@ -337,7 +358,7 @@ describe('ServiceInfraTab — "Nerede çalışıyor" tek tablo (S6)', () => {
     expect(dataRows(el)).toBe(2);
     expect(rowOf(el, 'c2')?.textContent).toContain('son okuma başarısız');
     expect(rowOf(el, 'c1')?.textContent).not.toContain('son okuma başarısız');
-    expect(statGrid(el)?.textContent).toContain("1 cluster'dan durum alınamıyor");
+    expect(el.querySelector('#infra-clusters')?.textContent).toContain('1 cluster yanıt vermedi, sayısı eksik olabilir');
   });
 
   it('"No Thanos clusters configured" kapısı tablonun DIŞINDA kalır', async () => {
@@ -371,7 +392,7 @@ describe('ServiceInfraTab — "Nerede çalışıyor" tek tablo (S6)', () => {
   it('kaynak listesi yenilemesi düştü, önbellekte cluster var: satırlar durur, hata kapalı "Kaynak" satırında (G5-2)', async () => {
     m.pods = [pod('c1', 'orders-5d9f7c6b8-abcde')];
     const el = await mount();
-    expect(dataRows(el)).toBe(1);
+    expect(dataRows(el)).toBe(2); // cluster satırı + baştan açık pod satırı
     expect(el.textContent).not.toContain('Thanos kaynaklarına erişilemedi');
     m.failSources = true;
     await act(async () => {
@@ -379,7 +400,7 @@ describe('ServiceInfraTab — "Nerede çalışıyor" tek tablo (S6)', () => {
       await new Promise(r => setTimeout(r, 30));
     });
     expect(stateRow(el)).toBeNull();
-    expect(dataRows(el)).toBe(1);
+    expect(dataRows(el)).toBe(2); // cluster satırı + baştan açık pod satırı
     expect(sourceNote(el)?.textContent).toContain('Thanos kaynaklarına erişilemedi');
     expect(el.textContent).not.toContain('Thanos kaynakları okunamadı');
   });
@@ -390,7 +411,7 @@ describe('ServiceInfraTab — "Nerede çalışıyor" tek tablo (S6)', () => {
     m.entityPods = [entityPod('c9', 'orders-7f9-aaa')];
     const el = await mount();
     const note = sourceNote(el)!;
-    expect(note.textContent).toContain('Kaynak');
+    expect(note.textContent).toContain('Bu liste nereden geliyor?');
     expect(el.querySelector('.infra-src')).toBeNull();
     await act(async () => { note.querySelector('button')!.click(); });
     const body = el.querySelector('.infra-src')!;
@@ -412,13 +433,12 @@ describe('ServiceInfraTab — "Nerede çalışıyor" tek tablo (S6)', () => {
 
   // 2026-12-14 — "Kaynak kullanımı" başlığındaki "Pod başına → Metrics" ile aynı hedef:
   // bölüm çizildiğinde alttaki "Runtime → Metrics" satırı çizilmez, çizilmediğinde durur.
-  it('"Runtime → Metrics" satırı yalnız "Kaynak kullanımı" bölümü yokken', async () => {
-    m.pods = [pod('c1', 'orders-5d9f7c6b8-abcde')];
+  it('"Runtime → Metrics" satırı yalnız CPU / Bellek kutuları yokken', async () => {
     const el = await mount();
     expect(el.querySelector('#infra-resources')).toBeNull();
     expect(el.querySelector('[data-testid="infra-runtime-link"]')?.textContent).toBe('Runtime → Metrikler');
   });
-  it('"Kaynak kullanımı" çizildiğinde alttaki "Runtime → Metrics" satırı yok, başlıkta bağlantı var', async () => {
+  it('CPU kutusu çizildiğinde alttaki "Runtime → Metrics" satırı yok, başlıkta bağlantı var', async () => {
     m.trend = true;
     m.pods = [pod('c1', 'orders-5d9f7c6b8-abcde')];
     const el = await mount();
@@ -431,6 +451,20 @@ describe('ServiceInfraTab — "Nerede çalışıyor" tek tablo (S6)', () => {
     expect(a.getAttribute('href')).toContain('#runtime-sec');
     expect(el.querySelector('[data-testid="infra-runtime-link"]')).toBeNull();
   });
+});
+
+// 2027-01-01 — tarayıcı bulgusu: okunamayan tek cluster'ın kendiliğinden açılan listesi aynı
+// sorguyu yeniden başlatıyor, tarama "bekliyor"a dönünce kapanıp yeniden açılıyordu (45 sn'de ~7.000 istek).
+it('okunamayan tek cluster: liste açık kalır, istek döngüsü yok', async () => {
+  m.entity = true;
+  m.failPods = new Set(['c1']);
+  m.entityPods = [{ ...entityPod('c1', 'orders-7f9-aaa'), statusKnown: true, phase: 'Running', restarts: 0, cpuCores: 0.1, memBytes: 10 } as ServicePodRow];
+  const el = await mount();
+  expect(el.querySelector('[data-testid="inv"]')?.textContent).toBe('c1');
+  await act(async () => { await qc.refetchQueries({ queryKey: ['cluster-pods'] }); });
+  for (let i = 0; i < 5; i++) await wait();
+  expect(el.querySelector('[data-testid="inv"]')?.textContent).toBe('c1');
+  expect(m.podCalls).toBeLessThan(5);
 });
 
 describe('infraSourceSummary — kapalı satır okuma hatasını gizlemez', () => {

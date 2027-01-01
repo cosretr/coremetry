@@ -104,3 +104,24 @@ export function mergePods(
   }
   return [...map.values()];
 }
+
+/** Yalnız trace'lerde görülen pod: Thanos listesinde yok ve sunucu adıyla sorunca da durum gelmedi. */
+export function isTraceOnly(p: Pick<MergedPodRow, 'statusKnown' | 'thanos'> | { statusKnown?: boolean; thanos?: ClusterPodRow }): boolean {
+  return !p.thanos && !p.statusKnown;
+}
+
+/**
+ * Durumu bilinen pod'lar, TEK küme. İki okuma var: Thanos listesi pod'u servis / iş
+ * yükü ADIYLA arar, /services/{ad}/pods trace'lerde görülen pod'ların durumunu TAM
+ * adıyla sorar. Adı servise benzemeyen pod yalnız ikincisinde çıkar; eskiden üst
+ * cümle ve CPU / bellek toplamı yalnız ilkini, tablo ikisini de sayıyordu
+ * (14 pod derken 17 çalışan satır). Limit yalnız ilk okumada gelir.
+ */
+export function knownPods(merged: readonly MergedPodRow[]): ClusterPodRow[] {
+  return merged.filter(p => !isTraceOnly(p)).map(p => ({
+    ...p.thanos,
+    cluster: p.cluster, namespace: p.namespace, pod: p.pod,
+    cpuCores: p.cpuCores ?? 0, memBytes: p.memBytes ?? 0,
+    phase: p.phase, restarts: p.restarts, restartsUnknown: p.restartsUnknown, lastTermReason: p.lastTermReason,
+  }));
+}

@@ -304,13 +304,18 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
       // Klasik servis sayfasının sekmeleri AYNEN (operatör: "fonksiyonlar kaybolmasın").
       case 'topoloji': return <ServiceTopologyTab service={service} range={w.range} />;
       case 'backtrace': return <BacktraceBody svc={service} range={w.range} embedded />;
-      // Değişiklikler ayrı sekme değil (operatör 2026-11-28: "çok tab oldu"): Altyapı'nın altında kart.
-      case 'altyapi': return (
-        <>
-          <ServiceInfraTab service={service} range={w.range} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />
-          <Card title={s('tab.degisiklik')} count={ann.pending || ann.error ? null : ann.items.length}><ChangesTab {...ann} /></Card>
-        </>
-      );
+      // Değişiklikler ayrı sekme değil (operatör 2026-11-28: "çok tab oldu"): Altyapı'nın altında kart;
+      // değişiklik yokken boş tablo yerine sekme altında tek satır (2027-01-01 onaylı yerleşim).
+      case 'altyapi': {
+        const none = !ann.pending && !ann.error && ann.items.length === 0;
+        return (
+          <>
+            <ServiceInfraTab service={service} range={w.range} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset}
+              footNote={none ? <span title={s('ch.emptyBody')}>{s('tab.degisiklik')}: {s('ch.empty')}</span> : undefined} />
+            {!none && <Card title={s('tab.degisiklik')} count={ann.pending || ann.error ? null : ann.items.length}><ChangesTab {...ann} /></Card>}
+          </>
+        );
+      }
       case 'gitops': return <ServiceGitOpsTab service={service} />;
       case 'http': return <ServiceHttpMetricsTab service={service} range={w.range} env={w.env} cluster={scopeCluster || podKey?.cluster || ''} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />;
       case 'mesaj': return <ServiceMessagingTab service={service} range={w.range} env={w.env} cluster={scopeCluster || podKey?.cluster || ''} onZoom={w.handleZoom} onZoomReset={w.handleZoomReset} />; // 2026-12-19 (M6) — HTTP sekmesiyle aynı kapsam

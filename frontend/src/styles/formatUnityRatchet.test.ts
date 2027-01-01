@@ -202,7 +202,6 @@ const CEIL_RAW: Record<string, number> = {
   'pages/login/statusLine.ts': 1,
   'pages/service/DotnetRuntimePanel.tsx': 1,
   'pages/service/Overview.tsx': 4,
-  'pages/service/ServicePodsTable.tsx': 1,
   'pages/settings/aiEval.ts': 9,
   'pages/settings/aiThinking.ts': 1,
   'pages/settings/argocdDiscovery.ts': 1,
