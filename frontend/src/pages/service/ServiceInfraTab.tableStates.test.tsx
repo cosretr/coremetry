@@ -491,6 +491,14 @@ describe('sayı ile grafiğin kapsamı', () => {
     expect(cpu(el).querySelector('[data-testid="chart"]')).not.toBeNull();
     expect([...new Set(m.trendCalls)]).toEqual(['c1']);
   });
+  it('birden çok cluster çizilirken rozet kısa: yalnız pod sayısı', async () => {
+    m.entity = true; m.trend = true; m.clusters = ['c1', 'c2'];
+    m.pods = [pod('c1', 'orders-a'), pod('c2', 'orders-b')];
+    m.entityPods = [known('c2', 'odd-1', 5)];
+    const el = await mount();
+    await wait();
+    expect([...cpu(el).querySelectorAll('.badge')].map(b => b.textContent)).toEqual(['grafik: 2 / 3 pod']);
+  });
   it('hiçbir ad kalıba uymuyor: istek yok, "veri yok" denmez, denenen kalıp yazar', async () => {
     m.entity = true;
     m.entityPods = [known('c1', 'odd-1', 1)];

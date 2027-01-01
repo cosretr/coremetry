@@ -379,10 +379,10 @@ export function ServiceInfraTab({ service, range, onZoom, onZoomReset, footNote 
     const boxLabel = useCluster ? (clusterRows.length > 1 || clamped ? useCluster : '') : clusterRows.length > 1 || clamped ? scopeLabel : '';
     // Kapsam / kırpma / kısmi okuma hatası kutu başlığında; tek cluster'da kapsam adı tekrar yazılmaz.
     const scopeBadge = (failed: string[]) => <>
-      {boxLabel && !undrawn && inv.pods < kpi.pods
+      {boxLabel && (single || clamped) && !undrawn && inv.pods < kpi.pods
         ? <span className="badge b-gray" title={drawnTitle}>{tf('svcinfra.use.drawnIn', lang, { c: `${boxLabel}${clampSuffix(clamped)}`, n: inv.pods, total: kpi.pods })}</span>
         : <>
-          {boxLabel && <span className="badge b-gray mono">{boxLabel}{clampSuffix(clamped)}</span>}
+          {boxLabel && (undrawn || inv.pods >= kpi.pods) && <span className="badge b-gray mono">{boxLabel}{clampSuffix(clamped)}</span>}
           {!undrawn && inv.pods < kpi.pods && <span className="badge b-gray" title={drawnTitle}>{tf('svcinfra.use.drawn', lang, { n: inv.pods, total: kpi.pods })}</span>}
         </>}
       {!undrawn && failed.length > 0 && failed.length < targets.length && (
