@@ -47,7 +47,8 @@ func sloBurnRuleID(sloID, severity string) string { return "slo:" + sloID + ":" 
 // Disk, Windows servisi ve IIS havuzu Problem'leri bildirim göndermez;
 // yükseltme gönderirdi (host_disk.go, host_service.go, iis_pool.go).
 func escalationExempt(ruleID string) bool {
-	return isSLOBurnRule(ruleID) || chstore.IsEngineProblem(ruleID) || ruleID == chstore.RuleHostDisk || ruleID == chstore.RuleHostService || ruleID == chstore.RuleIISPool
+	return isSLOBurnRule(ruleID) || chstore.IsEngineProblem(ruleID) || ruleID == chstore.RuleHostDisk || ruleID == chstore.RuleHostService || ruleID == chstore.RuleIISPool ||
+		ruleID == chstore.RuleAppOOM // önceliği yalnız tekrar değiştirir
 }
 
 // evaluateSLOs runs the burn-rate alarm pass — fired by the

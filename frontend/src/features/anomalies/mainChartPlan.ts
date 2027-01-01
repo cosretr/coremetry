@@ -2,7 +2,7 @@
 // çizilen seriden hangi gerçekler okunur (operatör 2027-01-01). Ölçü Problem'in
 // kendisininki; okunamayan türde boş liste = grafik yok, boş kutu değil. Hata Problem'inde
 // başarılı ve hatalı istek AYNI serilerden (istek hızı × hata yüzdesi) bölünür.
-import type { Problem, SpanMetricSeries } from '@/lib/types';
+import type { Problem, ProblemStandard, SpanMetricSeries } from '@/lib/types';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import type { PlainProblem } from '@/lib/problemPlain';
 import { externalSummaryKind, parseDbHealthRuleId, PROMOTED_ANOMALY_RULE_PREFIX, subjectKind } from '@/lib/problemSubject';
@@ -19,9 +19,30 @@ export type MainChartPlan =
   | { kind: 'pattern' }
   | { kind: 'kafka'; service: string; panel: 'lag' | 'errors' }
   | { kind: 'db'; signal: 'latency' | 'errors'; system: string; instance: string; dbName: string }
+  | { kind: 'memory'; service: string; places: string[] }
   | { kind: 'disk'; host: string; drive: string }
   | { kind: 'extHost'; host: string; signal: 'latency' | 'errors' }
   | { kind: 'extSeries' };
+
+/** Uygulamanın bellek hatası (Go chstore.RuleAppOOM). */
+export const APP_OOM_RULE = 'exception:out-of-memory';
+
+/** SAF: hatanın görüldüğü pod'lar ya da sunucular (başlık anahtarından; kesilen ad yazılmaz). */
+export function appOomPlaces(std: ProblemStandard | null | undefined): string[] {
+  const names = std?.headlineMsg?.a?.names;
+  return typeof names === 'string' ? names.replace(/ \+\d+$/, '').split(', ').filter(Boolean) : [];
+}
+
+/** SAF: bellek ölçüsü → pod başına tek çizgi; nesil ve havuz parçaları toplanır. */
+export function memoryByPlace(data: readonly SpanMetricSeries[] | undefined, scale: number): SpanMetricSeries[] {
+  const by = new Map<string, Map<number, number>>();
+  for (const s of data ?? []) {
+    const pts = by.get(s.groupKey[0] ?? '') ?? new Map<number, number>();
+    for (const p of s.points ?? []) if (Number.isFinite(p.value)) pts.set(p.time, (pts.get(p.time) ?? 0) + p.value * scale);
+    by.set(s.groupKey[0] ?? '', pts);
+  }
+  return [...by].map(([name, pts]) => ({ groupKey: [name], points: [...pts].sort((a, b) => a[0] - b[0]).map(([time, value]) => ({ time, value })) }));
+}
 
 type PlanProblem = Pick<Problem, 'id' | 'ruleId' | 'service' | 'metric' | 'threshold'> & Partial<Pick<Problem, 'kind' | 'ruleName'>>;
 
@@ -29,7 +50,7 @@ type PlanProblem = Pick<Problem, 'id' | 'ruleId' | 'service' | 'metric' | 'thres
  * SAF: Problem → ana grafiği, tercih sırasıyla; öndekinin ölçüsü yoksa sıradaki
  * denenir. Boş liste: ölçüsü ürünün bugünkü uçlarıyla okunamıyor, grafik yok.
  */
-export function mainChartPlans(p: PlanProblem, plain: Pick<PlainProblem, 'family'>, red: RedScope | null): MainChartPlan[] {
+export function mainChartPlans(p: PlanProblem, plain: Pick<PlainProblem, 'family'>, red: RedScope | null, std?: ProblemStandard | null): MainChartPlan[] {
   const id = p.ruleId ?? '', metric = p.metric ?? '', svc = p.service ?? '', fam = plain.family;
   const errors = fam === 'errors';
   const db = parseDbHealthRuleId(id);
@@ -48,6 +69,10 @@ export function mainChartPlans(p: PlanProblem, plain: Pick<PlainProblem, 'family
   if (kind !== 'service' || !svc) return [];
   const ml = isMLAnomalyProblem(id);
   const own: MainChartPlan[] = [...(hasAlertMetricChart(p as Problem) ? [{ kind: 'rule' as const }] : []), ...(ml ? [{ kind: 'ml' as const }] : [])];
+  if (id === APP_OOM_RULE) {
+    const places = appOomPlaces(std);
+    return places.length ? [{ kind: 'memory', service: svc, places }] : [];
+  }
   if (/^kafka_producer/.test(metric)) return [{ kind: 'kafka', service: svc, panel: 'errors' }];
   if (fam === 'lag') return [...own, { kind: 'kafka', service: svc, panel: 'lag' }];
   if (red && errors) return [{ kind: 'red', signal: 'errors' }, ...own];

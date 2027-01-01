@@ -16,6 +16,9 @@ import { percent } from '@/lib/format/percent';
 import { kafkaPanels } from '@/lib/kafkaMetrics';
 import { relabel } from '@/lib/httpMetrics';
 import { useHttpPromql } from '@/lib/queries/httpMetrics';
+import { panelMaxDataPoints } from '@/lib/chartStep';
+import { useRuntimeProfile } from '@/pages/service/runtimeFamily';
+import { podRuntimeQuery } from '@/pages/pod/podRuntimeCards';
 import { useProblemEvents } from '@/lib/queries/problems';
 import { t, tf, useLang, type Lang } from '@/lib/i18n';
 import { subjectLabel } from '@/lib/problemSubject';
@@ -33,7 +36,7 @@ import { throttleMember } from './cpuThrottleChart';
 import { SectLook } from './detailSections';
 import { labelKeys, labelValues, pickSeries } from './externalEvidence';
 import type { PlainWhat } from './alertDetailBoxes';
-import { chartFacts, deployRegion, mainChartPlans, okFailed, pctAt, type ChartFacts, type MainChartPlan, type OkFailed } from './mainChartPlan';
+import { chartFacts, deployRegion, mainChartPlans, memoryByPlace, okFailed, pctAt, type ChartFacts, type MainChartPlan, type OkFailed } from './mainChartPlan';
 import { redSeriesState, type RedScope } from './problemRedScope';
 import { useRetryFailed } from './useRetryFailed';
 
@@ -65,7 +68,7 @@ export function ProblemMainMeasure({ problem, std, plain, plainTop, red, window:
   children?: ReactNode;
 } & Omit<Shared, 'lang' | 'regions' | 'deploy' | 'onNone'>) {
   const lang = useLang();
-  const plans = useMemo(() => mainChartPlans(problem, plain, red), [problem, plain, red]);
+  const plans = useMemo(() => mainChartPlans(problem, plain, red, std), [problem, plain, red, std]);
   const [skip, setSkip] = useState(0);
   const plan = plans[Math.min(skip, plans.length)] as MainChartPlan | undefined;
   const onNone = useCallback(() => setSkip(n => n + 1), []);
@@ -94,6 +97,7 @@ function Chart({ plan, s }: { plan: MainChartPlan; s: Shared }) {
     case 'pattern': return <SectLook value="card"><PromotedLogPatternCount problem={s.problem} /></SectLook>;
     case 'kafka': return <KafkaChart s={s} service={plan.service} panel={plan.panel} />;
     case 'db': return <DbChart s={s} plan={plan} />;
+    case 'memory': return <MemoryChart s={s} service={plan.service} places={plan.places} />;
     case 'disk': return <DiskChart s={s} host={plan.host} drive={plan.drive} />;
     case 'extHost': return <ExtHostChart s={s} host={plan.host} signal={plan.signal} />;
     case 'extSeries': return <ExtSeriesChart s={s} />;
@@ -235,6 +239,29 @@ function DbChart({ s, plan }: { s: Shared; plan: Extract<MainChartPlan, { kind: 
   if (plan.signal === 'errors') return <OkFailedChart {...common} data={split} title={t('pp.d.ch.calls', lang)} per={t('pp.d.ch.callsPerSec', lang)} names={[t('pp.d.ch.okCalls', lang), t('pp.d.ch.failedCalls', lang)]} />;
   return <Panel {...common} title={t('pp.d.ch.rt', lang)} unit="ms" bridgeNullRuns={dbTrendBridgeBuckets(q.data?.bucketSec)}
     items={[{ name: t('pp.d.ch.p99', lang), role: 'data', series: [{ groupKey: [], points: grid.p99 }] }, { name: t('pp.d.ch.avg', lang), role: 'muted', series: [{ groupKey: [], points: grid.avg }] }]} />;
+}
+
+/** Hatanın görüldüğü pod'ların belleği; tek pod'da sınır da çizilir. */
+function MemoryChart({ s, service, places }: { s: Shared; service: string; places: string[] }) {
+  const { window: win, lang, onNone } = s;
+  const prof = useRuntimeProfile(service);
+  const sig = (name: string) => prof.data?.profile?.signals?.find(x => x.signal === name);
+  const used = sig('heap_used') ?? sig('working_set') ?? sig('memory_rss');
+  const limit = places.length === 1 && used?.signal === 'heap_used' ? sig('heap_limit') : undefined;
+  const ask = (res: typeof used) => ({
+    queryKey: ['problem-memory', service, places, res?.metric, res?.filterValue, win.fromNs, win.toNs], enabled: !!res, staleTime: 60_000, retry: 1,
+    queryFn: () => api.metricQuery(podRuntimeQuery(res!, { service, pods: places, from: win.fromNs, to: win.toNs, maxDataPoints: panelMaxDataPoints(1), byPod: true })).then(r => r ?? []),
+  });
+  const u = useQuery(ask(used)), l = useQuery(ask(limit));
+  const list = memoryByPlace(u.data, used?.scale ?? 1), cap = memoryByPlace(l.data, limit?.scale ?? 1);
+  const none = (prof.isSuccess && !used) || (u.isSuccess && !list.length);
+  useEffect(() => { if (none) onNone(); }, [none, onNone]);
+  if (none) return null;
+  const failed = prof.isError || u.isError;
+  return <Panel s={s} title={t('pp.d.ch.mem', lang)} sub={places.length === 1 ? places[0] : undefined} unit="bytes" failed={failed} loading={!failed && u.isPending}
+    retry={() => { void (prof.isError ? prof.refetch() : u.refetch()); }}
+    items={[...list.map(x => ({ name: x.groupKey[0] || t('pp.d.ch.mem', lang), role: 'data' as const, series: [x] })),
+      ...cap.map(x => ({ name: t('pp.d.ch.memLimit', lang), role: 'muted' as const, series: [x] }))]} />;
 }
 
 function DiskChart({ s, host, drive }: { s: Shared; host: string; drive: string }) {

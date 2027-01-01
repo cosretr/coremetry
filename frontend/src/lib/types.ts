@@ -7108,6 +7108,8 @@ export interface Problem {
   // cause yet" ribbon). Powers RootCauseRibbon's collapsed chip with no
   // per-row fetch; the expand reads the full /rootcause fan-out.
   rootCause?: RootCauseSummary;
+  /** Kök neden okuması düştü; "belli değil" denmez. */
+  rootCauseUnread?: boolean;
 }
 
 // ── Errors Inbox ────────────────────────────────────────────────────────────

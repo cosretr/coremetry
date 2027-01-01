@@ -22,6 +22,7 @@ export interface PlainInput {
   startedAt?: number;
   resolved?: boolean;
   recentDeploy?: PriorDeploy | null;
+  causeUnread?: boolean;
   std?: ProblemStandard | null;
   exception?: InboxItem['exception'];
   incident?: InboxItem['incident'];
@@ -162,6 +163,8 @@ function engineBody(p: PlainInput, say: Say, lang: Lang): Body {
   if (m) return { title: say('nodeNotReady', { s: m[1] }) + affects, normal: '', family: 'other' };
   m = /^(.+) erişilemiyor$/.exec(core);
   if (m) return { title: say('unreachable', { s: m[1] }) + affects, normal: '', family: 'other', unknownCause: true };
+  m = /^(.+) uygulamasının belleği bitti$/.exec(core);
+  if (m) return { title: say('appOom', { s: m[1] }) + affects, normal: '', family: 'exception' };
   m = SHARED.exec(core);
   if (m) {
     const s = say(`place.${SHARED_KEY[m[2].toLocaleLowerCase('tr')]}`, { s: m[3] });
@@ -282,6 +285,12 @@ function headlineBody(p: PlainInput, say: Say, lang: Lang): Body | null {
     case 'h.storm': return { title: say('storm', { n: n(a.cNum) ?? 0 }), normal: '', family: 'exception' };
     case 'h.shared': return { title: say('shared', { s: sub, n: n(a.cNum) ?? 0 }), normal: '', family: 'exception' };
     case 'h.fatal': return { title: say('fatal', { s: sub }), normal: '', family: 'exception' };
+    case 'h.appOom': case 'h.appOomPods': case 'h.appOomHosts': {
+      const key = k === 'h.appOom' ? 'appOomSub' : k === 'h.appOomPods' ? 'appOomPods' : 'appOomHosts';
+      return { title: say('appOom', { s: svc }), family: 'exception',
+        normal: say(key, { k: say(str(a.kindK)), n: str(a.n), win: str(a.win), p: str(a.pods), names: str(a.names) }) };
+    }
+    case 'h.appOomShort': return { title: say('appOom', { s: svc }), normal: '', family: 'exception' };
     case 'h.slo': return { title: say('slo', { s: sub }), normal: ok(n(a.rX)) ? say('sloSub', { x: multiplier(n(a.rX)!, lang) }) : '', family: 'errors' };
     case 'h.mlLag': case 'h.mlLagT': case 'h.mlLagTM': {
       const v = p.std?.lag?.observed ?? n(a.v), b = p.std?.lag?.baseline ?? n(a.n);
@@ -392,7 +401,7 @@ export function plainProblem(p: PlainInput, lang: Lang): PlainProblem {
     b = { title: stripped(p.std?.headline || p.ruleName || ''), normal: '', family: 'other', orig: true };
   }
   const known = plainCause(p, lang, b.title);
-  return { title: b.title, normal: b.normal, family: b.family, orig: !!b.orig, base: b.base, cause: known || (b.unknownCause && !p.resolved ? tf('pp.causeUnknown', lang) : '') };
+  return { title: b.title, normal: b.normal, family: b.family, orig: !!b.orig, base: b.base, cause: known || (b.unknownCause && !p.resolved ? t(p.causeUnread ? 'pp.d.causeUnread' : 'pp.causeUnknown', lang) : '') };
 }
 
 /** SAF: inbox satırı → düz cümle girdisi. */

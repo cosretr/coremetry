@@ -56,10 +56,7 @@ func fatalExcProblemID(exType, service string) string {
 // "UnknownHostException aldı" bir gözlem, "şu adı çözemiyor" bir
 // başlangıç noktası.
 func fatalExcDescription(f chstore.FatalException) string {
-	target := strings.TrimSpace(f.Message)
-	if len(target) > 160 {
-		target = string([]rune(target)[:160]) + "…"
-	}
+	target := clipRunes(strings.TrimSpace(f.Message), 160)
 	out := fmt.Sprintf("%s servisi bir bağımlılığın adını ÇÖZEMİYOR (%s).",
 		f.Service, f.Type)
 	if target != "" {

@@ -22,7 +22,7 @@ func measureName(m string) string {
 		return "bekleyen kayıt"
 	case MLagCut:
 		return "kuyruk okuması"
-	case MOOM:
+	case MOOM, MAppOOM:
 		return "bellek yetersizliği"
 	case MNodeCPU:
 		return "node'da işlemci yetersizliği"
@@ -173,6 +173,8 @@ func sentence(e *Event) string {
 		return who + " çağırdığı bir adresi bulamıyor"
 	case e.Measure == MHostService:
 		return shortName(e.Entity) + " sunucusunda bir servis durdu"
+	case e.Measure == MAppOOM:
+		return who + " uygulamasının belleği bitti"
 	case e.Measure == MOOM && e.Class == ClsError:
 		return who + " pod'ları belleği yetmediği için yeniden başlıyor"
 	case e.Measure == MOOM:

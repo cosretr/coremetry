@@ -152,6 +152,9 @@ func FromLegacyProblem(p chstore.Problem, resolved bool) (pc.Event, bool) {
 		is(mStorm, pc.ClsError)
 	case has("exception:shared-dependency"):
 		is(mSharedDep, pc.ClsError)
+	case rule == chstore.RuleAppOOM:
+		is(pc.MAppOOM, pc.ClsError)
+		out.Sure = p.Severity == "critical"
 	case has("exception:"):
 		is(pc.MNameErr, pc.ClsError)
 

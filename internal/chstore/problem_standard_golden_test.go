@@ -122,6 +122,11 @@ func stdGoldenMatrix() []stdGoldenRow {
 	ap("slo-inf", p("slo:s1", "slo", "", 0, 1, ""), StdFacts{Now: now})
 	ap("storm", p("exception-storm", "storm", "", 7, 0, ""), StdFacts{Now: now})
 	ap("shared", p("exception:shared-dependency:x", "shared", "", 3, 0, ""), StdFacts{Now: now, RelationClaimed: true})
+	for _, f := range []AppOOMFacts{{Kind: "metaspace", Requests: 1}, {Kind: "heap", Requests: 5, Pods: []string{"p1", "p2"}}, {Kind: "dotnet", Requests: 2, Pods: []string{"win-01"}, Host: true}} {
+		f.Service = "svc-a"
+		ap("app-oom-"+f.Kind, p(RuleAppOOM, AppOOMRuleName, AppOOMMetric, float64(f.Requests), AppOOMRepeat, AppOOMSentence(f)), StdFacts{Now: now})
+	}
+	ap("app-oom-short", p(RuleAppOOM, AppOOMRuleName, AppOOMMetric, 1, AppOOMRepeat, "x"), StdFacts{Now: now})
 	ap("fatal", p("exception:fatal-infrastructure:x", "fatal", "", 12, 0, ""), StdFacts{Now: now})
 	exg := p(ExceptionGroupRulePrefix+"fp-1", "Exception · ErrorType-1", "", 0, 0, "ErrorType-1 — 42 occurrence · x")
 	exg.ID = ExceptionGroupRulePrefix + "fp-1"

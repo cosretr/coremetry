@@ -521,7 +521,10 @@ func (s *Store) EnrichProblemsWithRootCause(ctx context.Context, problems []Prob
 		ids = append(ids, problems[i].ID)
 	}
 	hyps, err := s.GetHypotheses(ctx, "problem", ids)
-	if err != nil || len(hyps) == 0 {
+	if err != nil {
+		for i := range problems {
+			problems[i].RootCauseUnread = true
+		}
 		return problems
 	}
 	attachProblemRootCause(problems, hyps)

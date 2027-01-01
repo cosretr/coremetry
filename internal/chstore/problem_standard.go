@@ -340,6 +340,8 @@ func classifyProblem(p Problem) stdKindInfo {
 		k.relation = true
 	case strings.HasPrefix(id, "exception:fatal-infrastructure"):
 		k.family, k.kind, k.dwell, k.source = StdFamilyException, "exception_fatal", "na", StdSourceException
+	case id == RuleAppOOM:
+		k.family, k.kind, k.dwell, k.source = StdFamilyException, "app_oom", "na", StdSourceException
 	case strings.HasPrefix(id, ExceptionGroupRulePrefix):
 		k.family, k.kind, k.dwell, k.source = StdFamilyException, "exception_group", "na", StdSourceException
 		// Kimlik "exception-group:<fp>[:durum…]" (notify exceptionGroupID).
@@ -742,6 +744,9 @@ func problemImpact(p Problem, k stdKindInfo, f StdFacts, ratio float64) StdImpac
 			}
 		}
 		im.Known = true
+	case "app_oom":
+		im.Primary = StdMeasure{Text: trNum(p.Value) + " istek", Value: p.Value, Msg: stdM("imp.appOom", "n", trNum(p.Value))}
+		im.Known = true
 	case "exception_fatal":
 		im.Primary = StdMeasure{Text: trNum(p.Value) + " oluşum", Value: p.Value, Normal: p.Threshold, Msg: stdM("imp.occur", "cNum", p.Value)}
 		im.Known = true
@@ -950,6 +955,8 @@ func problemHeadline(p Problem, k stdKindInfo, im StdImpact) (string, *StdMsg) {
 		return "Exception fırtınası — " + trNum(p.Value) + " serviste yeni hata", stdM("h.storm", "cNum", p.Value)
 	case "exception_shared":
 		return sp + "paylaşılan bağımlılık hatası — " + trNum(p.Value) + " serviste aynı anda", stdM("h.shared", "sp", sp, "cNum", p.Value)
+	case "app_oom":
+		return appOOMHeadline(p)
 	case "exception_fatal":
 		return sp + "ölümcül altyapı hatası", stdM("h.fatal", "sp", sp)
 	case "exception_group", "exception_group.http", "exception_group.oracle":

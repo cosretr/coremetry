@@ -1128,6 +1128,100 @@
  },
  {
   "field": "headline",
+  "tr": "svc-a: uygulamanın belleği bitti (metaspace doldu), 1 istekte",
+  "msg": {
+   "k": "h.appOom",
+   "a": {
+    "kindK": "oomk.metaspace",
+    "n": "1",
+    "sp": "svc-a: ",
+    "win": "30"
+   }
+  }
+ },
+ {
+  "field": "impact",
+  "tr": "1 istek",
+  "msg": {
+   "k": "imp.appOom",
+   "a": {
+    "n": "1"
+   }
+  }
+ },
+ {
+  "field": "evidence",
+  "tr": "Tek ölçümde eşik aşıldı; exception kayıtlarından.",
+  "msg": {
+   "k": "ev.sentence",
+   "a": {
+    "baseK": "ev.base.single",
+    "srcK": "ev.src.exception"
+   }
+  }
+ },
+ {
+  "field": "headline",
+  "tr": "svc-a: uygulamanın belleği bitti (heap doldu), 5 istekte, 2 pod",
+  "msg": {
+   "k": "h.appOomPods",
+   "a": {
+    "kindK": "oomk.heap",
+    "n": "5",
+    "names": "p1, p2",
+    "pods": "2",
+    "sp": "svc-a: ",
+    "win": "30"
+   }
+  }
+ },
+ {
+  "field": "impact",
+  "tr": "5 istek",
+  "msg": {
+   "k": "imp.appOom",
+   "a": {
+    "n": "5"
+   }
+  }
+ },
+ {
+  "field": "headline",
+  "tr": "svc-a: uygulamanın belleği bitti (.NET belleği yetmedi), 2 istekte, 1 sunucu",
+  "msg": {
+   "k": "h.appOomHosts",
+   "a": {
+    "kindK": "oomk.dotnet",
+    "n": "2",
+    "names": "win-01",
+    "pods": "1",
+    "sp": "svc-a: ",
+    "win": "30"
+   }
+  }
+ },
+ {
+  "field": "impact",
+  "tr": "2 istek",
+  "msg": {
+   "k": "imp.appOom",
+   "a": {
+    "n": "2"
+   }
+  }
+ },
+ {
+  "field": "headline",
+  "tr": "svc-a: uygulamanın belleği bitti",
+  "msg": {
+   "k": "h.appOomShort",
+   "a": {
+    "sp": "svc-a: "
+   }
+  }
+ },
+ {
+  "field": "headline",
   "tr": "svc-a: ölümcül altyapı hatası",
   "msg": {
    "k": "h.fatal",
@@ -1143,17 +1237,6 @@
    "k": "imp.occur",
    "a": {
     "cNum": 12
-   }
-  }
- },
- {
-  "field": "evidence",
-  "tr": "Tek ölçümde eşik aşıldı; exception kayıtlarından.",
-  "msg": {
-   "k": "ev.sentence",
-   "a": {
-    "baseK": "ev.base.single",
-    "srcK": "ev.src.exception"
    }
   }
  },

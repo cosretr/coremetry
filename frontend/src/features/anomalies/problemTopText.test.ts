@@ -35,6 +35,10 @@ describe('topEffect', () => {
 });
 
 describe('topCause ve topTodo', () => {
+  it('kök neden okunamadıysa "belli değil" denmez', () => {
+    const q = { id: 'x', ruleId: 'rule-1', ruleName: 'Hata oranı', service: 'orders', metric: 'error_rate', value: 9, threshold: 5, status: 'open', startedAt: 1, description: '', rootCauseUnread: true } as never;
+    expect(topCause(q, plainProblem(problemPlainInput(q, null), 'tr'), 'tr').before).toContain('okunamadı');
+  });
   const run = (p: Problem, s: ProblemStandard | null = null) => {
     const c = topCause(p, plainProblem(problemPlainInput(p, s), 'tr'), 'tr');
     return { c, text: c.before + c.label + c.after, todo: topTodo(p, 'tr') };

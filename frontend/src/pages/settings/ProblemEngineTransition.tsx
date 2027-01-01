@@ -71,7 +71,7 @@ const KINDS: Record<string, string> = {
   error_rate: 'hata oranı', resp_median: 'yanıt süresi', resp_p90: 'yavaş istekler', dep_error: 'bağımlılık hatası',
   dep_latency: 'bağımlılık yavaşlığı', lag: 'Kafka birikmesi', lag_cut: 'tüketici sustu', oom_kill: 'bellek yetmedi',
   crash: 'sürekli yeniden başlama', workload_down: 'hazır pod yok', node_notready: 'hazır değil', rollout_stuck: 'rollout takıldı',
-  hung: 'istek gelmiyor', probe_fail: 'yoklama düştü', exception_fatal: 'adres bulunamıyor', disk: 'disk doluyor',
+  hung: 'istek gelmiyor', probe_fail: 'yoklama düştü', exception_fatal: 'adres bulunamıyor', app_oom: 'uygulama belleği bitti', disk: 'disk doluyor',
 };
 const SUBJECTS: Record<string, string> = { service: 'servis', endpoint: 'endpoint', workload: 'iş yükü', queue: 'kuyruk', db: 'veritabanı', ext: 'dış adres', node: 'node' };
 

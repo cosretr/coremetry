@@ -291,6 +291,7 @@ func TestUnreadWiring(t *testing.T) {
 		"alert_target.go":       {"e.markUnreadRule(r.ID, chstore.HoldUnread)": 2, "e.markUnreadRule(r.ID, chstore.HoldNoData)": 1},
 		"alert_target_route.go": {"e.markUnreadRule(r.ID, chstore.HoldUnread)": 1},
 		"fatal_exception.go":    {"e.markUnreadRule(fatalExcRuleID, ": 1},
+		"app_oom.go":            {"e.markUnreadRule(chstore.RuleAppOOM, ": 2},
 		"shared_exception.go":   {"e.markUnreadRule(sharedBurstRuleID, ": 1},
 		"selfhealth.go":         {"e.markUnreadRule(id, chstore.HoldUnread)": 2},
 		"runtime_dotnet.go":     {"e.markUnreadPrefix(dotnetRulePrefix)": 1, "e.markUnreadPair(p.RuleID, p.Service, false)": 1},

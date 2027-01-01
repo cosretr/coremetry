@@ -448,7 +448,7 @@ func (s *Store) ListMLEvents(ctx context.Context, f MLEventsFilter) ([]MLEvent, 
 const mlGroupRowsSQL = `
 		SELECT id, detector, signal, stage, service, started_at, last_seen, baseline, observed, score, direction
 		FROM ml_events FINAL
-		WHERE last_seen >= toDateTime64(?, 9, 'UTC') AND service IN ? AND detector NOT IN ('svc_slowdown','metric_anomaly','anomaly_promotion')
+		WHERE last_seen >= toDateTime64(?, 9, 'UTC') AND service IN ? AND detector NOT IN ('svc_slowdown','metric_anomaly','anomaly_promotion','app_oom')
 		ORDER BY last_seen DESC
 		LIMIT ?
 		SETTINGS max_execution_time = 5`

@@ -284,7 +284,7 @@ export function detailPrioText(reason: string | null | undefined, std: ProblemSt
   return tf('pd.plain.prioBreach', lang, { sev: m[1], x: multiplier(r, lang) });
 }
 
-const MNAME_KEYS = new Set(['error_rate', 'error_count', 'request_rate', 'ml_group_lag', 'ml_group_signals']);
+const MNAME_KEYS = new Set(['error_rate', 'error_count', 'request_rate', 'ml_group_lag', 'ml_group_signals', 'exception.out_of_memory']);
 
 /** SAF: ölçü adının okunur hâli (ham anahtar yazılmaz); tanınmayan ad alt çizgisiz. */
 export function readableMetric(metric: string, lang: Lang = 'tr'): string {

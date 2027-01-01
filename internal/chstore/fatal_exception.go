@@ -87,6 +87,9 @@ func (s *Store) FindFatalExceptions(ctx context.Context, lookback time.Duration)
 		       sum(occurrences)                       AS occ
 		FROM exception_groups FINAL
 		WHERE last_seen >= toDateTime64(?, 9, 'UTC') AND ex_type != ''
+		  -- Tip süzgeci SQL'de: sınır süzgeçten önce uygulanırsa çok hatalı filoda
+		  -- bu tip listeye giremez, açık P1 yanlışlıkla kapanırdı.
+		  AND arrayExists(x -> endsWith(trimBoth(ex_type), x), ?)
 		  -- v0.10.1092 — Oracle hata tablosu grupları (ora:) span exception'ı değil.
 		  AND `+NotOracleGroupSQL+`
 		  -- 'ignored' operatörün açık kararı: bu tipi görmek istemiyor.
@@ -96,7 +99,7 @@ func (s *Store) FindFatalExceptions(ctx context.Context, lookback time.Duration)
 		ORDER BY last_ns DESC
 		LIMIT 500
 		SETTINGS max_execution_time = 10`,
-		chDateTime64Arg(time.Now().Add(-lookback)))
+		chDateTime64Arg(time.Now().Add(-lookback)), fatalExceptionSuffixes)
 	if err != nil {
 		return nil, err
 	}
@@ -109,9 +112,6 @@ func (s *Store) FindFatalExceptions(ctx context.Context, lookback time.Duration)
 			&f.FirstSeen, &f.LastSeen, &f.Count); err != nil {
 			return nil, err
 		}
-		// Süzme GO tarafında: sonek eşleşmesi SQL'de LIKE zinciri
-		// olurdu ve her yeni tip sorguyu uzatırdı. Aday kümesi zaten
-		// LIMIT'li ve küçük.
 		if IsFatalExceptionType(f.Type) {
 			out = append(out, f)
 		}

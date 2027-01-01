@@ -367,6 +367,8 @@ type Problem struct {
 	// RootCauseRibbon renders the collapsed chip from this; the
 	// expand fetches the full /rootcause fan-out on demand.
 	RootCause *RootCauseSummary `json:"rootCause,omitempty"`
+	// RootCauseUnread — kök neden okuması düştü: ekran "belli değil" demez.
+	RootCauseUnread bool `json:"rootCauseUnread,omitempty"`
 }
 
 // RecentDeploy is the compact deploy signal attached to a
@@ -500,6 +502,9 @@ func computePriorityMsg(p Problem, nowNs int64, cfg ProblemPriorityConfig) (stri
 	}
 	// v0.10.2476 — OOMKilled Problem'i: kendi kuralı (oran merdiveni değil).
 	if prio, why, m, ok := oomProblemPriority(p, nowNs, cfg); ok {
+		return prio, why, m
+	}
+	if prio, why, m, ok := appOOMProblemPriority(p); ok {
 		return prio, why, m
 	}
 	// v0.10.2515 — bellek sızıntısı Problem'i: kendi kuralı (P3 / P2, asla P1).

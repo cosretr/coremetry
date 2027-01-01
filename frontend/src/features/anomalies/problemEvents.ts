@@ -31,6 +31,8 @@ export function problemEventName(e: Pick<ProblemEvent, 'detector' | 'ruleId'>, l
       return t('pev.svcSlowdown', lang);
     case 'anomaly_promotion':
       return t('pev.promotion', lang);
+    case 'app_oom':
+      return t('pev.appOom', lang);
     case 'metric_anomaly': {
       const rule = e.ruleId ?? '';
       const metric = rule.slice(rule.lastIndexOf(':') + 1);

@@ -218,6 +218,7 @@ func TestFromLegacyProblemFamilies(t *testing.T) {
 		{"IIS havuzu", chstore.Problem{ID: chstore.IISPoolProblemID("h1", "Orders"), RuleID: chstore.RuleIISPool, Service: "orders"}, want{"host:h1", "host", pc.MCrash, pc.ClsError, true}},
 		{"exception fırtınası", chstore.Problem{RuleID: "exception-storm"}, want{"fleet:exception-storm", fleetKind, mStorm, pc.ClsError, true}},
 		{"ortak bağımlılık", chstore.Problem{RuleID: "exception:shared-dependency"}, want{"fleet:exception:shared-dependency", fleetKind, mSharedDep, pc.ClsError, true}},
+		{"uygulama belleği", chstore.Problem{RuleID: chstore.RuleAppOOM, Service: "orders"}, want{"svc:orders", "service", pc.MAppOOM, pc.ClsError, true}},
 		{"ölümcül exception", chstore.Problem{RuleID: "exception:fatal-infrastructure", Service: "orders"}, want{"svc:orders", "service", pc.MNameErr, pc.ClsError, true}},
 		{"kullanıcı kuralı", chstore.Problem{RuleID: "r-1", Service: "orders", Metric: "error_rate"}, want{"svc:orders", "service", "rule:r-1", pc.ClsCustom, true}},
 		{"yerleşik kural", chstore.Problem{RuleID: "builtin-error-rate", Service: "orders"}, want{"svc:orders", "service", "rule:builtin-error-rate", pc.ClsCustom, true}},

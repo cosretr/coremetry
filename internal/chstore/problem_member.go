@@ -29,6 +29,9 @@ const (
 	MLDetMemberSvcSlowdown   = "svc_slowdown"
 	MLDetMemberMetricAnomaly = "metric_anomaly"
 	MLDetMemberPromotion     = "anomaly_promotion"
+	// MLDetMemberAppOOM — servisin açık OOMKilled Problem'ine eklenen uygulama
+	// bellek hatası (app_oom.go).
+	MLDetMemberAppOOM = "app_oom"
 	// MLStageLive — üye olayının aşaması (kapanınca MLStageClosed).
 	MLStageLive = "live"
 	// MemberEventWindowSec — üye olayının penceresi. MLEventOpen "son görülme
@@ -38,7 +41,7 @@ const (
 )
 
 // MLMemberDetectors — üye dedektörleri (SQL dışlama listesi; sıra sabit).
-var MLMemberDetectors = []string{MLDetMemberSvcSlowdown, MLDetMemberMetricAnomaly, MLDetMemberPromotion}
+var MLMemberDetectors = []string{MLDetMemberSvcSlowdown, MLDetMemberMetricAnomaly, MLDetMemberPromotion, MLDetMemberAppOOM}
 
 // IsMLMemberDetector — SAF.
 func IsMLMemberDetector(d string) bool {

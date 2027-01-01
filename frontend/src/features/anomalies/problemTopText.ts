@@ -14,14 +14,14 @@ import { isProblemLive } from './alertMetricSeries';
 import type { ChartFacts } from './mainChartPlan';
 import type { HostServiceProblem } from './hostServiceProblem';
 
-type P = Pick<Problem, 'ruleId' | 'ruleName' | 'service' | 'metric' | 'value' | 'threshold' | 'status' | 'startedAt' | 'resolvedAt' | 'description'> & Partial<Pick<Problem, 'recentDeploy' | 'rootCause'>>;
+type P = Pick<Problem, 'ruleId' | 'ruleName' | 'service' | 'metric' | 'value' | 'threshold' | 'status' | 'startedAt' | 'resolvedAt' | 'description'> & Partial<Pick<Problem, 'recentDeploy' | 'rootCause' | 'rootCauseUnread'>>;
 type Std = ProblemStandard | null | undefined;
 
 /** SAF: Problem → düz cümlenin girdisi (liste satırıyla aynı cümle). */
 export function problemPlainInput(p: Problem, std: Std): PlainInput {
   return {
     service: p.service, ruleId: p.ruleId, ruleName: p.ruleName, description: p.description, metric: p.metric,
-    value: p.value, threshold: p.threshold, startedAt: p.startedAt, resolved: !isProblemLive(p), recentDeploy: p.recentDeploy, std,
+    value: p.value, threshold: p.threshold, startedAt: p.startedAt, resolved: !isProblemLive(p), recentDeploy: p.recentDeploy, causeUnread: p.rootCauseUnread, std,
   };
 }
 
@@ -102,7 +102,7 @@ export function topCause(p: P, plain: Pick<PlainProblem, 'cause'>, lang: Lang): 
     return around(rc.suspect === p.service ? 'pp.d.causeSelf' : 'pp.d.causeOther', rc.label, lang, { suspect: rc.suspect, confidence: rc.confidence });
   }
   const known = plain.cause && plain.cause !== t('pp.causeUnknown', lang) ? plain.cause : '';
-  return flat(known || t(isProblemLive(p) ? 'pp.d.causeNone' : 'pp.d.causeNone.p', lang));
+  return flat(known || t(p.rootCauseUnread ? 'pp.d.causeUnread' : isProblemLive(p) ? 'pp.d.causeNone' : 'pp.d.causeNone.p', lang));
 }
 
 /** SAF: "Ne yapmalı"; kanıt yoksa ''. */

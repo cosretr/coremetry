@@ -22,6 +22,8 @@ const (
 	MCrash        = "crash"
 	MOOM          = "oom_kill" // tek kill ClsResource + Opens, döngü ClsError
 
+	MAppOOM = "app_oom" // uygulama bellek hatası attı; süreç ayakta olabilir
+
 	// Kaynak baskısı.
 	MNodeCPU  = "node_cpu"
 	MNodeMem  = "node_mem"

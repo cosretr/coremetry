@@ -153,7 +153,7 @@ func TestProblemEventsOf(t *testing.T) {
 func TestMLEventsWhereHidesMemberDetectors(t *testing.T) {
 	now := time.Date(2026, 11, 14, 9, 30, 0, 0, time.UTC)
 	where, _ := mlEventsWhere(MLEventsFilter{Since: now, Service: "orders-api"})
-	if !strings.Contains(where, "detector NOT IN ('svc_slowdown','metric_anomaly','anomaly_promotion')") {
+	if !strings.Contains(where, "detector NOT IN ('svc_slowdown','metric_anomaly','anomaly_promotion','app_oom')") {
 		t.Errorf("üye dedektörleri varsayılan okumada gizli olmalı: %s", where)
 	}
 	where, args := mlEventsWhere(MLEventsFilter{Since: now, Detector: MLDetMemberSvcSlowdown, Members: true})

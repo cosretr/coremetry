@@ -148,6 +148,9 @@ func oomProblemPriority(p Problem, nowNs int64, cfg ProblemPriorityConfig) (stri
 		return "", "", nil, false
 	}
 	prio, why, msg := OOMPriority(killed, total, k30)
+	if prio == "P2" && appOOMNoteRe.MatchString(p.Description) {
+		return "P1", "uygulamanın belleği birden çok kez ya da birden çok pod'da bitti", stdM("prio.appOomRepeat"), true
+	}
 	if prio == "P2" && cfg.StaleCriticalHours > 0 && p.Status != "resolved" {
 		if h := float64(nowNs-p.StartedAt) / float64(time.Hour); h >= cfg.StaleCriticalHours {
 			return "P1", fmt.Sprintf("critical open %.1fh", h), stdM("prio.stale", "h", fmt.Sprintf("%.1f", h)), true

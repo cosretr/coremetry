@@ -75,10 +75,7 @@ func sharedBurstDescription(b chstore.SharedExceptionBurst) string {
 	if extra > 0 {
 		list += fmt.Sprintf(" +%d daha", extra)
 	}
-	msg := strings.TrimSpace(b.Message)
-	if len(msg) > 120 {
-		msg = string([]rune(msg)[:120]) + "…"
-	}
+	msg := clipRunes(strings.TrimSpace(b.Message), 120)
 	out := fmt.Sprintf("%d servis aynı anda %s aldı (%s) — paylaşılan bir bağımlılık olayı gibi görünüyor. Toplam %d oluşum.",
 		len(b.Services), b.Type, list, b.Occurrences)
 	if msg != "" {

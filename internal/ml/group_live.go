@@ -462,6 +462,7 @@ func (r *Recorder) liveGroupProblems(ctx context.Context, groups []decidedGroup,
 	}
 	all, pol := r.ownerPolicy(ctx, all, now)
 	svcs := svcProblemInputs(kept, svcDec)
+	r.noteAppOOM(ctx, svcs, all, now)
 	plan := planMLProblemsWith(groups, svcs, all, canResolve, desc, pol)
 	raised, merged := map[string]bool{}, map[string]bool{}
 	for _, id := range plan.Raised {

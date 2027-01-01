@@ -782,6 +782,74 @@
   ]
  },
  {
+  "name": "app-oom-metaspace",
+  "kind": "app_oom",
+  "headline": "svc-a: uygulamanın belleği bitti (metaspace doldu), 1 istekte",
+  "impact": "1 istek",
+  "evidence": "Tek ölçümde eşik aşıldı; exception kayıtlarından.",
+  "next": "Hata grubunu ve örnek trace'i incele",
+  "gates": [
+   "G1 trafik na ",
+   "G2 sürdürme na tasarım gereği tek ölçüm",
+   "G3 VM karar na ",
+   "G4 topoloji na ",
+   "G5 deploy na ",
+   "G6 takvim na ",
+   "G7 batch na "
+  ]
+ },
+ {
+  "name": "app-oom-heap",
+  "kind": "app_oom",
+  "headline": "svc-a: uygulamanın belleği bitti (heap doldu), 5 istekte, 2 pod",
+  "impact": "5 istek",
+  "evidence": "Tek ölçümde eşik aşıldı; exception kayıtlarından.",
+  "next": "Hata grubunu ve örnek trace'i incele",
+  "gates": [
+   "G1 trafik na ",
+   "G2 sürdürme na tasarım gereği tek ölçüm",
+   "G3 VM karar na ",
+   "G4 topoloji na ",
+   "G5 deploy na ",
+   "G6 takvim na ",
+   "G7 batch na "
+  ]
+ },
+ {
+  "name": "app-oom-dotnet",
+  "kind": "app_oom",
+  "headline": "svc-a: uygulamanın belleği bitti (.NET belleği yetmedi), 2 istekte, 1 sunucu",
+  "impact": "2 istek",
+  "evidence": "Tek ölçümde eşik aşıldı; exception kayıtlarından.",
+  "next": "Hata grubunu ve örnek trace'i incele",
+  "gates": [
+   "G1 trafik na ",
+   "G2 sürdürme na tasarım gereği tek ölçüm",
+   "G3 VM karar na ",
+   "G4 topoloji na ",
+   "G5 deploy na ",
+   "G6 takvim na ",
+   "G7 batch na "
+  ]
+ },
+ {
+  "name": "app-oom-short",
+  "kind": "app_oom",
+  "headline": "svc-a: uygulamanın belleği bitti",
+  "impact": "1 istek",
+  "evidence": "Tek ölçümde eşik aşıldı; exception kayıtlarından.",
+  "next": "Hata grubunu ve örnek trace'i incele",
+  "gates": [
+   "G1 trafik na ",
+   "G2 sürdürme na tasarım gereği tek ölçüm",
+   "G3 VM karar na ",
+   "G4 topoloji na ",
+   "G5 deploy na ",
+   "G6 takvim na ",
+   "G7 batch na "
+  ]
+ },
+ {
   "name": "fatal",
   "kind": "exception_fatal",
   "headline": "svc-a: ölümcül altyapı hatası",

@@ -1,6 +1,6 @@
 // Problem detayının tek ana grafiği: hangi ölçü, seriden hangi gerçekler.
 import { describe, expect, it } from 'vitest';
-import { chartFacts, deployRegion, mainChartPlans, okFailed, pctAt, trafficJump, withDeploy } from './mainChartPlan';
+import { APP_OOM_RULE, chartFacts, deployRegion, mainChartPlans, memoryByPlace, okFailed, pctAt, trafficJump, withDeploy } from './mainChartPlan';
 import type { RedScope } from './problemRedScope';
 import type { PlainFamily } from '@/lib/problemPlain';
 
@@ -84,4 +84,18 @@ it('kurulum: iki saatten yeniyse aralığa girer, çizgisi aralık içinde', () 
   expect(withDeploy(win, T0 + MIN, T0)).toBe(win);
   expect(deployRegion({ version: '4.19.0', timeUnixNs: T0 }, win, '4.19.0')).toMatchObject({ fromSec: T0 / 1e9, label: '4.19.0' });
   expect(deployRegion({ timeUnixNs: T0 - 60 * MIN }, win, 'x')).toBeNull();
+});
+
+describe('uygulamanın bellek hatası', () => {
+  const prob = p(APP_OOM_RULE, 'orders', 'exception.out_of_memory');
+  const std = (names?: string) => ({ headlineMsg: { k: 'h.appOomPods', a: names ? { names } : {} } }) as never;
+  it('grafik hatanın görüldüğü pod\'ların belleği; yer bilinmiyorsa grafik yok', () => {
+    expect(mainChartPlans(prob, { family: 'exception' }, red, std('p1, p2, p3 +4'))).toEqual([{ kind: 'memory', service: 'orders', places: ['p1', 'p2', 'p3'] }]);
+    expect(mainChartPlans(prob, { family: 'exception' }, red, std())).toEqual([]);
+  });
+  it('nesil parçaları pod başına toplanır, pod\'lar karışmaz', () => {
+    const s = (pod: string, gen: string, value: number) => ({ groupKey: [pod, gen], points: [{ time: T0, value }] });
+    expect(memoryByPlace([s('p1', 'eden', 1), s('p1', 'old', 2), s('p2', 'old', 5)] as never, 10)).toEqual([
+      { groupKey: ['p1'], points: [{ time: T0, value: 30 }] }, { groupKey: ['p2'], points: [{ time: T0, value: 50 }] }]);
+  });
 });
