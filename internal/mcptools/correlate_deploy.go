@@ -13,10 +13,83 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"time"
 
+	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/mcp"
 )
+
+// round2 — SAF: 2 hane (modele 15 haneli ondalık gitmez).
+func round2(v float64) float64 { return math.Round(v*100) / 100 }
+
+// correlatedChangesMax — modele giden satır (skor sırasıyla); toplam ayrıca yazılır.
+const correlatedChangesMax = 10
+
+// correlatedChangeRow — UI satırının modele giden hâli: oranlar 0..100 yüzde
+// (*_pct). UI tipi 0..1 kesir taşıyor; öbür araçlar yüzde verdiği için model
+// 100 kat yanılıyordu.
+type correlatedChangeRow struct {
+	Service          string   `json:"service"`
+	Direction        string   `json:"direction,omitempty"`
+	Score            float64  `json:"score"`
+	BaselineRate     float64  `json:"baseline_spans_per_s"`
+	CurrentRate      float64  `json:"current_spans_per_s"`
+	RateDeltaPct     float64  `json:"rate_delta_pct"`
+	BaselineErrorPct float64  `json:"baseline_error_rate_pct"`
+	CurrentErrorPct  float64  `json:"current_error_rate_pct"`
+	BaselineP99Ms    float64  `json:"baseline_p99_ms"`
+	CurrentP99Ms     float64  `json:"current_p99_ms"`
+	P99DeltaPct      float64  `json:"p99_delta_pct"`
+	Reasons          []string `json:"reasons,omitempty"`
+}
+
+// correlatedChangeRows — SAF: ilk n satır, 2 hane. Yalnız trafiği artan satır
+// "worse" değil "traffic_up" olur (yük artışı tek başına bozulma değildir).
+func correlatedChangeRows(in []chstore.ChangedService, n int) []correlatedChangeRow {
+	out := make([]correlatedChangeRow, 0, min(len(in), n))
+	for _, c := range in {
+		if len(out) >= n {
+			break
+		}
+		dir := c.Direction
+		if dir == chstore.ChangeWorse && (c.CurrentErr-c.BaselineErr)*100 <= 1 && c.P99DeltaPct <= 25 {
+			dir = "traffic_up"
+		}
+		out = append(out, correlatedChangeRow{Service: c.Service, Direction: dir, Score: round2(c.Score),
+			BaselineRate: round2(c.BaselineRate), CurrentRate: round2(c.CurrentRate), RateDeltaPct: round2(c.RateDeltaPct),
+			BaselineErrorPct: round2(c.BaselineErr * 100), CurrentErrorPct: round2(c.CurrentErr * 100),
+			BaselineP99Ms: round2(c.BaselineP99Ms), CurrentP99Ms: round2(c.CurrentP99Ms), P99DeltaPct: round2(c.P99DeltaPct),
+			Reasons: c.Reasons})
+	}
+	return out
+}
+
+// deployDiffMinCalls — iki yanda da bu kadar çağrı yoksa fark hesaplanmaz.
+const deployDiffMinCalls = 20
+
+// deployDiffPayload — SAF: deploy etkisi; oranlar yüzde, farkın birimi adında.
+// Bir yan boşsa (yeni servis, henüz dolmamış pencere) fark YAZILMAZ: 0 → x
+// "kötüleşme" diye okunuyordu.
+func deployDiffPayload(im *chstore.DeployImpact) map[string]any {
+	side := func(s chstore.DeployImpactStats) map[string]any {
+		return map[string]any{"calls": s.Count, "error_rate_pct": round2(s.ErrorRate * 100),
+			"p99_ms": round2(s.P99Ms), "avg_ms": round2(s.AvgMs), "spans_per_s": round2(s.RPS)}
+	}
+	impact := map[string]any{"service": im.Service, "version": im.Version, "window_s": im.WindowSec,
+		"deploy_time_iso": time.Unix(0, im.DeployTimeNs).UTC().Format(time.RFC3339),
+		"before":          side(im.Before), "after": side(im.After)}
+	out := map[string]any{"found": true, "impact": impact}
+	if im.Before.Count < deployDiffMinCalls || im.After.Count < deployDiffMinCalls {
+		out["insufficient_baseline"] = true
+		out["note"] = fmt.Sprintf("Too few calls to compare (before %d, after %d): say the deploy cannot be judged; do not call it better or worse.", im.Before.Count, im.After.Count)
+		return out
+	}
+	impact["p99_delta_pct"] = round2(im.P99DeltaPct)
+	impact["avg_delta_pct"] = round2(im.AvgDeltaPct)
+	impact["error_rate_delta_points"] = round2(im.ErrorRateDeltaPct)
+	return out
+}
 
 type getCorrelatedChangesArgs struct {
 	AtISO     string `json:"at_iso,omitempty"`
@@ -88,9 +161,11 @@ func getCorrelatedChangesTool(d Deps) mcp.Tool {
 			if err != nil {
 				return nil, err
 			}
+			rows := correlatedChangeRows(changes, correlatedChangesMax)
 			return map[string]any{
-				"changes":    changes,
-				"count":      len(changes),
+				"changes":    rows,
+				"count":      len(rows),
+				"total":      len(changes),
 				"window_s":   window,
 				"baseline_s": baseline,
 				"at_iso":     at.UTC().Format(time.RFC3339),
@@ -190,7 +265,7 @@ func getDeployDiffTool(d Deps) mcp.Tool {
 			if err != nil {
 				return nil, err
 			}
-			return map[string]any{"found": true, "impact": impact}, nil
+			return deployDiffPayload(impact), nil
 		},
 	}
 }

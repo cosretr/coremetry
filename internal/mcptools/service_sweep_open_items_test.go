@@ -87,7 +87,7 @@ func TestSweepOpenProblemsPriority(t *testing.T) {
 		{Kind: "problem", Priority: "P1"}, {Kind: "problem", Priority: "P2"},
 		{Kind: "exception", Priority: "P1"}, {Kind: "problem", Priority: "P3"}, {Kind: "problem"},
 	}}
-	if got := sweepOpenProblems(oi); got != (healthverdict.OpenProblems{Total: 5, Severe: 2}) {
+	if got := sweepOpenProblems(oi); got != (healthverdict.OpenProblems{Total: 4, Severe: 2, Exceptions: 1}) {
 		t.Fatalf("got %+v", got)
 	}
 	for _, c := range []struct {
@@ -97,7 +97,7 @@ func TestSweepOpenProblemsPriority(t *testing.T) {
 	}{
 		{"P1 problem", []InboxRow{{Kind: "problem", Priority: "P1", Title: "x"}}, "1 açık P1/P2 problem"},
 		{"P3 problem", []InboxRow{{Kind: "problem", Priority: "P3", Title: "x"}}, "1 açık problem"},
-		{"P1 exception", []InboxRow{{Kind: "exception", Priority: "P1", Title: "x"}}, "1 açık problem"},
+		{"P1 exception", []InboxRow{{Kind: "exception", Priority: "P1", Title: "x"}}, "1 açık exception grubu"},
 	} {
 		r := baseSweepReaders()
 		rows := c.rows

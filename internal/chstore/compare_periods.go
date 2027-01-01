@@ -1061,6 +1061,19 @@ func (s *Store) ServiceWindowRED(ctx context.Context, service string, from, to t
 	return out, nil
 }
 
+// FleetHasSpans — pencerede HERHANGİ bir servisten span var mı (tek satır,
+// 5 dk ön-toplam). "Bu servis sessiz" ile "o saatlerde hiç veri yok"u ayırır.
+func (s *Store) FleetHasSpans(ctx context.Context, from, to time.Time) (bool, error) {
+	rows, err := s.telemetryReadConn().Query(ctx, fleetHasSpansSQL, alignBucketStart(from), to)
+	if err != nil {
+		return false, fmt.Errorf("fleet has spans: %w", err)
+	}
+	defer rows.Close()
+	return rows.Next(), rows.Err()
+}
+
+const fleetHasSpansSQL = `SELECT 1 FROM service_summary_5m WHERE time_bucket >= ? AND time_bucket <= ? LIMIT 1 SETTINGS max_execution_time = 5`
+
 // ServiceEnvWindowRED — v0.10.944: tek servis + TEK ortam, tek pencere
 // (service_env_summary_5m). MV geriye dolmaz: çağıran pencere başını
 // EnvSummaryCovers ile ölçer; kapsamıyorsa ortamları birleşik okuma +

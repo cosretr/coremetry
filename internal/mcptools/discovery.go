@@ -480,13 +480,9 @@ func listDeploysTool(d Deps) mcp.Tool {
 		// Salt-okunur; REST eşleri (GET /api/deploys/history,
 		// /api/services/{name}/deploys) viewer'a açık.
 		//
-		// Filo yolunda GetRecentDeploys (guidedDeployBundle ile aynı
-		// okuma) BİLİNÇLİ: range_s her zaman ŞİMDİye çapalı, yani
-		// "[şimdi-lookback, şimdi] içinde en yeni N" tam olarak istenen
-		// semantik. Geçmişte duran CUSTOM bir pencere sorulabilir olsaydı
-		// GetDeploysInWindow gerekirdi (v0.9.435: /deploys sayfası bu
-		// yüzden o varyanta geçti) — tool'un böyle bir arg'ı YOK, o yüzden
-		// sapma değil.
+		// Filo yolu GetDeploysInWindow: GetRecentDeploys'un ham yolu pencerede
+		// YAŞAYAN her sürümü "pencere başında deploy edildi" sayıyor, saat
+		// pencereyle kayıyordu; ayrıca sohbetin sabit saatine uymuyordu.
 		MinRole: "",
 		Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
 			var a listDeploysArgs
@@ -531,7 +527,7 @@ func listDeploysTool(d Deps) mcp.Tool {
 				// yuvası yok): sayfayı doldurabilmek için 4× (≤ deployEnvFetchCap)
 				// çekilir; tavana dayanırsa has_more söyler.
 				fetch := deployFetchLimit(limit, es.Applied)
-				deps, err := d.Store.GetRecentDeploys(ctx, lookback, fetch)
+				deps, err := d.Store.GetDeploysInWindow(ctx, now.Add(-lookback), now, fetch)
 				if err != nil {
 					return nil, err
 				}

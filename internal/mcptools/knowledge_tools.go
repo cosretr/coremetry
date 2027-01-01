@@ -18,7 +18,9 @@ package mcptools
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"sort"
@@ -287,7 +289,7 @@ func getRunbookTool(d Deps) mcp.Tool {
 				id, via = rid, v
 			}
 			rb, err := d.Store.GetRunbook(ctx, id)
-			if err != nil {
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return nil, err
 			}
 			if rb == nil || rb.ID == "" {

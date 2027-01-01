@@ -2180,6 +2180,13 @@ func ReadServiceSweepCached(ctx context.Context, d Deps, req SweepRequest) (Swee
 func sweepOpenProblems(oi InboxOpenResult) healthverdict.OpenProblems {
 	o := healthverdict.OpenProblems{Total: oi.Total}
 	for _, r := range oi.Rows {
+		if r.Kind == "exception" || r.Kind == "httperror" {
+			o.Exceptions++
+			if o.Total > 0 {
+				o.Total--
+			}
+			continue
+		}
 		if r.Kind == "problem" && healthverdict.SeverePriority(r.Priority) {
 			o.Severe++
 		}

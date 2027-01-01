@@ -1180,7 +1180,10 @@ func (s *Server) handleToolsCall(ctx context.Context, req *Request) *Response {
 	octx, done := s.beginObserve(ctx, "tool", p.Name, p.Arguments)
 	tctx, cancel := context.WithTimeout(octx, ToolCallBudget)
 	defer cancel()
-	out, err := tool.Handler(tctx, p.Arguments)
+	// Sayı argümanını metin yazan istemci ("3600") sohbet yolundaki gibi
+	// düzeltilir; eskiden yalnız burada "decode args" ile reddediliyordu.
+	callArgs, _ := CoerceNumericArgs(tool.InputSchema, p.Arguments)
+	out, err := tool.Handler(tctx, callArgs)
 	if err != nil {
 		done(CallOutcome{Err: err, ErrorClass: outcomeErrorClass(err)})
 		// v0.9.1234 — ham sürücü metni yerine YAPISAL hata: modelin
@@ -1195,7 +1198,7 @@ func (s *Server) handleToolsCall(ctx context.Context, req *Request) *Response {
 	// Marshal the handler's output as the text content. JSON form
 	// is what every LLM tool-use loop expects to feed back into
 	// the next turn; we deliberately don't try to "render" it.
-	body, err := json.Marshal(out)
+	body, err := MarshalResult(out)
 	if err != nil {
 		done(CallOutcome{Err: err, ErrorClass: outcomeErrorClass(err)})
 		return successResp(req.ID, toolCallResult{

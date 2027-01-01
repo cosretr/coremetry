@@ -101,7 +101,7 @@ func TestCPProblemWindow(t *testing.T) {
 		{"varsayılan 30 dk", comparePeriodsArgs{}, anchor.Add(-30 * time.Minute), anchor, ""},
 		{"ISO (ofsetli → UTC)", comparePeriodsArgs{FromISO: "2026-09-26T13:00:00+03:00", ToISO: "2026-09-26T14:00:00+03:00"}, cpT0, cpT0.Add(time.Hour), ""},
 		{"yalnız from", comparePeriodsArgs{FromISO: "2026-09-26T10:00:00Z"}, time.Time{}, time.Time{}, "birlikte"},
-		{"ISO + range_s", comparePeriodsArgs{FromISO: "2026-09-26T10:00:00Z", ToISO: "2026-09-26T11:00:00Z", RangeS: 600}, time.Time{}, time.Time{}, "birlikte verilemez"},
+		{"ISO + range_s", comparePeriodsArgs{FromISO: "2026-09-26T10:00:00Z", ToISO: "2026-09-26T11:00:00Z", RangeS: 600}, cpT0, cpT0.Add(time.Hour), ""},
 		{"range_s kısa", comparePeriodsArgs{RangeS: 60}, time.Time{}, time.Time{}, "300 ile 86400"},
 		{"range_s uzun", comparePeriodsArgs{RangeS: 7 * 86400}, time.Time{}, time.Time{}, "300 ile 86400"},
 		{"ters pencere", comparePeriodsArgs{FromISO: "2026-09-26T11:00:00Z", ToISO: "2026-09-26T10:00:00Z"}, time.Time{}, time.Time{}, "sonra olmalı"},

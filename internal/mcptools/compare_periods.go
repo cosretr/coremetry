@@ -130,9 +130,8 @@ func cpProblemWindow(ctx context.Context, a comparePeriodsArgs) (chstore.PeriodW
 	}
 	var w chstore.PeriodWindow
 	if hasFrom {
-		if a.RangeS != 0 {
-			return w, fmt.Errorf("pencere geçersiz: from_iso/to_iso ile range_s birlikte verilemez — birini seç")
-		}
+		// İkisi birden gelirse açık saatler geçerlidir (range_s yok sayılır):
+		// reddetmek modeli aynı çağrıyı tekrarlamaya itiyordu.
 		f, err := cpParseISO("from_iso", a.FromISO)
 		if err != nil {
 			return w, err

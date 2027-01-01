@@ -135,6 +135,13 @@ func resolveProblemRef(ctx context.Context, d Deps, ref string) (string, error) 
 	return p.ID, nil
 }
 
+// problemNotFound — SAF: kimlik yokken "henüz hesaplanmadı, sonra dene" demek
+// modeli aynı çağrıyı tekrarlamaya itiyordu.
+func problemNotFound(id string) map[string]any {
+	return map[string]any{"problemId": id, "found": false, "computed": false,
+		"note": "No problem with this id; do not retry. Get a valid id from list_problems."}
+}
+
 func getProblemTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "get_problem",
@@ -175,6 +182,10 @@ func getProblemTool(d Deps) mcp.Tool {
 			}
 			// v0.10.2163 — birleşen olay sayısı (açık sahip Problem'de; tek hafif okuma).
 			if enriched := d.Store.EnrichProblemsWithEventCounts(ctx, []chstore.Problem{*p}); len(enriched) == 1 {
+				*p = enriched[0]
+			}
+			// Öncelik okuma anında türetilir (list_problems ile aynı zincir).
+			if enriched := d.Store.EnrichProblemsForRead(ctx, []chstore.Problem{*p}, mcpDeployLookback); len(enriched) == 1 {
 				*p = enriched[0]
 			}
 			out := problemViewScaled(*p, EvidenceScale(ctx)) // v0.10.2384 — kanıt ölçeği
@@ -316,6 +327,9 @@ func getCorrelationEvidenceTool(d Deps) mcp.Tool {
 				return nil, err
 			}
 			if h == nil {
+				if p, perr := d.Store.GetProblem(ctx, pid); perr == nil && p == nil {
+					return problemNotFound(a.ProblemID), nil
+				}
 				return map[string]any{"problemId": a.ProblemID, "computed": false, "note": "No hypothesis synthesized yet — the correlator runs shortly after a problem opens; retry later."}, nil
 			}
 			want := a.Sections

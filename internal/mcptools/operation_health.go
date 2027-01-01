@@ -15,6 +15,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/mcp"
@@ -97,6 +98,36 @@ func opHealthRows(in []chstore.EndpointRow) []OperationHealthRow {
 		})
 	}
 	return out
+}
+
+// opHealthFromOperations — SAF: operasyon özetleri → aynı satır şekli, istenen
+// sıralama ve tavanla.
+func opHealthFromOperations(ops []chstore.OperationSummary, by string, limit int, minutes float64) ([]OperationHealthRow, bool) {
+	out := make([]OperationHealthRow, 0, len(ops))
+	for _, o := range ops {
+		r := OperationHealthRow{Path: o.Name, Calls: o.SpanCount, Errors: o.ErrorCount, ErrorRatePct: o.ErrorRate,
+			AvgMs: o.AvgMs, P50Ms: o.P50Ms, P95Ms: o.P95Ms, P99Ms: o.P99Ms}
+		if minutes > 0 {
+			r.ReqPerMin = float64(o.SpanCount) / minutes
+		}
+		out = append(out, r)
+	}
+	key := func(r OperationHealthRow) float64 {
+		switch by {
+		case "p99":
+			return r.P99Ms
+		case "error_rate":
+			return r.ErrorRatePct
+		case "impact":
+			return float64(r.Calls) * r.P99Ms * (1 + r.ErrorRatePct/100)
+		}
+		return float64(r.Calls)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return key(out[i]) > key(out[j]) })
+	if len(out) > limit {
+		return out[:limit], true
+	}
+	return out, false
 }
 
 type getOperationHealthArgs struct {
@@ -187,6 +218,16 @@ func getOperationHealthTool(d Deps) mcp.Tool {
 				"truncated": truncated,
 			}
 			if len(rows) == 0 {
+				// gRPC / tüketici servislerin http_route'u yoktur: aynı sayılar
+				// operasyon ön-toplamından okunur ve kaynağı yazılır.
+				ops, oerr := d.Store.GetOperationSummary(ctx, a.Service, 0, from, to, true, "")
+				if oerr == nil && len(ops) > 0 {
+					shown, cut := opHealthFromOperations(ops, opHealthSort(a.Sort), limit, to.Sub(from).Minutes())
+					out["rows"], out["count"], out["truncated"] = shown, len(shown), cut
+					out["source"] = "operation_summary_5m"
+					out["note"] = "No HTTP routes in this window: rows are span operations (gRPC / consumer methods, and the service's own outbound calls); `path` is the operation name."
+					return out, nil
+				}
 				out["reasons"] = []string{
 					"service name may be wrong — verify with list_services",
 					"service may have no http_route-bearing inbound spans in this window (gRPC/consumer-only)",

@@ -324,11 +324,12 @@ func findAttributeByValueTool(d Deps) mcp.Tool {
 				return nil, err
 			}
 			from, to := rangeWindow(ctx, clampProbeRange(a.RangeS))
-			rows, err := d.Store.GetScopedAttrs(ctx, sc, from, to, 100, 20)
+			rows, err := d.Store.FindScopedAttrs(ctx, sc, from, to, 100, 20, value)
 			if err != nil {
 				return nil, err
 			}
-			rows, _ = capSampleValues(rows)
+			// Kırpma YOK: örnekler yalnız eşleştirmede kullanılır, modele gitmez
+			// (toplam değer tavanı aranan değeri taşıyan anahtarı düşürüyordu).
 			matches := MatchSamples(rows, value)
 			shape := valueShape(value)
 			seen := map[string]bool{}

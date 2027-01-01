@@ -56,7 +56,7 @@ func scopeWhere(s AttrScope) (string, []any) {
 // kapsamında ORDER BY time DESC (PK: service_name, time — ucuz, gerçekten
 // "en yeni"); namespace/cluster kapsamında sıralama yok (tarama sırası;
 // çağıran sample_order="unordered" der).
-func scopedAttrsSQL(keysCol, valsCol string, scope AttrScope) (string, error) {
+func scopedAttrsSQL(keysCol, valsCol string, scope AttrScope, findValue bool) (string, error) {
 	w, _ := scopeWhere(scope)
 	if w == "" {
 		return "", fmt.Errorf("attr discovery: kapsam boş (servis / namespace / cluster gerekir)")
@@ -65,9 +65,18 @@ func scopedAttrsSQL(keysCol, valsCol string, scope AttrScope) (string, error) {
 	if scope.Service != "" {
 		order = "\n\t\t\t    ORDER BY time DESC"
 	}
+	// Örnek değerler FARKLI değerlerdir (groupArray ilk N SATIRI alıyordu: tek
+	// değer N kez). Aranan değer örneklemin TAMAMINDA bakılır; eskiden yalnız
+	// ilk 20 satırda aranıyor, var olan değere "yok" deniyordu.
+	samples := "groupUniqArray(?)(v)"
+	rank := "occurrences DESC"
+	if findValue {
+		samples = "arrayDistinct(arrayConcat(groupUniqArrayIf(5)(v, positionCaseInsensitiveUTF8(v, ?) > 0), " + samples + "))"
+		rank = "countIf(positionCaseInsensitiveUTF8(v, ?) > 0) > 0 DESC, " + rank
+	}
 	return `
 			SELECT k, count() AS occurrences,
-			       arrayDistinct(groupArray(?)(v)) AS sample_values
+			       ` + samples + ` AS sample_values
 			FROM (
 			  SELECT ` + keysCol + `[idx] AS k,
 			         ` + valsCol + `[idx] AS v
@@ -84,7 +93,7 @@ func scopedAttrsSQL(keysCol, valsCol string, scope AttrScope) (string, error) {
 			  WHERE k != '' AND v != ''
 			)
 			GROUP BY k
-			ORDER BY occurrences DESC
+			ORDER BY ` + rank + `
 			LIMIT ?
 			SETTINGS max_execution_time = 10`, nil
 }
@@ -103,6 +112,30 @@ const ScopedAttrsInnerLimit = 5000
 // GetScopedAttrs — kapsamdaki span örnekleminden anahtar + örnek değerler
 // (span ve resource kapsamı ayrı satırlar).
 func (s *Store) GetScopedAttrs(ctx context.Context, scope AttrScope, from, to time.Time, topPerScope, sampleLimit int) ([]ServiceAttrRow, error) {
+	return s.scopedAttrs(ctx, scope, from, to, topPerScope, sampleLimit, "")
+}
+
+// FindScopedAttrs — GetScopedAttrs + aranan değer: değeri taşıyan anahtarlar
+// önce gelir ve eşleşen değerler örneklerin başındadır.
+func (s *Store) FindScopedAttrs(ctx context.Context, scope AttrScope, from, to time.Time, topPerScope, sampleLimit int, value string) ([]ServiceAttrRow, error) {
+	return s.scopedAttrs(ctx, scope, from, to, topPerScope, sampleLimit, value)
+}
+
+// scopedAttrsArgs — SAF: sorgunun `?` sırası.
+func scopedAttrsArgs(value string, sampleLimit int, from, to time.Time, scopeArgs []any, top int) []any {
+	var args []any
+	if value != "" {
+		args = append(args, value)
+	}
+	args = append(append(args, sampleLimit, from, to), scopeArgs...)
+	args = append(args, ScopedAttrsInnerLimit)
+	if value != "" {
+		args = append(args, value)
+	}
+	return append(args, top)
+}
+
+func (s *Store) scopedAttrs(ctx context.Context, scope AttrScope, from, to time.Time, topPerScope, sampleLimit int, value string) ([]ServiceAttrRow, error) {
 	if scope.empty() {
 		return nil, fmt.Errorf("attr discovery: kapsam boş (servis / namespace / cluster gerekir)")
 	}
@@ -115,12 +148,11 @@ func (s *Store) GetScopedAttrs(ctx context.Context, scope AttrScope, from, to ti
 	_, sargs := scopeWhere(scope)
 	out := make([]ServiceAttrRow, 0, topPerScope*2)
 	for _, q := range []struct{ scope, keys, vals string }{{"span", "attr_keys", "attr_values"}, {"resource", "res_keys", "res_values"}} {
-		sql, err := scopedAttrsSQL(q.keys, q.vals, scope)
+		sql, err := scopedAttrsSQL(q.keys, q.vals, scope, value != "")
 		if err != nil {
 			return nil, err
 		}
-		args := append([]any{sampleLimit, from, to}, sargs...)
-		args = append(args, ScopedAttrsInnerLimit, topPerScope)
+		args := scopedAttrsArgs(value, sampleLimit, from, to, sargs, topPerScope)
 		rows, err := s.telemetryReadConn().Query(ctx, sql, args...) // v0.10.488 (Astra #9) — telemetri okuma havuzu
 		if err != nil {
 			return nil, fmt.Errorf("scoped attrs: %w", err)

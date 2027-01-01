@@ -405,14 +405,22 @@ func matchGuideTopicsIn(table []GuideTopic, question string) []GuideTopic {
 var guideIntentRe = map[string]*regexp.Regexp{
 	"alerts": regexp.MustCompile(`(alarm|alert|uyarı|eşik|kural|bildirim|notification)\S*\s+(\S+\s+){0,2}(kur|tanımla|ekle|oluştur|ayarla|yarat|yaz|koy|gir|create|set ?up|add)|` +
 		`(create|set ?up|add|configure)\s+(\S+\s+){0,3}(alert|alarm|notification)|(haber ver|bildirim (al|gel)|mail (at|gel)|notify me)`),
-	"slo": regexp.MustCompile(`\bslo\S*\s+(\S+\s+){0,2}(kur|tanımla|ekle|oluştur|ayarla|create|define)`),
+	// "loglara nereden bakarım": trace_logs "log" anahtarıyla öne geçiyordu.
+	"logs_search": regexp.MustCompile(`\blog\S*\s+(\S+\s+){0,3}(nere|nasıl|ara|bak|bul|gör|search)|(nere|nasıl|where|how)\S*\s+(\S+\s+){0,3}log|^log\S* ara`),
+	"slo":         regexp.MustCompile(`\bslo\S*\s+(\S+\s+){0,2}(kur|tanımla|ekle|oluştur|ayarla|create|define)`),
 }
 
 // guideIntentWeight — kalıbın anahtar sayımına üstünlüğü (bir konuda aynı anda
 // eşleşebilen anahtar sayısından büyük).
 const guideIntentWeight = 10
 
+// guideTraceWordRe — soru trace'in logunu soruyorsa genel log araması öne geçmez.
+var guideTraceWordRe = regexp.MustCompile(`trace|span|\biz(in|i|e|ler)?\b`)
+
 func guideIntentScore(id, q string) int {
+	if id == "logs_search" && guideTraceWordRe.MatchString(q) {
+		return 0
+	}
 	if re := guideIntentRe[id]; re != nil && re.MatchString(q) {
 		return guideIntentWeight
 	}

@@ -1139,9 +1139,14 @@ func getProblemRootCauseTool(d Deps) mcp.Tool {
 			// investigate:true ile canlı. Kalıcı yazım YOK (tek yazıcı: sentezleyici).
 			var families []string
 			var prob *chstore.Problem
-			if p, perr := d.Store.GetProblem(ctx, pid); perr == nil && p != nil {
+			if p, perr := d.Store.GetProblem(ctx, pid); perr == nil {
+				if p == nil && h == nil {
+					return problemNotFound(a.ProblemID), nil
+				}
 				prob = p
-				families = anomaly.PlanFamilies(*p)
+			}
+			if prob != nil {
+				families = anomaly.PlanFamilies(*prob)
 			}
 			var stored *chstore.DeepEvidence
 			if h != nil {

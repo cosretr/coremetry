@@ -3,15 +3,16 @@ package chstore
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // v0.10.472 (Faz 3, F3-1) — kapsamlı attribute keşfi + değer probu şekilleri.
 
 func TestScopedAttrsSQL(t *testing.T) {
-	if _, err := scopedAttrsSQL("attr_keys", "attr_values", AttrScope{}); err == nil {
+	if _, err := scopedAttrsSQL("attr_keys", "attr_values", AttrScope{}, false); err == nil {
 		t.Fatal("boş kapsam reddedilmeli (filo geneli dizi taraması yok)")
 	}
-	sql, err := scopedAttrsSQL("res_keys", "res_values", AttrScope{Namespace: "shop", Clusters: []string{"prod-eu-west"}})
+	sql, err := scopedAttrsSQL("res_keys", "res_values", AttrScope{Namespace: "shop", Clusters: []string{"prod-eu-west"}}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +28,7 @@ func TestScopedAttrsSQL(t *testing.T) {
 	if strings.Contains(sql, "ORDER BY time DESC") {
 		t.Error("namespace/cluster kapsamında time sıralaması yok (tarama)")
 	}
-	svcSQL, _ := scopedAttrsSQL("attr_keys", "attr_values", AttrScope{Service: "checkout"})
+	svcSQL, _ := scopedAttrsSQL("attr_keys", "attr_values", AttrScope{Service: "checkout"}, false)
 	if !strings.Contains(svcSQL, "ORDER BY time DESC") || strings.Index(svcSQL, "ORDER BY time DESC") > strings.Index(svcSQL, "LIMIT ?") {
 		t.Errorf("servis kapsamında en yeni N span (ORDER BY time DESC ... LIMIT):\n%s", svcSQL)
 	}
@@ -69,5 +70,24 @@ func TestAttrValueProbeSQL(t *testing.T) {
 	}
 	if _, _, _, ok := attrValueProbeSQL("http.route", "/pay", AttrScope{}, true); ok {
 		t.Error("kapsamsız prob yok")
+	}
+}
+
+// Aranan değer örneklemin tamamında bakılır ve `?` sayısı argümanlarla aynıdır.
+func TestScopedAttrsValueSearch(t *testing.T) {
+	sc := AttrScope{Service: "checkout"}
+	_, sargs := scopeWhere(sc)
+	for _, v := range []string{"", "050505"} {
+		sql, err := scopedAttrsSQL("attr_keys", "attr_values", sc, v != "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		args := scopedAttrsArgs(v, 20, time.Time{}, time.Time{}, sargs, 100)
+		if n := strings.Count(sql, "?"); n != len(args) {
+			t.Errorf("%q: %d yer tutucu, %d argüman\n%s", v, n, len(args), sql)
+		}
+		if has := strings.Contains(sql, "groupUniqArrayIf(5)"); has != (v != "") {
+			t.Errorf("%q: değer araması %v", v, has)
+		}
 	}
 }

@@ -199,6 +199,9 @@ type RED struct {
 type OpenProblems struct {
 	Total  int
 	Severe int
+	// Exceptions — açık exception grupları: Problem DEĞİLDİR, ayrı yazılır
+	// (Total'a girmez); tek başına hükmü Dikkat yapar.
+	Exceptions int
 	// Unread — açık Problem okuması düştü: 0 "sorun yok" demek değildir.
 	// Hüküm en az Dikkat olur ve nedeni yazılır.
 	Unread bool
@@ -260,6 +263,10 @@ func Service(cur, base RED, curErr error, open OpenProblems, errTraces int) (lab
 	case open.Unread:
 		warn = true
 		reasons = append(reasons, "açık Problem'ler okunamadı")
+	}
+	if open.Exceptions > 0 {
+		warn = true
+		reasons = append(reasons, fmt.Sprintf("%d açık exception grubu", open.Exceptions))
 	}
 	switch {
 	case crit:

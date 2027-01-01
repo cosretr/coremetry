@@ -43,7 +43,9 @@ const (
 	logPatternsDefault   = 20
 	logPatternsMax       = 50
 	logPatternSampleMax  = 200
+	logPatternDefaultS   = 1800
 	clusterMetricPoints  = 60
+	clusterMetricDefault = 12 // özet ayrıca yazılır
 	clusterMetricRangeMx = 7 * 24 * 3600
 )
 
@@ -112,6 +114,18 @@ func filterLogPatternsScaled(hits []anomaly.LogPatternAnomaly, service, kind str
 	return out, total
 }
 
+// logPatternsNote — SAF: uygulanan pencere ve boş sonucun anlamı.
+func logPatternsNote(asked, used, rows int) string {
+	n := "Sample-based detector (Drain over a bounded sample); counts are estimates of the sampled window, not exact totals."
+	if asked != used {
+		n += fmt.Sprintf(" The detector looked at the last %d s, not the requested %d s: say so.", used, asked)
+	}
+	if rows == 0 {
+		n += fmt.Sprintf(" No NEW or SPIKING pattern in the last %d s; logs may still exist (query_logs).", used)
+	}
+	return n
+}
+
 func logPatternsTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "log_patterns",
@@ -122,7 +136,7 @@ func logPatternsTool(d Deps) mcp.Tool {
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"window_s": map[string]any{"type": "integer", "minimum": 60, "maximum": 1800, "description": "Current window in seconds; snaps to 60/300/900/1800. Default 300."},
+				"window_s": map[string]any{"type": "integer", "minimum": 60, "maximum": 1800, "description": "Current window (seconds); snaps to 60/300/900/1800. Default 1800."},
 				"service":  map[string]any{"type": "string", "description": "Keep patterns whose dominant or top services include this service. Empty = all."},
 				"kind":     map[string]any{"type": "string", "enum": []string{"all", "new", "spike"}, "description": "new = absent from baseline, spike = ratio jump. Default all."},
 				"limit":    map[string]any{"type": "integer", "minimum": 1, "maximum": logPatternsMax, "description": "Rows. Default 20, max 50."},
@@ -142,7 +156,11 @@ func logPatternsTool(d Deps) mcp.Tool {
 			if kind != "" && kind != "all" && kind != "new" && kind != "spike" {
 				return nil, fmt.Errorf("kind must be all | new | spike")
 			}
-			window := snapLogPatternWindow(a.WindowS)
+			asked := a.WindowS
+			if asked <= 0 {
+				asked = logPatternDefaultS // 5 dk çoğu kurulumda boş dönüyordu
+			}
+			window := snapLogPatternWindow(asked)
 			limit := clampLimit(a.Limit, logPatternsDefault, logPatternsMax)
 			hits, err := anomaly.DetectLogPatterns(ctx, d.LogStore, window)
 			if err != nil {
@@ -156,7 +174,7 @@ func logPatternsTool(d Deps) mcp.Tool {
 			return map[string]any{
 				"windowS": int(window.Seconds()), "service": a.Service, "kind": kind,
 				"rows": rows, "count": len(rows), "total": total,
-				"note": "Sample-based detector (Drain over a bounded sample); counts are estimates of the sampled window, not exact totals.",
+				"note": logPatternsNote(asked, int(window.Seconds()), len(rows)),
 			}, nil
 		},
 	}
@@ -220,6 +238,17 @@ func validateClusterMetricArgs(a clusterMetricArgs) error {
 	return nil
 }
 
+// clusterMetricUnit — SAF: deploy metriğinin özet birimi ve böleni (noktalar ham).
+func clusterMetricUnit(metric string) (string, float64) {
+	switch metric {
+	case "mem":
+		return "MiB", 1 << 20
+	case "netin", "netout":
+		return "bytes/s", 1
+	}
+	return "cores", 1
+}
+
 func clusterMetricTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "cluster_metric",
@@ -238,7 +267,7 @@ func clusterMetricTool(d Deps) mcp.Tool {
 				"metric":          map[string]any{"type": "string", "enum": []string{"cpu", "mem", "netin", "netout"}, "description": "kind=deploy only. Default cpu."},
 				"by_pod":          map[string]any{"type": "boolean", "description": "kind=deploy: one series per pod instead of the total."},
 				"range_s":         map[string]any{"type": "integer", "minimum": 0, "maximum": clusterMetricRangeMx, "description": "Lookback seconds. Default 3600."},
-				"max_data_points": map[string]any{"type": "integer", "minimum": 1, "maximum": clusterMetricPoints, "description": "Points per series (snapped to server rungs). Default 60."},
+				"max_data_points": map[string]any{"type": "integer", "minimum": 1, "maximum": clusterMetricPoints, "description": "Points per series (snapped to server rungs). Default 12."},
 			},
 			"required": []string{"kind", "cluster"},
 		},
@@ -260,10 +289,17 @@ func clusterMetricTool(d Deps) mcp.Tool {
 				from = to.Add(-time.Hour)
 			}
 			mdp := a.MaxDataPoints
-			if mdp <= 0 || mdp > clusterMetricPoints {
-				mdp = clusterMetricPoints
+			if mdp <= 0 {
+				mdp = clusterMetricDefault
 			}
-			out := map[string]any{"kind": a.Kind, "cluster": a.Cluster, "fromNs": from.UnixNano(), "toNs": to.UnixNano()}
+			mdp = min(mdp, clusterMetricPoints)
+			out := map[string]any{"kind": a.Kind, "cluster": a.Cluster, "from_iso": iso(from), "to_iso": iso(to), "bucket_unit": "unix seconds"}
+			podSummary := func(pts []thanos.TrendPoint) map[string]any {
+				return map[string]any{
+					"cpu":    summarizeSeries(pts, "cores", func(p thanos.TrendPoint) float64 { return p.CPUCores }),
+					"memory": summarizeSeries(pts, "MiB", func(p thanos.TrendPoint) float64 { return p.MemBytes / (1 << 20) }),
+				}
+			}
 			switch a.Kind {
 			case "pod":
 				pts, err := d.ClusterMetrics.PodTrend(ctx, a.Cluster, a.Namespace, a.Pod, from, to)
@@ -271,6 +307,7 @@ func clusterMetricTool(d Deps) mcp.Tool {
 					return nil, err
 				}
 				out["namespace"], out["pod"] = a.Namespace, a.Pod
+				out["averages"] = podSummary(pts)
 				out["points"], out["totalPoints"] = thinEvery(pts, mdp), len(pts)
 			case "namespace":
 				pts, err := d.ClusterMetrics.NamespaceTrend(ctx, a.Cluster, a.Namespace, from, to)
@@ -278,20 +315,28 @@ func clusterMetricTool(d Deps) mcp.Tool {
 					return nil, err
 				}
 				out["namespace"] = a.Namespace
+				out["averages"] = podSummary(pts)
 				out["points"], out["totalPoints"] = thinEvery(pts, mdp), len(pts)
 			case "deploy":
 				metric := a.Metric
 				if metric == "" {
 					metric = "cpu"
 				}
-				series, total, err := d.ClusterMetrics.DeployTrend(ctx, a.Cluster, a.Namespace, a.Workload, metric, a.ByPod, from, to, mdp)
+				series, total, err := d.ClusterMetrics.DeployTrend(ctx, a.Cluster, a.Namespace, a.Workload, metric, a.ByPod, from, to, clusterMetricPoints)
 				if err != nil {
 					return nil, err
 				}
+				if a.MaxDataPoints <= 0 && len(series) > 3 {
+					mdp = 4 // pod kırılımı: seri başına özet yeter
+				}
+				unit, div := clusterMetricUnit(metric)
+				avgs := map[string]*seriesSummary{}
 				for i := range series {
+					avgs[series[i].Name] = summarizeSeries(series[i].Points, unit, func(p thanos.ValuePoint) float64 { return p.Value / div })
 					series[i].Points = thinEvery(series[i].Points, mdp)
 				}
 				out["namespace"], out["workload"], out["metric"], out["byPod"] = a.Namespace, a.Workload, metric, a.ByPod
+				out["averages"] = avgs
 				out["series"], out["count"] = series, len(series)
 				if total > len(series) {
 					out["totalSeries"] = total
@@ -300,6 +345,10 @@ func clusterMetricTool(d Deps) mcp.Tool {
 				pts, err := d.ClusterMetrics.NetworkTrend(ctx, a.Cluster, from, to)
 				if err != nil {
 					return nil, err
+				}
+				out["averages"] = map[string]any{
+					"in":  summarizeSeries(pts, "bytes/s", func(p thanos.NetTrendPoint) float64 { return p.InBps }),
+					"out": summarizeSeries(pts, "bytes/s", func(p thanos.NetTrendPoint) float64 { return p.OutBps }),
 				}
 				out["points"], out["totalPoints"] = thinEvery(pts, mdp), len(pts)
 			}

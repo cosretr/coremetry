@@ -342,10 +342,12 @@ var (
 		"olmalı", "değil:", "geçersiz", "invalid ",
 		"cannot unmarshal", "unexpected end of json", "rfc3339",
 		"uymuyor", "hex",
+		"give ", "gerekli", " required", "requires ", "needs at least",
 	}
 	toolErrNotFoundSignals = []string{
 		"not found", "bulunamadı", "has no data", "does not exist",
 		"unknown ", "no data in last",
+		"no rows in result set", "oturmuyor",
 	}
 )
 
