@@ -74,7 +74,7 @@ const TREND_W = 160; // v0.10.697 — tek geniş trend grafiği
 const TREND_C = {
   calls:  'var(--text3)',
   errors: 'var(--err)',
-  p99:    'var(--otel-blue)', // v0.10.2153 — TrendSpark SERIES_C ile aynı
+  p99:    'var(--trend-p99)', // v0.10.2153 — TrendSpark SERIES_C ile aynı
 } as const;
 
 
@@ -717,7 +717,7 @@ export function OperationsTable({ service, rows: rawRows, range, preset, onWiden
 /** Hücrenin ikinci satırı: önceki eş süreli döneme göre belirgin değişim. */
 function ChangeMark({ bad, children }: { bad: boolean; children: ReactNode }) {
   const lang = useLang();
-  return <div data-testid="op-change" title={t('opsT.cmpTip', lang)} className={`text-xs font-semibold leading-4 ${bad ? 'cell-err' : 'cell-faint'}`}>{children}</div>;
+  return <div data-testid="op-change" title={t('opsT.cmpTip', lang)} className={`text-xs font-semibold leading-4 ${bad ? 'cell-err' : 'cell-faint'}`}><span className="sr-only">{t('opsT.cmpTip', lang)}: </span>{children}</div>;
 }
 
 // OperationMetricPanel — v0.9.347'de OperationMetricModal'dan dönüştü.

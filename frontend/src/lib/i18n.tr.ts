@@ -9117,6 +9117,7 @@ export const TR: Record<string, string> = {
   "opsT.was": "{v} idi",
   "opsT.cmpTip": "Önceki eş süreli döneme göre",
   "opsT.cmp.unread": "önceki dönem okunamadı",
+  "opsT.cmp.none": "önceki dönemde kıyaslanacak kayıt yok ya da okunamadı",
   "opsT.cmp.env": "ortam seçiliyken önceki dönemle kıyaslanmaz",
   "opsT.cmp.window": "bu aralıkta önceki dönemle kıyaslanmaz",
   "opsT.calls": "Çağrı",

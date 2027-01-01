@@ -9209,6 +9209,7 @@ export const EN: Record<string, string> = {
   "opsT.was": "was {v}",
   "opsT.cmpTip": "Compared with the previous period of the same length",
   "opsT.cmp.unread": "the previous period could not be read",
+  "opsT.cmp.none": "no records to compare in the previous period, or they could not be read",
   "opsT.cmp.env": "not compared with the previous period while an environment is selected",
   "opsT.cmp.window": "not compared with the previous period in this time range",
   "opsT.calls": "Calls",

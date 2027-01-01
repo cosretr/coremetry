@@ -485,11 +485,9 @@ function ServiceDetailInner() {
     enabled: !!svc && normalized,
     staleTime: 60_000,
   });
-  // v0.9.67 — v0.9.61'in Elastic-parity tablosu OPERATÖR KARARIYLA
-  // geri alındı ("eski hali daha iyiydi"): compare fetch kablolaması
-  // da söküldü. Backend yetenekleri (?compare=prior + latency
-  // serileri, v0.9.60/64) uyumlu-sessiz durur — UI tekrar istenirse
-  // fetch tarafı hazır.
+  // v0.9.67 — v0.9.61'in Elastic-parity tablosu OPERATÖR KARARIYLA geri
+  // alındı ("eski hali daha iyiydi"). ?compare=prior bugün yalnız belirgin
+  // değişim işaretlerini besler (operationChanges.ts).
   // v0.10.1023 — Operatör bildirimi: "Operation kısmında POST GET neden
   // detail gözükmüyor, sonra trace'e girince çıkıyor." Raw kipte çıplak HTTP
   // fiili satırları (GET / POST …) rotalarına bölünür (spanmetrics_1m;
@@ -514,7 +512,8 @@ function ServiceDetailInner() {
   const rawOps = useMemo(() => expandBareVerbRows(operations, routeRows), [operations, routeRows]);
   const opChanges = useOperationChanges({
     service: svc, from: rangeNs.from ?? 0, to: rangeNs.to ?? 0, env, normalized,
-    ready: tab === 'operations' && !!(normalized ? normOpsQ.data : operations)?.length,
+    ready: tab === 'operations' && (normalized ? !!normOpsQ.data?.length && !normOpsQ.isPlaceholderData
+      : operations.length > 0 && opsWindow?.svc === svc && opsWindow.from === rangeNs.from && opsWindow.to === rangeNs.to && opsWindow.env === env),
   });
   // The table's data source flips with the toggle: bundle ops when raw,
   // the op_group query when normalized. Everything downstream (row

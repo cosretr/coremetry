@@ -62,13 +62,34 @@ describe('tablo', () => {
     await draw(<Probe rows={[]} />);
     expect(get).not.toHaveBeenCalled();
   });
-  it.each<[string, () => void]>([
-    ['istek düştü', () => vi.spyOn(api, 'serviceOperations').mockRejectedValue(new Error('x'))],
-    ['sunucu önceki dönemi okuyamadı', () => vi.spyOn(api, 'serviceOperations').mockResolvedValue([plain()])],
-  ])('%s: tablo durur, okunamadığı yazılır', async (_n, mock) => {
+  it('yenilemede pencere kayarken işaret durur; aralık uzunluğu değişince düşer', async () => {
+    const calls: ((v: OperationRow[]) => void)[] = [];
+    vi.spyOn(api, 'serviceOperations').mockImplementation(() => new Promise(r => { calls.push(r); }));
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    function Live({ to, hours, ready }: { to: number; hours: number; ready: boolean }) {
+      const changes = useOperationChanges({ service: 'svc', from: to - hours * 3600e9, to, env: '', normalized: false, ready });
+      return <OperationsTable service="svc" rows={[plain({ p99DurationMs: 300 })]} changes={changes} range={{ preset: '3h' }} loading={false} normalized={false} onToggleNormalized={() => {}} />;
+    }
+    const at = (p: { to: number; hours: number; ready: boolean }) => act(async () => { root.render(<MemoryRouter><QueryClientProvider client={qc}><Live {...p} /></QueryClientProvider></MemoryRouter>); });
+    await at({ to: TO, hours: 3, ready: true });
+    await act(async () => { calls[0]([row({ p99DurationMs: 300 })]); });
+    await vi.waitFor(() => expect(marks()).toHaveLength(1));
+    await at({ to: TO + 300e9, hours: 3, ready: false });
+    expect(marks()).toHaveLength(1);
+    expect(calls).toHaveLength(1);
+    await at({ to: TO + 300e9, hours: 3, ready: true });
+    expect(marks()).toHaveLength(1);
+    expect(calls).toHaveLength(2);
+    await at({ to: TO + 300e9, hours: 1, ready: false });
+    expect(marks()).toHaveLength(0);
+  });
+  it.each<[string, () => void, RegExp]>([
+    ['istek düştü: okunamadı', () => vi.spyOn(api, 'serviceOperations').mockRejectedValue(new Error('x')), /previous period could not be read|önceki dönem okunamadı/],
+    ['hiçbir satırın öncesi yok: okuma hatası İDDİA EDİLMEZ', () => vi.spyOn(api, 'serviceOperations').mockResolvedValue([plain()]), /no records to compare|kıyaslanacak kayıt yok/],
+  ])('%s', async (_n, mock, want) => {
     mock();
     await draw(<Probe rows={[plain()]} />);
-    await vi.waitFor(() => expect(host.textContent).toMatch(/previous period could not be read|önceki dönem okunamadı/), { timeout: 4000 });
+    await vi.waitFor(() => expect(host.textContent).toMatch(want), { timeout: 4000 });
     expect(host.textContent).toContain('Send');
   });
   it('ortam seçiliyken ve çok uzun aralıkta ek sorgu yok, nedeni yazılır', async () => {

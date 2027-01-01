@@ -21,7 +21,7 @@ import { t, tf, useLang, uiT } from '@/lib/i18n';
 // verilince; "kova 16/30" değil) + calls · errors · p99 + isteğe bağlı
 // soluk `hint` satırı. Yalnız fare: dokunmatikte dokunuş tıklamadır.
 // v0.10.2153 — p99 çizgisi OpenTelemetry mavisi (--otel-blue); çizim renkleri globals.css .trend-spark.
-export const SERIES_C = { calls: 'var(--text3)', errors: 'var(--err)', p99: 'var(--otel-blue)' } as const;
+export const SERIES_C = { calls: 'var(--text3)', errors: 'var(--err)', p99: 'var(--trend-p99)' } as const;
 
 export function TrendSpark({ calls, errors, p99, width = 160, height = 30, className, fromMs, toMs, hint }: {
   calls: number[];

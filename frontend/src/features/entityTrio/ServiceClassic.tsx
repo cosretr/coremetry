@@ -201,7 +201,8 @@ export function ServiceOpsClassic({ service, range, setRange, from, to, env, lim
   const routesQ = useServiceOperationRoutes(win, !normalized && bareVerb && !!win && !win.env);
   const routeRows = routeRowsForBundle(routesQ, win, service, normalized);
   const rawOps = useMemo(() => expandBareVerbRows(operations, routeRows), [operations, routeRows]);
-  const changes = useOperationChanges({ service, from, to, env, normalized, ready: !!(normalized ? normOpsQ.data : bundle.data?.operations)?.length });
+  const changes = useOperationChanges({ service, from, to, env, normalized, 
+    ready: normalized ? !!normOpsQ.data?.length && !normOpsQ.isPlaceholderData : operations.length > 0 && !bundle.isPlaceholderData });
   return (
     <OperationsTable service={service} changes={changes} rows={normalized ? (normOpsQ.data ?? []) : rawOps.rows} range={range} preset={range.preset}
       onWiden={() => setRange({ preset: DEFAULT_RANGE_PRESET })} normalized={normalized} onToggleNormalized={setNormalized}
