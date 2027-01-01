@@ -82,13 +82,16 @@ const notifyNotShadowCond = "channel_kind != '" + NotifyShadowChannelKind + "'"
 // record failure never blocks (or re-fires) the notification itself.
 // Uses the async_insert context like every other write path.
 func (s *Store) InsertNotificationLog(ctx context.Context, e NotificationLog) error {
+	return s.insertNotificationLog(asyncInsertCtx(ctx), e)
+}
+
+func (s *Store) insertNotificationLog(ctx context.Context, e NotificationLog) error {
 	if e.ID == "" {
 		e.ID = newNotificationLogID()
 	}
 	if e.SentAt == 0 {
 		e.SentAt = time.Now().UnixNano()
 	}
-	ctx = asyncInsertCtx(ctx)
 	batch, err := s.conn.PrepareBatch(ctx, "INSERT INTO notification_log")
 	if err != nil {
 		return err

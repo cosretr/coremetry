@@ -393,7 +393,7 @@ func TestTeamMailClaimTakenBeforeTheLogRead(t *testing.T) {
 		body = body[:j+1]
 	}
 	claim := strings.Index(body, "claimTeamMail(")
-	read := strings.Index(body, "n.teamMailSeen(")
+	read := strings.Index(body, "n.teamMailGate(")
 	if claim < 0 {
 		t.Fatal("sendTeamMail süreç-içi talebi almıyor — çift mail yarışı açık")
 	}

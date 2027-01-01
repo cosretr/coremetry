@@ -1787,6 +1787,9 @@ func main() {
 		// bekletilen açılışları bırakır / düşürür. Lider kilitli; bekleyen küme
 		// notification_log işaretlerinden (kalıcı). shadow/off: işaret yok, no-op.
 		go notifier.RunOpenHoldLoop(chstore.WithQueryTag(ctx, "worker:notify-open-hold"), lockImpl)
+		// Kapandıktan sonraki 30 dk içinde yeniden açılan Problem'in bekleyen ekip
+		// maili (notify/team_mail.go): süre dolunca hâlâ açıksa bir kez. Lider kilitli.
+		go notifier.RunTeamMailLoop(chstore.WithQueryTag(ctx, "worker:notify-team-mail"), lockImpl)
 		// Bakım penceresinde açılıp pencere bitince hâlâ açık olan Problem, incident
 		// ve exception grubunun geciken bildirimi (notify/maintenance_notice.go). Lider kilitli.
 		maintDone = make(chan struct{})
@@ -1853,6 +1856,7 @@ func main() {
 
 	srv := api.NewServer(cfg.Listen.HTTP, ing, store, logsStore, webFS, authSvc, oidcSvc, ldapSvc, cacheImpl, notifier, copilotSvc, bus)
 	srv.SetRAG(ragSvc)
+	notifier.SetMailChart(srv.ProblemMailChart)              // Problem e-postasının grafiği (sayfayla aynı okuyucular)
 	srv.SetAllowedOrigins(cfg.AllowedOrigins, cfg.PublicURL) // v0.10.804 — CORS allowlist (M4)
 	if mode.worker {
 		go srv.StartOperationCatalog(ctx, lockImpl)   // CoSRE operasyon tespiti Faz 1 — operasyon kataloğu
