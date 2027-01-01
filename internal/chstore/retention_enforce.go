@@ -172,6 +172,10 @@ func (s *Store) oldPartitions(ctx context.Context, table string, cutoff time.Tim
 	if err != nil {
 		return nil, err
 	}
+	return s.oldPartitionsIn(ctx, db, table, cutoff)
+}
+
+func (s *Store) oldPartitionsIn(ctx context.Context, db, table string, cutoff time.Time) ([]oldPartition, error) {
 	// v0.10.355 — partition_id (`20260816`), partition değeri (`2026-08-16`) değil:
 	// DROP PARTITION ID '…' her anahtar tipinde geçerli.
 	rows, err := s.conn.Query(ctx, `
@@ -280,6 +284,7 @@ func (s *Store) StartRetentionEnforcer(ctx context.Context, interval time.Durati
 		if err := s.EnforceRetention(ctx); err != nil {
 			log.Printf("[retention] sweep: %v", err)
 		}
+		s.enforceQueryLogRetention(ctx)
 	}
 	runOnce() // immediate first sweep so a fresh deploy reclaims disk within seconds, not an hour
 	t := time.NewTicker(interval)

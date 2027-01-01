@@ -272,6 +272,9 @@ Operator-reported. Süresi dolmuş 9 günün `spans_local` partition'ları 65–
 andaki 31 günlük TTL'i taşıyordu. Artık `retention.spans`'i izleyen depolarda süresi dolan gün boyutuna
 bakılmadan düşer (operatör onayı). Diğer tablolarda koruma durur.
 Ders: "TTL ile gider" varsayımı, TTL kısaltıldığında eski TTL demektir.
+Aynı olayın ikinci parçası: `system.query_log` aylardır birikmişti (ClickHouse yazar, süresi yoktur). v1.0.57'den
+beri saatlik temizlik eski ayları siler, bu ay ile önceki ay kalır (operatör kararı, `retention_querylog.go`).
+ClickHouse kullanıcısına `ALTER DELETE ON system.query_log` yetkisi gerekir; yoksa log satırı bunu söyler.
 
 ### v0.10.357 — Traces yatay kaydırma: sığdırma sanal tabloya hiç ulaşmadı
 
