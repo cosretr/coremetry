@@ -143,7 +143,7 @@ func noteOf(id int, variant string) func(all, ps []problemcore.Problem) string {
 	case fmt.Sprint(1, ""):
 		return title(route(3))
 	case fmt.Sprint(6, ""), fmt.Sprint(7, ""):
-		return cause("deploy")
+		return cause("sürüm")
 	case fmt.Sprint(14, ""):
 		return title(clusterB)
 	case fmt.Sprint(16, ""):

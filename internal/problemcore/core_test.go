@@ -239,7 +239,7 @@ func TestScenario3(t *testing.T) {
 	p := start(t, tp, srcs...).to(0, 20).want(1, db)[0]
 	eq(t, "öncelik", p.Priority, "P1")
 	eq(t, "güven", p.Root.Confidence, ConfStrong)
-	eq(t, "başlık", p.Title, "Ortak veritabanı pg@orders yavaşladı, 8 servis etkileniyor")
+	eq(t, "başlık", p.Title, "pg@orders yavaşladı, 8 servis etkileniyor")
 
 	t.Run("3b havuz", func(t *testing.T) {
 		pool := ev(svc("s00"), MPool, ClsResource)
@@ -289,8 +289,8 @@ func TestScenario5(t *testing.T) {
 	if !slices.Contains(p.Members, svc("s03")+"/"+MDeploy) {
 		t.Error("deploy kanıt olarak bağlanmadı")
 	}
-	if strings.Contains(p.Title, "deploy") {
-		t.Errorf("başlık deploy diyor: %s", p.Title)
+	if p.Root.Cause != "" {
+		t.Errorf("neden uyduruldu: %s", p.Root.Cause)
 	}
 }
 
@@ -768,7 +768,7 @@ func TestVerticalRoots(t *testing.T) {
 	})
 	t.Run("dış bağımlılık", func(t *testing.T) {
 		p := start(t, calls(svc("a")+">ext:api.example.com"), src{ev: depEv("a", "ext:api.example.com", MDepErr), to: 30}).to(0, 15).want(1, "ext:api.example.com")[0]
-		eq(t, "başlık", p.Title, "Dış bağımlılık api.example.com hata veriyor, 1 servis etkileniyor")
+		eq(t, "başlık", p.Title, "api.example.com hata veriyor, 1 servis etkileniyor")
 	})
 	t.Run("çağrılana deploy", func(t *testing.T) {
 		srcs := []src{{ev: errEv("x", 0.002, 0.08, 200), to: 30}, {ev: info(svc("x"), MDeploy), from: -5, to: -4}}
@@ -779,7 +779,7 @@ func TestVerticalRoots(t *testing.T) {
 		}
 		p := start(t, calls(edges...), srcs...).to(-5, 15).want(1, svc("x"))[0]
 		eq(t, "kural", p.Root.Rule, KDeploy)
-		eq(t, "başlık", p.Title, "x servisinde hata oranı %0,2'den %8'e çıktı, 3 servis daha etkileniyor, deploy sonrası")
+		eq(t, "başlık", p.Title, "x isteklerinin %8'i hata veriyor, 3 servis daha etkileniyor")
 	})
 }
 
@@ -1035,10 +1035,33 @@ func TestProblemID(t *testing.T) {
 }
 
 func TestNumberSuffix(t *testing.T) {
-	for in, want := range map[string]string{"0,2": "den ye", "8": "den e", "6": "dan ya", "10": "dan a", "40": "tan a", "100": "den e", "3": "ten e", "0": "dan a"} {
-		from, to := numSuffix(in)
-		eq(t, in, from+" "+to, want)
+	for in, want := range map[string]string{"0,3": "ü", "8": "i", "6": "sı", "10": "u", "40": "ı", "100": "ü", "23": "ü", "15": "i", "9": "u", "20": "si", "70": "i", "0": "ı"} {
+		eq(t, in, numThe(in), want)
 	}
+	for in, want := range map[float64]string{41000: "41.000", 1234567: "1.234.567", 15.43: "15,4", 0.3: "0,3", 999: "999"} {
+		eq(t, want, trNum(in), want)
+	}
+}
+
+// 2027-01-01 — başlık düz cümledir: teknik söz ve ham ölçü adı geçmez.
+func TestTitlePlain(t *testing.T) {
+	type c struct {
+		e    Event
+		want string
+	}
+	for _, x := range []c{
+		{Event{Entity: "svc:orders", Kind: "service", Service: "orders", Measure: MErr, Class: ClsError, Observed: 0.19, Peak: 0.2349}, "orders isteklerinin %23'ü hata veriyor"},
+		{Event{Entity: "svc:orders", Kind: "service", Service: "orders", Measure: MErr, Class: ClsError, Peak: 0.034}, "orders isteklerinin %3,4'ü hata veriyor"},
+		{Event{Entity: "svc:orders", Kind: "service", Service: "orders", Measure: MP90, Class: ClsSlow, Base: 20, Peak: 800}, "orders yavaşladı"},
+		{Event{Entity: "endpoint:orders|GET /pay", Kind: "endpoint", Service: "orders", Measure: MErr, Class: ClsError, Peak: 0.4}, "orders servisinde GET /pay isteklerinin %40'ı hata veriyor"},
+		{Event{Entity: "queue:billing/invoice-events", Kind: "queue", Service: "billing", Measure: MLag, Class: ClsSlow, Observed: 41000}, "billing kuyruğa yetişemiyor"},
+		{Event{Entity: "host:report-02", Kind: "host", Measure: MDisk, Class: ClsResource}, "report-02 sunucusunda disk dolmak üzere"},
+		{Event{Entity: "ext:x", Kind: "ext", Measure: "ext:error_count", Class: ClsError, Observed: 90}, "x hata veriyor"},
+		{Event{Entity: "svc:orders", Kind: "service", Service: "orders", Measure: "bilinmeyen_ad", Class: ClsResource}, "orders normalin dışında"},
+	} {
+		eq(t, x.want, sentence(&x.e), x.want)
+	}
+	eq(t, "geçmiş", PastTitle("orders isteklerinin %23'ü hata veriyor, 6 servis daha etkileniyor"), "orders isteklerinin %23'ü hata verdi, 6 servis daha etkilendi")
 }
 
 func TestStandardLibraryOnly(t *testing.T) {

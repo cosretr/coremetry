@@ -39,7 +39,7 @@ func TestScore(t *testing.T) {
 		{"sık tekrar işareti", "23", Outcome{Problems: list(pr("svc:puan", "", "P2", "open"))}, []string{"sık tekrar"}},
 		{"bakım işareti", "24", Outcome{Problems: list(with(pr("db:ortak", "", "P1", "open"), func(p *problemcore.Problem) { p.Maint = true }))}, nil},
 		{"birleşen yok", "21", Outcome{Problems: list(pr("db:ortak", "", "", "open")), Notifications: 1}, []string{"birleşen"}},
-		{"deploy sonrası", "6", Outcome{Problems: list(with(pr("svc:odeme", "", "P2", "open"), func(p *problemcore.Problem) { p.Root.Reason = "Deploy sonrası hata" })), Notifications: 1}, nil},
+		{"deploy sonrası", "6", Outcome{Problems: list(with(pr("svc:odeme", "", "P2", "open"), func(p *problemcore.Problem) { p.Root.Reason = "Yeni sürüm hata" })), Notifications: 1}, nil},
 		{"cluster başlıkta yok", "14", Outcome{Problems: list(pr("svc:arama@cluster-b", "", "", "open")), Notifications: 1}, []string{"başlıkta"}},
 		{"ilgili bağı yok", "40", Outcome{Problems: list(pr("svc:stok", "", "", "open"), pr("queue:stok/hareket", "", "", "open")), Notifications: 2}, []string{"ilgili"}},
 	} {

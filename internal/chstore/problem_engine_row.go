@@ -8,8 +8,8 @@ package chstore
 //	rule_id      "pm:<sınıf>"; kimlik "pm:<özet>:<başlangıç dakikası>"
 //	rule_name    motorun düz cümlesi (başlık)
 //	severity     P1 / P2 → critical, P3 → warning
-//	description  başlık, kök neden, etkilenenler, "Öncelik P2: <gerekçe>",
-//	             kapanınca "Kapandı: <neden>"
+//	description  başlık, düz cümleler, "Öncelik P2: <gerekçe>", kapanınca
+//	             "Kapandı: <neden>", sonda "Veri: {json}" (problem_engine_facts.go)
 
 import "strings"
 
@@ -130,19 +130,13 @@ func engineImpactText(p Problem) string {
 	return "başka bir varlık etkilenmiyor"
 }
 
+// engineEntityMark — v1.0.51 ve öncesinin kimlik satırı; yalnız okunur.
 const engineEntityMark = "Varlık: "
-
-// EngineEntityLine — SAF: kök varlığın kimliği; sık tekrar geçmişi bununla bağlanır.
-func EngineEntityLine(entity string) string { return engineEntityMark + entity }
 
 // EngineRowEntity — SAF: satırdaki kök varlık; yoksa "".
 func EngineRowEntity(p Problem) string {
-	for line := range strings.SplitSeq(p.Description, "\n") {
-		if id, ok := strings.CutPrefix(line, engineEntityMark); ok {
-			return id
-		}
-	}
-	return ""
+	f, _ := ParseEngineFacts(p.Description)
+	return f.Entity
 }
 
 // EngineRowPriority — SAF: satırdaki öncelik.

@@ -1,7 +1,6 @@
 package problemengine
 
 import (
-	"fmt"
 	"iter"
 	"maps"
 	"slices"
@@ -9,6 +8,7 @@ import (
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/entity"
 	pc "github.com/cilcenk/coremetry/internal/problemcore"
 )
 
@@ -39,29 +39,43 @@ func (t *term) row(p *pc.Problem, have chstore.Problem, old map[string]chstore.P
 	}
 	out.Metric, out.Value, out.Threshold = rowMeasure(root)
 	_, why := pc.Priority(p, opened(evs))
-	lines := []string{p.Title}
-	if p.Root.Entity != "" {
-		s := "Kök neden: " + display(p.Root.Entity)
-		switch p.Root.Confidence {
-		case "weak":
-			s += " (güven zayıf)"
-		case "unclear":
-			s += " (belirsiz)"
-		}
-		if p.Root.Reason != "" {
-			s += ": " + p.Root.Reason
-		}
-		lines = append(lines, s)
-	}
-	if s := affected(p, evs); s != "" {
-		lines = append(lines, s)
-	}
-	lines = append(lines, chstore.EnginePriorityLine(p.Priority, why))
-	if p.Root.Entity != "" {
-		lines = append(lines, chstore.EngineEntityLine(p.Root.Entity))
-	}
-	out.Description = strings.Join(lines, "\n")
+	facts := rowFacts(p, root, evs)
+	out.Facts = &facts
+	out.Description = chstore.EngineDescription(p.Title, p.Priority, why, facts)
 	return out, true
+}
+
+// rowFacts — satırın yapılı hâli. Ekran ve mail metin ayrıştırmaz; cümleleri
+// chstore.EngineDescription aynı değerlerden kurar.
+func rowFacts(p *pc.Problem, root *pc.Event, evs []*pc.Event) chstore.EngineFacts {
+	f := chstore.EngineFacts{Entity: p.Root.Entity, EndNs: p.EndNs, Cause: p.Root.Cause, Reason: p.Root.Reason}
+	if p.Root.Entity != "" {
+		f.Root, f.RootSure = display(p.Root.Entity), p.Root.Confidence == pc.ConfStrong
+	}
+	if e := root; e.Observed > 0 {
+		f.Now, f.Peak, f.Normal = e.Observed, max(e.Peak, e.Observed), e.Base
+		f.NormalKnown = e.Base > 0
+		switch e.Measure {
+		case pc.MErr, pc.MDepErr:
+			f.Unit = "%"
+			f.Now, f.Peak, f.Normal = f.Now*100, f.Peak*100, f.Normal*100
+		case pc.MMedian, pc.MP90, pc.MDepLat:
+			f.Unit = "ms"
+		case pc.MLag:
+			f.Unit = "kayıt"
+		default:
+			f.Now, f.Peak, f.Normal, f.NormalKnown = 0, 0, 0, false
+		}
+	}
+	names, services := affected(p, evs)
+	f.AffectedCount, f.AffectedServices = len(names), services
+	f.Affected = names[:min(len(names), rowAffected)]
+	for _, e := range evs { // yük artışı neden değil, yanında duran bilgidir
+		if e.Measure == pc.MLoad && e.Base > 0 && e.Service == root.Service && e.Peak >= 2*e.Base {
+			f.LoadTimes = max(f.LoadTimes, e.Peak/e.Base)
+		}
+	}
+	return f
 }
 
 func opened(evs []*pc.Event) []*pc.Event {
@@ -136,30 +150,39 @@ func rowMeasure(e *pc.Event) (metric string, value, normal float64) {
 	return metric, value, normal
 }
 
-func affected(p *pc.Problem, evs []*pc.Event) string {
-	set := map[string]bool{}
+// affected — kök dışında bozulan varlıkların adları ve kaçının servis olduğu.
+// Endpoint ve pod servisine sayılır.
+func affected(p *pc.Problem, evs []*pc.Event) (names []string, services int) {
+	set, svcs := map[string]bool{}, map[string]bool{}
 	for _, id := range p.Affected {
 		set[id] = true
 	}
 	for _, e := range evs {
-		if e.Class != pc.ClsInfo {
-			set[e.Entity] = true
+		if e.Class == pc.ClsInfo {
+			continue
 		}
+		if e.Service != "" && (e.Kind == "endpoint" || e.Kind == "pod" || e.Kind == "workload") {
+			set[entity.ServiceID(e.Service)] = true
+			continue
+		}
+		set[e.Entity] = true
 	}
 	delete(set, p.Root.Entity)
-	ids := sortedKeys(set)
-	if len(ids) == 0 {
-		return ""
+	rootSvc := ""
+	for _, e := range evs {
+		if e.Entity == p.Root.Entity && e.Service != "" {
+			rootSvc = entity.ServiceID(e.Service)
+		}
 	}
-	names := make([]string, 0, rowAffected)
-	for _, id := range ids[:min(len(ids), rowAffected)] {
+	delete(set, rootSvc)
+	for _, id := range sortedKeys(set) {
 		names = append(names, display(id))
+		if strings.HasPrefix(id, "svc:") && !svcs[id] {
+			svcs[id] = true
+			services++
+		}
 	}
-	s := "Etkilenen: " + strings.Join(names, ", ")
-	if n := len(ids) - len(names); n > 0 {
-		s += fmt.Sprintf(" ve %d varlık daha", n)
-	}
-	return s
+	return names, services
 }
 
 // display — varlık kimliğinin okunur adı.

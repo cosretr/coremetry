@@ -386,7 +386,8 @@ func (e *Engine) deliver(ctx context.Context, p chstore.Problem, refire bool) {
 
 func (e *Engine) closeRow(ctx context.Context, p chstore.Problem, reason string, now time.Time) error {
 	chstore.MarkResolved(&p, now.UnixNano())
-	p.Description += "\n" + chstore.EngineClosedLine(reason)
+	p.RuleName = pc.PastTitle(p.RuleName)
+	p.Description = chstore.EngineCloseDescription(p.Description, pc.PastTitle, reason)
 	if err := e.pub.UpsertProblem(ctx, p); err != nil {
 		return fmt.Errorf("pm: satırı kapatılamadı: %w", err)
 	}

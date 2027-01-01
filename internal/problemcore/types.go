@@ -107,6 +107,7 @@ type Root struct {
 	Rule       string
 	Confidence string // strong | weak | unclear
 	Reason     string
+	Cause      string // ölçülen neden, düz söz; "" = henüz belli değil
 }
 
 // Problem — birbirine bağlı olaylar.

@@ -186,7 +186,7 @@ func TestOnWritesThenSendsOnce(t *testing.T) {
 		p.Metric != "error_rate" || p.Value != 40 || p.Severity != chstore.EngineSeverity(s.sent[0].prio) || p.RuleName == "" {
 		t.Errorf("satır: %+v", p)
 	}
-	if !strings.Contains(p.Description, "Kök neden: orders") || !strings.Contains(p.Description, "Etkilenen: shop") || chstore.EngineRowEntity(p) != "svc:orders" {
+	if !strings.Contains(p.Description, "Sorunun çıktığı yer: orders.") && !strings.Contains(p.Description, "büyük olasılıkla orders.") || !strings.Contains(p.Description, "Etkilenen: shop") || chstore.EngineRowEntity(p) != "svc:orders" {
 		t.Errorf("açıklama: %s", p.Description)
 	}
 	// dizin → satır → bildirim

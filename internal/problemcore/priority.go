@@ -49,7 +49,7 @@ func Priority(_ *Problem, evs []*Event) (prio, reason string) {
 	for _, e := range evs {
 		if isLoadDrop(e) {
 			up := map[string]string{"P2": "P1", "P3": "P2"}[prio]
-			return up, reason + "; istek gelmiyor, bir kademe artırıldı"
+			return up, reason + "; istek de gelmiyor"
 		}
 	}
 	return prio, reason
@@ -61,22 +61,22 @@ func basePriority(evs []*Event) (prio, reason string) {
 	mild, light := false, false
 	for _, e := range evs {
 		if e.Class == ClsUnavail {
-			return "P1", "erişilemezlik"
+			return "P1", "yanıt vermiyor"
 		}
 		if e.Measure == MNameErr && opens(e) {
-			return "P1", "bir bağımlılığın adı çözülemiyor"
+			return "P1", "çağrılan bir adres bulunamıyor"
 		}
 		dep := isDep(e)
 		if e.Class == ClsError && !dep && e.Kind != "db" && e.Kind != "ext" {
 			if e.Failed >= p1Failed && e.Observed >= p1FailedRate {
-				return "P1", fmt.Sprintf("5 dakikada %.0f başarısız istek", e.Failed)
+				return "P1", fmt.Sprintf("5 dakikada %s istek başarısız oldu", trNum(e.Failed))
 			}
 			if e.Failed >= p1LowFailed && e.Observed >= p1LowRate {
 				return "P1", "isteklerin en az yarısı başarısız"
 			}
 		}
 		if e.Measure == MMedian && e.Observed >= p1SlowRel*e.Base && e.Observed >= e.Base+p1SlowAbsMs && requests(e) >= p1SlowLoad {
-			return "P1", "medyan yanıt süresi en az 3 katına çıktı"
+			return "P1", "yanıt süresi en az 3 katına çıktı"
 		}
 		if isSymptom(e) && (e.Kind == "service" || e.Kind == "endpoint") {
 			key := e.Service
@@ -114,9 +114,9 @@ func basePriority(evs []*Event) (prio, reason string) {
 	case len(svc) >= p1Services && total >= p1ServicesReq:
 		return "P1", fmt.Sprintf("%d servis etkileniyor", len(svc))
 	case mild || len(svc) > 0:
-		return "P2", "hata, yavaşlama ya da birikme"
+		return "P2", "etkisi sınırlı"
 	case light:
-		return "P3", "servis belirtisi yok"
+		return "P3", "şu an etkilenen servis yok"
 	}
 	return "", ""
 }

@@ -1,7 +1,6 @@
 package chstore
 
 import (
-	"strings"
 	"testing"
 	"time"
 )
@@ -9,7 +8,7 @@ import (
 func engineRow(prio string) Problem {
 	return Problem{ID: "pm:ab:1", RuleID: "pm:slow", RuleName: "orders servisi yavaşladı", Service: "orders", Severity: EngineSeverity(prio), Status: "open",
 		StartedAt: 1, Metric: "p90_ms", Value: 900, Threshold: 100, Comparator: ">=",
-		Description: strings.Join([]string{"orders servisi yavaşladı", "Etkilenen: shop", EnginePriorityLine(prio, "çok istek"), EngineEntityLine("svc:orders")}, "\n")}
+		Description: EngineDescription("orders yavaşladı", prio, "çok istek", EngineFacts{Entity: "svc:orders", Affected: []string{"shop"}, AffectedCount: 1})}
 }
 
 // Önceliği motor verir: ne oran, ne açık kalma süresi, ne tür kuralı değiştirir.
