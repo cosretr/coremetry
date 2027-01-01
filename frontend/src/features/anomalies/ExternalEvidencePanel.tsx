@@ -26,6 +26,8 @@ import { traceHref } from '@/lib/traceHref';
 import type { Problem, PodHit, LogSignature } from '@/lib/types';
 import { t, tf, useLang, type Lang, uiT } from '@/lib/i18n'; // v0.10.2285 — metinler arayüz dilinde (TR aynı)
 import { traceRows, endpointRows, evidenceCounts, pickSeries, labelKeys, labelValues, toChart, sevTone, type ExternalTraceRow, type ExternalEndpointRow } from './externalEvidence';
+import { QueryErrorInline } from '@/components/QueryError';
+import { unreadParts } from '@/lib/unreadParts';
 
 const BASELINE_LOOKBACK_NS = 3 * 3600e9;
 
@@ -105,6 +107,7 @@ export function ExternalEvidencePanel({ problem, window: win }: {
       to: range.to,
     }, signal),
   });
+  const unread = unreadParts([[t('unread.series', lang), mq]], lang);
   const chart = useMemo(() => toChart(pickSeries(mq.data?.series ?? null, [])), [mq.data]);
 
   const tRows = useMemo(() => traceRows(deep), [deep]);
@@ -175,7 +178,8 @@ export function ExternalEvidencePanel({ problem, window: win }: {
               leftUnit=""
               hideLegend
             />
-          ) : (
+          // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
+          ) : unread ? <QueryErrorInline {...unread} /> : (
             <div style={{ fontSize: 12, color: 'var(--text3)' }}>{t('ext.noSeries', lang)}</div>
           )}
         </div>

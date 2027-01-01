@@ -35,7 +35,7 @@ import { occBars, occMarks, occRawStep, occSpanText, occSummary } from './occBar
 import { StackTrace } from '@/components/StackTrace'; // v0.10.735
 import { useStackFrameLinks } from '@/lib/queries'; // v0.10.735
 import { useAlertRuleSeries } from '@/lib/queries'; // v0.10.1091
-import { useProblemSourceEvent } from '@/lib/queries/problems';
+import { useProblemEvents, useProblemGraph, useProblemLogTemplates, useProblemSourceEvent } from '@/lib/queries/problems';
 import { representativeStack, frameLinksRef } from './stackSource'; // v0.10.1048
 import { ExternalEvidencePanel } from './ExternalEvidencePanel';
 import { ProblemInsightStrip } from './ProblemInsightStrip'; // v0.10.562
@@ -102,6 +102,7 @@ import { problemVerdictSubject, exceptionVerdictSubject } from '@/lib/problemVer
 import { AiGeneratedMark } from '@/components/ai/AiGeneratedMark'; // wave 3 — AI içeriği etiketi
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { fmtInt } from '@/lib/format/number';
+import { unreadParts } from '@/lib/unreadParts';
 
 // ProblemDetail — Variant B (Dynatrace problem feed) full-page details.
 // Two surfaces share one skeleton: a top triage bar (badges + ID +
@@ -1088,6 +1089,20 @@ function ProblemRecentHistory({ problem, kind }: { problem: Problem; kind?: stri
 const diskHost = (p: Problem) => (p.ruleId === 'host-disk' ? /^host-disk:([^:]+):/.exec(p.id)?.[1] ?? '' : '');
 
 /** Görüntü kimliği (P-xxxxx): tıkla, kopyala. */
+/** Verisi gelmeyince hiç çizilmeyen kanıt bölümleri: okuma düştüyse adları tek cümlede.
+ *  Aynı sorgu anahtarları; ek istek yok. */
+function ProblemUnread({ problem }: { problem: Problem }) {
+  const lang = useLang();
+  const eventsQ = useProblemEvents(problem.id);
+  const graphQ = useProblemGraph(problem.id);
+  const templatesQ = useProblemLogTemplates(problem.id, { startedAt: problem.startedAt, open: isProblemLive(problem) });
+  const sourceQ = useProblemSourceEvent(problem.id, (problem.ruleId ?? '').startsWith(PROMOTED_ANOMALY_RULE_PREFIX));
+  const ownersQ = useServicesMetadata();
+  const note = unreadParts([[tl('pev.title', lang), eventsQ], [tl('pg.title', lang), graphQ], [tl('pnt.title', lang), templatesQ],
+    [tl('pd.unread.source', lang), sourceQ], [tl('pd.unread.teams', lang), ownersQ]], lang);
+  return note && <QueryErrorInline {...note} />;
+}
+
 function CopyId({ id, title }: { id: string; title: string }) {
   return <LinkButton className="mono" title={title} onClick={() => { void copyToClipboard(id); }}>{id}</LinkButton>;
 }
@@ -1296,6 +1311,7 @@ export function AlertProblemDetail({ problem, isAdmin, onBack, onChanged }: {
           <ProblemCpuThrottleSection problem={problem} />
         </>}
         {drawn.plan?.kind !== 'pattern' && <PromotedLogPatternCount problem={problem} />}
+        <ProblemUnread problem={problem} />
         {redScope && (
           <Suspense fallback={<Spinner />}>
             <ProblemRedRow scope={redScope} window={drawn.range ?? mainWindow} problemFromNs={chartWindow.fromNs} problemToNs={chartWindow.toNs} std={std} />

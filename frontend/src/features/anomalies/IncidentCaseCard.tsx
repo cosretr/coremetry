@@ -21,6 +21,8 @@ import { Sect } from './detailSections';
 import { t, tf, useLang } from '@/lib/i18n'; // v0.10.2285 — metinler arayüz dilinde (TR aynı)
 import { useBusinessCodeLabels } from '@/components/coremetry/BusinessCode'; // v0.10.2525 — iş kodları sözlüğü
 import { caseSignalLines, categoryLabel, correctnessLabel, defaultCaseCategory, independenceNote } from './incidentCaseView';
+import { QueryErrorInline } from '@/components/QueryError';
+import { unreadParts } from '@/lib/unreadParts';
 
 export function IncidentCaseCard({ source, sourceId }: { source: 'problem' | 'exception'; sourceId: string }) {
   const q = useQuery({
@@ -30,7 +32,8 @@ export function IncidentCaseCard({ source, sourceId }: { source: 'problem' | 'ex
   });
   const lang = useLang();
   const c = q.data?.case;
-  if (!c) return null;
+  const unread = unreadParts([[t('case.title', lang), q]], lang);
+  if (!c) return unread && <QueryErrorInline {...unread} />;
   return (
     <Sect title={t('case.title', lang)} accent={c.status === 'draft'}
       sub={c.status === 'confirmed'

@@ -60,6 +60,7 @@ import { EXCEPTION_TABS as TABS, EXCEPTION_TAB_DEFAULT, exceptionTabHint, resolv
 import { spreadOf, spreadTitle, defaultFloorTitle, spreadOffFloorTitle, readFloorMeta, type FloorMeta } from './spread'; // v0.10.949
 import { useStripNotifySrc } from '@/lib/notifySrc'; // v0.10.2484 — bildirim kaynağı işareti yükten sonra düşer
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { readErrorMessage } from '@/lib/readError';
 
 // Exception-inbox sort keys the SERVER understands (v0.8.318 — the
 // ORDER BY runs in ClickHouse across the whole paginated set). The
@@ -309,6 +310,7 @@ export default function ProblemsPage() {
   // even when the group isn't on the requester's current tab/filter/page.
   const excParam = searchParams.get('exc');
   const [excNotFound, setExcNotFound] = useState(false);
+  const [excErr, setExcErr] = useState<unknown>(null);
   const lang = useLang();
   useEffect(() => {
     if (!excParam) { setDetail(null); setExcNotFound(false); return; }
@@ -318,7 +320,8 @@ export default function ProblemsPage() {
     let cancelled = false;
     api.getExceptionGroup(excParam)
       .then(g => { if (!cancelled) { setDetail(g); setExcNotFound(false); } })
-      .catch(() => { if (!cancelled) { setDetail(null); setExcNotFound(true); } });
+      // 404 = kayıt yok; başka her hata = okunamadı.
+      .catch((e: unknown) => { if (!cancelled) { setDetail(null); setExcErr(e instanceof Error && e.message.startsWith('HTTP 404') ? null : e); setExcNotFound(true); } });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [excParam, data]);
@@ -618,8 +621,8 @@ export default function ProblemsPage() {
       <>
         <Topbar title={tn('nav.problems')} showEnv envApplies />
         <PageShell>
-          <Empty icon="❓" title={uiT('ui.m.exceptionNotFound')}>
-            {tl('exc.notFound', lang)}{' '}
+          <Empty icon="❓" title={excErr ? readErrorMessage(excErr, lang, true, true) : uiT('ui.m.exceptionNotFound')}>
+            {!excErr && tl('exc.notFound', lang)}{' '}
             <Button variant="secondary" size="sm" onClick={closeExcDetail}>← {tn('nav.problems')}</Button>
           </Empty>
         </PageShell>

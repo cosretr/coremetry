@@ -43,6 +43,8 @@ import type {
   AnomalySilence,
 } from '@/lib/types';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { QueryErrorInline } from '@/components/QueryError';
+import { unreadParts } from '@/lib/unreadParts';
 
 // AnomalyStreams renders all five anomaly sections in their canonical
 // order. Each section is independently driven by its own React
@@ -60,12 +62,16 @@ export function AnomalyStreams({ withHistory = true }: { withHistory?: boolean }
   // the same gate on POST/DELETE /api/anomalies/silences — hiding
   // the buttons here keeps viewers from clicking into a 403.
   const canEdit = user?.role === 'admin' || user?.role === 'editor';
-  const logPatterns = useLogPatternAnomalies().data;
-  const metrics     = useMetricAnomalies().data;
+  const logPatternsQ = useLogPatternAnomalies();
+  const metricsQ    = useMetricAnomalies();
+  const logPatterns = logPatternsQ.data;
+  const metrics     = metricsQ.data;
   const historyQ    = useAnomalyEvents();
   const history     = historyQ.data?.items;
   const historyMeta = historyQ.data;
-  const silences    = useAnomalySilences().data;
+  const silencesQ   = useAnomalySilences();
+  const silences    = silencesQ.data;
+  const unread = unreadParts([[tl('unread.logPatterns', lang), logPatternsQ], [uiT('ui.m.metricAnomalies'), metricsQ], [tl('svc.unread.silences', lang), silencesQ]], lang);
   const createSilence = useCreateAnomalySilence();
   const deleteSilence = useDeleteAnomalySilence();
   const bulkDeleteSilences = useBulkDeleteAnomalySilences();
@@ -105,6 +111,7 @@ export function AnomalyStreams({ withHistory = true }: { withHistory?: boolean }
 
   return (
     <>
+      {unread && <QueryErrorInline {...unread} />}
       <SilencesSection items={silences} onUnmute={onUnmute} onUnmuteAll={onUnmuteAll} canEdit={canEdit} />
       <LogPatternsSection items={logPatterns} onMute={onMute} canEdit={canEdit} />
       <MetricSection      items={metrics} />

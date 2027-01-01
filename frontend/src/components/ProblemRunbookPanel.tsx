@@ -10,7 +10,9 @@ import {
 } from '@/lib/queries/runbooks';
 import { Button } from '@/components/ui/Button';
 import type { Runbook } from '@/lib/types';
-import { uiT } from '@/lib/i18n';
+import { useLang, t, uiT } from '@/lib/i18n';
+import { QueryErrorInline } from '@/components/QueryError';
+import { unreadParts } from '@/lib/unreadParts';
 
 // ProblemRunbookPanel (v0.7.10) — the Problem→Runbook bridge in the triage
 // drawer. An oncall looking at a fired Problem can run an operational runbook
@@ -36,6 +38,8 @@ export function ProblemRunbookPanel({ problemId }: { problemId: string }) {
 
   const execsQ = useRunbookExecutions({ problemId });
   const execs = execsQ.data ?? [];
+  const lang = useLang();
+  const execsUnread = unreadParts([[t('unread.runbookRuns', lang), execsQ]], lang);
 
   const [picking, setPicking] = useState(false);
 
@@ -63,7 +67,8 @@ export function ProblemRunbookPanel({ problemId }: { problemId: string }) {
       {/* Linked runs — the durable audit of what was run against this fire. */}
       {execsQ.isLoading ? (
         <Spinner />
-      ) : execs.length === 0 ? (
+      // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
+      ) : execsUnread ? <QueryErrorInline {...execsUnread} /> : execs.length === 0 ? (
         <div style={{ fontSize: 12, color: 'var(--text3)' }}>
           {uiT('ui.m.noRunbookHasBeenRunFor')}
         </div>
@@ -107,6 +112,8 @@ export function ProblemRunbookPanel({ problemId }: { problemId: string }) {
 // disabled run with 409).
 function RunbookPicker({ problemId, onDone }: { problemId: string; onDone: () => void }) {
   const rbQ = useRunbooks();
+  const lang = useLang();
+  const rbUnread = unreadParts([[t('unread.runbooks', lang), rbQ]], lang);
   const execute = useExecuteRunbook();
   const navigate = useNavigate();
   const [filter, setFilter] = useState('');
@@ -147,7 +154,8 @@ function RunbookPicker({ problemId, onDone }: { problemId: string; onDone: () =>
 
       {rbQ.isLoading ? (
         <Spinner />
-      ) : matches.length === 0 ? (
+      // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
+      ) : rbUnread ? <QueryErrorInline {...rbUnread} /> : matches.length === 0 ? (
         <div style={{ fontSize: 12, color: 'var(--text3)' }}>
           {(rbQ.data ?? []).some(r => r.enabled)
             ? uiT('ui.m.noRunbookMatchesThatFilter')
