@@ -28,7 +28,7 @@ type Entity struct {
 	Kind    string // problemcore.Event.Kind ile aynı adlar
 	Cluster string
 	Service string
-	Profile string // "" | batch
+	Profile string // "" | batch | platform
 }
 
 // Expect — senaryonun beklenen sonucu.

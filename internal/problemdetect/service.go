@@ -304,6 +304,10 @@ func (r *run) frameJobs(fr *frame, prefix string, end int64, win int) []job {
 					return tooHeavy(err) && d.split(u, prefix+key, len(cuts), r.now)
 				}
 				for _, f := range u {
+					if win == minuteSec && i == 0 && r.notYet(f, end, len(rows[f.tag()])) {
+						fr.rt[f.idx], fr.er[f.idx] = cell[ml.RTPoint]{}, cell[float64]{}
+						continue
+					}
 					pts := points(rows[f.tag()], f)
 					if win != minuteSec {
 						for s, p := range pts { // saatte yalnız yüzdelik gerekir
@@ -324,10 +328,14 @@ func (r *run) frameJobs(fr *frame, prefix string, end int64, win int) []job {
 
 // query — tek anlık sorgu; satırlar etiketine göre ayrılır.
 func (r *run) query(key, q string, done func(rows map[string][]chstore.SpanMetricSeries, err error) bool) job {
+	return r.queryAt(r.end, key, q, done)
+}
+
+func (r *run) queryAt(at int64, key, q string, done func(rows map[string][]chstore.SpanMetricSeries, err error) bool) job {
 	var rows map[string][]chstore.SpanMetricSeries
 	return job{key: key, cost: 1,
 		read: func(ctx context.Context) error {
-			got, err := r.d.o.VM.QueryPromQLInstantCapped(ctx, q, time.Unix(r.end, 0), seriesCap)
+			got, err := r.d.o.VM.QueryPromQLInstantCapped(ctx, q, time.Unix(at, 0), seriesCap)
 			if err != nil {
 				return err
 			}

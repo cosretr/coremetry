@@ -81,13 +81,6 @@ func numThe(s string) string {
 
 func percent(v float64) (string, string) { return trNum(v * 100), "%" }
 
-func duration(ms float64) (string, string) {
-	if ms >= 1000 {
-		return trNum(ms / 1000), "sn"
-	}
-	return trNum(math.Round(ms)), "ms"
-}
-
 func peak(e *Event) float64 {
 	if e.Peak > 0 {
 		return e.Peak

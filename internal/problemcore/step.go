@@ -480,6 +480,7 @@ func (s *stepper) sharedTarget(x string, deps []*evRec, r *evRec, own bool) {
 
 func (s *stepper) extendShared(r *evRec, e Event) {
 	start, class, measure := r.StartNs, min(r.Class, e.Class), r.Measure
+	e.FailedTotal = max(e.FailedTotal, r.FailedTotal) // düzelen çağıranın sayısı kaybolmaz
 	s.extend(r, e)
 	r.Src = ""
 	r.StartNs, r.Measure = start, measure
@@ -521,7 +522,28 @@ func sharedEvent(x string, open []*Event) Event {
 		e.Failed += failed[id]
 	}
 	e.Base, e.Observed, e.Threshold, e.Peak, e.Load = top.Base, top.Observed, top.Threshold, top.Peak, top.Load
+	pooled(&e, open)
 	return e
+}
+
+// pooled — hedefin hata oranı: çağıranların toplam hatası ÷ toplam isteği. En
+// yüksek ve olağan değer aynı ağırlıkla ortalanır; en kötü dakikanın sayısı
+// çağıranlardan toplanamaz (dakikaları aynı olmayabilir), boş kalır.
+func pooled(e *Event, open []*Event) {
+	calls, failed, peak, base := 0.0, 0.0, 0.0, 0.0
+	for _, d := range open {
+		if d.Measure != MDepErr || !(d.Observed > 0) {
+			continue
+		}
+		n := d.Failed / d.Observed
+		calls, failed = calls+n, failed+d.Failed
+		peak, base = peak+n*d.Peak, base+n*d.Base
+		e.FailedTotal += d.FailedTotal
+	}
+	if calls > 0 {
+		e.Observed, e.Base = failed/calls, base/calls
+		e.Peak = max(e.Observed, peak/calls)
+	}
 }
 
 // ── 4 ÖZET ──
@@ -539,8 +561,8 @@ func (s *stepper) summarize() {
 		var strong []*Event
 		prio := p.Priority
 		raise := func(evs []*Event) {
-			if q, _ := Priority(&p.Problem, evs); prioRank(q) > prioRank(prio) {
-				prio = q
+			if q, why := Priority(&p.Problem, evs); q != "" && prioRank(q) >= prioRank(prio) {
+				prio, p.Why = q, why
 			}
 		}
 		maint, openers := true, 0

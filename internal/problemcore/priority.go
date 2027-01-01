@@ -64,10 +64,16 @@ func Priority(_ *Problem, evs []*Event) (prio, reason string) {
 func basePriority(evs []*Event) (prio, reason string) {
 	type hit struct{ own, dep float64 }
 	svc := map[string]*hit{}
-	mild, light := false, false
+	mild, light, stopped := false, false, false
 	for _, e := range evs {
-		if e.Class == ClsUnavail {
+		switch {
+		case e.Class != ClsUnavail:
+		case e.Kind != "workload":
 			return "P1", "yanıt vermiyor"
+		case e.Affected > 0: // servisin olağan isteği kesildi
+			return "P1", fmt.Sprintf("%s istek karşılıksız kalıyor", trNum(e.Affected))
+		default:
+			stopped = true
 		}
 		if e.Measure == MNameErr && opens(e) {
 			return "P1", "çağrılan bir adres bulunamıyor"
@@ -102,7 +108,7 @@ func basePriority(evs []*Event) (prio, reason string) {
 			}
 		}
 		if opens(e) {
-			if e.Class == ClsResource {
+			if e.Class == ClsResource || e.Kind == "workload" && e.Service == "" {
 				light = true
 			} else {
 				mild = true
@@ -118,6 +124,8 @@ func basePriority(evs []*Event) (prio, reason string) {
 		}
 	}
 	switch {
+	case stopped && len(svc) > 0:
+		return "P1", "çalışmıyor, ona bağlı servis de bozuk"
 	case len(svc) >= p1Services && total >= p1ServicesReq:
 		return "P1", fmt.Sprintf("%d servis etkileniyor", len(svc))
 	case mild || len(svc) > 0:

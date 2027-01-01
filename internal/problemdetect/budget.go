@@ -133,6 +133,8 @@ type run struct {
 	keep    int            // etiket tazelemesinin dokunmadığı istek
 	hold    int            // exec'in dokunmadığı istek
 	latDays map[int64]bool // bölünmüş bağımlılık süresinin okunacak taban saatleri
+	empty   int            // son dakikasında hiç satırı gelmeyen aile
+	filled  bool           // son dakikada satırı gelen aile var
 	skipped []string
 	errs    []string
 }

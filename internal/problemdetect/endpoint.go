@@ -654,9 +654,9 @@ func (d *Detector) judgeRoute(r *run, ent string, x route, hours []int64, res *R
 		}
 		y.fam, y.svc = id, x.svc
 		y.v = detect.Decide(measure, y.ring, y.base, detect.Pool{})
-		if d.isOpen(ek) || y.v.Violations >= 2 {
+		if d.isOpen(ek) || detect.NeedPool(y.ring, y.v) {
 			fill()
-			y.v = detect.Decide(measure, y.ring, y.base, y.pool)
+			y.v = detect.Quick(measure, y.ring, detect.Early{}, detect.Decide(measure, y.ring, y.base, y.pool), y.pool, d.isOpen(ek))
 		}
 		if !d.isOpen(ek) && !eligible {
 			return

@@ -95,6 +95,9 @@ type Event struct {
 	Failed    float64 // son 5 dk
 	Load      float64
 
+	FailedTotal float64 // arıza başından son ihlale; 0 = sayılmıyor
+	FailedPeak  float64 // en kötü dakikada
+
 	EndReason string
 }
 
@@ -121,6 +124,7 @@ type Problem struct {
 	ID         string
 	Status     string // analysis | open | closed | merged | transient
 	Priority   string // P1 | P2 | P3
+	Why        string // önceliğin gerekçesi; öncelik gibi geri alınmaz
 	Title      string
 	MergedInto string
 

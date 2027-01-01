@@ -241,6 +241,27 @@ func examRows() []row {
 		b.incident(wl, t0, 12)
 		b.w.incidents[0].DetectFrom = t0 + 8
 	})
+	// Prod gölge raporu (2026-12-31): küme bileşenleri tek başına P1 açıyordu.
+	stuck := func(profile, service, kind string) func(*bld) {
+		return func(b *bld) {
+			b.svc("vitrin", 600, .002, 100)
+			b.add(Entity{ID: "workload:cluster-a/denetleyici", Kind: "workload", Cluster: clusterA, Service: service, Profile: profile}, SourceThanos)
+			if kind == FactCrash {
+				for i := range 8 {
+					b.fact(kind, "workload:cluster-a/denetleyici", "denetleyici-0", t0+4*float64(i), 1)
+				}
+			} else {
+				b.fact(kind, "workload:cluster-a/denetleyici", "", t0, 30)
+			}
+			if profile != ProfilePlatform {
+				b.incident("workload:cluster-a/denetleyici", t0, 30)
+			}
+		}
+	}
+	noise(218, "", "platform bileşeninde 30 dk hazır pod yok", 90, shortFx, stuck(ProfilePlatform, "", FactWorkloadDown))
+	noise(218, "b", "platform bileşeni çöküp duruyor", 90, shortFx, stuck(ProfilePlatform, "", FactCrash))
+	p(218, "c", "telemetri göndermeyen uygulama iş yükünde hazır pod yok", 90, shortFx, wlTimes(exp(1, "workload:cluster-a/denetleyici", "", "P3")), stuck("", "", FactWorkloadDown))
+	p(218, "d", "servisin bir iş yükü durdu, isteklerini ötekiler karşılıyor", 90, shortFx, wlTimes(exp(1, "workload:cluster-a/denetleyici", "", "P2")), stuck("", "vitrin", FactWorkloadDown))
 	p(216, "", "120 sn %50 hata, yoğun servis: açılmaz, geçmişe düşer", 75, shortFx, brief("svc:profil"), func(b *bld) {
 		b.fail(b.svc("profil", 3000, .002, 100), t0, 2, .5)
 	})

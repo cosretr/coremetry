@@ -71,6 +71,7 @@ type VM struct {
 	// fail — istek gövdesine göre cevap: "" normal, "422", "partial", "hang";
 	// etiket isteğinde "partial" hata, durum ve rota etiketi olmayan eksik kümedir.
 	fail  func(q string) string
+	late  func(end int64) bool // dakikası (sonu) henüz gelmemiş pencere
 	total int
 	seen  map[string]int // "zaman|sorgu" → kez; yalnız /api/v1/query
 	srv   *httptest.Server
@@ -93,6 +94,13 @@ func (v *VM) Fail(f func(q string) string) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	v.fail = f
+}
+
+// Late — true dönen dakika sonlarının servis satırları boş gelir.
+func (v *VM) Late(f func(end int64) bool) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.late = f
 }
 
 // Requests — şimdiye kadarki HTTP isteği (etiket keşfi dahil).
@@ -381,7 +389,11 @@ func (v *VM) query(w http.ResponseWriter, q string, at int64, services []Service
 		end := at - off
 		v.mu.Lock()
 		v.seen[fmt.Sprintf("%d|%d|%s", end, win, sel)]++
+		late := v.late
 		v.mu.Unlock()
+		if win == 60 && late != nil && late(end) {
+			continue
+		}
 		for _, s := range services {
 			if !uses(sel, s.Family) || !inGroup(sel, s.Name) {
 				continue

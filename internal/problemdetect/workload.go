@@ -45,7 +45,12 @@ type clusterState struct {
 	capped map[string]bool // tavana değen kollar
 	lost   int             // canlı dizinde iş yüküne bağlanamayan pod
 	note   string
+
+	dir  bool             // canlı dizin en az bir kez okundu
+	apps map[string]int64 // namespace → telemetri gönderen iş yükü en son görüldü
 }
+
+const appsKeep = 2 * daySec // tatilde susan uygulama platform sayılmasın
 
 // kills — sayılan olgunun son hâli.
 type kills struct {
@@ -143,7 +148,7 @@ func (r *run) readClusters(ctx context.Context) (finish func()) {
 		known[c.ID] = true
 		st := d.clusters[c.ID]
 		if st == nil {
-			st = &clusterState{ok: map[int64]bool{}}
+			st = &clusterState{ok: map[int64]bool{}, apps: map[string]int64{}}
 			d.clusters[c.ID] = st
 		}
 		if st.asked == r.end || d.wait.active("thanos:"+c.ID, r.now) {
@@ -234,7 +239,12 @@ func (r *run) applyCluster(id string, x *clusterRead, pods []entity.LivePod) {
 
 	byWl := map[string][]entity.LivePod{}
 	wlOf := map[string]string{}
+	st.dir = st.dir || len(pods) > 0
+	maps.DeleteFunc(st.apps, func(_ string, at int64) bool { return at < r.end-appsKeep })
 	for _, p := range pods {
+		if len(p.Services) > 0 {
+			st.apps[p.Namespace] = r.end
+		}
 		if wl := entity.CanonicalID(p.Workload); strings.HasPrefix(wl, "wl:") {
 			byWl[wl] = append(byWl[wl], p)
 			wlOf[p.Namespace+"/"+p.Name] = wl
@@ -242,7 +252,8 @@ func (r *run) applyCluster(id string, x *clusterRead, pods []entity.LivePod) {
 	}
 	for _, s := range x.rows {
 		arm := s.Labels["w"]
-		// Platform bileşenleri (depolama, pipeline, izleme) uygulama arızası değildir.
+		// Platform bileşenleri (depolama, pipeline, izleme) uygulama arızası değildir;
+		// adı listede olmayanı reach ayırır.
 		if arm != armDep && arm != armSts && arm != armWas || entity.IsSystemNamespace(s.Labels["namespace"]) {
 			continue
 		}
@@ -357,6 +368,36 @@ func (d *Detector) judgeWorkloads(r *run, res *Result) {
 	}
 }
 
+// reach — iş yükünün kullanıcıyla bağı; platform bileşeni Problem açmaz.
+func (d *Detector) reach(w *workloadState) detect.Reach {
+	ref, _ := entity.ParseID(w.id)
+	st := d.clusters[w.cluster]
+	return detect.Reached(entity.IsSystemNamespace(ref.Namespace), st != nil && st.dir, st != nil && st.apps[ref.Namespace] > 0, w.service)
+}
+
+// lostLoad — iş yükü dururken servise gelmeyen istek (5 dakikada).
+func (d *Detector) lostLoad(svc string, r *run) float64 {
+	if svc == "" {
+		return 0
+	}
+	hours := d.baseHours(r.hour())
+	for f := range d.fams {
+		b := d.baselineOf(seriesKey{f, svc}, hours)
+		if !b.loadOK || !(b.load > 0) {
+			continue
+		}
+		fr := d.frames[r.end]
+		if fr == nil {
+			return 0
+		}
+		if p := fr.winner(svc, len(d.fams)); p.ok || fr.rt[f].full() { // satırı olmayan servisin yükü 0'dır
+			return detect.LostLoad(b.load, p.Load)
+		}
+		return 0
+	}
+	return 0
+}
+
 func (d *Detector) judgeDown(r *run, w *workloadState, st *clusterState, ok bool, res *Result) {
 	maps.DeleteFunc(w.down, func(m int64, _ bool) bool { return m < r.end-workloadKeep })
 	key := epKey{measure: pc.MWorkloadDown, ent: w.id}
@@ -376,9 +417,14 @@ func (d *Detector) judgeDown(r *run, w *workloadState, st *clusterState, ok bool
 		}
 		return detect.FactOff
 	}, detect.WorkloadDownRule)
-	d.track(key, &reading{seen: true, svc: w.service, closeAt: detect.WorkloadDownRule.Clean,
-		start: (r.end - int64(v.Since+1)*minuteSec) * int64(time.Second),
-		v:     detect.Verdict{Fire: v.Fire, CleanRun: v.CleanRun}}, r, &res.Events)
+	lost := 0.0
+	if v.Fire {
+		lost = d.lostLoad(w.service, r)
+	}
+	d.track(key, &reading{seen: true, svc: w.service, closeAt: detect.WorkloadDownRule.Clean, lost: lost,
+		evidence: d.reach(w) == detect.ReachPlatform,
+		start:    (r.end - int64(v.Since+1)*minuteSec) * int64(time.Second),
+		v:        detect.Verdict{Fire: v.Fire, CleanRun: v.CleanRun}}, r, &res.Events)
 }
 
 // judgeKills — kapanışa dek CleanRun 0'dır: teyit bu olayları elemez.
@@ -392,7 +438,7 @@ func (d *Detector) judgeKills(r *run, w *workloadState, measure string, k *kills
 		return
 	}
 	quiet := int((r.end - k.last) / minuteSec)
-	x := &reading{seen: true, svc: w.service, closeAt: rule.Quiet, start: (k.first - minuteSec) * int64(time.Second),
+	x := &reading{seen: true, svc: w.service, closeAt: rule.Quiet, evidence: d.reach(w) == detect.ReachPlatform, start: (k.first - minuteSec) * int64(time.Second),
 		v: detect.Verdict{Fire: rule.Fire(k.n) && !rule.Clear(quiet), Observed: float64(k.n), Threshold: float64(rule.Need), Peak: float64(k.n)}}
 	if measure == pc.MOOM && !k.loop {
 		x.class = pc.ClsResource

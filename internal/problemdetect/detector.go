@@ -20,6 +20,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/entity"
 	"github.com/cilcenk/coremetry/internal/ml"
 	pc "github.com/cilcenk/coremetry/internal/problemcore"
+	"github.com/cilcenk/coremetry/internal/problemcore/detect"
 	"github.com/cilcenk/coremetry/internal/vmetrics"
 )
 
@@ -125,6 +126,9 @@ type memory struct {
 	ep *epMemory
 	lv *levelMemory
 
+	early map[seriesKey]detect.Sample // bu tikte erken okunan dakika
+	late  lateness
+
 	need []int // servislerin kullandığı aileler, kalabalıktan aza
 	thin bool  // geçmiş havuzu yetmeyen seri var
 	slow bool  // bütçe dar, geçmiş bitmedi: dakikalık okuma bir yer daha bırakır
@@ -167,7 +171,7 @@ func (d *Detector) Tick(ctx context.Context, now time.Time) (Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, tickBudget)
 	defer cancel()
 
-	r := &run{d: d, now: now, end: now.Add(-dataLag).Truncate(time.Minute).Unix()}
+	r := &run{d: d, now: now, end: now.Add(-dataLag).Truncate(time.Minute).Unix() - d.late.start(now)*minuteSec}
 	if d.first == 0 {
 		d.first, d.anchor = r.end, r.end/slotSec-1
 	}
@@ -180,6 +184,9 @@ func (d *Detector) Tick(ctx context.Context, now time.Time) (Result, error) {
 		r.exec(ctx, append(r.discover(true), r.listNames()...))
 		r.hold = 1 // bağımlılık süresine ve rotalara her dakika bir istek
 		r.exec(ctx, r.minutes())
+		d.late.settle(r.empty, r.filled, now)
+		d.early = nil
+		r.exec(ctx, r.earlyMinute())
 		r.exec(ctx, r.discoverAux(true))
 		if d.slow {
 			r.hold = 2 // bir de geçmişe: bağımlılık aileleri sırayla okunur

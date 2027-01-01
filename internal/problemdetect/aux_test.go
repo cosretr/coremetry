@@ -398,6 +398,8 @@ type fakeThanos struct {
 	empty bool // kube-state-metrics yok
 	never bool // duran iş yükü son bir günde hiç hazır görülmedi
 	ns    string
+	mute  bool // dizindeki hiçbir "web" pod'u telemetri göndermiyor
+	alone bool // namespace'te telemetri gönderen başka iş yükü yok
 
 	calls chan string
 }
@@ -412,8 +414,11 @@ func (f *fakeThanos) ClusterViews(context.Context) ([]*entity.LiveView, bool) {
 		v := &entity.LiveView{ClusterID: c.ID}
 		for _, app := range []string{"web", "api"} {
 			for i := range 4 {
-				v.Pods = append(v.Pods, entity.LivePod{Namespace: "shop", Name: fmt.Sprintf("%s-%d", app, i), Workload: entity.WorkloadID(c.ID, "shop", "Deployment", app),
-					Services: []entity.LiveService{{Name: app + "-svc", Spans: 10}}})
+				p := entity.LivePod{Namespace: "shop", Name: fmt.Sprintf("%s-%d", app, i), Workload: entity.WorkloadID(c.ID, "shop", "Deployment", app)}
+				if !f.alone && (app != "web" || !f.mute) {
+					p.Services = []entity.LiveService{{Name: app + "-svc", Spans: 10}}
+				}
+				v.Pods = append(v.Pods, p)
 			}
 		}
 		out = append(out, v)
@@ -543,6 +548,42 @@ func TestWorkloadDownNotOpened(t *testing.T) {
 					t.Fatalf("dk %d: %+v", m, r.Events)
 				}
 			})
+		})
+	}
+}
+
+// Telemetri göndermeyen namespace platformdur: olay yalnız kanıttır, tek başına
+// Problem açmaz. Uygulama namespace'inde telemetrisiz iş yükü açar ama servisi yoktur.
+func TestWorkloadReach(t *testing.T) {
+	down := func(c string, m int) bool { return c == "c1" && m >= 5 }
+	crash := func(c string, m int) int { return map[bool]int{true: 1}[c == "c1" && in(m, 20, 30)] }
+	for name, c := range map[string]struct {
+		f       *fakeThanos
+		measure string
+		opens   bool
+		prio    string
+	}{
+		"platform, hazır pod yok": {&fakeThanos{down: down, alone: true}, pc.MWorkloadDown, false, ""},
+		"platform, çökme":         {&fakeThanos{crash: crash, alone: true}, pc.MCrash, false, ""},
+		"telemetrisiz uygulama":   {&fakeThanos{down: down, mute: true}, pc.MWorkloadDown, true, "P3"},
+		"servis, yükü ölçülmüyor": {&fakeThanos{down: down}, pc.MWorkloadDown, true, "P2"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			seen := false
+			runThanos(t, c.f, 45, func(m int, r Result) {
+				for _, e := range r.Events {
+					seen = true
+					if e.Measure != c.measure || e.Opens != c.opens || (e.Service == "") != (c.f.mute || c.f.alone) {
+						t.Fatalf("dk %d: %+v", m, e)
+					}
+					if prio, why := pc.Priority(nil, []*pc.Event{&e}); c.opens && prio != c.prio {
+						t.Fatalf("dk %d: %s (%s)", m, prio, why)
+					}
+				}
+			})
+			if !seen {
+				t.Error("olay kanıt olarak da görülmedi")
+			}
 		})
 	}
 }
