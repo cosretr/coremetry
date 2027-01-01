@@ -205,6 +205,9 @@ describe('/external/host — çekmece işlev eşliği', () => {
       expect(box.querySelector('thead')!.textContent).not.toMatch(/ ms/);
       expect(box.querySelector('tbody [data-err-tone]')!.textContent).toMatch(/%$/);
       expect(box.querySelector('tbody [title$=" ms"]')!.textContent).toMatch(/ (ms|s)$/);
+      // Hata % sütunu kırmızı haplı "%100,00"ı kırpmaz (tarayıcı ölçümü: 92 px kırpıyor).
+      const i = Array.from(box.querySelectorAll('thead th')).findIndex(x => x.textContent!.includes('Err %'));
+      expect(parseInt((box.querySelectorAll('colgroup col')[i] as HTMLElement).style.width)).toBeGreaterThanOrEqual(96);
     }
     const links = Array.from(sec.querySelectorAll('a')).map(a => a.getAttribute('href'));
     expect(links).toContain('/service?name=svc-orders&range=1h');

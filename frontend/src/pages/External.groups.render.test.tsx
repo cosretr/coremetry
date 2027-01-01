@@ -109,6 +109,8 @@ describe('/external gruplu', () => {
     expect(b.querySelector('.cell-err [title]')!.getAttribute('title')).toMatch(/^1[.,]500 ms$/);
     expect(a.querySelector('[data-err-tone]')!.textContent).toMatch(/%/);
     expect(el.querySelector('thead')!.textContent).not.toMatch(/ ms/);
+    const i = Array.from(el.querySelectorAll('thead th')).findIndex(x => x.textContent!.includes('Err %'));
+    expect(parseInt((el.querySelectorAll('colgroup col')[i] as HTMLElement).style.width)).toBeGreaterThanOrEqual(96); // "100.00%" sığar
   });
 
   it('Liste: sunucudan düz görünüm istenir', async () => {

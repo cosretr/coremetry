@@ -75,7 +75,7 @@ const PATHS_SORT_KEY = 's_external-host-paths';
 const callerCols = (lang: Lang): ColumnDef<ExternalCaller>[] => [
   { id: 'service',   label: t('extd.col.service', lang), sortValue: c => c.service,   naturalDir: 'asc', flex: true, minWidth: 180, priority: 1, mono: true },
   { id: 'calls',     label: t('extd.col.calls', lang),   sortValue: c => c.calls,     numeric: true, naturalDir: 'desc', width: 100, minWidth: 70, priority: 2 },
-  { id: 'errorRate', label: t('extd.col.errRate', lang), sortValue: c => c.errorRate, numeric: true, naturalDir: 'desc', width: 90, minWidth: 76, priority: 2,
+  { id: 'errorRate', label: t('extd.col.errRate', lang), sortValue: c => c.errorRate, numeric: true, naturalDir: 'desc', width: 96, minWidth: 96, priority: 2,
     tone: c => errorTone(c.errorRate) ?? 'faint' },
   { id: 'avgMs',     label: t('extd.col.avg', lang),     sortValue: c => c.avgMs,     numeric: true, naturalDir: 'desc', width: 100, minWidth: 70, priority: 3 },
   { id: 'p50Ms',     label: 'P50',                       sortValue: c => c.p50Ms ?? 0, numeric: true, naturalDir: 'desc', width: 90, minWidth: 68, priority: 3 },
