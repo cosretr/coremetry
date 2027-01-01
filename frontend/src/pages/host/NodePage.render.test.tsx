@@ -9,7 +9,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ClusterNodeRow, EntityDetailResponse, EntityServicesResponse, NodeDisk, NodeTopPods } from '@/lib/types';
 
 const m = vi.hoisted(() => ({
-  row: null as unknown, disk: null as unknown, top: null as unknown, problems: null as unknown, ent: null as unknown, diskArgs: [] as unknown[], trendArgs: [] as unknown[],
+  row: null as unknown, disk: null as unknown, top: null as unknown, problems: null as unknown, ent: null as unknown, svc: null as unknown, lat: null as unknown, diskArgs: [] as unknown[], trendArgs: [] as unknown[],
   charts: [] as { unit?: string; lines?: string[] }[],
 }));
 vi.mock('@/lib/api', async (importOriginal) => {
@@ -21,8 +21,8 @@ vi.mock('@/lib/api', async (importOriginal) => {
       ...(mod.api as Record<string, unknown>),
       entitySettings: async () => ({ enabled: true }),
       entity: async () => { if (m.ent instanceof Error) throw m.ent; return m.ent ?? ENT; },
-      entityServices: async () => SVC,
-      entityLatency: async () => ({ entity: ENT.entity.id, cluster: 'kume-a', latency: { entrySpans: 100, errors: 1, p50Ms: 5, p95Ms: 30, p99Ms: 80 } }),
+      entityServices: async () => m.svc ?? SVC,
+      entityLatency: async () => m.lat ?? ({ entity: ENT.entity.id, cluster: 'kume-a', latency: { entrySpans: 100, errors: 1, p50Ms: 5, p95Ms: 30, p99Ms: 80 } }),
       clusterNodes: async () => (m.row ? { cluster: 'kume-a', nodes: [m.row], count: 1 } : fail()),
       clusterResourceTrend: async (...a: unknown[]) => { m.trendArgs = a; const metric = a[1]; return { series: [{ name: '10.0.0.7', points: [{ bucket: 1, value: metric === 'cpu' ? 15 : 1e11 }] }] }; },
       nodeDisk: async (...a: unknown[]) => { m.diskArgs = a; return m.disk ?? fail(); },
@@ -87,7 +87,7 @@ async function mount(): Promise<HTMLElement> {
   return host;
 }
 
-beforeEach(() => { m.row = ROW; m.disk = DISK; m.top = TOP; m.charts = []; m.problems = { items: [{ id: 'p1', severity: 'critical', service: 'orders', rule: 'error rate' }], truncated: false }; });
+beforeEach(() => { m.svc = null; m.lat = null; m.row = ROW; m.disk = DISK; m.top = TOP; m.charts = []; m.problems = { items: [{ id: 'p1', severity: 'critical', service: 'orders', rule: 'error rate' }], truncated: false }; });
 afterEach(() => { act(() => root?.unmount()); host?.remove(); host = null; root = null; });
 
 describe('node page', () => {
@@ -102,6 +102,19 @@ describe('node page', () => {
     // ölçüm IP ile de node adıyla da etiketli olabilir: istek ikisini taşır
     expect(m.diskArgs.slice(0, 3)).toEqual(['kume-a', '10.0.0.7', 'worker-07']);
     expect(m.trendArgs.slice(5)).toEqual(['10.0.0.7', 'worker-07']);
+  });
+
+  it('the lower tiles say what they count; no traces is one sentence, not zeros', async () => {
+    let el = await mount();
+    expect(el.textContent).toContain('pods sending traces');
+    expect(el.textContent).not.toContain('entity_seen_5m');
+    expect(el.querySelector('[title="entity_seen_5m"]')?.textContent).toContain('in the selected range');
+    act(() => root?.unmount()); host?.remove();
+    m.svc = { ...SVC, pods: [], services: [], rows: [] };
+    m.lat = { entity: ENT.entity.id, cluster: 'kume-a', latency: { entrySpans: 0, errors: 0, p50Ms: 0, p95Ms: 0, p99Ms: 0 } };
+    el = await mount();
+    expect(el.textContent).toContain('No traces came from the pods on this node in the selected range.');
+    expect(el.textContent).not.toContain('pods sending traces');
   });
 
   it('top pods: limits, no limit, problem on the service; "checked" is not the dash', async () => {

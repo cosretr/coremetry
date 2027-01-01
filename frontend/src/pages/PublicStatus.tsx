@@ -24,7 +24,8 @@ interface ComponentRow {
   name: string;
   description?: string;
   status: 'operational' | 'degraded' | 'outage' | 'unknown';
-  message?: string;
+  /** Açıklama satırının kodu; cümlesi katalogda. */
+  reason?: string;
   uptimeDays?: number[];
 }
 
@@ -236,8 +237,7 @@ function Hero({ status, description, checkedAt }: {
           boxShadow: `0 0 8px ${accent}`,
         }} />
         <span style={{
-          fontSize: 11, fontWeight: 700,
-          letterSpacing: 1.2, textTransform: 'uppercase',
+          fontSize: 12, fontWeight: 700,
           color: accent,
         }}>{statusLabel(status)}</span>
       </div>
@@ -266,8 +266,13 @@ function Hero({ status, description, checkedAt }: {
 }
 
 function statusLabel(s: OverallStatus): string {
-  return s === 'operational' ? 'Operational' : s === 'degraded' ? 'Degraded' : s === 'unknown' ? 'No data' : 'Outage';
+  return uiT(s === 'operational' ? 'ui.m.pubStOk' : s === 'degraded' ? 'ui.m.pubStDegraded' : s === 'unknown' ? 'ui.m.pubStNoData' : 'ui.m.pubStOutage');
 }
+
+const REASON: Record<string, string> = {
+  errors: 'ui.m.pubWhyErrors', slow: 'ui.m.pubWhySlow', down: 'ui.m.pubWhyDown',
+  slowResponse: 'ui.m.pubWhySlowResponse', noData: 'ui.m.pubWhyNoData',
+};
 
 function ComponentLine({ c, first }: { c: ComponentRow; first: boolean }) {
   const cls = c.status === 'operational' ? 'operational'
@@ -278,10 +283,6 @@ function ComponentLine({ c, first }: { c: ComponentRow; first: boolean }) {
     : cls === 'degraded' ? 'var(--warn)'
     : cls === 'outage'   ? 'var(--err)'
     : 'var(--text3)';
-  const pillLabel = c.status === 'unknown' ? 'No data'
-    : c.status === 'operational' ? 'Operational'
-    : c.status === 'degraded' ? 'Degraded'
-    : 'Outage';
   return (
     <div style={{
       padding: '14px 18px',
@@ -303,18 +304,17 @@ function ComponentLine({ c, first }: { c: ComponentRow; first: boolean }) {
               {c.description}
             </div>
           )}
-          {c.message && (
+          {c.reason && (
             <div style={{ fontSize: 12, color, marginTop: 2 }}>
-              {c.message}
+              {uiT(REASON[c.reason] ?? 'ui.m.pubWhyIssue')}
             </div>
           )}
         </div>
         <div style={{
-          fontSize: 11, color, fontWeight: 600,
-          letterSpacing: 0.4, textTransform: 'uppercase',
+          fontSize: 12, color, fontWeight: 600,
           flexShrink: 0,
         }}>
-          {pillLabel}
+          {statusLabel(c.status)}
         </div>
       </div>
       {c.uptimeDays && c.uptimeDays.length > 0 && (
@@ -340,7 +340,7 @@ function UptimeBar({ days }: { days: number[] }) {
       {days.map((r, i) => {
         let bg = 'var(--ok)';
         let title: string;
-        if (r < 0)         { bg = 'var(--bg3)'; title = 'No data'; }
+        if (r < 0)         { bg = 'var(--bg3)'; title = uiT('ui.m.pubStNoData'); }
         else if (r < 0.95) { bg = 'var(--err)'; title = uiT('ui.m.barMajor', { a: fmtPct(r * 100, 1) }); }
         else if (r < 0.99) { bg = 'var(--warn)'; title = uiT('ui.m.barMinor', { a: fmtPct(r * 100, 1) }); }
         else               { title = uiT('ui.m.uptimeP', { a: fmtPct(r * 100, 1) }); }

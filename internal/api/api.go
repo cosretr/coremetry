@@ -5682,15 +5682,6 @@ func (s *Server) svcOperationSummary(w http.ResponseWriter, r *http.Request) {
 // Cached 30s — high-traffic status pages can hammer this and we don't
 // want to thrash the underlying queries.
 
-type publicComponentRow struct {
-	ID          string    `json:"id"`
-	Name        string    `json:"name"`
-	Description string    `json:"description,omitempty"`
-	Status      string    `json:"status"` // operational | degraded | outage | unknown
-	Message     string    `json:"message,omitempty"`
-	UptimeDays  []float64 `json:"uptimeDays,omitempty"` // 90 ratios; -1 = no data
-}
-
 type publicIncidentRow struct {
 	ID         string `json:"id"`
 	Title      string `json:"title"`

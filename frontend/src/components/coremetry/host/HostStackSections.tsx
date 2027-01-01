@@ -21,7 +21,7 @@ import { stopRowClick } from '@/lib/a11y';
 import { Button } from '@/components/ui/Button';
 import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
 import type { HostDisk, HostIIS, HostWindows, IISPool, IISSite, LogRow, TimeRange } from '@/lib/types';
-import { DISK_ATTENTION_PCT } from '@/pages/host/hostAttention';
+import { diskTone } from '@/pages/host/hostAttention';
 import { directionSeries, eventLine, iisServiceOf, namedSeries, poolSince, siteSeries, type EventScope } from '@/pages/host/hostStackView';
 import { hasData } from '@/pages/host/serverPage';
 import { ClosedSection, HostChartCards, type ChartFrame } from './HostPageParts';
@@ -177,7 +177,7 @@ const latencyCols = (lang: Lang): ColumnDef<HostDisk>[] => [
 const diskCols = (lang: Lang): ColumnDef<HostDisk>[] => [
   { id: 'name', label: t('hoststack.col.disk', lang), sortValue: d => d.name, naturalDir: 'asc', flex: true, minWidth: 160 },
   { id: 'used', label: t('hoststack.col.used', lang), sortValue: d => d.usedPct, numeric: true, width: 110,
-    tone: d => (d.usedPct >= 95 ? 'err' : d.usedPct >= DISK_ATTENTION_PCT ? 'warn' : undefined) },
+    tone: d => diskTone(d.usedPct) },
   { id: 'free', label: t('hoststack.col.free', lang), sortValue: d => d.freeBytes, numeric: true, width: 130 },
   { id: 'total', label: t('hoststack.col.total', lang), sortValue: d => d.totalBytes, numeric: true, width: 130 },
 ];
