@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { partialBar, startBarIdx, startBarLineIdx } from './startBars';
+import { partialBar, startBarIdx, startBarLineIdx, startBarAlpha } from './startBars';
 
 const U = undefined;
 const xs = [0, 20, 40, 60, 80, 100];
@@ -20,4 +20,10 @@ describe('startBars', () => {
     expect(partialBar(120, 1200, 1200)).toBeNull(); // tam sınırda
     expect(partialBar(0, 1240, 1241)).toBeNull();
   });
+});
+
+it('startBarAlpha: imleçteki çubuk tam renk, diğerleri soluk; imleç yokken yalnız dolmamış çubuk soluk', () => {
+  expect([0, 60, 120].map(x => startBarAlpha(x, null, 120))).toEqual(['', '', '73']);
+  expect([0, 60, 120].map(x => startBarAlpha(x, 60, 120))).toEqual(['66', '', '66']);
+  expect(startBarAlpha(120, 120, 120)).toBe('');
 });

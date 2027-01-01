@@ -10,7 +10,7 @@ import { resolveVar, chartMonoFont } from '@/lib/chart/resolveVar';
 import { yRangeHeadroom } from '@/lib/chart/yRange';
 import { yRefitScale } from '@/lib/chart/zoomState';
 import { xRangePinned, type XPin } from '@/lib/chart/xRange';
-import { startBarIdx, startBarLineIdx } from '@/lib/chart/startBars';
+import { startBarAlpha, startBarIdx, startBarLineIdx } from '@/lib/chart/startBars';
 import { useChartEngine } from '@/lib/chart/engine';
 import { buildCursorOpts } from '@/lib/chart/cursorOpts';
 import { StatsLegend } from '@/components/chart/StatsLegend';
@@ -182,6 +182,8 @@ export function TimeChart({
   const fmtXRef = useRef(fmtX); fmtXRef.current = fmtX;
   const fmtTipXRef = useRef(fmtTipX); fmtTipXRef.current = fmtTipX;
   const startBarsRef = useRef(startBars); startBarsRef.current = startBars;
+  // İmlecin altındaki çubuğun başlangıcı (sn): tam renk kalır, diğerleri soluklaşır.
+  const hoverBarRef = useRef<number | null>(null);
   const playheadRef = useRef(playhead); playheadRef.current = playhead;
   const regionClickRef = useRef(onRegionClick); regionClickRef.current = onRegionClick;
   const regionsRef = useRef(regions); regionsRef.current = regions;
@@ -285,13 +287,14 @@ export function TimeChart({
         return (u.data[si] as (number | null)[]).map(v => (v ? Math.max(v, floor) : v));
       } },
     });
+    // Soluklaşan yalnız ilk (toplam) çubuk; üstündeki hata hep tam kırmızı kalır.
+    const firstBar = series.findIndex(s => s.type === 'bar') + 1;
     const barPath = uPlot.paths.bars!(countBars ? {
       size: [barSize, countBars.maxPx], align: 0, radius: 0.12, disp: minHeight(countBars.minPx),
     } : startBars ? {
-      size: [barSize, MAX_BAR_PX], align: 1,
+      size: [barSize, MAX_BAR_PX], align: 1, radius: [0.25, 0],
       disp: { ...minHeight(START_BAR_MIN_PX),
-        // '73' ≈ %45 opaklık: dolmamış çubuk düşüş gibi okunmasın.
-        fill: { unit: 3, values: (u, si) => (u.data[0] as number[]).map(x => (x === startBarsRef.current?.partialSec ? colors[si - 1] + '73' : colors[si - 1])) },
+        fill: { unit: 3, values: (u, si) => (u.data[0] as number[]).map(x => colors[si - 1] + startBarAlpha(x, si === firstBar ? hoverBarRef.current : null, startBarsRef.current?.partialSec ?? null)) },
       },
     } : { size: [barSize, MAX_BAR_PX], align: 0 });
     // v0.10.1871 — gölge çubuk: biraz daha geniş (yığının arkasında görünür).
@@ -408,8 +411,13 @@ export function TimeChart({
         : undefined,
     });
 
-    const firstBar = series.findIndex(s => s.type === 'bar') + 1;
     const barCells = (u: uPlot) => u.data[firstBar] as (number | null | undefined)[];
+    // Yalnız çubuk DEĞİŞİNCE yeniden çizer; fare aynı çubuğun içinde gezerken iş yok.
+    const setHoverBar = (u: uPlot, sec: number | null) => {
+      if (!startBars || hoverBarRef.current === sec) return;
+      hoverBarRef.current = sec;
+      u.redraw(true, false);
+    };
 
     return {
       width,
@@ -490,14 +498,15 @@ export function TimeChart({
           // dokunulmaz; crosshair yaşamaya devam eder).
           if (pinRef.current != null) return;
           const idx = u.cursor.idx;
-          if (idx == null || u.cursor.left == null || u.cursor.left < 0) { tt.style.display = 'none'; return; }
+          if (idx == null || u.cursor.left == null || u.cursor.left < 0) { tt.style.display = 'none'; setHoverBar(u, null); return; }
           // Read x + values LIVE from u.data — the setData fast-path may have
           // swapped them without rebuilding this closure. series labels/colours/
           // axis are structural (rebuild on change), so closing over them is safe.
           const xs = u.data[0] as number[];
           const bar = startBars ? startBarIdx(xs, barCells(u), u.posToVal(u.cursor.left, 'x')) : null;
           const tSec = xs[bar ?? idx] as number;
-          if (tSec == null) { tt.style.display = 'none'; return; }
+          if (tSec == null) { tt.style.display = 'none'; setHoverBar(u, null); return; }
+          setHoverBar(u, bar === null ? null : tSec);
           // v0.8.402 gün ekleme kuralının yerini v0.9.488 aldı (operatör:
           // "burada ay gün yıl yazmıyor"): tarih artık KOŞULSUZ — OVC ile
           // aynı fmtTooltipTime, saniye çözünürlüğü adımdan türer.
@@ -567,6 +576,7 @@ export function TimeChart({
     afterBuild: u => {
       if (pinRef.current != null) unpinTooltip();
       visRef.current = null; setLegendVis(null);
+      hoverBarRef.current = null;
       attachPinListener(u);
     },
     // Grafana-parite M1 — çift-tık: sayfa geri-yığınına devret (spec canlı

@@ -7,7 +7,18 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 type Rect = { x: number; w: number; h: number; fill: string };
 let rects: Rect[] = [];
-class FakePath { r: number[][] = []; rect(...a: number[]) { this.r.push(a); } moveTo() {} lineTo() {} arc() {} arcTo() {} closePath() {} }
+// Yuvarlak köşeli çubuk arcTo ile çizilir; köşelerin sınır kutusu kaydedilir.
+class FakePath {
+  r: number[][] = []; p: number[][] = [];
+  rect(...a: number[]) { this.r.push(a); }
+  moveTo(x: number, y: number) { this.p = [[x, y]]; }
+  lineTo() {} arc() {}
+  arcTo(x1: number, y1: number, x2: number, y2: number) { this.p.push([x1, y1], [x2, y2]); }
+  closePath() {
+    const xs = this.p.map(q => q[0]), ys = this.p.map(q => q[1]), x = Math.min(...xs), y = Math.min(...ys);
+    this.r.push([x, y, Math.max(...xs) - x, Math.max(...ys) - y]);
+  }
+}
 
 beforeEach(() => {
   rects = [];
@@ -53,6 +64,20 @@ it('çubuk kendi aralığında, uçlar kesilmez, tek hata görünür, dolmamış
   expect(err).toHaveLength(1);
   expect(err[0].h).toBeGreaterThanOrEqual(1);
   expect(Math.abs(err[0].x - xs[3])).toBeLessThanOrEqual(1);
+
+  // Üzerine gelince: o çubuk tam renk, diğer toplamlar soluk, hata hep tam kırmızı; çıkınca eski hâl.
+  const move = async (x: number, type = 'mousemove') => {
+    rects = [];
+    await act(async () => {
+      over.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: 20 }));
+      await new Promise(r => setTimeout(r, 40));
+    });
+    return rects.filter(r => r.fill.startsWith('#111111'));
+  };
+  const hover = await move(width * 0.55);
+  expect(hover.filter(r => r.fill === '#111111').map(r => r.x)).toEqual([xs[5]]);
+  expect(hover.filter(r => r.fill === '#11111166')).toHaveLength(9);
+  expect(rects.filter(r => r.fill.startsWith('#222222')).every(r => r.fill !== '#22222266')).toBe(true);
   act(() => root.unmount());
   host.remove();
 });

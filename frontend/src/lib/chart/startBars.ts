@@ -40,3 +40,10 @@ export function partialBar(barStepSec: number, windowToSec: number, nowSec: numb
   if (filledSec <= 0 || startSec + barStepSec <= nowSec) return null;
   return { startSec, filledSec };
 }
+
+/** Çubuğun opaklık eki (#rrggbb'nin sonuna): imlecin altındaki çubuk tam renk, diğerleri
+ *  soluk; imleç yokken yalnız dolmamış çubuk soluk ('73' ≈ %45, düşüş gibi okunmasın). */
+export function startBarAlpha(x: number, hoverSec: number | null, partialSec: number | null): '' | '73' | '66' {
+  if (hoverSec !== null) return x === hoverSec ? '' : '66';
+  return x === partialSec ? '73' : '';
+}
