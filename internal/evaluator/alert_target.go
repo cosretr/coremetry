@@ -76,6 +76,8 @@ func (e *Evaluator) evaluateTargetRule(ctx context.Context, r chstore.AlertRule,
 		// vm_rule.go: bütün kurallar birlikte, tavanlarla (startVMRules / finishVMRules).
 	case chstore.RuleTargetTraceQuery:
 		// trace_rule.go: aynı düzen (startTraceRules / finishTraceRules).
+	case chstore.RuleTargetCondition:
+		// cond_rule.go: aynı düzen (startCondRules / finishCondRules).
 	}
 }
 
@@ -124,7 +126,7 @@ func (e *Evaluator) settleTargetBreach(ctx context.Context, r chstore.AlertRule,
 	switch {
 	case breached && !hasOpen:
 		if r.CooldownSec > 0 {
-			if rt, seen := e.resolvedAt(ctx, key); seen && now.Sub(rt) < time.Duration(r.CooldownSec)*time.Second {
+			if rt, seen := e.resolvedAt(ctx, key); seen && coolingDown(rt, now, r.CooldownSec) {
 				return
 			}
 		}

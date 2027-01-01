@@ -74,7 +74,6 @@ var serverTextDefs = []serverTextDef{
 	{"err.thanosTimeout", "‹c›: Thanos ‹n› sn içinde yanıt vermedi (zaman aşımı)"},
 	// ── alarm kuralı, anomali, problem ──
 	{"err.ruleSeriesArgs", "kural, service ve metric zorunlu"},
-	{"err.alertSourceArgs", "service ve metric zorunlu (kural servis başına değerlendirilir)"},
 	{"err.noSeries", "bu metrik için dizi yok"},
 	{"err.verdictAnomaly", "verdict 'anomaly' ya da 'not_anomaly' olmalı"},
 	{"err.mlSeriesArgs", "detector, service ve code zorunlu"},

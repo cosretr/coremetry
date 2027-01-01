@@ -2,9 +2,6 @@ package api
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -15,9 +12,6 @@ import (
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/evaluator"
 )
-
-const traceDraft = `{"metric":"trace_error_count","comparator":">","threshold":5,"windowSec":300,"forSec":60,
- "target":{"kind":"trace_query","service":"checkout","traceFilters":[{"k":"channel","op":"=","v":["web"]}]}}`
 
 type fakeTraceRules struct {
 	ready bool
@@ -59,48 +53,6 @@ func callTraceRule(s *Server, method, path, body, role string) *httptest.Respons
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, req)
 	return w
-}
-
-func TestTraceRulePreview(t *testing.T) {
-	f := &fakeTraceRules{}
-	s := traceRuleServer(t, f)
-	var got traceRulePreviewResponse
-	for range 2 {
-		w := callTraceRule(s, "POST", "/api/alert-rules/trace-preview", traceDraft, auth.RoleEditor)
-		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil {
-			t.Fatalf("%d %s", w.Code, w.Body)
-		}
-	}
-	if len(f.calls) != 1 || f.calls[0] != time.Hour {
-		t.Errorf("aynı taslak önbellekten, tek 1 saatlik okuma: %v", f.calls)
-	}
-	if got.Code != evaluator.TraceRuleOK || got.Opened != 2 || got.OpenNow || len(got.Points) != 60 || got.Matched != 9 {
-		t.Errorf("%+v", got)
-	}
-}
-
-func TestTraceRulePreviewAnswers(t *testing.T) {
-	for _, c := range []struct {
-		name, body, role string
-		err              error
-		status           int
-		want             string
-	}{
-		{"izleyici", traceDraft, auth.RoleViewer, nil, 403, ""},
-		{"yönetici", traceDraft, auth.RoleAdmin, nil, 200, `"opened":2`},
-		{"bozuk gövde", `{`, auth.RoleEditor, nil, 400, "invalid JSON"},
-		{"başka hedef", metricDraft, auth.RoleEditor, nil, 400, "trace_query"},
-		{"geçersiz taslak", strings.Replace(traceDraft, "300", "3600", 1), auth.RoleEditor, nil, 400, "windowSec"},
-		{"tavan bir cevaptır", traceDraft, auth.RoleEditor, fmt.Errorf("%w (158)", chstore.ErrTraceRuleTooMany), 200, `"code":"too_many"`},
-		{"örnekleme bir cevaptır", traceDraft, auth.RoleEditor, chstore.ErrTraceRuleSampling, 200, `"code":"sampling"`},
-		{"zaman aşımı bir cevaptır", traceDraft, auth.RoleEditor, context.DeadlineExceeded, 200, `"code":"timeout"`},
-		{"okuma hatası", traceDraft, auth.RoleEditor, errors.New("x"), 502, "error"},
-	} {
-		w := callTraceRule(traceRuleServer(t, &fakeTraceRules{err: c.err}), "POST", "/api/alert-rules/trace-preview", c.body, c.role)
-		if w.Code != c.status || !strings.Contains(w.Body.String(), c.want) {
-			t.Errorf("%s: %d %s", c.name, w.Code, w.Body)
-		}
-	}
 }
 
 func TestTraceRuleStatus(t *testing.T) {

@@ -182,6 +182,13 @@ func (s *Server) getAlertRuleSeries(w http.ResponseWriter, r *http.Request) {
 		s.serveTraceRuleSeries(w, r, *rule, from, parseTime(q.Get("to")))
 		return
 	}
+	if rule != nil && chstore.RuleBase(*rule) == chstore.RuleBaseService { // normale göre / veri kesildi kuralının servis ölçüsü
+		if m := chstore.MeasuredRule(*rule); metric == chstore.NoDataProblemMetric {
+			rule, metric = &m, m.Metric
+		} else {
+			rule = &m
+		}
+	}
 	if reason := alertRuleSeriesUnsupported(rule); reason != "" {
 		writeJSONError(w, http.StatusNotFound, reason)
 		return

@@ -116,6 +116,7 @@ type VMRuleGroupSim struct {
 	Opened  int
 	OpenNow bool
 	OpenSec int64 // Problem'in açık kaldığı toplam süre
+	Events  []RuleEvent
 }
 
 // VMRuleSim — bütün grupların toplamı.
@@ -177,6 +178,14 @@ func SimulateVMRule(series []vmetrics.AlertSeries, r chstore.AlertRule, clusterL
 				ClusterLost: vmRuleClusterLost(clusters[i], alive[t])}, r, time.Unix(t, 0))
 			if act == VMRuleOpen {
 				g.Opened++
+				g.Events = append(g.Events, RuleEvent{From: t * int64(time.Second), Open: true, Peak: v})
+			}
+			if n := len(g.Events); n > 0 && g.Events[n-1].Open {
+				ev := &g.Events[n-1]
+				ev.To, ev.Open = t*int64(time.Second), st.Open
+				if present && st.Open {
+					ev.Peak = worse(r, ev.Peak, v)
+				}
 			}
 			if st.Open {
 				open[k]++

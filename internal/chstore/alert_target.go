@@ -60,6 +60,12 @@ type RuleTarget struct {
 	Env           string       `json:"env,omitempty"`
 	Cluster       string       `json:"cluster,omitempty"`
 	TraceFilters  []FilterExpr `json:"traceFilters,omitempty"`
+	// condition alanları (alert_condition.go): ne ölçüldüğü (Base) ve ne olursa
+	// (When) ayrı yazılır; ölçünün kendi alanları yukarıdakilerdir.
+	Base     string  `json:"base,omitempty"`
+	When     string  `json:"when,omitempty"`
+	Factor   float64 `json:"factor,omitempty"`
+	LogQuery string  `json:"logQuery,omitempty"`
 }
 
 // IsKafkaClientMetric — kafka_client hedefinin metrik ailesi.
@@ -161,6 +167,8 @@ func ValidateRuleTarget(r AlertRule) error {
 		return validateVMMetricTarget(r)
 	case RuleTargetTraceQuery:
 		return validateTraceQueryTarget(r)
+	case RuleTargetCondition:
+		return validateConditionTarget(r)
 	}
 	return fmt.Errorf("unknown target kind %q", t.Kind)
 }

@@ -11,16 +11,11 @@ package api
 // main.go'da süreç başına bir örnek, evaluator ile paylaşılır) ve TEK karar
 // işlevinden geçer, cevap kaynağı SÖYLER (`source`).
 //
-//	GET /api/alert-rules/preview-series?service&metric&windowSec&from[&to] — editor;
-//	    kural taslağının dizisi (ConditionPreview). alert_rule_series.go ile aynı
-//	    kurucu (alertSeriesWithSource), pencere taslaktan.
 //	GET /api/alert-rules/baseline?service&metric&comparator[&windowSec] — editor;
 //	    ✨ eşik önerisi. v0.10.1489'da api.go'dan buraya TAŞINDI (api.go büyümez;
 //	    gövde kaynak-duyarlı oldu).
 //
-// Neden ayrı uç (alert_rule_series'e "taslak" kipi DEĞİL): o uç kural kimliği
-// ister ve viewer'a açıktır (problem detayı); taslak henüz kaydedilmedi ve
-// editörün kural formu yalnız editor'e açık.
+// Taslağın dizisi artık alert_rule_week.go'da (7 günlük önizleme).
 
 import (
 	"context"
@@ -41,7 +36,6 @@ import (
 func init() { registerRoutesExtra("alert-source", (*Server).registerAlertSourceRoutes) }
 
 func (s *Server) registerAlertSourceRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/alert-rules/preview-series", auth.RequireAnyRole(editorRoles, s.getAlertPreviewSeries))
 	mux.HandleFunc("GET /api/alert-rules/baseline", auth.RequireAnyRole(editorRoles, s.getAlertBaseline))
 }
 
@@ -135,54 +129,6 @@ func spanSeriesWithFloor(ctx context.Context, st alertRuleSeriesStore, q chstore
 		}
 	}
 	return chstore.ApplyAlertSampleFloor(pts, counts, minSamples), nil
-}
-
-// getAlertPreviewSeries — kural taslağının dizisi (son 1 sa varsayılan).
-func (s *Server) getAlertPreviewSeries(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	service := strings.TrimSpace(q.Get("service"))
-	metric := strings.TrimSpace(q.Get("metric"))
-	windowSec, _ := strconv.Atoi(q.Get("windowSec"))
-	if service == "" || metric == "" {
-		writeJSONError(w, http.StatusBadRequest, "service ve metric zorunlu (kural servis başına değerlendirilir)")
-		return
-	}
-	if windowSec <= 0 {
-		windowSec = 300
-	}
-	spec, err := chstore.AlertMetricSeriesSpec(metric, windowSec)
-	if err != nil {
-		writeJSONError(w, http.StatusNotFound, "bu metrik için dizi yok")
-		return
-	}
-	now := time.Now()
-	from := parseTime(q.Get("from"))
-	if from.IsZero() {
-		from = now.Add(-time.Hour)
-	}
-	f, t, ok := snapAlertRuleSeriesWindow(from, parseTime(q.Get("to")), now, spec)
-	if !ok {
-		writeJSONError(w, http.StatusBadRequest, "from, to'dan önce olmalı")
-		return
-	}
-	st := alertRuleSeriesStoreOf(s)
-	srcKey := alertSourceKeyPart(st.AnomalySensitivity(), alertVMReaderPtr.Load() != nil)
-	key := alertRuleSeriesKey("preview", metric, service, windowSec, f, t, spec.StepSec, 0) + ":" + srcKey
-	s.serveCached(w, r, key, alertRuleSeriesTTL, func(ctx context.Context) (any, error) {
-		pts, src, err := alertSeriesWithSource(ctx, st, chstore.AlertMetricSeriesQuery{
-			Metric: metric, Service: service, WindowSec: windowSec, From: f, To: t, Now: time.Now(),
-		}, spec.StepSec, false, 0) // taslak: taban yok (kural formu henüz kaydedilmedi)
-		if err != nil {
-			return nil, err
-		}
-		if pts == nil {
-			pts = []chstore.AlertMetricPoint{}
-		}
-		return alertRuleSeriesResponse{
-			Metric: metric, Service: service, WindowSec: windowSec, StepSec: spec.StepSec,
-			From: f.UnixNano(), To: t.UnixNano(), Points: pts, Source: newAlertSourceView(src),
-		}, nil
-	})
 }
 
 // getAlertBaseline computes recent percentile distribution

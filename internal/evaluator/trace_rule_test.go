@@ -113,6 +113,25 @@ func TestTraceRulesIdle(t *testing.T) {
 	e.finishTraceRules(context.Background(), ch)
 }
 
+type simSum struct {
+	opened  int
+	openNow bool
+	openSec int64
+}
+
+func sumEvents(evs []RuleEvent) (out simSum) {
+	out.opened = len(evs)
+	for _, e := range evs {
+		out.openNow = out.openNow || e.Open
+		out.openSec += (e.To - e.From) / int64(time.Second)
+	}
+	return
+}
+
+func traceSim(pts []chstore.TraceRulePoint, r chstore.AlertRule) simSum {
+	return sumEvents(SimulateRule(tracePoints(pts), r, nil).Events)
+}
+
 func TestSimulateTraceRule(t *testing.T) {
 	series := func(vals ...float64) (out []chstore.TraceRulePoint) {
 		for i, v := range vals {
@@ -144,8 +163,8 @@ func TestSimulateTraceRule(t *testing.T) {
 		{"kısa boşluk kapatmaz", gap(series(9, 9, 9, 9, 9), 1, 2), 0, 0, 1, true, 240},
 		{"uzun boşluk kapatır", gap(series(9, 9, 9, 9, 9, 9), 1, 2, 3, 4, 5), 0, 0, 1, false, 240},
 	} {
-		got := SimulateTraceRule(c.pts, traceEvalRule("a", chstore.TraceMetricErrorRate, func(r *chstore.AlertRule) { r.ForSec, r.CooldownSec = c.forS, c.cool }))
-		if got != (TraceRuleSim{c.opened, c.openNow, c.openSec}) {
+		got := traceSim(c.pts, traceEvalRule("a", chstore.TraceMetricErrorRate, func(r *chstore.AlertRule) { r.ForSec, r.CooldownSec = c.forS, c.cool }))
+		if got != (simSum{c.opened, c.openNow, c.openSec}) {
 			t.Errorf("%s: %+v", c.name, got)
 		}
 	}

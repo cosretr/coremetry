@@ -182,7 +182,7 @@ func (e *Evaluator) sustainPending(ctx context.Context, key breachKey, breached,
 		return false
 	}
 	first, existing := e.breachStart(ctx, key, now, forSec)
-	return !hasOpen && (!existing || now.Sub(first) < time.Duration(forSec)*time.Second)
+	return !hasOpen && (!existing || !forElapsed(first, now, forSec))
 }
 
 // ── cooldown gate (lastResolved) ─────────────────────────────────────────────

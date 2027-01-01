@@ -422,6 +422,8 @@ func classifyProblem(p Problem) stdKindInfo {
 	case strings.HasPrefix(id, "builtin-"):
 		k.family, k.kind = familyOfRuleMetric(p.Metric), "rule.builtin"
 		k.traffic = k.family == StdFamilyError || k.family == StdFamilyLatency
+	case p.Metric == NoDataProblemMetric: // "veri kesilirse" kuralı (alert_condition.go)
+		k.family, k.kind, k.source = StdFamilyAvailability, "rule.no_data", StdSourceRule
 	case strings.HasPrefix(p.Metric, VMProblemMetricPrefix):
 		// Operatörün VictoriaMetrics kuralı: aile ve birim serbest metrik adından
 		// tahmin edilmez ("http_latency_seconds" ms değildir).
@@ -967,6 +969,9 @@ func problemHeadline(p Problem, k stdKindInfo, im StdImpact) (string, *StdMsg) {
 	if k.kind == "rule.trace" {
 		return traceRuleHeadline(p, sp, name)
 	}
+	if k.kind == "rule.no_data" {
+		return noDataHeadline(p, sp, name)
+	}
 	return sp + "kural ihlali — " + name, stdM("h.rule", "sp", sp, "name", name)
 }
 
@@ -1041,6 +1046,9 @@ func problemEvidenceSentence(p Problem, k stdKindInfo, src string, hold bool) (s
 			s, baseK = "Kuralın aradığı isteklerin ölçüsü eşiğin altına indi", "ev.base.traceDown"
 		}
 		return s + "; trace kayıtlarından, örnekleme hesaba katıldı.", stdM("ev.sentence", "baseK", baseK, "srcK", "ev.src.trace")
+	}
+	if k.kind == "rule.no_data" {
+		return "Kuralın beklediği veri hiç gelmedi; aynı kaynak başkalarından veri alıyor.", stdM("ev.sentence", "baseK", "ev.base.noData", "srcK", "ev.src.noData")
 	}
 	var s string
 	baseK, srcK := "ev.base.rule", "ev.src.none"

@@ -36,9 +36,6 @@ const (
 	// traceRuleMaxMiss — bu kadar tik üst üste ölçülemeyen ihlal kesintisiz
 	// sayılmaz: "for" süresi baştan başlar.
 	traceRuleMaxMiss = 3
-	// traceRuleSweepTicks — ölçüm taban altında kalınca açık satırı süpürmenin
-	// kapattığı süre (sweepStaleProblems); benzetim bunu kullanır.
-	traceRuleSweepTicks = 3
 
 	// TraceRuleStatusKey — son tikin kural durumları (TraceRuleStatuses, JSON).
 	TraceRuleStatusKey = "coremetry:eval:tracerule-status:v1"
@@ -274,50 +271,4 @@ func describeTraceRule(r chstore.AlertRule, pt chstore.TraceRulePoint) string {
 	}
 	return fmt.Sprintf("%s — %s: son %d dakikada %s %s, eşik %s %s (%d kayıt okundu)",
 		r.Name, scope, r.WindowSec/60, label, val(*pt.V), r.Comparator, val(r.Threshold), pt.N)
-}
-
-// TraceRuleSim — benzetim sonucu.
-type TraceRuleSim struct {
-	Opened  int
-	OpenNow bool
-	OpenSec int64
-}
-
-// SimulateTraceRule — SAF: kural bu dakikalarda çalışsaydı. Karar
-// settleTargetBreach ile aynı sırayla verilir; başta açık Problem yok sayılır.
-func SimulateTraceRule(pts []chstore.TraceRulePoint, r chstore.AlertRule) TraceRuleSim {
-	var out TraceRuleSim
-	var since, resolved time.Time
-	few := 0
-	sec := func(n uint32) time.Duration { return time.Duration(n) * time.Second }
-	for i, pt := range pts {
-		now := time.Unix(0, pt.T)
-		if out.OpenNow && i > 0 {
-			out.OpenSec += (pt.T - pts[i-1].T) / int64(time.Second)
-		}
-		if traceRulePointCode(r, pt) != TraceRuleOK {
-			since = time.Time{}
-			if few++; few > traceRuleSweepTicks && out.OpenNow {
-				out.OpenNow, resolved = false, time.Time{} // süpürme bekleme süresini de siler
-			}
-			continue
-		}
-		few = 0
-		if !compare(*pt.V, r.Comparator, r.Threshold) {
-			since = time.Time{}
-			if out.OpenNow {
-				out.OpenNow, resolved = false, now
-			}
-			continue
-		}
-		if since.IsZero() {
-			since = now
-		}
-		if out.OpenNow || now.Sub(since) < sec(r.ForSec) || !resolved.IsZero() && now.Sub(resolved) < sec(r.CooldownSec) {
-			continue
-		}
-		out.OpenNow = true
-		out.Opened++
-	}
-	return out
 }

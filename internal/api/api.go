@@ -7459,7 +7459,7 @@ func (s *Server) listAlertRules(w http.ResponseWriter, r *http.Request) {
 // degrade), o yüzden karar O ANKİ arka uca göre veriliyor; ES'e geçen
 // operatör aynı kuralı sorunsuz kaydeder.
 func (s *Server) rejectDeadLogQuery(w http.ResponseWriter, rule chstore.AlertRule) bool {
-	q := strings.TrimSpace(rule.LogQuery)
+	q := strings.TrimSpace(chstore.MeasuredRule(rule).LogQuery)
 	if q == "" || s.logs == nil {
 		return false
 	}

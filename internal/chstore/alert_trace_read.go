@@ -157,6 +157,7 @@ func traceRuleSQL(r AlertRule, p traceRulePlan, mem, clusterExpr string, promote
 		}
 		value = fmt.Sprintf("arrayElement(%s(0.5, 0.9, 0.95, 0.99)(q) OVER w, %d) / 1e6", merge, q)
 	}
+	rows := max(2000, int(to.Sub(readFrom)/TraceRuleStep)+1)
 	args := append(append([]any{}, wc.args...), readFrom.Unix(), to.Unix(), from.Unix())
 	return fmt.Sprintf(`
 		SELECT b, wn, v FROM (
@@ -166,19 +167,19 @@ func traceRuleSQL(r AlertRule, p traceRulePlan, mem, clusterExpr string, promote
 				%s
 				GROUP BY b
 				ORDER BY b WITH FILL FROM toDateTime(?, 'UTC') TO toDateTime(?, 'UTC') STEP 60
-				LIMIT 2000
+				LIMIT %d
 			)
 			WINDOW w AS (ORDER BY toUInt32(b) RANGE BETWEEN %d PRECEDING AND CURRENT ROW)
 		)
 		WHERE b >= toDateTime(?, 'UTC')
 		ORDER BY b
-		LIMIT 2000
+		LIMIT %d
 		SETTINGS max_execution_time = %d, timeout_overflow_mode = 'throw',
 			max_rows_to_read = %d, read_overflow_mode = 'throw',
 			max_rows_in_set = %d, set_overflow_mode = 'throw',
 			max_rows_to_transfer = %d, transfer_overflow_mode = 'throw',
 			%s, max_threads = 4, skip_unavailable_shards = 0`,
-		value, bucket, inner, table, wc.sql(), frame, lim.MaxSec, lim.MaxRows, traceRuleMaxSet, traceRuleMaxSet, mem), args, nil
+		value, bucket, inner, table, wc.sql(), rows, frame, rows, lim.MaxSec, lim.MaxRows, traceRuleMaxSet, traceRuleMaxSet, mem), args, nil
 }
 
 // addTraceRuleFilters — SAF: kimlik anahtarları giriş kaydına, ötekiler tek bir
