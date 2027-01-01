@@ -182,7 +182,8 @@ export function ServiceAttentionStrip({ service, fallbackProblems, sloHref, unre
   );
 
   // Inbox okunamadıysa boş şerit "açık konu yok" diye okunmaz.
-  if (rows.length === 0 && q.isError && !unreadShown) {
+  const unread = q.isError || !!q.data?.failed?.some(k => k !== 'teams');
+  if (rows.length === 0 && unread && !unreadShown) {
     return <QueryErrorInline text={tf('readErr.short', lang, { name: t('unread.openItems', lang) })} onRetry={() => { void q.refetch(); }} />;
   }
   if (rows.length === 0) {

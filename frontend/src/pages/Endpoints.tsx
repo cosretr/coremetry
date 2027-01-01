@@ -63,6 +63,8 @@ import { stopRowClick } from '@/lib/a11y';
 import { t, tf, useLang, useT, type Lang } from '@/lib/i18n'; // v0.10.2305 — kalan Türkçe metinler arayüz dilinde (TR aynı)
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { fmtInt } from '@/lib/format/number';
+import { QueryErrorInline } from '@/components/QueryError';
+import { failedParts } from '@/lib/unreadParts';
 
 // /endpoints — operator-asked v0.5.365. Cross-service inbound
 // RED rollup keyed on http.route (templated) with url.path /
@@ -738,6 +740,7 @@ export default function EndpointsPage() {
   const pool = metricMode ? (service ? metricN : 0) : rowsQ.data?.pool ?? 0;
   const poolCapped = metricMode ? (!!service && metricRows.length >= metricN) : rowsQ.data?.poolCapped === true;
   // EP-11 — liste yanıtının servis düzeyi Problem haritası (ek istek yok).
+  const unread = metricMode ? null : failedParts(rowsQ.data?.failed, { problems: t('unread.problemCounts', lang), prior: t('unread.prior', lang) }, rowsQ.refetch, lang);
   const svcProblems = metricMode ? undefined : rowsQ.data?.serviceProblems;
   useEffect(() => { setTableRows(metricMode ? metricRows : rowsQ.data?.rows ?? []); }, [metricMode, metricRows, rowsQ.data]);
 
@@ -984,6 +987,7 @@ export default function EndpointsPage() {
 
         {/* v0.10.362 — Operator-reported: "request errored" sebepsizdi;
             sunucunun hata metni (süre aşımı / VM hatası) hata satırında. */}
+        {unread && <QueryErrorInline {...unread} />}
         <div className="table-wrap soft-wait" aria-busy={rowsStale}>
           <table {...dt.tableProps}>
             <DataTableColgroup dt={dt} leading={[22]} />

@@ -112,8 +112,6 @@ export interface GraphEdge {
   viaHosts?: string[];
 }
 export interface ServiceGraphResponse {
-  /** Okunamayan bölümler: namespaces | problems. "problems" varken düğümün sağlığı bilinmiyor (yeşil değil). */
-  failed?: string[];
   nodes: GraphNode[];
   edges: GraphEdge[];
   scope: string;       // 'global' | 'neighborhood'

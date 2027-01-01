@@ -452,6 +452,7 @@ export default function DatabasesPage() {
           : <QueryError error={q.error} onRetry={() => void q.refetch()} />)}
         {ov && (
           <>
+            {compare && ov.priorFailed && <div className="dep-prob-note">{tf('readErr.short', lang, { name: tKey('unread.prior', lang) })}</div>}
             {/* v0.10.1027 — işaret kümesi eksik olabilir (tarama tavanı). */}
             {problemsQ.data?.truncated && (
               <HonestyStrip>{tKey('dbList.probTruncated', lang)}</HonestyStrip>

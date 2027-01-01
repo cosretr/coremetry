@@ -85,6 +85,7 @@ export function rowAttention(r: HostListRow, problems: ProblemIndex<HostProblem>
   if (r.cls === 'unk' && !ended) miss('kind');
   if (!src.attentionRead && !ended && (r.cls === 'server' || r.cls === 'unk')) miss('attention');
   if (src.attentionRead && r.att?.kind && !r.att.diskRead) miss('disk');
+  if (src.attentionRead && r.att?.servicesUnread) miss('services');
   if (node && node.ready == null) miss('ready');
   if (node && node.diskUsedPct == null) miss('rootDisk');
   if ((r.services.length > 0 || r.cls === 'pod') && src.problems !== 'read') miss(`problems.${src.problems}`);

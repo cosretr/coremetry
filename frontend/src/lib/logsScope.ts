@@ -70,7 +70,9 @@ const pct = (v: number, lang: Lang) => {
 };
 
 /** Seçicideki satır sonu etiketi (mockup "sağlıklı · %0,2 hata"). */
-export function scopeHealthLabel(s: LogsScopeService, lang: Lang = currentLang()): string {
+export function scopeHealthLabel(s: LogsScopeService, lang: Lang = currentLang(), failed?: readonly string[]): string {
+  // Ölçü okunamadıysa "sağlıklı" ya da "span yok" denmez.
+  if (failed?.length) return t('unread.statusFailed', lang);
   const problems = s.openProblems ? tf('ui.g.openProblems', lang, { n: s.openProblems }) : '';
   switch (s.health) {
     case 'green': return tf('ui.g.healthyErrors', lang, { p: pct(s.errorRate ?? 0, lang) });

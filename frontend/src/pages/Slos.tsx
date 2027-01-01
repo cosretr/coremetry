@@ -173,7 +173,10 @@ export default function SLOsPage() {
                     {/* v0.10.801 — Honeycomb "No Events": olaysız SLO ne sağlıklı ne ihlal. */}
                     {o.status?.noData
                       ? <span className="badge b-gray" title={serverText(o.status.hint, o.status.hintMsg, lang)}>{t('ui.t.noEvents', lang)}</span>
-                      : o.status?.healthy
+                      // Durumu okunamayan SLO "ihlal" değildir.
+                      // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
+                      : !o.status ? (o.statusFailed ? <span className="badge b-gray">{t('unread.statusFailed', lang)}</span> : '—')
+                      : o.status.healthy
                         // v0.10.929 (K5) — sağlıklı SLO nötr; renk yalnız Breached'te.
                         ? <span className="badge b-gray">{uiT('ui.m.healthy')}</span>
                         : <span className="badge b-err">{uiT('ui.m.breached')}</span>}

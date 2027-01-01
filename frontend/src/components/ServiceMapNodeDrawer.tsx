@@ -15,6 +15,7 @@ import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { useLang, useT } from '@/lib/i18n';
 import { QueryErrorInline } from '@/components/QueryError';
 import { readErrorMessage } from '@/lib/readError';
+import { failedParts } from '@/lib/unreadParts';
 
 // ServiceMapNodeDrawer — v0.9.1112 (Faz 5 "harita salt görselden giriş
 // kapısına"). Odaklı düğüme ikinci tık bu çekmeceyi açar: pencerenin
@@ -39,12 +40,14 @@ export function ServiceMapNodeDrawer({ service, range, fromNs, toNs, onClose }: 
     // başka adların içinde geçtiği kurulumda ilk satıra güvenilmez).
     queryFn: async () => {
       const r = await api.servicesPage({ from: fromNs, to: toNs }, { name: service, limit: 50 });
-      return r?.services.find(s => s.name === service) ?? null;
+      const row = r?.services.find(s => s.name === service);
+      return row ? { ...row, failed: r?.failed } : null;
     },
     staleTime: 30_000,
   });
   const s = q.data;
   const win = { fromNs, toNs };
+  const unread = failedParts(s?.failed, { problems: tn('unread.problemCounts') }, q.refetch, lang);
 
   return (
     <Drawer onClose={onClose} width={420} header={
@@ -72,6 +75,7 @@ export function ServiceMapNodeDrawer({ service, range, fromNs, toNs, onClose }: 
         )}
         {s && (
           <>
+            {unread && <QueryErrorInline {...unread} />}
             <div style={{
               display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 14px',
               fontSize: 12, marginBottom: 14,

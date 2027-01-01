@@ -877,7 +877,7 @@ function ServiceSLOChip({ slo }: { slo: SLORow }) {
         <span style={{ fontSize: 12, fontWeight: 600 }}>{slo.name}</span>
         <span style={{ flex: 1 }} />
         <span className={`badge ${noData || healthy ? 'b-gray' : 'b-err'}`} style={{ fontSize: 10 }} title={serverText(st?.hint, st?.hintMsg, lang)}>
-          {t(noData ? 'svc.slo.noData' : healthy ? 'svc.slo.healthy' : 'svc.slo.breached', lang)}
+          {st ? <>{t(noData ? 'svc.slo.noData' : healthy ? 'svc.slo.healthy' : 'svc.slo.breached', lang)}</> : t(slo.statusFailed ? 'unread.statusFailed' : 'svc.slo.noStatus', lang)}
         </span>
       </div>
       <div style={{ fontSize: 11, color: 'var(--text2)', marginBottom: 6 }}>
@@ -900,7 +900,6 @@ function ServiceSLOChip({ slo }: { slo: SLORow }) {
           </div>
         </>
       )}
-      {!st && <div style={{ fontSize: 10, color: 'var(--text3)' }}>{t('svc.slo.noStatus', lang)}</div>}
     </div>
   );
 }

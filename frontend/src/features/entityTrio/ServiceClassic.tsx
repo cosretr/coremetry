@@ -27,7 +27,7 @@ import { PriorityBadge } from '@/components/ui/PriorityBadge';
 import { Time } from '@/lib/format/TimeLabel';
 import { RowLink } from './tables';
 import { api } from '@/lib/api';
-import { useLang, useT, stateText } from '@/lib/i18n';
+import { t, useLang, useT, stateText } from '@/lib/i18n';
 import { useAuth } from '@/components/AuthProvider';
 import { Spinner } from '@/components/Spinner';
 import { LazyMount } from '@/components/LazyMount';
@@ -55,6 +55,7 @@ import { Card, Note } from './frame';
 import { useS } from './i18n';
 import { failedBundleSections } from './failedSections';
 import { QueryErrorInline } from '@/components/QueryError';
+import { failedParts } from '@/lib/unreadParts';
 
 const ServiceRuntimeSection = lazy(() => import('@/pages/service/ServiceRuntimeSection'));
 
@@ -93,6 +94,7 @@ export function ServiceMetricsBody({ service, range, from, to, cluster, onZoom, 
 export function ServiceAnomalies({ service, from, to }: { service: string; from: number; to: number }) {
   const s = useS();
   const tl = useT();
+  const lang = useLang();
   const navigate = useNavigate();
   const anomaliesQ = useAnomalyEvents(true, { service, fromNs: from });
   const gapsQ = useMeasureGaps();
@@ -103,6 +105,7 @@ export function ServiceAnomalies({ service, from, to }: { service: string; from:
   const { user } = useAuth();
   const canEdit = user?.role === 'admin' || user?.role === 'editor';
   const events = useMemo(() => windowAnomalies(anomaliesQ.data?.items, service, from, to), [anomaliesQ.data, service, from, to]);
+  const mlUnread = failedParts(anomaliesQ.data?.failed, { ml: tl('unread.mlEvents') }, anomaliesQ.refetch, lang);
   const open = (id: string) => navigate(anomalyHref(anomaliesQ.data?.items, id));
   const [sp, setSp] = useSearchParams();
   const bandsOn = readBandsParam(sp);
@@ -129,6 +132,7 @@ export function ServiceAnomalies({ service, from, to }: { service: string; from:
         </Button>
       )}>
       {gapsQ.isError && <Note>{s('an.gapUnread')}</Note>}
+      {mlUnread && <QueryErrorInline {...mlUnread} />}
       {gaps.shown.map(g => (
         <Note key={`${g.detector}:${g.from}`}>
           <Time ns={g.from * 1e9} /> – {g.open ? s('an.gapNow') : <Time ns={g.to * 1e9} />}: {s(g.detector === 'svc_response_time' ? 'an.gapSlow' : 'an.gapErr')}
@@ -136,7 +140,7 @@ export function ServiceAnomalies({ service, from, to }: { service: string; from:
       ))}
       {gaps.more > 0 && <Note>{s('an.gapMore', { n: String(gaps.more) })}</Note>}
       {anomaliesQ.isPending ? <Spinner /> : events.length === 0
-        ? <div className="trio-empty" role="status">{s(anomaliesQ.isError ? 'fail.body' : anomaliesQ.data?.truncated ? 'an.capped' : gaps.shown.length > 0 ? 'an.noneMeasured' : 'an.none')}</div>
+        ? !mlUnread && <div className="trio-empty" role="status">{s(anomaliesQ.isError ? 'fail.body' : anomaliesQ.data?.truncated ? 'an.capped' : gaps.shown.length > 0 ? 'an.noneMeasured' : 'an.none')}</div>
         : <AnomalyWindowTable events={events} silences={silencesQ.data} canEdit={canEdit} onOpen={open} onMute={mute} onVerdict={verdict} truncated={!!anomaliesQ.data?.truncated} />}
     </Card>
   );
@@ -161,7 +165,7 @@ export function useServiceAnomalyBands(service: string, from: number, to: number
   const silenced = useMemo(() => silencedSet(silencesQ.data), [silencesQ.data]);
   const regions = useMemo(() => (on ? anomalyRegions(events, silenced, from, to, lang) : []), [on, events, silenced, from, to, lang]);
   const onRegionClick = (rg: ChartTimeRegion) => { if (rg.id) navigate(anomalyHref(anomaliesQ.data?.items, rg.id)); };
-  return { regions, onRegionClick, failed: anomaliesQ.isError, refetch: anomaliesQ.refetch };
+  return { regions, onRegionClick, failed: anomaliesQ.isError || !!anomaliesQ.data?.failed?.includes('ml'), refetch: anomaliesQ.refetch };
 }
 
 /** Klasik "trace yok" notu (v0.10.2451): klasik sayfanın bundle'ı (/api/services/{svc}/bundle,
@@ -281,8 +285,11 @@ export function ServiceSlos({ service }: { service: string }) {
             case 'sli': return st ? percent(st.sli, lang, { from: 'ratio' }) : '—';
             case 'budget': return st ? percent(Math.max(0, st.budgetRemaining), lang, { from: 'ratio' }) : '—';
             case 'burn': return st ? `${decimal(st.burnRate, lang)}×` : '—';
-            default: return st?.noData ? <span className="badge b-gray">{s('slo.noData')}</span>
-              : st && !st.healthy ? <span className="badge b-err">{s('slo.breached')}</span> : <span className="badge b-gray">{s('slo.ok')}</span>;
+            default:
+              if (!st) return <span className="badge b-gray">{t(r.statusFailed ? 'unread.value' : 'svc.slo.noStatus', lang)}</span>;
+              return st.noData ? <span className="badge b-gray">{s('slo.noData')}</span>
+                // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
+                : !st.healthy ? <span className="badge b-err">{s('slo.breached')}</span> : <span className="badge b-gray">{s('slo.ok')}</span>;
           }
         }} />
     </Card></div>

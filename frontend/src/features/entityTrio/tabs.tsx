@@ -21,6 +21,7 @@ import { useUrlEnv } from '@/lib/useUrlEnv';
 import { Facts, Note, type PanelView } from './frame';
 import { durText, RowLink } from './tables';
 import { useS, type TrioKey } from './i18n';
+import { QueryErrorInline } from '@/components/QueryError';
 
 // ── Problemler ──
 export function ProblemsTab({ health, kind }: { health: Health; kind: Kind }) {
@@ -225,8 +226,9 @@ export function useAnnotations(services: string[], from: number, to: number) {
       staleTime: 60_000, retry: 1, enabled: !!sv,
     })),
   });
+  const unread = (q: (typeof qs)[number]) => q.isError || !!q.data?.failed?.length;
   const items: AnnotationItem[] = qs.flatMap(q => q.data?.items ?? []);
-  return { items, pending: qs.some(q => q.isPending), error: qs.some(q => q.isError), refetch: () => qs.forEach(q => { if (q.isError) void q.refetch(); }) };
+  return { items, pending: qs.some(q => q.isPending), error: qs.some(unread), refetch: () => qs.forEach(q => { if (unread(q)) void q.refetch(); }) };
 }
 
 // Sunucu başlığı "çözüldü · <kural>" (annotation_routes.go); tür kimliği alert_resolved.

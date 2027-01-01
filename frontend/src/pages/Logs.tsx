@@ -303,8 +303,8 @@ function LogsInner() {
   const scopeNames = useMemo(() => scopeServices.map(s => s.name), [scopeServices]);
   const serviceMeta = useMemo(() => {
     const by = new Map(scopeServices.map(s => [s.name, s] as const));
-    return (name: string) => { const s = by.get(name); return s ? scopeHealthLabel(s, uiLang) : undefined; };
-  }, [scopeServices, uiLang]);
+    return (name: string) => { const s = by.get(name); return s ? scopeHealthLabel(s, uiLang, scopeData?.failed) : undefined; };
+  }, [scopeServices, scopeData?.failed, uiLang]);
   // v0.10.298 — "Desenler" paneli (log-search Dilim 2b); v0.10.448 (C8) —
   // `?panel=patterns|templates` URL'den adreslenir (görünüm ipucu; süzgeç
   // kimliğine GİRMEZ — logsUrlSig'e girse her tık sayfalamayı sıfırlardı).
@@ -1203,7 +1203,7 @@ function LogsInner() {
   // Yalnız cevap gelince; o anki docRaw useEffectEvent'ten.
   const handleDocContext = useEffectEvent((docRemote: DocRemote | null, r: typeof docCtxQ.data, isError: boolean) => {
     if (!docRemote || docRemote.raw !== docRaw || docHandledRef.current === docRemote) return;
-    if (isError) { docHandledRef.current = docRemote; setDocMiss('miss'); return; }
+    if (isError) { docHandledRef.current = docRemote; setDocMiss('degraded'); return; } // okunamadı, "kayıt yok" değil
     if (!r) return;
     docHandledRef.current = docRemote;
     if (r.degraded) { setDocMiss('degraded'); return; } // v0.10.420 — "kayıt yok" değil "backend yavaş"

@@ -42,5 +42,8 @@ export function insightCells(ins: ProblemInsight | null | undefined, serviceHref
   const similar: InsightCell = ins.similar
     ? { key: 'similar', label: before, text: `${ins.similar.count}× · ${tf('aed.ins.last', lang, { d: fmtDurationShort(ins.similar.lastDurationS, lang) })}${ins.similar.lastAssignee ? ' · ' + ins.similar.lastAssignee : ''}`, href: `/problems?problem=${encodeURIComponent(ins.similar.lastId)}` }
     : { key: 'similar', label: before, text: t('aed.ins.firstTime', lang), tone: 'muted' };
-  return [suspect, anomaly, rollout, similar];
+  // Okunamayan bölüm "yok" ya da "ilk kez" demez.
+  const lost = (section: string, cell: InsightCell): InsightCell =>
+    ins.failed?.includes(section) ? { key: cell.key, label: cell.label, text: t('unread.value', lang), tone: 'muted' } : cell;
+  return [lost('hypothesis', suspect), lost('anomalies', anomaly), rollout, lost('similar', similar)];
 }

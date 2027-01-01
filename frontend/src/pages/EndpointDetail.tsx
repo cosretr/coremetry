@@ -44,6 +44,8 @@ import { IconSparkles } from '@/components/icons';
 import { useT, useLang, t, tf, uiT } from '@/lib/i18n'; // v0.10.2305 — kalan Türkçe metinler arayüz dilinde (TR aynı)
 import { endpointAiMethod, type AISubject } from '@/lib/aiSubject';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
+import { QueryErrorInline } from '@/components/QueryError';
+import { failedParts } from '@/lib/unreadParts';
 
 // /endpoint — the full-page endpoint detail (v0.9.839).
 //
@@ -186,6 +188,7 @@ export default function EndpointDetailPage() {
   const detailErr = detailQ.error instanceof Error ? detailQ.error.message : '';
   const detail: EndpointDetail | null | undefined =
     detailQ.isPending ? undefined : detailQ.isError ? null : detailQ.data;
+  const unread = failedParts(detail?.failed, { problems: t('unread.problems', lang) }, detailQ.refetch, lang);
 
   // v0.10.1199 (operatör: "avg latency kısmında p50 p95 de seçilebilsin") —
   // grafik yüzdeliği URL'de (?lat=p50|p95|p99; varsayılan URL'e yazılmaz).
@@ -388,6 +391,7 @@ export default function EndpointDetailPage() {
         )}
         {detail && (
           <>
+            {unread && <QueryErrorInline {...unread} />}
             <div style={{
               display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
               gap: 12,

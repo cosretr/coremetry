@@ -8,7 +8,7 @@ import { Spinner, Empty } from '@/components/Spinner';
 import { Button } from '@/components/ui/Button';
 import { SegmentedControl } from '@/components/ui'; // v0.10.914 dilim 2 (buton bütünlüğü)
 import { IconSparkles } from '@/components/icons';
-import { useDataTable, DataTableColgroup, DataTableHead, DataTableState, type ColumnDef } from '@/components/ui/DataTable';
+import { useDataTable, DataTableColgroup, DataTableHead, DataTableState, type ColumnDef, type DataTableStateProps } from '@/components/ui/DataTable';
 import { api } from '@/lib/api';
 import { tsLong, fmtFixed, fmtPct, fmtMs } from '@/lib/utils';
 import { serviceHref, eventLifespanWindow, exceptionGroupWindow } from '@/lib/serviceHref';
@@ -100,6 +100,9 @@ export default function ShiftPage() {
   // baktığı aralık. Date.now() render'da çağrılmaz — useMemo veri her
   // tazelendiğinde (dataUpdatedAt) yeniden hesaplar; çıplak bir now()
   // her render'da yeni href üretirdi (v0.5.184 sınıfının akrabası).
+  const lostRead = (k: string) => !!q.data?.failed?.includes(k);
+  const rowsState = (k: string, message: string): Omit<DataTableStateProps<never>, 'dt'> =>
+    lostRead(k) ? { kind: 'error', onRetry: () => { void q.refetch(); } } : { kind: 'empty', message };
   const pageWindow = useMemo(() => shiftWindowNs(w), [w, q.dataUpdatedAt]);
 
   const probCols = useMemo(() => problemCols(lang), [lang]);
@@ -152,7 +155,7 @@ export default function ShiftPage() {
       )}
       {q.data && (
         <>
-          <Section title={tf('ui.g.problemsOpenedInTheWindow', lang, { a: q.data.problemsTotal })}
+          <Section title={tf('ui.g.problemsOpenedInTheWindow', lang, { a: lostRead('problems') ? '—' : q.data.problemsTotal })}
             sub={q.data.problemsTotal > problems.length
               ? tf('ui.g.showingTheNewestClosedOnes', lang, { a: problems.length })
               : t('ui.g.closedOnesAreDimmedWhat', lang)}>
@@ -163,7 +166,7 @@ export default function ShiftPage() {
               <DataTableColgroup dt={probT} />
               <DataTableHead dt={probT} />
               <tbody>
-                {problems.length === 0 ? <DataTableState dt={probT} kind="empty" message={t('ui.t.noProblemsOpenedWindow', lang)} /> : probT.sortedRows.map((p: Problem) => (
+                {problems.length === 0 ? <DataTableState dt={probT} {...rowsState('problems', t('ui.t.noProblemsOpenedWindow', lang))} /> : probT.sortedRows.map((p: Problem) => (
                   <tr key={p.id} style={p.resolvedAt ? { opacity: 0.45 } : undefined}>
                     <td>{p.priority && <span className={`badge ${p.priority === 'P1' ? 'b-err' : p.priority === 'P2' ? 'b-warn' : 'b-info'}`}>{p.priority}</span>}</td>
                     <td><EntityLink to={{ kind: 'subject', service: p.service, subjectKind: p.kind, opts: { range: eventLifespanWindow(p) } }} /></td>
@@ -189,7 +192,7 @@ export default function ShiftPage() {
               <DataTableColgroup dt={worseT} />
               <DataTableHead dt={worseT} />
               <tbody>
-                {worsened.length === 0 ? <DataTableState dt={worseT} kind="empty" message={t('ui.t.nothingNotableNoService', lang)} /> : worseT.sortedRows.map((c: ChangedService) => changeRow(c, pageWindow))}
+                {worsened.length === 0 ? <DataTableState dt={worseT} {...rowsState('changes', t('ui.t.nothingNotableNoService', lang))} /> : worseT.sortedRows.map((c: ChangedService) => changeRow(c, pageWindow))}
               </tbody>
             </table>
             </div>
@@ -202,7 +205,7 @@ export default function ShiftPage() {
               <DataTableColgroup dt={lostT} />
               <DataTableHead dt={lostT} />
               <tbody>
-                {lost.length === 0 ? <DataTableState dt={lostT} kind="empty" message={t('ui.t.noServiceLostIts', lang)} /> : lostT.sortedRows.map((c: ChangedService) => changeRow(c, pageWindow))}
+                {lost.length === 0 ? <DataTableState dt={lostT} {...rowsState('changes', t('ui.t.noServiceLostIts', lang))} /> : lostT.sortedRows.map((c: ChangedService) => changeRow(c, pageWindow))}
               </tbody>
             </table>
             </div>
@@ -215,13 +218,13 @@ export default function ShiftPage() {
               <DataTableColgroup dt={betterT} />
               <DataTableHead dt={betterT} />
               <tbody>
-                {improved.length === 0 ? <DataTableState dt={betterT} kind="empty" message={t('ui.t.noServiceImproved', lang)} /> : betterT.sortedRows.map((c: ChangedService) => changeRow(c, pageWindow))}
+                {improved.length === 0 ? <DataTableState dt={betterT} {...rowsState('changes', t('ui.t.noServiceImproved', lang))} /> : betterT.sortedRows.map((c: ChangedService) => changeRow(c, pageWindow))}
               </tbody>
             </table>
             </div>
           </Section>
 
-          <Section title={tf('ui.g.newExceptionSignatures', lang, { a: q.data.newExceptionsTotal })}
+          <Section title={tf('ui.g.newExceptionSignatures', lang, { a: lostRead('exceptions') ? '—' : q.data.newExceptionsTotal })}
             sub={q.data.newExceptionsTotal > excs.length
               ? tf('ui.g.firstSeenInThisWindow', lang, { a: excs.length })
               : t('ui.g.firstSeenInThisWindow2', lang)}>
@@ -230,7 +233,7 @@ export default function ShiftPage() {
               <DataTableColgroup dt={excT} />
               <DataTableHead dt={excT} />
               <tbody>
-                {excs.length === 0 ? <DataTableState dt={excT} kind="empty" message={t('ui.t.noNewSignatureNo', lang)} /> : excT.sortedRows.map((g: ExceptionGroup) => (
+                {excs.length === 0 ? <DataTableState dt={excT} {...rowsState('exceptions', t('ui.t.noNewSignatureNo', lang))} /> : excT.sortedRows.map((g: ExceptionGroup) => (
                   <tr key={g.fingerprint}>
                     <td className="mono" title={g.type}>
                       <Link to={`/problems?exc=${encodeURIComponent(g.fingerprint)}`}>{g.type}</Link>

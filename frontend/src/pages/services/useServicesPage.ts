@@ -35,7 +35,12 @@ export const PAGE_SIZE = 50;
 // kaynağında yalnız Last seen (CH o sütunu sıralayamaz, metrik arka ucu gerekmez); diğerleri /api/services.
 // 2026-12-18 — Problem sütunu da iki kaynakta o uçtan (sıra Go'da, services_problem_sort.go).
 export const SPAN_FLEET_SORT_COLS = new Set(['lastSeen', 'problems']);
-type ServicesPageResp = { services: Service[]; hasMore: boolean; total?: number } & Partial<Pick<ServicesMetricRankPage, 'ranked' | 'metricRanked' | 'notes' | 'notesMsgs'>>;
+type ServicesPageResp = { services: Service[]; hasMore: boolean; total?: number } & Partial<Pick<ServicesMetricRankPage, 'ranked' | 'metricRanked' | 'notes' | 'notesMsgs' | 'failed'>>;
+/** Sunucunun okuyamadığı bölüm → uyarıdaki adı. */
+const FAILED_LABEL: Readonly<Record<string, string>> = {
+  problems: 'unread.problemCounts', prior: 'unread.prior', seen: 'unread.lastSeen',
+  namespace: 'unread.namespaces', namespaceCounts: 'unread.namespaces', servers: 'unread.servers',
+};
 function servicesPageFetch(fleetSort: boolean): (r: RangeParams, o: ServicesPageOpts) => Promise<ServicesPageResp> {
   return fleetSort ? api.servicesMetricRank : api.servicesPage;
 }
@@ -261,7 +266,7 @@ export function useServicesPage(
       setTotal(resp?.total ?? null);
       setRank(rankByMetric && resp ? { ranked: !!resp.ranked, metricRanked: resp.metricRanked ?? 0, notes: resp.notes, notesMsgs: resp.notesMsgs } : null);
       const names = (resp?.services ?? []).map(s => s.name);
-      setSideMissing(m => m.filter(k => k === 'unread.scopeFilters'));
+      setSideMissing(m => [...new Set([...m.filter(k => k === 'unread.scopeFilters'), ...(resp?.failed ?? []).flatMap(k => FAILED_LABEL[k] ?? [])])]);
       if (sideScopeRef.current !== scope) {
         sideScopeRef.current = scope;
         setSparklines({}); setRedMetric({}); setRedSpark({}); setLastDeploy({});

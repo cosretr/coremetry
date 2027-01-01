@@ -590,7 +590,8 @@ export function ServiceOverview({ service, range, windowNs, info, operations, op
   const { user } = useAuth();
   const canEditAnomaly = user?.role === 'admin' || user?.role === 'editor';
   // Yeni görünümde (goldenOnly) düşen okumaları sayfanın kendi satırı söyler.
-  const bandsUnread = unreadParts([[tl('svc.unread.anoms'), anomaliesQ], [tl('svc.unread.silences'), silencesQ], [tl('svc.unread.deploys'), deploysQ]], lang);
+  const bandsUnread = unreadParts([[tl('svc.unread.anoms'), anomaliesQ], [tl('svc.unread.silences'), silencesQ], [tl('svc.unread.deploys'), deploysQ],
+    [tl('unread.mlEvents'), { isError: !!anomaliesQ.data?.failed?.includes('ml'), refetch: anomaliesQ.refetch }]], lang);
   const windowEvents = useMemo(() => windowAnomalies(anomaliesQ.data?.items, service, from, to), [anomaliesQ.data, service, from, to]);
   const silenced = useMemo(() => silencedSet(silencesQ.data), [silencesQ.data]);
   // v0.10.170 — bantlar varsayılan KAPALI (?bands=1 açar; operatör "2 de olsun");

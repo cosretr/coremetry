@@ -505,6 +505,8 @@ export const api = {
       offset: number;
       limit: number;
       total?: number; // present only when withTotal='1' (MV path)
+      /** Okunamayan bölümler: problems | prior | seen | namespace | namespaceCounts | servers. */
+      failed?: string[];
     }>(`/api/services?${qs({ ...r, ...opts })}`),
 
   // List distinct clusters seen in the window. Drives the

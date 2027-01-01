@@ -26,8 +26,9 @@ import { DatabaseErrorsSection } from '@/pages/databases/DatabaseErrorsSection';
 import type { DBDetail, SlowQueryRow } from '@/lib/types';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { useLang, useT } from '@/lib/i18n';
-import { isUnread } from '@/lib/unreadParts';
+import { failedParts, isUnread } from '@/lib/unreadParts';
 import { readErrorMessage } from '@/lib/readError';
+import { QueryErrorInline } from '@/components/QueryError';
 
 // 2026-12-18 (Databases tur 2, madde 4) — ifade kartının merceği URL'de
 // (?stmtLens=errors|p99; varsayılan "total" yazılmaz): paylaşılan bağlantı
@@ -187,6 +188,7 @@ export default function DatabaseDetailPage() {
 
   const d: DBDetail | null | undefined =
     detailQ.isPending ? undefined : detailQ.isError ? null : detailQ.data;
+  const unread = failedParts(d?.failed, { prior: tn('unread.prior') }, detailQ.refetch, lang);
 
   return (
     <>
@@ -216,6 +218,7 @@ export default function DatabaseDetailPage() {
 
         {d && (
           <>
+            {unread && <QueryErrorInline {...unread} />}
             <DatabaseSignalStrip d={d} refObj={refObj} range={range} />
 
             {/* Üç seri — tek veritabanının trend ucundan; başlık kova
@@ -229,7 +232,7 @@ export default function DatabaseDetailPage() {
               display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
               gap: 12,
             }}>
-              <DatabaseCallersSection callers={d.callers ?? []} range={range} env={env} refObj={refObj} />
+              <DatabaseCallersSection callers={d.callers ?? []} failed={d.failed?.includes('callers')} onRetry={detailQ.refetch} range={range} env={env} refObj={refObj} />
 
               {/* TOP STATEMENTS — v0.9.846 moved up into the grid, taking
                   the cell "Waits & locks" used to hold. The operator does

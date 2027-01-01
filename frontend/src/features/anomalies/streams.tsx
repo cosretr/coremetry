@@ -71,7 +71,8 @@ export function AnomalyStreams({ withHistory = true }: { withHistory?: boolean }
   const historyMeta = historyQ.data;
   const silencesQ   = useAnomalySilences();
   const silences    = silencesQ.data;
-  const unread = unreadParts([[tl('unread.logPatterns', lang), logPatternsQ], [uiT('ui.m.metricAnomalies'), metricsQ], [tl('svc.unread.silences', lang), silencesQ]], lang);
+  const unread = unreadParts([[tl('unread.logPatterns', lang), logPatternsQ], [uiT('ui.m.metricAnomalies'), metricsQ], [tl('svc.unread.silences', lang), silencesQ],
+    [tl('unread.mlEvents', lang), { isError: withHistory && !!historyMeta?.failed?.includes('ml'), refetch: historyQ.refetch }]], lang);
   const createSilence = useCreateAnomalySilence();
   const deleteSilence = useDeleteAnomalySilence();
   const bulkDeleteSilences = useBulkDeleteAnomalySilences();
@@ -230,7 +231,7 @@ function HistorySection({ items, meta, error = false }: {
   items: AnomalyEvent[] | undefined;
   // v0.9.465 (dürüstlük A9) — SQL sayımları + kırpma bayrağı; yoksa
   // sayfa-türevi sayımlara düşülür.
-  meta?: { activeTotal: number; clearedTotal: number; truncated: boolean };
+  meta?: { activeTotal: number; clearedTotal: number; truncated: boolean; failed?: string[] };
   /** v0.10.967 — geçmiş sorgusu hatada (önbellekte bayat satır olsa da). */
   error?: boolean;
 }) {
@@ -258,13 +259,14 @@ function HistorySection({ items, meta, error = false }: {
   if (!error && (items === undefined || items.length === 0)) return null;
   const live = error ? [] : (items ?? []);
   const activeN = live.filter(e => e.status === 'active').length;
+  const noCounts = !!meta?.failed?.includes('counts'); // okunamayan toplam 0 değildir
   const state: Omit<DataTableStateProps<AnomalyEvent>, 'dt' | 'leading' | 'trailing'> = error
     ? { kind: 'error' }
     : { kind: 'empty', message: tl('anomalyStreams.history.empty', lang) };
   return (
     <AnomalyShell
       title={uiT('ui.m.anomalyHistoryLast24h')}
-      hint={error ? '' : uiT('ui.m.activeCleared', { a: meta?.activeTotal ?? activeN, b: meta?.clearedTotal ?? live.length - activeN, c: meta?.truncated ? ` · ${tf('anomalyStreams.history.loaded', lang, { c: live.length })}` : '' })}
+      hint={error ? '' : uiT('ui.m.activeCleared', { a: noCounts ? '—' : meta?.activeTotal ?? activeN, b: noCounts ? '—' : meta?.clearedTotal ?? live.length - activeN, c: meta?.truncated ? ` · ${tf('anomalyStreams.history.loaded', lang, { c: live.length })}` : '' })}
       count={live.length} error={error}>
       <AnomalyTable rows={live}
         storageKey="anomaly-history"

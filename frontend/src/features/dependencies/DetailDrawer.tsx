@@ -30,6 +30,7 @@ import { duration } from '@/lib/format/duration';
 import { percent } from '@/lib/format/percent';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { QueryErrorInline } from '@/components/QueryError';
+import { failedParts } from '@/lib/unreadParts';
 
 // v0.9.814 — drawer'ın mini panelleri de CorePanel. LAZY: @grafana/*
 // statik import edilseydi /messaging + /databases vendor chunk'ı ~1 MB
@@ -217,6 +218,12 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
     ? (data as MessagingDetail).e2e
     : undefined;
   const e2eSeries = e2e?.series ?? [];
+  // Alanı taşımayan eski önbellek yanıtında e2e yokluğu da okunamadı demektir.
+  const unread = failedParts([...(data.failed ?? []), ...(kind === 'queue' && !e2e ? ['e2e'] : [])], {
+    prior: t('unread.prior', lang),
+    e2e: t('unread.e2e', lang), operations: t('unread.msgOps', lang), topOps: t('unread.spanNames', lang),
+  }, undefined, lang);
+  const callersLost = data.failed?.includes('callers') ? { kind: 'error' } as const : undefined;
   const e2eLagSeries = kindSeries(e2eSeries, p => p.avgMs, 'E2E lag');
 
   // v0.9.973 — sunucu cluster'ı VARSAYDI (istek cluster taşımıyordu).
@@ -374,7 +381,7 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
           trace. Linkless renders the honest "SDKs aren't emitting
           links" hint instead of a meaningless 0ms. */}
       {/* Sunucu uçtan uca okuması düşerse alanı göndermez. */}
-      {kind === 'queue' && !e2e && <QueryErrorInline text={tf('readErr.parts', lang, { list: t('unread.e2e', lang) })} />}
+      {unread && <QueryErrorInline {...unread} />}
       {e2e && (
         <div style={{ marginBottom: 14 }}>
           <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text3)',
@@ -447,12 +454,12 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
           <CallerSection
             title={tf('dd.publishers', lang, { n: producers.length })}
             rows={producers}
-            emptyMessage={t('dd.noProducers', lang)}
+            emptyMessage={t('dd.noProducers', lang)} state={callersLost}
             tone="producer" range={range} />
           <CallerSection
             title={tf('dd.consumers', lang, { n: consumers.length })}
             rows={consumers}
-            emptyMessage={t('dd.noConsumers', lang)}
+            emptyMessage={t('dd.noConsumers', lang)} state={callersLost}
             tone="consumer" range={range} />
           {otherClients.length > 0 && (
             <CallerSection
@@ -530,7 +537,7 @@ export function DetailDrawer({ system, cluster, name, instance, dbName, kind, so
         <CallerSection
           title={uiT('ui.m.byClientServicePod', { a: callers.length, b: callers.length === 1 ? 'row' : 'rows' })}
           rows={callers}
-          emptyMessage={t('dd.noCallers', lang)}
+          emptyMessage={t('dd.noCallers', lang)} state={callersLost}
           tone="db" range={range} />
       )}
 

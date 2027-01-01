@@ -15,6 +15,11 @@ export const isUnread = (q: ReadState): boolean => q.isError && q.data === undef
 /** Ekranda önceki değer duruyor ama son tazeleme düştü. */
 export const isStale = (q: ReadState): boolean => q.isError && q.data !== undefined;
 
+/** Sunucunun `failed: [bölüm]` alanı: yalnız adı verilen bölümler, tek cümlede. */
+export function failedParts(failed: readonly string[] | undefined, labels: Readonly<Record<string, string>>, refetch: (() => unknown) | undefined, lang: Lang): UnreadNote | null {
+  return unreadParts(Object.entries(labels).map(([k, l]) => [l, { isError: !!failed?.includes(k), refetch }] as const), lang);
+}
+
 /** `QueryErrorInline`a doğrudan yayılır; düşen okuma yoksa null. */
 export function unreadParts(parts: readonly UnreadPart[], lang: Lang): UnreadNote | null {
   const names = (f: (q: ReadState) => boolean) => [...new Set(parts.filter(([, q]) => f(q)).map(([l]) => l))].join(', ');

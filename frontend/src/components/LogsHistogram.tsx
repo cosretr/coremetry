@@ -13,6 +13,7 @@ import type { LoadPhase } from '@/lib/types';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import { parseServerTiming } from '@/lib/serverTiming';
 import { t, tf, useLang, type Lang, uiT } from '@/lib/i18n';
+import { QueryErrorInline } from '@/components/QueryError';
 
 // LogsHistogram — log volume over time for /logs, the service Logs tab and
 // the anomaly drawer.
@@ -299,7 +300,8 @@ export function LogsHistogram({ range, filter, onRangeSelect, onZoomReset, onSer
   const degraded = data === undefined ? t('logs.x.loading', lang)
     : data === null ? (canceled ? t('logs.x.histCanceled', lang) : t('logs.x.histFailed', lang))
     : times.length === 0 ? t('logs.x.noSeries', lang) : '';
-  if (degraded && !onBreakdown) return null;
+  // Seçicisiz kullanımda hata da sessizce kaybolmaz; boş pencere eskisi gibi çizilmez.
+  if (degraded && !onBreakdown) return data === null && !canceled ? <QueryErrorInline text={degraded} /> : null;
 
   const drag = onRangeSelect ? t(onZoomReset ? 'logs.x.dragZoom' : 'logs.x.drag', lang) : t('logs.x.hover', lang);
   const step = tf('logs.x.barStep', lang, { d: durationCoarse(pickBucket(range), lang) });

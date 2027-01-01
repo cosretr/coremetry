@@ -53,6 +53,7 @@ import { useUrlEnv } from '@/lib/useUrlEnv';
 import { parseTopicRef, parseTopicTab, MSG_TOPIC_DEFAULT_TAB, type MsgTopicTab } from './messaging/topicHref';
 import type { DBOpStat, MsgOperationStat, TimeRange } from '@/lib/types';
 import { QueryErrorInline } from '@/components/QueryError';
+import { failedParts } from '@/lib/unreadParts';
 import { t, tf, useLang, useT } from '@/lib/i18n'; // v0.10.2306 — sayfa metinleri arayüz dilinde (TR aynı)
 
 // Çekmecedeki gerekçenin aynısı (v0.9.814): @grafana paketleri statik bağlanırsa bu
@@ -137,6 +138,11 @@ export default function MessagingTopicPage() {
   const msgOps = msgOperationRows(d?.operations);
   const topOps = d?.topOps ?? [];
   const e2e = d?.e2e;
+  const lost = (k: string) => !!d?.failed?.includes(k);
+  const unread = failedParts(d?.failed, {
+    callers: t('unread.callers', lang), e2e: t('unread.e2e', lang), operations: t('unread.msgOps', lang), topOps: t('unread.spanNames', lang),
+  }, detailQ.refetch, lang);
+  const callersLost = lost('callers') ? { kind: 'error', onRetry: () => { void detailQ.refetch(); } } as const : undefined;
 
   return (
     <>
@@ -208,7 +214,7 @@ export default function MessagingTopicPage() {
           <CallerSection
             title={tf('mt.callers', lang, { r: t('tab.consumers', lang), n: consumers.length })}
             rows={consumers}
-            emptyMessage={t('mt.noConsumers', lang)}
+            emptyMessage={t('mt.noConsumers', lang)} state={callersLost}
             tone="consumer" range={range}
             storageKey="msg-topic-consumers" />
         )}
@@ -216,22 +222,23 @@ export default function MessagingTopicPage() {
           <CallerSection
             title={tf('mt.callers', lang, { r: t('tab.producers', lang), n: producers.length })}
             rows={producers}
-            emptyMessage={t('mt.noProducers', lang)}
+            emptyMessage={t('mt.noProducers', lang)} state={callersLost}
             tone="producer" range={range}
             storageKey="msg-topic-producers" />
         )}
         {d && showTraces && (
           <>
+            {unread && <QueryErrorInline {...unread} />}
             <div className="mtp-cap">
-              {t('mt.cap.head', lang)}<b>{producers.length}</b> / <b>{consumers.length}</b>
+              {t('mt.cap.head', lang)}<b>{lost('callers') ? '—' : producers.length}</b> / <b>{lost('callers') ? '—' : consumers.length}</b>
               {others.length > 0 && <>{t('mt.cap.others', lang)}<b>{others.length}</b></>}
               {tf('mt.cap.tail', lang, { n: fmtNum(d.spanCount), r: percent(d.errorRate, lang, { from: 'pct' }) })}
             </div>
-            <div className="mtp-card">
+            {!lost('e2e') && <div className="mtp-card">
               <E2EPanel e2e={e2e} range={range} xRange={xRange} syncKey={syncKey} onZoom={handleZoom} onZoomReset={handleZoomReset} />
-            </div>
-            <OperationsTable rows={msgOps} />
-            <SpanNamesTable rows={topOps} range={range} system={system} cluster={cluster} destination={destination} />
+            </div>}
+            {!lost('operations') && <OperationsTable rows={msgOps} />}
+            {!lost('topOps') && <SpanNamesTable rows={topOps} range={range} system={system} cluster={cluster} destination={destination} />}
           </>
         )}
       </PageShell>

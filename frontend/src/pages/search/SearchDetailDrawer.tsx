@@ -198,7 +198,7 @@ function ProblemBody({ id }: { id: string }) {
               {aff.data.total > 12 && <li className="srch-more">+{fmtNum(aff.data.total - 12)}</li>}
             </ul>
           // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
-          ) : aff.data ? <span className="cell-faint">{uiT('search.affected.none')}</span>
+          ) : aff.data && !aff.data.failed?.includes('callers') ? <span className="cell-faint">{uiT('search.affected.none')}</span>
             : <SectionUnavailable what="Affected entities" />}
       </DrawerSection>
     </>

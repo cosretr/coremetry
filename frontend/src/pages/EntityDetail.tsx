@@ -39,6 +39,8 @@ import { problemsAt } from '@/pages/host/hostAttention';
 import { tracesPivotHref } from '@/lib/pivotHref';
 import { HostEntityPage } from '@/pages/host/HostEntityPage';
 import { isHostEntityId } from '@/pages/host/hostPage';
+import { QueryErrorInline } from '@/components/QueryError';
+import { failedParts } from '@/lib/unreadParts';
 
 // 2026-11-21 — URL durumu zod şemasıyla (lib/urlSchema): bozuk `at` → 0
 // (anlık görünüm), kimlik ham metin (≤1024).
@@ -177,8 +179,10 @@ function Body({ data, svc, svcError, at, pageRange, from, to, onZoom, onZoomRese
     svcError ? { kind: 'error', message: tf('entityD.svcReadErr', lang, { err: svcError }) }
     : !svc ? { kind: 'loading' }
     : { kind: 'empty', message: t('entityD.svcEmpty', lang) };
+  const unread = failedParts(data.failed, { children: t('unread.children', lang) }, undefined, lang);
   const attributes = (
     <>
+      {unread && <QueryErrorInline {...unread} />}
       {kids.length > 0 && (
         <Row gap={2} wrap>
           <span className="field-hint">{t('entityD.children', lang)}</span>
