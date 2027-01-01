@@ -122,6 +122,13 @@ export function tracesPivotHref(p: TracesPivot): string {
 }
 
 
+// allEnvsHref — /traces adresine "bütün ortamlar" yazar. `env` yazılmayan adres
+// operatörün hatırlanan ortam seçimiyle açılır (useUrlEnv); ortam taşımayan bir
+// özneden çıkan bağlantıda bu, listeyi sessizce daraltırdı. Açık boş değer seçimi yener.
+export function allEnvsHref(href: string): string {
+  return /[?&]env=/.test(href) ? href : `${href}&env=`;
+}
+
 // operationTracesHref — v0.9.855 (UX denetimi K4). Pivot into /traces scoped
 // to ONE operation (span name).
 //

@@ -109,6 +109,10 @@ describe('ProblemEngineTab', () => {
     await vi.waitFor(() => { expect(el.textContent).toMatch(/Geçiş kararı|Switch decision/); });
     expect(el.textContent).toContain('anomaly-auto:svc:sepet');
     expect(el.textContent).not.toContain('monitor:site');
+    // v1.0.52: servis adı, yönlendiricide olmayan /problem adresine gidiyordu.
+    const hrefs = [...el.querySelectorAll('a')].map(a => a.getAttribute('href'));
+    expect(hrefs).toContain('/service?name=sepet');
+    expect(hrefs).toContain('/inbox?problem=m1');
     expect(el.textContent).toContain("3 servis birden çok cluster'da çalışıyor");
   });
 

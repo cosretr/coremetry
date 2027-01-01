@@ -82,7 +82,12 @@ func TestRoutingReadFailures(t *testing.T) {
 				clusters: func(context.Context, time.Duration) (map[string][]string, error) {
 					return map[string][]string{"svc-a": {"c-1"}}, try("clusters", c.fail.clusters)
 				},
-				seen: func(context.Context, string, string, string) (bool, error) { return c.mailed, nil },
+				mails: func(context.Context, []string, string) (chstore.TeamMailFacts, error) {
+					if c.mailed {
+						return chstore.TeamMailFacts{SentAt: time.Now().UnixNano()}, nil
+					}
+					return chstore.TeamMailFacts{}, nil
+				},
 			}
 			p := holdProblem("p-1", time.Second)
 			p.RuleID, p.RunbookURL = "", "https://runbook.example.test" // kural okuması yok
@@ -171,14 +176,14 @@ func TestChannelListHasItsOwnRetries(t *testing.T) {
 // sınırı 10 sn; daha kısa bir istemci sınırı ikinci maili doğururdu.
 func TestFirstReadKeepsDriverLimit(t *testing.T) {
 	n := New(nil)
-	n.route.seen = func(ctx context.Context, _, _, _ string) (bool, error) {
+	n.route.mails = func(ctx context.Context, _ []string, _ string) (chstore.TeamMailFacts, error) {
 		at, ok := ctx.Deadline()
 		if !ok || time.Until(at) < 15*time.Second {
 			t.Errorf("sınır çok kısa: %v", time.Until(at))
 		}
-		return true, nil
+		return chstore.TeamMailFacts{SentAt: 1}, nil
 	}
-	if !n.teamMailSeen(context.Background(), &routeReads{}, "problem", "p") {
+	if send, _ := n.teamMailGate(context.Background(), &routeReads{}, chstore.Problem{ID: "p"}); send {
 		t.Error("gitmiş mail görülmedi")
 	}
 }

@@ -204,7 +204,7 @@ func TestEvalLFTopErrorsContainsStub(t *testing.T) {
 	}
 	raw, _ = json.Marshal(map[string]any{"service": "orders", "contains": "JWT"})
 	v, _ = h(context.Background(), raw)
-	if ev := v.(lfResult).Evidence; !strings.Contains(ev, "Eşleşen hata mesajı yok (span hata mesajları tarandı)") {
+	if ev := v.(lfResult).Evidence; !strings.Contains(ev, "Eşleşen hata mesajı yok (span hata mesajları tarandı)") || !strings.Contains(ev, "hata olmadığını göstermez") {
 		t.Fatalf("eşleşme yok: %q", ev)
 	}
 	raw, _ = json.Marshal(map[string]any{"contains": "timeout"})

@@ -35,6 +35,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"text/template"
 	"time"
 
@@ -185,6 +186,8 @@ type EventPublisher interface {
 type Notifier struct {
 	actionSigner ActionSigner // v0.10.749 — "Sustur" bağlantısı imzalayıcısı (ignore_link.go)
 	store        *chstore.Store
+	mailSrc      mailStore                       // Problem e-postasının okuyucusu; nil = store (test kancası)
+	mailChart    atomic.Pointer[MailChartReader] // main.go dedektörlerden sonra bağlar
 
 	mu       sync.RWMutex
 	smtp     SMTPSettings
@@ -280,6 +283,9 @@ type Notifier struct {
 
 	// hold — açılış bekletmesi (open_hold.go); yalnız openHold=enforce iken dolar.
 	hold openHoldBook
+
+	// team — ekip mailinin açılış başına kapısı (team_mail.go).
+	team teamMailBook
 
 	// maint — bakım penceresinde açılanların geciken bildirimi (maintenance_notice.go).
 	maint maintBook
@@ -606,8 +612,8 @@ func (n *Notifier) SendProblemAlert(ctx context.Context, p chstore.Problem) {
 	// firing service's owner (ug) + SRE (sy) teams, addresses resolved
 	// from the team_contacts settings blob. Independent of the
 	// operator-configured channel list — it runs even with zero
-	// channels — and dedupes per problem via notification_log, so a
-	// severity-bump re-fire never re-mails.
+	// channels — and dedupes per opening via notification_log
+	// (team_mail.go), so a severity-bump re-fire never re-mails.
 	//
 	// v0.9.1344 — sonucu SAYILIYOR. Daha önce sendTeamMail hiçbir şey
 	// döndürmüyordu; "mail gitti mi" bilgisi çağıranda YOKTU, dolayısıyla
@@ -1063,23 +1069,12 @@ func (n *Notifier) sendTeamMail(ctx context.Context, rr *routeReads, p chstore.P
 			n.releaseTeamMail(p.ID)
 		}
 	}()
-	// "İlk defa" — one mail per problem lifetime. The severity-bump
-	// path re-enters SendProblemAlert with status=open for the SAME
-	// problem id; the successful first send gates every retry.
-	// problemRelatedKind keeps the dedup key aligned with what
-	// sendOne records below (watcher problems log kind="watcher").
-	if n.teamMailSeen(ctx, rr, problemRelatedKind(p), p.ID) {
+	// AÇILIŞ başına tek mail (team_mail.go): yükseliş ve yeniden deneme aynı
+	// açılıştır; kapanıp yeniden açılan Problem yeni açılıştır ve önceki
+	// kapanıştan 30 dk geçmeden gitmez (bekleyeni RunTeamMailLoop bırakır).
+	ok, reopened := n.teamMailGate(ctx, rr, p)
+	if !ok {
 		return teamMailAlreadySent
-	}
-	// v0.9.196 rollout-transition (review-fix): watcher problem'lerinin
-	// ESKİ bildirimleri related_kind='problem' ile kayıtlı — yalnız yeni
-	// 'watcher' anahtarına bakmak, upgrade anında açık duran problem'e
-	// KOPYA team-mail attırırdı. Eski anahtara da bak; eski kayıtlar
-	// 90g TTL ile aktıkça bu dal doğal ölür.
-	if problemRelatedKind(p) == "watcher" {
-		if n.teamMailSeen(ctx, rr, "problem", p.ID) {
-			return teamMailAlreadySent
-		}
 	}
 	if unread {
 		rr.note("servisin ekip kaydı", mdErr)
@@ -1097,6 +1092,9 @@ func (n *Notifier) sendTeamMail(ctx context.Context, rr *routeReads, p chstore.P
 		Name:   teamRoutingChannelName,
 		Type:   "email",
 		Config: cfg,
+	}
+	if reopened {
+		ctx = n.reopenedTeamView(ctx, p)
 	}
 	send := func(ctx context.Context, p chstore.Problem) {
 		if err := n.sendOne(ctx, ch, p, problemRelatedKind(p), p.ID); err != nil {
@@ -1336,15 +1334,14 @@ func (n *Notifier) sendEmail(ctx context.Context, c chstore.NotificationChannel,
 	// taşır → audit "kim susturdu"), o yüzden imzalayıcı varsa her alıcıya
 	// AYRI mail. İmzalayıcı/public URL yoksa eski tek-mail yolu bayt-bayt.
 	q := questionURLOf(ctx) // v0.10.2540 — soru kanalı linki ("" = gövde bayt bayt eski)
-	bodies := func(ignore string) (string, string) {
-		if view != nil {
-			return n.withSREEmail(ctx, n.buildEmailBodyTRQ(view, p, rc, ignore, q), n.buildEmailHTMLTRQ(view, p, rc, ignore, q))
-		}
-		return n.withSREEmail(ctx, n.buildEmailBodyQ(p, rc, ignore, q), n.buildEmailHTMLQ(p, rc, ignore, q))
+	var ex mailExtras
+	if view != nil && usesProblemMail(p) {
+		ex = n.mailExtrasFor(ctx, view, p)
 	}
+	bodies := func(ignore string) (string, string) { return n.mailBodies(ctx, c.Name, p, rc, ex, ignore, q) }
 	if n.ignoreURL(p, ec.Recipients[0]) == "" {
 		plain, htm := bodies("")
-		msg, err := composeAltEmailH(fromHeader, ec.Recipients, subject, plain, htm, hdrs)
+		msg, err := composeMail(fromHeader, ec.Recipients, subject, plain, htm, hdrs, ex.Chart)
 		if err != nil {
 			return fmt.Errorf("compose email: %w", err)
 		}
@@ -1354,7 +1351,7 @@ func (n *Notifier) sendEmail(ctx context.Context, c chstore.NotificationChannel,
 	for _, rcpt := range ec.Recipients {
 		ignore := n.ignoreURL(p, rcpt)
 		plain, htm := bodies(ignore)
-		msg, err := composeAltEmailH(fromHeader, []string{rcpt}, subject, plain, htm, hdrs)
+		msg, err := composeMail(fromHeader, []string{rcpt}, subject, plain, htm, hdrs, ex.Chart)
 		if err != nil {
 			return fmt.Errorf("compose email: %w", err)
 		}
@@ -1391,6 +1388,12 @@ func composeAltEmail(fromHeader string, to []string, subject, plain, htmlBody st
 // başlıkları Message-ID / In-Reply-To / References / Thread-Topic /
 // Importance). Her satır "Ad: değer"; CR/LF ayıklanır (CWE-93).
 func composeAltEmailH(fromHeader string, to []string, subject, plain, htmlBody string, extra []string) ([]byte, error) {
+	return composeMail(fromHeader, to, subject, plain, htmlBody, extra, nil)
+}
+
+// composeMail — grafik varsa gövde multipart/related içine alınır ve PNG cid ile
+// gömülür (mail_chart.go); yoksa çıktı bugünkü multipart/alternative'dir.
+func composeMail(fromHeader string, to []string, subject, plain, htmlBody string, extra []string, chart *drawnChart) ([]byte, error) {
 	var alt bytes.Buffer
 	w := multipart.NewWriter(&alt)
 	// Her parça quoted-printable: (a) 8-bit UTF-8 gövde 7-bit-güvenli
@@ -1420,6 +1423,13 @@ func composeAltEmailH(fromHeader string, to []string, subject, plain, htmlBody s
 	if err := w.Close(); err != nil {
 		return nil, err
 	}
+	ctype, body := "multipart/alternative; boundary="+w.Boundary(), alt.Bytes()
+	if chart != nil {
+		var err error
+		if ctype, body, err = relatedWithImage(ctype, body, chart); err != nil {
+			return nil, err
+		}
+	}
 
 	sanTo := make([]string, len(to))
 	for i, t := range to {
@@ -1433,9 +1443,9 @@ func composeAltEmailH(fromHeader string, to []string, subject, plain, htmlBody s
 		msg.WriteString(sanitizeHeader(h) + "\r\n")
 	}
 	msg.WriteString("MIME-Version: 1.0\r\n")
-	msg.WriteString("Content-Type: multipart/alternative; boundary=" + w.Boundary() + "\r\n")
+	msg.WriteString("Content-Type: " + ctype + "\r\n")
 	msg.WriteString("\r\n")
-	msg.Write(alt.Bytes())
+	msg.Write(body)
 	return []byte(msg.String()), nil
 }
 

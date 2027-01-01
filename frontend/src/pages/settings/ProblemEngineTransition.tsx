@@ -3,6 +3,7 @@ import { useT } from '@/lib/i18n';
 import { SectionHead } from '@/components/coremetry/SectionHead';
 import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
 import type { ProblemEngineMissed, ProblemEngineTransition as Transition } from '@/lib/types';
+import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { tsCompact, tsLong } from '@/lib/utils';
 
 // Yeni motora geçiş kararının verisi: kaç gündür kesintisiz ölçüyor, hangi
@@ -75,8 +76,8 @@ const MISSED_COLS: ColumnDef<ProblemEngineMissed>[] = [
 
 function missedCell(r: ProblemEngineMissed, col: ColumnDef<ProblemEngineMissed>) {
   switch (col.id) {
-    case 'service': return <Link to={`/problem?id=${encodeURIComponent(r.id)}`}>{r.service || r.id}</Link>;
-    case 'rule': return r.ruleId;
+    case 'service': return r.service ? <EntityLink to={{ kind: 'service', name: r.service }}>{r.service}</EntityLink> : null;
+    case 'rule': return <Link to={`/inbox?problem=${encodeURIComponent(r.id)}`} title={r.ruleId}>{r.ruleId}</Link>;
     case 'reason': return r.reason;
     case 'closed': return r.closed ? 'Kapandı' : 'Açık';
     case 'since': return <span className="font-mono" title={tsLong(r.startedAt)}>{tsCompact(r.startedAt)}</span>;

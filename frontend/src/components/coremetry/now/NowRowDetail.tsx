@@ -13,10 +13,10 @@ import { fmtBucketWindow } from '@/lib/sparkline';
 import { tracesPivotHref } from '@/lib/pivotHref';
 import { logsHref } from '@/lib/logsUrl';
 import { Sparkline } from '@/components/Sparkline';
-import { Button, buttonVariants } from '@/components/shadcn/button';
+import { buttonVariants } from '@/components/shadcn/button';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { KeyValue, KeyValueRow } from '@/components/coremetry/KeyValue';
-import { emitAiPrefill } from '@/components/ai/aiEvents';
+import { emitCosreQuestion } from '@/components/ai/aiEvents';
 import { AskCosreButton } from '@/components/ai/AskCosreButton';
 import { useCopilotEnabled } from '@/components/ai/useCopilotEnabled';
 import type { NowPage, NowPoint, NowRow } from '@/lib/types';
@@ -99,7 +99,7 @@ export function NowRowDetail({ row, page }: { row: NowRow; page: NowPage }) {
           </>
         )}
         {aiOn && (
-          <AskCosreButton onClick={() => emitAiPrefill({ question: tf('now.ask', lang, { s: row.service }) })} />
+          <AskCosreButton onClick={() => emitCosreQuestion(l => tf('now.ask', l, { s: row.service }))} />
         )}
       </div>
     </div>

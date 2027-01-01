@@ -1,3 +1,5 @@
+import { COSRE_LANG } from './capabilityHints';
+import { loadCatalog, type Lang } from '@/lib/i18n';
 import { useEffect, useRef } from 'react';
 import type { ChatExplainAsk } from '@/lib/types';
 
@@ -63,6 +65,12 @@ export function emitExplainTurn(question: string, explainAsk: ChatExplainAsk) {
 export function emitAiPrefill(detail: AIPrefillDetail) {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(new CustomEvent(AI_PREFILL_EVENT, { detail }));
+}
+
+/** Hazır soruyu sohbetin diliyle (COSRE_LANG) kutuya yazar: düğme arayüz
+ *  dilindedir, soru değil. TR katalog yüklü değilse önce yüklenir. */
+export function emitCosreQuestion(build: (lang: Lang) => string) {
+  void loadCatalog(COSRE_LANG).then(() => emitAiPrefill({ question: build(COSRE_LANG) }));
 }
 
 // Handler ref'te tutulur: çağıran satır-içi arrow geçse bile dinleyici

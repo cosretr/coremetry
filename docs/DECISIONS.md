@@ -19877,3 +19877,15 @@ Operatör: aynı Problem listede P3, detayda P2 çıkıyordu. "Kaynağın öncel
 - **Bedel:** ekranda P2 yazan bir Problem, liste dışı bir kuraldansa P3 özetinde bildirilir. Mailin yazdığı öncelik zaten kaynağınkiydi,
   yani mail ile ekran artık aynı; yalnız özetin giriş cümlesi "P3" der. Bu cümle ve D2 ayrı karar bekler.
 - **Geri alma:** `git revert`; şema ve ayar değişmedi.
+## 2027-01-01 — Ekip maili kimlik başına değil açılış başına
+
+Operatör: "Ekle". Önceki kapı aynı Problem kimliğine 90 gün içinde bir mail gittiyse bir daha göndermiyordu; kimliği sabit
+Problem'lerde (ML, terfi, küme, disk, servis, veritabanı …) sonraki arızalarda ekip habersiz kalıyordu.
+
+- **Aynı açılışa tek mail.** Yükseliş, yeniden deneme, yeniden başlatma ve güncelleme yeni açılış değildir.
+- **Kapanıştan en az 30 dakika sonra yeniden açılan Problem'e yeni mail gider.** Ölçülemediği için kapanan da kapanmış sayılır.
+- **30 dakika dolmadan açılan bekler**; kapanış + 30 dakikada hâlâ açıksa bir kez, yalnız ekibe gider (`RunTeamMailLoop`, lider kilitli).
+  Bakım penceresinde bitmesini bekler; üstlenilmiş, susturulmuş ya da kapanmışsa gitmez; SMTP hatasında 10 dakikada bir yeniden denenir.
+- **StartedAt tek başına yetmez:** bazı aileler açılışı geriye tarihler, yeniden açılan satır da eski kapanış anını siler. Kapanış bu yüzden
+  `notification_log`'a işaret olarak yazılır (`team_mail:closed`; şema değişmedi). İşaret yoksa karar StartedAt ile son mail karşılaştırılarak verilir.
+- Exception grupları, P1 anonsu, incident ve kanalların tekrar kuralları değişmedi.

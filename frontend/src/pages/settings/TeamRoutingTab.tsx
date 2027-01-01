@@ -127,10 +127,12 @@ export function TeamRoutingTab() {
     <>
     <form onSubmit={save} className="max-w-[720px]">
       <p className="mb-4 text-[length:var(--fs-md)] text-(--text2)">
-        Yeni bir problem <b>ilk kez</b> açıldığında, servisin katalogdaki owner
-        (ug) ve SRE (sy) takımlarına otomatik e-posta gönderilir — problem
-        başına bir kez, SMTP ayarları üzerinden. Adresler virgülle
-        çoğaltılabilir; adresi boş takımlar sessizce atlanır.
+        Bir problem <b>açıldığında</b>, servisin katalogdaki owner (ug) ve SRE
+        (sy) takımlarına SMTP ayarları üzerinden otomatik e-posta gönderilir:
+        sürdüğü sürece bir kez, kapanıp yeniden açılırsa yeniden. Kapandıktan
+        sonraki 30 dakika içinde yeniden açılırsa e-posta bu süre dolunca, hâlâ
+        açıksa gider. Adresler virgülle çoğaltılabilir; adresi boş takımlar
+        sessizce atlanır.
       </p>
 
       {/* v0.9.828 — DÜRÜSTLÜK NOTU.

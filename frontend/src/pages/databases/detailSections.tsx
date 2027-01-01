@@ -11,7 +11,7 @@ import type { SpanChartAgg } from '@/pages/explore/spanChartHref';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { navHref } from '@/lib/navHref';
 import { Turtle } from 'lucide-react';
-import { emitAiPrefill } from '@/components/ai/aiEvents';
+import { emitCosreQuestion } from '@/components/ai/aiEvents';
 import { AskCosreButton } from '@/components/ai/AskCosreButton';
 import { useCopilotEnabled } from '@/components/ai/useCopilotEnabled';
 import { Card, PanelTitle, StatTile } from '@/components/ui';
@@ -155,7 +155,7 @@ export function DatabaseIdentityHeader({ refObj, env, range, physicalAddrs }: {
           {/* Operatör, 2026-12-31: veritabanı için hazır açıklama türü yok; soru sohbete yazılır, operatör gönderir (pod emsali). */}
           {cosreOn === true && (
             <AskCosreButton title={tr('ai.askCosreDatabaseHint')}
-              onClick={() => emitAiPrefill({ question: tf('dbDetail.ask.q', lang, { db: refObj.dbName || refObj.instance, system: refObj.system, instance: refObj.instance }) })} />
+              onClick={() => emitCosreQuestion(l => tf('dbDetail.ask.q', l, { db: refObj.dbName || refObj.instance, system: refObj.system, instance: refObj.instance }))} />
           )}
           <Button asChild variant="secondary" size="sm"><Link
             to={`/databases/slow-queries?dbsys=${encodeURIComponent(refObj.system)}`
