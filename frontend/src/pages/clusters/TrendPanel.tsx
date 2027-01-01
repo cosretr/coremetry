@@ -129,8 +129,9 @@ export function ThanosTrendPanel({ cluster, namespace, pod, row, fromNs, toNs, l
     };
   }, [single, podQ.data, multiQ.data, resQ.data, totalLabel, memLabel, siblings]);
 
+  // Pod sayfası okunamayan yeniden başlama işaretlerini kendi sayfa notunda söyler.
   const unread = unreadParts([[t('svc.unread.deploys', lang), deploysQ],
-    [t('unread.restarts', lang), { isError: !!podQ.data?.restartsFailed, refetch: podQ.refetch }]], lang);
+    [t('unread.restarts', lang), { isError: !podLayout && !!podQ.data?.restartsFailed, refetch: podQ.refetch }]], lang);
 
   if (q.isPending) return <Spinner />;
   if (q.isError) return <Empty icon="✗" title={t('clusters.trend.failed', lang)} />;

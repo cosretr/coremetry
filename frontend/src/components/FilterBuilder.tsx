@@ -196,7 +196,7 @@ function DraftEditor({ draft, onSave, onCancel, suggestedValues, keyOptions, key
   useEffect(() => {
     const k = local.k.trim();
     setLiveFailed(false);
-    if (!k) { setLiveValues([]); return; }
+    if (!k) { setLiveValues([]); setLiveLoading(false); return; }
     let cancelled = false;
     setLiveLoading(true);
     const handle = setTimeout(() => {

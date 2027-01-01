@@ -20,6 +20,9 @@ import { useLogsMarkers } from '@/pages/logs/useLogsMarkers';
 import { FilterFieldPicker } from '@/components/coremetry/FilterBar/FilterFieldPicker';
 import { EnvPicker } from '@/components/EnvPicker';
 import { promptModel } from '@/lib/palette/prompt';
+import { useNameCompletion } from '@/components/ai/useNameCompletion';
+import { CodePanel } from '@/pages/metrics/CodePanel';
+import { parseRunError } from '@/lib/metricsExplorer/run';
 
 vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
 Element.prototype.scrollIntoView ??= () => {};
@@ -46,6 +49,20 @@ beforeEach(() => { setUserLang('tr'); for (const f of Object.values(h)) f.mockRe
 afterEach(() => { act(() => root?.unmount()); host?.remove(); root = host = null; });
 
 describe('okunamayan yardımcı okumalar', () => {
+  it('CoSRE @env: ilk harften önce de okunamadığını söyler', async () => {
+    h.environments.mockImplementation(boom);
+    const c = await probe(() => useNameCompletion('@env:', 5));
+    await settle(250);
+    expect(c.cur.failed).toBe(true);
+    expect(c.cur.open).toBe(true);
+  });
+  it('metrik kod kutusu 502\'de düz cümle basar, ham metin yalnız ipucunda', async () => {
+    const error = parseRunError(new Error('HTTP 502: {"error":"dial tcp 10.0.0.1"}'));
+    await mount(<CodePanel code="up" src="vm" canThanos={false} thanosCluster="" onRun={() => {}} onSrc={() => {}} error={error} onToBuilder={() => {}} />);
+    const box = host!.querySelector('.border-status-critical-border')!;
+    expect(box.textContent).not.toMatch(/HTTP 502|dial tcp/);
+    expect(box.getAttribute('title')).toContain('HTTP 502');
+  });
   it('useAttributeKeys: hata failed, boş yanıt değil', async () => {
     h.attributeKeys.mockImplementation(boom);
     const bad = await probe(() => useAttributeKeys());

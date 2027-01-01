@@ -986,7 +986,7 @@ function LogsInner() {
   // the cap is the whole mapping.
   const fieldsTotal = fieldsData?.total;
   const fieldsStatus = logFieldsStatus(fieldsQ);
-  const fieldsFailed = fieldsStatus.error != null;
+  const fieldsFailed = fieldsStatus.error != null && fields.length === 0;
   // v0.10.280 — alan → mapping tipi (panel tip rozeti); CH'de sabit şema.
   const fieldTypes = fieldsData?.types ?? EMPTY_FIELD_TYPES;
   // v0.10.1856 — akıllı kolonlar yalnız ES log yolunda (CH'de sessizce kapalı).

@@ -67,7 +67,7 @@ export function useNameCompletion(text: string, caret: number): NameCompletion {
   useEffect(() => { setHighlight(0); }, [dq, kind]);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const sig = cq ? `${kind}:${cq.query}` : null;
-  const failed = !!cq && dq === live && dq !== '' && (kind === 'service' ? isUnread(q) : kind === 'env' ? isUnread(envQ) : kind === 'team' && isUnread(teamQ));
+  const failed = !!cq && dq === live && (kind === 'service' ? isUnread(q) : kind === 'env' ? isUnread(envQ) : kind === 'team' && isUnread(teamQ));
   const open = !!cq && (items.length > 0 || failed) && dismissed !== sig;
   return {
     open, items, failed, highlight, cq, setHighlight,

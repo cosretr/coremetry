@@ -38,7 +38,7 @@ export function LogsColumnPicker({ columns, fields, fieldsTotal, fieldsStatus, o
   const list = normalizeLogColumns(columns);
   const search = useLogFieldSearch(needle, (fieldsTotal ?? 0) > fields.length);
   const addable = addableLogColumns(columns, BUILTIN_LOG_COLUMNS, search.data ? [...search.data.fields, ...fields] : fields, needle);
-  const failed = search.failed || fieldsStatus?.error != null;
+  const failed = search.failed || (fieldsStatus?.error != null && fields.length === 0);
   const isDefault = list.join(',') === normalizeLogColumns(DEFAULT_LOG_COLUMNS).join(',');
   return (
     <ColumnsPicker
