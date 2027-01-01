@@ -116,7 +116,7 @@ export function TracesTab({ nav, scope, from, to, podPage }: { nav: TrioNav; sco
             default: return r.hasError ? <span className="badge b-err">{s('tr.err')}</span> : s('tr.ok');
           }
         }} />
-      <div className="trio-foot">{s('tr.count', { n: rows.length })}</div>
+      {q.data && <div className="trio-foot">{s('tr.count', { n: rows.length })}</div>}
     </>
   );
 }

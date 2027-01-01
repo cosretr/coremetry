@@ -74,7 +74,7 @@ describe('v0.10.929 — eşikler aynı, yalnız sağlıklı dal nötr', () => {
   // halka ve metin alternatifi bileşende (.ov-dot.green + aria-label).
   it('/service başlık noktası: tek HealthDot, açık Problem\'den, sağlıklı nötr halka', () => {
     const src = code(read('./Service.tsx'));
-    expect(src).toContain('const headHealth = useMemo(() => healthFromProblems(problems), [problems]);');
+    expect(src).toContain('const headHealth = useMemo(() => bundleFailed.includes(\'problems\') ? undefined : healthFromProblems(problems), [problems, bundleFailed]);');
     // 2026-12-19 audit S8 (D4 a) — ipucu metni healthDotTitle'dan (nokta yine yalnız Problem'den).
     expect(src).toContain('{info && <HealthDot level={headHealth} size={12} title={headDotTitle} />}');
     expect(src).not.toContain('serviceHeadDot');

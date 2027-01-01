@@ -206,7 +206,7 @@ export function MLReplayContent({ id, autoPlay = false, group = null }: { id: st
   const [chartQuery, setChartQuery] = useState<ChartQueryInfo | null>(null);
   if (q.isLoading) return <Spinner />;
   if (isUnread(q)) return <QueryError error={q.error} data onRetry={() => void q.refetch()} />; // okunamadı ≠ böyle bir olay yok
-  if (q.error || !card) {
+  if (!card) { // eski kayıt dururken düşen tazeleme olayı silmez
     return <Empty icon={<SearchX size={28} strokeWidth={1.5} />} title={tl('mlx.notFound', lang)}>{tl('mlx.notFound.body', lang)}</Empty>;
   }
   // v0.10.2248 (Dilim D) — geçerli olay kaydı: mockup "ÖNERİLEN" kartı (tek grafik

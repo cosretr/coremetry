@@ -299,29 +299,32 @@ const LABEL_PRI: Readonly<Record<string, number>> = { gw: 0, bff: 1, db: 2, queu
 /** Kartın çevresinde etiket konmayan pay (px) ve etiketler arası boşluk. */
 export const LABEL_CARD_MARGIN = 10;
 
-/** Sağ kenardan (`width`) taşacak ad noktanın soluna yazılır. */
-export const labelLeft = (x: number, w: number, width: number): boolean => x + 10 + w > width;
-/** Etiket kutusu: metin noktanın sağında (x+8) ya da solunda, taban çizgisi y+3. */
-export const labelBox = (c: LabelCand, width = Infinity): Box => labelLeft(c.x, c.w, width)
+const overlaps = (a: Box, b: Box, px = 0, py = px): boolean => a.l < b.r + px && a.r > b.l - px && a.t < b.b + py && a.b > b.t - py;
+/** Etiket kutusu: metin noktanın sağında (x+8) ya da solunda (bitişi x-8), taban çizgisi y+3. */
+export const labelBox = (c: Pick<LabelCand, 'x' | 'y' | 'w'>, left = false): Box => left
   ? { l: c.x - 10 - c.w, r: c.x - 6, t: c.y - 9, b: c.y + 6 } : { l: c.x + 6, r: c.x + 10 + c.w, t: c.y - 9, b: c.y + 6 };
+/** Adın yanı: önce sağ; sağ kutu karta, sakin kutuya ya da pencere kenarına değiyorsa sol; ikisi de olmuyorsa null. */
+export function labelSide(c: Pick<LabelCand, 'x' | 'y' | 'w'>, avoid: Box | null, quiet: readonly Box[] = [], width = Infinity): 'r' | 'l' | null {
+  const free = (b: Box) => b.l >= 0 && b.r <= width && !(avoid && overlaps(b, avoid, LABEL_CARD_MARGIN)) && !quiet.some(q => overlaps(b, q));
+  return free(labelBox(c)) ? 'r' : free(labelBox(c, true)) ? 'l' : null;
+}
 
 /**
  * SAF (v0.10.1943, operatör: prod'da etiketler kartın altına giriyor ve üst üste
  * biniyordu). Öncelik: gateway > BFF > veri > servis, eşitlikte ağırlık. Kartın
  * (avoid, LABEL_CARD_MARGIN payıyla) altına giren ya da yerleşmiş bir etikete
- * binen aday çizilmez; `quiet` kutularına (üst çubuk, durum satırı) giren
- * de; sağ kenardan (`width`) taşacak ad sola yazılır. Çizilecek düğüm dizinlerini öncelik sırasıyla döner.
+ * binen aday çizilmez; `quiet` kutularına (üst çubuk, durum satırı, odağın adı) giren
+ * de; sağı kapalı olan ad sola yazılır (`labelSide`). Çizilecek düğüm dizinlerini öncelik sırasıyla döner.
  */
 export function placeLabels(cands: readonly LabelCand[], avoid: Box | null, quiet: readonly Box[] = [], width = Infinity): number[] {
   const sorted = [...cands].sort((a, b) => (a.pri ?? 2) - (b.pri ?? 2) || (LABEL_PRI[a.tier] ?? 9) - (LABEL_PRI[b.tier] ?? 9) || b.weight - a.weight || a.i - b.i);
   const placed: Box[] = [];
   const out: number[] = [];
-  const M = LABEL_CARD_MARGIN;
   for (const c of sorted) {
-    const bx = labelBox(c, width);
-    if (avoid && bx.r > avoid.l - M && bx.l < avoid.r + M && bx.b > avoid.t - M && bx.t < avoid.b + M) continue;
-    if (bx.l < 0 || quiet.some(q => bx.l < q.r && bx.r > q.l && bx.t < q.b && bx.b > q.t)) continue;
-    if (placed.some(q => bx.l < q.r + 4 && bx.r > q.l - 4 && bx.t < q.b + 2 && bx.b > q.t - 2)) continue;
+    const side = labelSide(c, avoid, quiet, width);
+    if (!side) continue;
+    const bx = labelBox(c, side === 'l');
+    if (placed.some(q => overlaps(bx, q, 4, 2))) continue;
     placed.push(bx); out.push(c.i);
   }
   return out;

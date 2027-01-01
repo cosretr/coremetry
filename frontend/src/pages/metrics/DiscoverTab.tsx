@@ -224,7 +224,7 @@ export function DiscoverTab({ from, to, cluster, caps, canEdit }: DiscoverTabPro
             getRowKey={r => r.name}
             openRow={{ isOpen: r => r.name === p.label, onActivate: r => set({ label: r.name === p.label ? '' : r.name }) }}
             sort={{ initial: { id: 'series', dir: 'desc' } }}
-            state={card.isLoading ? { kind: 'loading' } : { kind: 'empty', message: unsupported ? tf('mx.x.noLabelNav', lang, { r: unsupported }) : t('mx.x.noLabel', lang) }}
+            state={card.isLoading ? { kind: 'loading' } : card.isError ? { kind: 'error', error: card.error, onRetry: () => { void card.refetch(); } } : { kind: 'empty', message: unsupported ? tf('mx.x.noLabelNav', lang, { r: unsupported }) : t('mx.x.noLabel', lang) }}
             renderCell={(r, c) => {
               switch (c.id) {
                 case 'name': return <span className="inline-flex items-center gap-1.5 font-mono">{r.name}{r.high && <Badge variant="outline" className="border-status-warn-border text-status-warn">{t('mx.x.high', lang)}</Badge>}</span>;

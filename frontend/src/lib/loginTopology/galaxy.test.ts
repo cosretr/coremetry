@@ -6,7 +6,7 @@ import { mulberry32 } from './prng';
 import { syntheticGraph, SYNTHETIC_SEED } from './synthetic';
 import {
   buildGalaxy, depthOf, flowPos, flowSpeed, isDarkColor, nodeAlpha, nodeRadius, paceFrom, pickBackendLabels, pickLabelSet, project,
-  sizeOf, spinRate, wantsLabel, DENSE_NODES, DENSE_SIZE_K, MAX_STARS, MIN_DUST, placeLabels, labelBox, LABEL_CARD_MARGIN, rebalanceArms, edgeVisible, MIN_ARMS, TILT0, DUST_ARM, DUST_CORE, FLOW_EDGES, type GNode, cardFade } from './galaxy';
+  sizeOf, spinRate, wantsLabel, DENSE_NODES, DENSE_SIZE_K, MAX_STARS, MIN_DUST, placeLabels, labelBox, LABEL_CARD_MARGIN, rebalanceArms, edgeVisible, MIN_ARMS, TILT0, DUST_ARM, DUST_CORE, FLOW_EDGES, type GNode, cardFade, labelSide } from './galaxy';
 import type { LoginSummaryEdge, LoginSummaryNode } from '@/lib/types';
 
 const synth = () => { const g = syntheticGraph(SYNTHETIC_SEED); return buildGalaxy(g.nodes, g.edges, 7); };
@@ -197,8 +197,9 @@ describe('etiket yerleşimi (v0.10.1943)', () => {
   it('kartın altına (pay dahil) giren etiket çizilmez', () => {
     const card = { l: 400, r: 1000, t: 200, b: 700 };
     // 0: kutu sağı 330+70=400 > 400-10 (paya uzanır) · 1: içinde · 2: kutu solu 1000+6 < 1000+10 (payda) · 3: dışarıda
+    // 0: sağı karta değer, sola yazılır (2027-01-01)
     const out = placeLabels([c(0, 330, 300, 'svc'), c(1, 500, 300, 'svc'), c(2, 1000, 300, 'svc'), c(3, 1100, 300, 'svc')], card);
-    expect(out.sort()).toEqual([3]);
+    expect(out.sort()).toEqual([0, 3]);
     expect(placeLabels([c(0, 300, 300, 'svc')], card)).toEqual([0]); // kutu sağı 370 < 390
   });
   it('çakışmada öncelik: gateway > BFF > veri > servis, sonra ağırlık', () => {
@@ -274,7 +275,7 @@ describe('tüm servisler düğüm (v0.10.1947)', () => {
   it('üzerine gelince yalnız ad: kart ve tür satırı yok; isabet adsız yıldızı atlar', () => {
     const src = readFileSync(resolve(__dirname, '../../pages/login/TopologyBackdrop.tsx'), 'utf8');
     expect(src).not.toMatch(/hoverCard|roundRect|trafficLevel|kinds\[/);
-    expect(src).toContain('label(ctx, hn, hits ?');
+    expect(src).toContain('label(ctx, hn, left ?');
     expect(src).toContain('if (!q || !galaxy.starNames[k] || gone.has(pos.length + k)) continue;'); // v0.10.1989 — patlayan atlanır
   });
 });
@@ -289,9 +290,16 @@ describe('kart, durum satırı ve kenar', () => {
     expect(cardFade(300, 150, 2, card)).toBe(1);
     expect(cardFade(150, 150, 2, null)).toBe(1);
   });
+  it('kartın solundaki noktanın adı sola yazılır; iki yanı da kapalıysa yazılmaz', () => {
+    const card = { l: 440, r: 1480, t: 100, b: 700 };
+    expect(labelSide({ x: 340, y: 300, w: 132 }, card, [], 1920)).toBe('l');
+    expect(labelSide({ x: 200, y: 300, w: 132 }, card, [], 1920)).toBe('r');
+    expect(labelSide({ x: 340, y: 300, w: 400 }, card, [], 1920)).toBeNull();
+  });
   it('ad üst çubuğa ve durum satırına girmez, sağ kenardan taşacak ad sola geçer', () => {
     const quiet = [{ l: 0, r: 1000, t: 0, b: 58 }];
     expect(placeLabels([c(0, 300, 40), c(1, 300, 300), c(2, 950, 400)], null, quiet, 1000)).toEqual([1, 2]);
-    expect(labelBox(c(2, 950, 400), 1000).r).toBeLessThan(950);
+    expect(labelBox(c(2, 950, 400), true).r).toBeLessThan(950);
+    expect(labelSide(c(2, 950, 400), null, quiet, 1000)).toBe('l');
   });
 });

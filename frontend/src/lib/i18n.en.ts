@@ -2822,6 +2822,8 @@ export const EN: Record<string, string> = {
   'readErr.parts': 'Could not read: {list}. This does not mean there are no records.',
   'readErr.short': '{name} could not be read.',
   'svc.unread.deploys': 'Releases',
+  'svc.unread.summary': 'Summary',
+  'svc.unread.operations': 'Operations',
   'svc.unread.runtime': 'Runtime',
   'svc.unread.pods': 'Pod list',
   'svc.unread.servers': 'Server list',

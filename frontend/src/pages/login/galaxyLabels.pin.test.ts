@@ -18,7 +18,7 @@ describe('login galaksisi etiketleri', () => {
   // v0.10.2508 (operatör: "bir nokta seçilince bağlantılı olduklarının isimleri çıkmıyor").
   it('odaktaki noktanın bağlıları adlarıyla yazılır (etiket kümesinden bağımsız, tam opak, yerleşimde önce)', () => {
     expect(src).toContain('const linked = new Set(hover >= 0 ? sparkTargets(g, hover) : [])');
-    expect(src).toMatch(/pri = i === hover \? 0 : linked\.has\(i\) \? 1 : undefined/);
+    expect(src).toContain('const pri = linked.has(i) ? 1 : undefined;');
     expect(src).toContain('ctx.globalAlpha = linked.has(i) ? 1 :');
   });
   // v0.10.2508 (operatör-raporlu: VDI'da galaksi patlatma çalışmıyor) — hareketsiz kipte big bang döngüyü başlatır.

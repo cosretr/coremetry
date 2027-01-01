@@ -95,7 +95,8 @@ export function ServiceMessagingTab({ service, range, env = '', cluster = '', on
   const hosts = kafkaOptionValues([...consRows, ...prodRows], 'host_name');
   const consumers = kafkaOptionValues(consRows, 'client_id');
   const producers = kafkaOptionValues(prodRows, 'client_id');
-  const noKafka = !opts.pending('cons') && !opts.pending('prod') && consRows.length === 0 && prodRows.length === 0;
+  const optsErr = opts.error('cons') ?? opts.error('prod');
+  const noKafka = !optsErr && !opts.pending('cons') && !opts.pending('prod') && consRows.length === 0 && prodRows.length === 0;
   const spansMode = fam?.state === 'spans';
   // v0.10.2467 — span yedeği sekmede okunur: grafikler, rozet ve Topic listesi aynı veri.
   const sq = useServiceMessagingSpans({ service, fromNs: win.from, toNs: win.to, enabled: spansMode });
@@ -127,8 +128,9 @@ export function ServiceMessagingTab({ service, range, env = '', cluster = '', on
   const res: Record<KafkaSection, typeof ov> = { overview: ov, health: he, detail: de, more: mo };
 
   if (opts.pending('cons') && opts.pending('prod')) return <Spinner />;
-  if (opts.error('cons') && opts.error('prod')) {
-    return <Empty icon="⚠" title={t('kmsg.vmErrTitle', lang)}>{opts.error('cons')?.message}</Empty>;
+  // Biri düştü, öteki boş: "Kafka metriği yok" denemez (yalnız tüketen serviste düşen okuma tüketicininki olabilir).
+  if (optsErr && consRows.length === 0 && prodRows.length === 0) {
+    return <Empty icon="⚠" title={t('kmsg.vmErrTitle', lang)}>{optsErr.message}</Empty>;
   }
   // v0.10.2450 — bağlantı metriği yok ama aile çözüldüyse (Micrometer / span
   // yedeği) topic bölümü yine çizilir; okunamadı (unknown) → bugünkü boş durum.

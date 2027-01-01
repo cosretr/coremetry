@@ -2878,6 +2878,8 @@ export const TR: Record<string, string> = {
   'readErr.parts': 'Okunamadı: {list}. Bu, kayıt yok demek değil.',
   'readErr.short': '{name} okunamadı.',
   'svc.unread.deploys': 'Sürümler',
+  'svc.unread.summary': 'Özet',
+  'svc.unread.operations': 'İşlemler',
   'svc.unread.runtime': 'Çalışma ortamı',
   'svc.unread.pods': 'Pod listesi',
   'svc.unread.servers': 'Sunucu listesi',

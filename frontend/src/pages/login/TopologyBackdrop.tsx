@@ -22,7 +22,7 @@ import { chartMonoFont, resolveVar } from '@/lib/chart/resolveVar';
 import { useThemeTick } from '@/lib/useThemeTick';
 import { MAX_LABELS, loopNeeded, shouldDraw, thinGraph } from '@/lib/loginTopology/frame';
 import {
-  buildGalaxy, cardFade, depthOf, edgeVisible, flowPos, isDarkColor, labelLeft, placeLabels, type Box, type LabelCand, nodeAlpha, nodeRadius, pickBackendLabels, pickLabelSet, project, spinRate,
+  buildGalaxy, cardFade, depthOf, edgeVisible, flowPos, isDarkColor, labelBox, labelSide, placeLabels, type Box, type LabelCand, nodeAlpha, nodeRadius, pickBackendLabels, pickLabelSet, project, spinRate,
   TILT0, TILT_MAX, TILT_MIN, wantsLabel, type Galaxy, type Pt, type View,
 } from '@/lib/loginTopology/galaxy';
 import { seedOfIds } from '@/lib/loginTopology/prng';
@@ -157,6 +157,8 @@ function drawFrame(ctx: CanvasRenderingContext2D, f: Frame): { pos: Pt[]; starPo
   const pos = g.nodes.map(nd => P(nd.r + (f.still ? 0 : Math.sin(f.tSec * 0.6 + nd.ph) * 0.004), nd.th, nd.h));
 
   // v0.10.1989 — tamamen patlamış düğüm (kenar, akış, etiket ve tıklama dışı).
+  // Işık ve halka merkezi: yıldız patlamış ya da gizlenmiş olsa da yeri bellidir (starPos yalnız isabet ve ad için).
+  const at = (i: number) => { const o = (i - nN) * 5; return i < nN ? pos[i] : P(sv[o], sv[o + 1], sv[o + 2]); };
   const dead = (i: number) => popState(f.gone.get(i), f.tSec) === null;
 
   // kenarlar
@@ -188,9 +190,7 @@ function drawFrame(ctx: CanvasRenderingContext2D, f: Frame): { pos: Pt[]; starPo
   for (const sp of f.sparks) {
     const u = sparkProgress(sp, f.tSec);
     if (u === null) continue;
-    const a = sp.from < nN ? pos[sp.from] : starPos[sp.from - nN];
-    const b = sp.to < nN ? pos[sp.to] : starPos[sp.to - nN];
-    if (!a || !b) continue;
+    const a = at(sp.from), b = at(sp.to);
     for (let j = 3; j >= 0; j--) { // kuyruk: geride kalan 3 soluk nokta
       const t = Math.max(0, u - j * 0.035);
       const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
@@ -236,33 +236,35 @@ function drawFrame(ctx: CanvasRenderingContext2D, f: Frame): { pos: Pt[]; starPo
   for (const i of order) {
     const nd = g.nodes[i], depth = depthOf(pos[i].z);
     if (f.gone.has(i) || !nd.name || seen(pos[i].x, pos[i].y, 3) < 0.05) continue;
-    const pri = i === hover ? 0 : linked.has(i) ? 1 : undefined; // odağın kendi etiketi yer tutar (aşağıda çizilir)
+    if (i === hover) continue; // odağın adı ayrı yerleşir ve çizilir (aşağıda)
+    const pri = linked.has(i) ? 1 : undefined;
     if (pri === undefined && !wantsLabel(nd, depth, f.labels.has(i))) continue;
     cands.push({ i, x: pos[i].x, y: pos[i].y, w: ctx.measureText(nd.name).width, tier: nd.tier, weight: nd.weight, pri });
   }
   const quiet: Box[] = [{ l: 0, r: f.w, t: 0, b: 58 }, ...(f.calm ? [f.calm] : [])];
-  for (const i of placeLabels(cands, f.card, quiet, f.w)) {
-    if (i === hover) continue;
-    ctx.globalAlpha = linked.has(i) ? 1 : Math.min(0.85, (depthOf(pos[i].z) - 0.3) * 1.3);
-    const name = g.nodes[i].name ?? '', lw = ctx.measureText(name).width;
-    label(ctx, name, labelLeft(pos[i].x, lw, f.w) ? pos[i].x - 8 - lw : pos[i].x + 8, pos[i].y + 3, col);
-  }
-  // v0.10.1949 — üzerine gelince yalnız ad (bağlantılı düğüm ya da servis yıldızı)
+  // v0.10.1949 — üzerine gelince yalnız ad (bağlantılı düğüm ya da servis yıldızı). Hep yazılır ve önce yer tutar: ötekiler üstüne binmez.
   const hp = hover >= 0 && hover < nN ? pos[hover] : hover >= nN ? starPos[hover - nN] : null;
   const hn = hover >= 0 && hover < nN ? g.nodes[hover].name : hover >= nN ? g.starNames[hover - nN] : undefined;
   if (hp && hn) {
     ctx.globalAlpha = 1; ctx.font = chartMonoFont(12);
-    // Sağ kenarda ya da kartın solunda sığmayan ad noktanın soluna yazılır.
-    const tw12 = ctx.measureText(hn).width, x = hp.x + 9, c = f.card;
-    const hits = x + tw12 > f.w - 4 || (!!c && hp.x < c.l && x + tw12 > c.l && hp.y > c.t - 8 && hp.y < c.b + 8);
-    label(ctx, hn, hits ? Math.max(4, hp.x - 9 - tw12) : x, hp.y + 4, col);
+    const c = { x: hp.x, y: hp.y, w: ctx.measureText(hn).width };
+    const left = (labelSide(c, f.card, quiet, f.w) ?? (c.x + 10 + c.w > f.w ? 'l' : 'r')) === 'l';
+    label(ctx, hn, left ? Math.max(4, c.x - 9 - c.w) : c.x + 9, c.y + 4, col);
+    const b = labelBox(c, left);
+    quiet.push({ l: b.l - 4, r: b.r + 4, t: b.t - 2, b: b.b + 2 });
+    ctx.font = chartMonoFont(11);
+  }
+  for (const i of placeLabels(cands, f.card, quiet, f.w)) {
+    const c = { x: pos[i].x, y: pos[i].y, w: ctx.measureText(g.nodes[i].name ?? '').width };
+    ctx.globalAlpha = linked.has(i) ? 1 : Math.min(0.85, (depthOf(pos[i].z) - 0.3) * 1.3);
+    label(ctx, g.nodes[i].name ?? '', labelSide(c, f.card, quiet, f.w) === 'l' ? c.x - 8 - c.w : c.x + 8, c.y + 3, col);
   }
   ctx.globalAlpha = 1;
   // v0.10.1978 — yörünge halkası: noktanın çevresinde dönen kesikli halka + üç uydu, Traces süre rengi (--orange).
   if (f.orbit) {
     const u = orbitProgress(f.orbit.t0, f.tSec);
-    const c = f.orbit.at < nN ? pos[f.orbit.at] : starPos[f.orbit.at - nN];
-    if (u !== null && c) {
+    const c = at(f.orbit.at);
+    if (u !== null) {
       const fade = u < 0.15 ? u / 0.15 : u > 0.8 ? (1 - u) / 0.2 : 1;
       const rr = 10 + 12 * Math.min(1, u * 4);
       halo(ctx, c.x, c.y, rr * 1.8, col.flow, 0.35 * fade);
@@ -347,7 +349,8 @@ export default function TopologyBackdrop({ graph, animated, pace = 0.6, avoidRef
     let pos: Pt[] = [];
     let starPos: (Pt | null)[] = [];
     let card: Box | null = null; // son çizimdeki kart kutusu (isabet testi de okur)
-    let calm = 1; // dönüş çarpanı (odakta küçülür)
+    let calm: Box | null = null; // son çizimdeki durum satırı kutusu: arkasındaki nokta seçilmez
+    let slow = 1; // dönüş çarpanı (odakta küçülür)
     let hover = -1, dragging = false, lx = 0, ly = 0, lt = 0;
     // v0.10.1973 — tık → yıldız: basış konumu/zamanı (sürüklemeden ayırmak için) + son tıklar (hız).
     let sparks: Spark[] = [], downX = 0, downY = 0, downT = 0;
@@ -377,9 +380,9 @@ export default function TopologyBackdrop({ graph, animated, pace = 0.6, avoidRef
     };
     const paint = (tSec: number, still: boolean) => {
       card = avoidRef?.current?.ariaHidden === 'true' ? null : boxOf(avoidRef?.current); // yalnız galaksi kipinde kart yok
+      calm = boxOf(calmRef?.current);
       ({ pos, starPos } = drawFrame(ctx, {
-        card,
-        calm: boxOf(calmRef?.current),
+        card, calm,
         g: galaxy, v: { angle: st.angle, tilt: st.tilt, cx: w / 2, cy: h / 2, R }, w, h, dpr, tSec, still,
         col, pace: paceRef.current, hover, labels, sparks,
         warp: bangT0 >= 0 ? bigBangWarp(tSec - bangT0) : NO_WARP,
@@ -397,8 +400,8 @@ export default function TopologyBackdrop({ graph, animated, pace = 0.6, avoidRef
         st.angle += st.vel * dt; st.tilt += st.tiltVel * dt;
         const fr = Math.pow(0.12, dt); st.vel *= fr; st.tiltVel *= fr; // bırakınca yavaşça durur
         // Odakta dönüş yumuşakça yavaşlar: nokta imlecin altından kaçmaz (on tık, ad okuma).
-        calm += ((hover >= 0 ? 0.06 : 1) - calm) * Math.min(1, dt * 6);
-        st.angle += spinRate(paceRef.current) * calm * dt; // dönüş hızı = throughput temposu
+        slow += ((hover >= 0 ? 0.06 : 1) - slow) * Math.min(1, dt * 6);
+        st.angle += spinRate(paceRef.current) * slow * dt; // dönüş hızı = throughput temposu
         st.tilt += (TILT0 - st.tilt) * Math.min(1, dt * 0.25); // eğim yavaşça varsayılana döner
       }
       if (sparks.length) sparks = pruneSparks(sparks, (now - t0) / 1000);
@@ -430,7 +433,7 @@ export default function TopologyBackdrop({ graph, animated, pace = 0.6, avoidRef
     };
     const hitAt = (p: { x: number; y: number }) => {
       let best = -1, bd = HOVER_PX;
-      for (let i = 0; i < pos.length; i++) { if (gone.has(i) || cardFade(pos[i].x, pos[i].y, 3, card) < 0.05) continue; const d = Math.hypot(pos[i].x - p.x, pos[i].y - p.y); if (d < bd) { bd = d; best = i; } }
+      for (let i = 0; i < pos.length; i++) { if (gone.has(i) || Math.min(cardFade(pos[i].x, pos[i].y, 3, card), cardFade(pos[i].x, pos[i].y, 3, calm)) < 0.05) continue; const d = Math.hypot(pos[i].x - p.x, pos[i].y - p.y); if (d < bd) { bd = d; best = i; } }
       // v0.10.1947 — adı olan servis yıldızları; bağlantılı düğüm 4 px öncelikli
       for (let k = 0; k < starPos.length; k++) {
         const q = starPos[k];

@@ -8,6 +8,8 @@ import { Topbar } from '@/components/Topbar';
 import { PageShell } from '@/components/coremetry/PageShell';
 import { Spinner, Empty } from '@/components/Spinner';
 import { ChatMarkdown } from '@/components/ai/ChatBubble';
+import { QueryError } from '@/components/QueryError';
+import { isUnread } from '@/lib/unreadParts';
 import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/utils';
 import { useT } from '@/lib/i18n';
@@ -32,7 +34,8 @@ export default function CoSREShared() {
         ) : q.isPending ? (
           <Spinner />
         ) : q.isError || !q.data ? (
-          <Empty icon="🔒" title="Sohbet bulunamadı">Bağlantı geçersiz ya da paylaşım geri alınmış.</Empty>
+          isUnread(q) ? <QueryError error={q.error} data onRetry={() => void q.refetch()} />
+            : <Empty icon="🔒" title="Sohbet bulunamadı">Bağlantı geçersiz ya da paylaşım geri alınmış.</Empty>
         ) : q.data.messages.length === 0 ? (
           <Empty icon="💬" title="Sohbet boş" />
         ) : (

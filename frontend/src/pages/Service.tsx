@@ -174,6 +174,8 @@ function ServiceDetailInner() {
   // çekiyor, null'ın render dalı olmadığı için sayfa SESSİZCE soyuluyordu
   // (operatör "bu servisin telemetrisi yok" sanıyor).
   const [bundleErr, setBundleErr] = useState<string | null>(null);
+  // Sunucunun 200 ile bildirdiği okunamayan bölümler: boş dizi "kayıt yok" değildir.
+  const [bundleFailed, setBundleFailed] = useState<readonly string[]>([]);
   const [retryNonce, setRetryNonce] = useState(0);
   // v0.8.480 (perf dalga-3 #10) — range/servis değişiminde gövde
   // (TabStrip dahil) unmount edilmez: elde veri varken yalnız
@@ -202,7 +204,7 @@ function ServiceDetailInner() {
   if (svc && landing?.svc !== svc) {
     const decided = decideLanding({
       settled: opsWindow?.svc === svc && !loading && !bundleErr,
-      noTraces: serviceHasNoTraces({ loading, bundleErr, info, operations, endpoints }),
+      noTraces: serviceHasNoTraces({ loading, bundleErr: bundleErr ?? (bundleFailed.length ? 'failed' : null), info, operations, endpoints }),
       serversPending: serversQ.isPending,
       isServer,
     });
@@ -355,7 +357,7 @@ function ServiceDetailInner() {
     let cancelled = false;
     const applyBundle = (b: Awaited<ReturnType<typeof api.serviceBundle>>) => {
       if (cancelled) return;
-      setBundleErr(null);
+      setBundleErr(null); setBundleFailed(b?.failed ?? []);
       setInfo(b?.service ?? null);
       setProblems(b?.problems ?? []);
       setOperations(b?.operations ?? []);
@@ -395,7 +397,7 @@ function ServiceDetailInner() {
         // v0.9.858 (UX denetimi K6) — info=null'ın render dalı yoktu:
         // sayfa sessizce SOYULUYOR, operatör servisin telemetrisiz
         // olduğunu sanıyordu. Hata metni saklanıp gösteriliyor.
-        setInfo(null); setProblems([]); setOperations([]); setOpsWindow(null); setEndpoints([]);
+        setBundleFailed([]); setInfo(null); setProblems([]); setOperations([]); setOpsWindow(null); setEndpoints([]);
         setBundleErr(e instanceof Error ? e.message : String(e));
       })
       .finally(() => {
@@ -512,7 +514,10 @@ function ServiceDetailInner() {
   // The table's data source flips with the toggle: bundle ops when raw,
   // the op_group query when normalized. Everything downstream (row
   // renderer, useDataTable sort, sparkline) is unchanged — only `rows`.
-  const unread = unreadParts([[tr('svc.unread.runtime'), runtimeQ], [tr('svc.unread.servers'), serversQ],
+  const retryBundle = () => setRetryNonce(n => n + 1);
+  const bundlePart = (k: string) => ({ isError: bundleFailed.includes(k), refetch: retryBundle });
+  const unread = unreadParts([[tr('svc.unread.summary'), bundlePart('service')], [tn('nav.inbox'), bundlePart('problems')],
+    [tr('svc.unread.operations'), bundlePart('operations')], [tn('nav.endpoints'), bundlePart('endpoints')], [tr('svc.unread.runtime'), runtimeQ], [tr('svc.unread.servers'), serversQ],
     ['SLO', { isError: slosFailed, refetch: () => setSlosTry(n => n + 1) }]], lang);
   const displayedOps = normalized ? (normOpsQ.data ?? []) : rawOps.rows;
   const opsLoading = normalized && normOpsQ.isLoading;
@@ -520,18 +525,19 @@ function ServiceDetailInner() {
   // kartının durumu. Bundle hatası da operations=[] bırakır; boşu hatadan
   // yalnız burası ayırır. Yükleniyor yok (gövde ilk yüklemede bağlanmaz),
   // yeniden deneme yok (üstteki QueryError'ın ↻'si sayfanın tek denemesi).
+  const opsUnread = !!bundleErr || bundleFailed.includes('operations');
   const opsState: Omit<DataTableStateProps<OperationSummary>, 'dt'> =
-    bundleErr ? { kind: 'error' } : { kind: 'empty', message: tr('ops.empty') };
+    opsUnread ? { kind: 'error' } : { kind: 'empty', message: tr('ops.empty') };
 
   // v0.10.2488 (dilim 4, A2) — başlık sağlık noktası tek tanımdan: yalnız
   // bundle'ın zaten getirdiği AÇIK Problem'ler (ek istek yok). Hata oranı
   // eşiği (>5 / >1) noktadan çıktı; o sapma rengidir (errorTone).
-  const headHealth = useMemo(() => healthFromProblems(problems), [problems]);
+  const headHealth = useMemo(() => bundleFailed.includes('problems') ? undefined : healthFromProblems(problems), [problems, bundleFailed]);
   // v0.10.1320 — Problems çipinin sayısı: bundle'ın zaten getirdiği
   // problemlerden (ek istek yok); çözülmemiş olanlar (üstlenilmiş de açıktır).
   const openProblems = useMemo(() => problems.filter(p => p.status !== 'resolved').length, [problems]);
   // 2026-12-19 audit S8 (D4 a) — nokta ipucu: başlıkta RED sayısı yine yok, oran yalnız ipucunda.
-  const headDotTitle = info ? healthDotTitle(headHealth, lang, { errorRatePct: info.errorRate, openProblems }) : undefined;
+  const headDotTitle = info && headHealth ? healthDotTitle(headHealth, lang, { errorRatePct: info.errorRate, openProblems }) : undefined;
 
   if (!svc) {
     return (
@@ -659,7 +665,7 @@ function ServiceDetailInner() {
             {uiTIn(lang, 'ui.m.thisServicesDataCouldNotBe')}
           </QueryError>
         )}
-        {tab !== 'server' && <ServiceNoTracesNote loading={loading} bundleErr={bundleErr} info={info} operations={operations} endpoints={endpoints} />}
+        {tab !== 'server' && <ServiceNoTracesNote loading={loading} bundleErr={bundleErr ?? (bundleFailed.length ? 'failed' : null)} info={info} operations={operations} endpoints={endpoints} />}
         {!loading && (
           <div className="soft-wait"
             aria-busy={refreshing}>
@@ -718,7 +724,7 @@ function ServiceDetailInner() {
                 onToggleNormalized={setNormalized}
                 splitVerbs={normalized ? 0 : rawOps.split}
                 onZoom={handleZoom} onZoomReset={handleZoomReset}
-                loading={opsLoading} error={normalized ? (isUnread(normOpsQ) ? readErrorMessage(normOpsQ.error, lang) : undefined) : bundleErr ? readErrorMessage(bundleErr, lang) : undefined} />
+                loading={opsLoading} error={normalized ? (isUnread(normOpsQ) ? readErrorMessage(normOpsQ.error, lang) : undefined) : opsUnread ? readErrorMessage(bundleErr ?? '', lang) : undefined} />
             )}
             {tab === 'details' && (
               <div>

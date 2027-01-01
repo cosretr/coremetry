@@ -12,6 +12,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/shadcn/button';
 import { StatusBadge } from '@/components/coremetry/StatusBadge';
 import { Spinner, Empty } from '@/components/Spinner';
+import { QueryError } from '@/components/QueryError';
+import { isUnread } from '@/lib/unreadParts';
 import { api } from '@/lib/api';
 import { t, tf, useLang } from '@/lib/i18n';
 import { fmtDateTime } from '@/lib/utils';
@@ -196,7 +198,8 @@ export default function SreReport() {
         ) : q.isPending ? (
           <Spinner />
         ) : q.isError || !inv ? (
-          <Empty icon="🔎" title={t('srr.notFound', lang)}>{t('srr.notFoundBody', lang)}</Empty>
+          isUnread(q) ? <QueryError error={q.error} data onRetry={() => void q.refetch()} />
+            : <Empty icon="🔎" title={t('srr.notFound', lang)}>{t('srr.notFoundBody', lang)}</Empty>
         ) : inv.state !== 'done' && inv.state !== 'partial' ? (
           <Empty icon="⏳" title={t('srr.pending', lang)}>{tf('srr.pendingBody', lang, { s: inv.state })}</Empty>
         ) : (

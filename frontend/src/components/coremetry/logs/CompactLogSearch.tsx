@@ -244,9 +244,11 @@ export function CompactLogSearch({ service, range, from, to, env, onZoom, onZoom
     : (search || lvl !== 'all') ? { kind: 'no-match', message: tf('logs.x.noMatchSvc', uiLang, { service }) }
     : { kind: 'empty', message: tf('logs.x.noLogSvc', uiLang, { service }) };
 
+  // Ne histogram ne liste okundu: seviye sayısı 0 değil, bilinmiyor.
+  const lvlN = (n: number) => (bandTotals || (q.data && !q.data.degraded) ? count(n, uiLang) : '—');
   const lvlOptions = [
-    { value: 'all' as const, label: `${t('logs.x.all', uiLang)} · ${count(counts.all, uiLang)}` },
-    ...LOG_LEVEL_BANDS.map(l => ({ value: l, label: `${l.toUpperCase()} · ${count(counts[l] ?? 0, uiLang)}` })),
+    { value: 'all' as const, label: `${t('logs.x.all', uiLang)} · ${lvlN(counts.all)}` },
+    ...LOG_LEVEL_BANDS.map(l => ({ value: l, label: `${l.toUpperCase()} · ${lvlN(counts[l] ?? 0)}` })),
   ];
   const href = compactLogsHref({ service, search, lvl, rangeParam, env, lucene, cols });
   // 2026-12-19 (S16) — eski "Log özeti" → "Logları açıkla" (Bu sorgunun sonucu /
@@ -294,7 +296,7 @@ export function CompactLogSearch({ service, range, from, to, env, onZoom, onZoom
           <div className="cls-main-h">
             <h3>{uiT('ui.m.logs')}</h3>
             <span className="cls-sub">
-              {tf('logs.x.rowsN', uiLang, { n: q.data ? count(rows.length, uiLang) : '—' })}{lvl !== 'all' ? ` · ${lvl}` : ''}
+              {tf('logs.x.rowsN', uiLang, { n: q.data && !q.data.degraded ? count(rows.length, uiLang) : '—' })}{lvl !== 'all' ? ` · ${lvl}` : ''}
               {total > logs.length && tf('logs.x.inWindow', uiLang, { total: `${count(total, uiLang)}${q.data?.totalIsLowerBound ? '+' : ''}`, shown: logs.length })}
             </span>
           </div>

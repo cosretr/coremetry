@@ -80,18 +80,21 @@ export function KafkaTopicMetrics({ system, cluster, topic, range, win, compact 
     return m;
   }, [clients]);
   const pending = clientsQ.pending('prod') || clientsQ.pending('cons');
-  const none = !pending && clients.length === 0;
+  // Biri düştü, öteki boş: "metrik yok" denemez; okunamadı.
+  const readErr = clientsQ.error('prod') ?? clientsQ.error('cons');
+  const unreadAll = !pending && !!readErr && clients.length === 0;
+  const none = !pending && !readErr && clients.length === 0;
 
-  const noMetric = !pending && (none || !!(clientsQ.error('prod') && clientsQ.error('cons')));
+  const noMetric = none || unreadAll;
   useEffect(() => { onNoMetric?.(noMetric); }, [noMetric, onNoMetric]);
 
-  const st = useHttpPromql(itemsOf(stats), win, !none);
-  const ch = useHttpPromql(itemsOf(charts), win, !none);
+  const st = useHttpPromql(itemsOf(stats), win, !noMetric);
+  const ch = useHttpPromql(itemsOf(charts), win, !noMetric);
 
   // v0.10.1962 — sekmeler yüklenirken / VM hatasında da durur: span sekmelerine erişim VM'e bağlı değil.
   if (pending) return <>{!compact && tabs}<Spinner label={t('kmsg.topicLoading', lang)} /></>;
-  if (clientsQ.error('prod') && clientsQ.error('cons')) {
-    return <>{!compact && tabs}<Empty icon="⚠" title={t('kmsg.vmErrTitle', lang)}>{clientsQ.error('prod')?.message}</Empty></>;
+  if (unreadAll) {
+    return <>{!compact && tabs}<Empty icon="⚠" title={t('kmsg.vmErrTitle', lang)}>{readErr?.message}</Empty></>;
   }
   if (none) {
     return (
@@ -137,8 +140,8 @@ export function KafkaTopicMetrics({ system, cluster, topic, range, win, compact 
         <>
           <HttpStat label={t('kmsg.stat.parts', lang)} value={parts == null ? '—' : fmtNum(parts)}
             title={t('kmsg.partsTitle', lang)} />
-          <HttpStat label={t('kmsg.stat.producers', lang)} value={fmtNum(producerServices.size)} title={t('kmsg.prodTitle', lang)} />
-          <HttpStat label={t('kmsg.stat.consumers', lang)} value={fmtNum(consumerServices.length)} title={t('kmsg.consTitle', lang)} />
+          <HttpStat label={t('kmsg.stat.producers', lang)} value={clientsQ.error('prod') && !clientsQ.data.prod ? '—' : fmtNum(producerServices.size)} title={t('kmsg.prodTitle', lang)} />
+          <HttpStat label={t('kmsg.stat.consumers', lang)} value={clientsQ.error('cons') && !clientsQ.data.cons ? '—' : fmtNum(consumerServices.length)} title={t('kmsg.consTitle', lang)} />
         </>
       )}
       {stats.map(p => {

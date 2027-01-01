@@ -29,9 +29,24 @@ describe('okunamadı ≠ yok', () => {
     }
   });
   it('servis Loglar sayacı okunamayınca 0 yazmaz', () => {
-    expect(src('../components/coremetry/logs/CompactLogSearch.tsx')).toContain("q.data ? count(rows.length, uiLang) : '—'");
+    expect(src('../components/coremetry/logs/CompactLogSearch.tsx')).toContain("q.data && !q.data.degraded ? count(rows.length, uiLang) : '—'");
   });
   it('ham İşlemler tablosu sayfa okuması düşünce hata söyler', () => {
-    expect(src('Service.tsx')).toContain('bundleErr ? readErrorMessage(bundleErr, lang) : undefined}');
+    expect(src('Service.tsx')).toContain("opsUnread ? readErrorMessage(bundleErr ?? '', lang) : undefined}");
+  });
+  it('Kafka: tek sorgu düşünce "metrik yok" denmez', () => {
+    expect(src('service/ServiceMessagingTab.tsx')).toContain("const noKafka = !optsErr && !opts.pending('cons')");
+    expect(src('../features/dependencies/KafkaTopicMetrics.tsx')).toContain('const none = !pending && !readErr && clients.length === 0;');
+  });
+  it('sunucunun 200 ile bildirdiği okunamayan bölüm servis sayfasında söylenir', () => {
+    const s = src('Service.tsx');
+    expect(s).toContain('setBundleFailed(b?.failed ?? [])');
+    for (const k of ['service', 'problems', 'operations', 'endpoints']) expect(s).toContain(`bundlePart('${k}')`);
+  });
+  it.each(['sre/SreReport.tsx', 'CoSREShared.tsx'])('%s sunucu hatasını "bulunamadı" diye yazmaz', f => {
+    expect(src(f)).toContain('isUnread(q) ? <QueryError');
+  });
+  it('düşen tazeleme açık ML olayını silmez', () => {
+    expect(src('../components/coremetry/anomalies/MLReplaySheet.tsx')).not.toContain('q.error || !card');
   });
 });
