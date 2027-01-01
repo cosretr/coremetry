@@ -24,6 +24,10 @@ package notify
 // (kapanıştan sonra yazılmış resolved_notify:* işareti = işlendi). enforce'ta
 // gönderim, işaretten ÖNCE: araya giren çökme bir YİNELENEN ÇÖZÜLDÜ üretir
 // (kayıptan iyi; open_hold ile aynı yön).
+//
+// Ekip maili (team_close.go): açılış mailini alan ekip, kanallara giden karardan
+// (P3, kanala gitmemiş açılış) bağımsız olarak kapanışı da alır. Borç
+// notification_log'dan okunur; mail düşerse yalnız ekibe yeniden denenir.
 
 import (
 	"context"
@@ -47,6 +51,9 @@ const (
 type resolvedBook struct {
 	mu   sync.Mutex
 	done map[string]int64 // problem kimliği → işlenen kapanış anı (ns)
+	// chans — kanalların kararı verilmiş kapanış; ekip maili yeniden denenirken
+	// işaret yazılamamış olsa da kanallara ikinci kez gidilmez.
+	chans map[string]int64
 
 	// test kancaları; nil = store / SendProblemAlert
 	cands   func(ctx context.Context, from, to time.Time) ([]chstore.Problem, error)
@@ -55,6 +62,7 @@ type resolvedBook struct {
 	others  func(ctx context.Context, ruleIDs []string, since time.Time) ([]chstore.Problem, error)
 	sink    func(ctx context.Context, e chstore.NotificationLog) error
 	send    func(ctx context.Context, p chstore.Problem)
+	team    func(ctx context.Context, ids []string) (map[string][]chstore.TeamMailEvent, error)
 }
 
 // RunResolvedNotifyLoop — worker lideri; kip off iken tik okuma yapmaz.
@@ -109,18 +117,27 @@ func (n *Notifier) resolvedNotifyTick(ctx context.Context, now time.Time) {
 	if n.res.done == nil {
 		n.res.done = map[string]int64{}
 	}
-	for id, r := range n.res.done { // pencereden düşenler
-		if r < lo.Add(-time.Hour).UnixNano() {
-			delete(n.res.done, id)
+	if n.res.chans == nil {
+		n.res.chans = map[string]int64{}
+	}
+	for _, m := range []map[string]int64{n.res.done, n.res.chans} { // pencereden düşenler
+		for id, r := range m {
+			if r < lo.Add(-time.Hour).UnixNano() {
+				delete(m, id)
+			}
 		}
 	}
 	var pending []chstore.Problem
+	settled := map[string]bool{} // kanalların kararı verilmiş; ekip maili borçlu olabilir
 	for _, p := range cands {
 		if p.ResolvedAt == nil || *p.ResolvedAt <= 0 {
 			continue
 		}
 		if r, ok := n.res.done[p.ID]; ok && r == *p.ResolvedAt {
 			continue
+		}
+		if n.res.chans[p.ID] == *p.ResolvedAt {
+			settled[p.ID] = true
 		}
 		pending = append(pending, p)
 	}
@@ -140,17 +157,20 @@ func (n *Notifier) resolvedNotifyTick(ctx context.Context, now time.Time) {
 		log.Printf("[notify] ÇÖZÜLDÜ: işaretler okunamadı: %v — tur atlandı", err)
 		return // güvenli yön: tekrar gönderim riski yerine bir sonraki tik
 	}
-	last := map[string]int64{}
+	last := map[string]chstore.OpenHoldMarker{}
 	for _, m := range marks {
-		if m.At > last[m.ProblemID] {
-			last[m.ProblemID] = m.At
+		if m.At > last[m.ProblemID].At {
+			last[m.ProblemID] = m
 		}
 	}
 	keep := pending[:0]
 	for _, p := range pending {
-		if last[p.ID] >= *p.ResolvedAt {
-			n.markResolvedDone(p.ID, *p.ResolvedAt)
-			continue
+		if m := last[p.ID]; m.At >= *p.ResolvedAt {
+			if !enforce || m.Code != chstore.NotifyResolvedSent && m.Code != chstore.NotifyResolvedSkipP3 {
+				n.markResolvedDone(p.ID, *p.ResolvedAt)
+				continue
+			}
+			settled[p.ID] = true
 		}
 		keep = append(keep, p)
 	}
@@ -198,6 +218,14 @@ func (n *Notifier) resolvedNotifyTick(ctx context.Context, now time.Time) {
 		return
 	}
 
+	var teams map[string][]chstore.TeamMailEvent
+	if enforce {
+		if teams, err = n.teamMailEvents(ctx, ids); err != nil {
+			log.Printf("[notify] ÇÖZÜLDÜ: ekip mailleri okunamadı: %v — tur atlandı", err)
+			return
+		}
+	}
+
 	prioCfg := chstore.CurrentProblemPriority()
 	for _, p := range pending {
 		d := chstore.ResolvedNotifyVerdict(chstore.ResolvedNotifyInput{Problem: p, Sends: sends[p.ID], Others: others,
@@ -206,19 +234,29 @@ func (n *Notifier) resolvedNotifyTick(ctx context.Context, now time.Time) {
 			continue
 		}
 		code := chstore.ResolvedNotifyMarkerCode(d.Verdict, enforce)
-		if d.Verdict == chstore.ResolvedNotifySend {
-			if enforce {
-				if n.res.send != nil {
-					n.res.send(ctx, p)
-				} else {
-					n.SendProblemAlert(ctx, p)
-				}
-				log.Printf("[notify] ÇÖZÜLDÜ gönderildi: %s · %s · %s", p.ID, p.RuleName, d.Priority)
-			} else {
-				log.Printf("[notify] ÇÖZÜLDÜ (gölge) gönderilirdi: %s · %s · %s", p.ID, p.RuleName, d.Priority)
-			}
+		toChannels := d.Verdict == chstore.ResolvedNotifySend && !settled[p.ID]
+		if toChannels && !enforce {
+			log.Printf("[notify] ÇÖZÜLDÜ (gölge) gönderilirdi: %s · %s · %s", p.ID, p.RuleName, d.Priority)
 		}
-		if code != "" {
+		owed := chstore.TeamMailClosing{}
+		if enforce && d.Settled {
+			owed = chstore.TeamMailClosingOf(teams[p.ID], teamRoutingChannelName, p.StartedAt)
+		}
+		later := owed.To != "" && now.UnixNano()-owed.FailedAt < int64(teamMailRetryGap)
+		if toTeam := owed.To != "" && !later; enforce && (toChannels || toTeam) {
+			sctx, tc := ctx, &teamClose{only: !toChannels}
+			if toTeam {
+				sctx = withTeamClose(ctx, tc)
+			}
+			if n.res.send != nil {
+				n.res.send(sctx, p)
+			} else {
+				n.SendProblemAlert(sctx, p)
+			}
+			later = later || tc.retry
+			log.Printf("[notify] ÇÖZÜLDÜ gönderildi: %s · %s · %s (kanallar %v, ekip %v)", p.ID, p.RuleName, d.Priority, toChannels, toTeam)
+		}
+		if code != "" && !settled[p.ID] {
 			body := fmt.Sprintf("karar %s · öncelik %s · kapanış %s", d.Verdict, d.Priority,
 				time.Unix(0, *p.ResolvedAt).UTC().Format(time.RFC3339))
 			if d.By != "" {
@@ -226,7 +264,13 @@ func (n *Notifier) resolvedNotifyTick(ctx context.Context, now time.Time) {
 			}
 			n.writeResolvedMarker(ctx, p, code, body)
 		}
-		n.markResolvedDone(p.ID, *p.ResolvedAt)
+		if !later {
+			n.markResolvedDone(p.ID, *p.ResolvedAt)
+			continue
+		}
+		n.res.mu.Lock() // ekip maili sonraki turda yeniden denenir
+		n.res.chans[p.ID] = *p.ResolvedAt
+		n.res.mu.Unlock()
 	}
 }
 

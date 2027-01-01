@@ -87,10 +87,11 @@ func TestNeedsCloseMark(t *testing.T) {
 func TestTeamMailSQLBounds(t *testing.T) {
 	facts, fa := teamMailFactsSQL([]string{"problem"}, "p", "team-routing")
 	pending, pa := teamMailPendingSQL(time.Unix(0, 0), "team-routing")
+	events, ea := teamMailEventsSQL([]string{"p"}, "team-routing")
 	for name, c := range map[string]struct {
 		q    string
 		args []any
-	}{"geçmiş": {facts, fa}, "bekleyen": {pending, pa}} {
+	}{"geçmiş": {facts, fa}, "bekleyen": {pending, pa}, "kapanış": {events, ea}} {
 		for _, must := range []string{"WHERE sent_at >=", "LIMIT", "max_execution_time"} {
 			if !strings.Contains(c.q, must) {
 				t.Errorf("%s: %q yok", name, must)
@@ -98,6 +99,45 @@ func TestTeamMailSQLBounds(t *testing.T) {
 		}
 		if n := strings.Count(c.q, "?"); n != len(c.args) {
 			t.Errorf("%s: %d yer, %d argüman (%s)", name, n, len(c.args), fmt.Sprint(c.args...))
+		}
+	}
+}
+
+// Ekip, açılışını aldığı her arıza için bir ÇÖZÜLDÜ maili alır.
+func TestTeamMailClosingOf(t *testing.T) {
+	min := func(m int) int64 { return int64(m) * int64(time.Minute) }
+	mail := func(m int) TeamMailEvent {
+		return TeamMailEvent{At: min(m), Channel: "team-routing", OK: true, Target: "a@x, b@x"}
+	}
+	done := func(m int, to string) TeamMailEvent {
+		return TeamMailEvent{At: min(m), Channel: TeamMailResolvedChannel, OK: true, Target: to}
+	}
+	fail := func(ch string, m int) TeamMailEvent { return TeamMailEvent{At: min(m), Channel: ch, Code: "smtp"} }
+	mark := func(code string, m int) TeamMailEvent {
+		return TeamMailEvent{At: min(m), Channel: "team_mail", Code: code}
+	}
+	const week = 7 * 24 * 60
+	for name, c := range map[string]struct {
+		events  []TeamMailEvent
+		started int
+		want    string
+		failed  int
+	}{
+		"hiç gitmemiş":                   {nil, 1, "", 0},
+		"gönderim başarısız":             {[]TeamMailEvent{fail("team-routing", 1), mark(TeamMailClosed, 20)}, 1, "", 0},
+		"gitti, kapandı":                 {[]TeamMailEvent{mail(1), mark(TeamMailClosed, 20)}, 1, "a@x, b@x", 0},
+		"rastgele kimlik, işaret yok":    {[]TeamMailEvent{mail(1)}, 1, "a@x, b@x", 0},
+		"satırlar yeniden eskiye":        {[]TeamMailEvent{done(36, "a@x, b@x"), mark(TeamMailClosed, 20), mail(1)}, 1, "", 0},
+		"bir alıcı aldı":                 {[]TeamMailEvent{mail(1), done(36, "a@x"), fail(TeamMailResolvedChannel, 36)}, 1, "b@x", 36},
+		"mail yoldayken kapandı":         {[]TeamMailEvent{mark(TeamMailClosed, 1), mail(2)}, 1, "a@x, b@x", 0},
+		"beklemeye alınan aynı arıza":    {[]TeamMailEvent{mail(1), mark(TeamMailClosed, 20), mark(TeamMailHeld, 30), mark(TeamMailClosed, 45)}, 30, "a@x, b@x", 0},
+		"kapanışı gitti, bekleyen düştü": {[]TeamMailEvent{mail(1), mark(TeamMailClosed, 20), done(36, "a@x, b@x"), mark(TeamMailHeld, 40), mark(TeamMailClosed, 45)}, 40, "", 0},
+		"yeni açılış haber verilmemiş":   {[]TeamMailEvent{mail(1), mark(TeamMailClosed, 20), mark(TeamMailClosed, week+20)}, 1, "", 0},
+		"işaretsiz, yeni açılış":         {[]TeamMailEvent{mail(1)}, week, "", 0},
+	} {
+		got := TeamMailClosingOf(c.events, "team-routing", min(c.started))
+		if got.To != c.want || got.FailedAt != min(c.failed) {
+			t.Errorf("%s: %+v", name, got)
 		}
 	}
 }

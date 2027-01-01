@@ -15,8 +15,11 @@ package chstore
 // (channel_kind='policy'; şema değişmez, 90 gün TTL).
 
 import (
+	"cmp"
 	"context"
 	"log"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -155,6 +158,101 @@ func (s *Store) scanTeamMail(ctx context.Context, q string, args []any) ([]TeamM
 			return nil, err
 		}
 		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+// TeamMailResolvedChannel — ekibin ÇÖZÜLDÜ mailinin channel_name'i. Açılış mailinin
+// adıyla ("team-routing") yazılsaydı SentAt kapanıştan sonraya kayar ve sonraki
+// açılış "gönderilmiş" sayılırdı (eski sürümde de).
+const TeamMailResolvedChannel = "team-routing-resolved"
+
+// TeamMailEvent — ekip maili geçmişinin bir satırı.
+type TeamMailEvent struct {
+	At      int64
+	Channel string // açılış ya da TeamMailResolvedChannel; işarette işaretin adı
+	OK      bool
+	Code    string // işaret kodu (gönderimde hata metni)
+	Target  string // alıcılar, ", " ile
+}
+
+// TeamMailClosing — ekibe borçlu olunan ÇÖZÜLDÜ maili; To boşsa borç yok.
+type TeamMailClosing struct {
+	To       string // açılış mailinin, kapanışı henüz almamış alıcıları
+	FailedAt int64  // son başarısız ÇÖZÜLDÜ denemesi
+}
+
+// TeamMailClosingOf — SAF: kapanmış Problem'in, ÇÖZÜLDÜ'sü henüz gitmemiş açılış
+// maili. 30 dk içinde yeniden açılıp beklemeye alınan açılış aynı arızadır: ilk
+// mail, bekleyen gitmeden kapansa da tek ÇÖZÜLDÜ alır. Araya ekibin hiç haber
+// almadığı bir açılış girdiyse eski mail bu kapanışın değildir.
+func TeamMailClosingOf(events []TeamMailEvent, channel string, startedAt int64) TeamMailClosing {
+	evs := slices.Clone(events)
+	slices.SortStableFunc(evs, func(a, b TeamMailEvent) int { return cmp.Compare(a.At, b.At) })
+	var out TeamMailClosing
+	var mailAt int64
+	var closed, held bool // son mailden ya da bekletmeden sonra kapandı; mailden sonra bekletildi
+	for _, e := range evs {
+		switch {
+		case e.Channel == channel && e.OK:
+			out, mailAt, closed, held = TeamMailClosing{To: e.Target}, e.At, false, false
+		case e.Channel == TeamMailResolvedChannel && e.OK:
+			got := strings.Split(e.Target, ", ")
+			out.To = strings.Join(slices.DeleteFunc(strings.Split(out.To, ", "), func(a string) bool { return slices.Contains(got, a) }), ", ")
+		case e.Channel == TeamMailResolvedChannel:
+			out.FailedAt = e.At
+		case e.Code == TeamMailHeld:
+			closed, held = false, true
+		case e.Code == TeamMailClosed:
+			if closed {
+				out = TeamMailClosing{}
+			}
+			closed = true
+		}
+	}
+	if out.To == "" || !held && startedAt > mailAt+int64(teamMailStartSlack) {
+		return TeamMailClosing{}
+	}
+	return out
+}
+
+const teamMailEventsLimit = 50000
+
+// teamMailEventsSQL — SAF: kimliklerin 90 günlük ekip maili geçmişi, yeniden eskiye.
+func teamMailEventsSQL(ids []string, channel string) (string, []any) {
+	return `
+		SELECT related_id, toUnixTimestamp64Nano(sent_at) AS at, channel_name, ok, error, target
+		FROM notification_log
+		WHERE sent_at >= now() - INTERVAL 90 DAY
+		  AND related_id IN (?) AND related_kind IN ('problem', 'watcher', 'policy')
+		  AND (channel_name IN (?, ?) OR (channel_kind = 'policy' AND error IN (?, ?)))
+		ORDER BY sent_at DESC
+		LIMIT ?
+		SETTINGS max_execution_time = 10`,
+		[]any{ids, channel, TeamMailResolvedChannel, TeamMailClosed, TeamMailHeld, teamMailEventsLimit}
+}
+
+// TeamMailEvents — kimlik → ekip maili geçmişi.
+func (s *Store) TeamMailEvents(ctx context.Context, ids []string, channel string) (map[string][]TeamMailEvent, error) {
+	out := map[string][]TeamMailEvent{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	q, args := teamMailEventsSQL(ids, channel)
+	rows, err := s.conn.Query(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var ok uint8
+		var e TeamMailEvent
+		if err := rows.Scan(&id, &e.At, &e.Channel, &ok, &e.Code, &e.Target); err != nil {
+			return nil, err
+		}
+		e.OK = ok == 1
+		out[id] = append(out[id], e)
 	}
 	return out, rows.Err()
 }

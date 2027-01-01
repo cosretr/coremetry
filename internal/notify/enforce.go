@@ -53,7 +53,7 @@ func (n *Notifier) enforceGate(ctx context.Context, p chstore.Problem) (bool, st
 		return true, "" // imzasız (olay): politika dışı, eski davranış
 	}
 	if p.Status == "resolved" {
-		if n.enforceOpened(ctx, p, sig) {
+		if tc := teamCloseOf(ctx); tc != nil && tc.only || n.enforceOpened(ctx, p, sig) { // ekibin açılışı aldığı kayıtlı
 			return true, ""
 		}
 		return false, "resolve:not_opened"

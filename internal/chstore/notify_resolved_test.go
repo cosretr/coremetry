@@ -54,6 +54,16 @@ func TestResolvedNotifyVerdict(t *testing.T) {
 			t.Errorf("%s: %q, beklenen %q (%+v)", c.name, d.Verdict, c.want, d)
 		}
 	}
+	// Ekip kararı öncelikten ve kanaldan bağımsız; flap ve açık kardeş onu da durdurur.
+	sibling := []Problem{resolvedProb("p0", 5*time.Hour, 0, now)}
+	for _, sends := range []ResolvedSendFacts{{}, {OK: 1, P3: 1}, sentP2} {
+		for _, others := range [][]Problem{nil, sibling} {
+			d := ResolvedNotifyVerdict(ResolvedNotifyInput{Problem: base, Sends: sends, Others: others, FlapMin: 15}, now)
+			if d.Settled != (others == nil) {
+				t.Errorf("%+v, kardeş %d: %+v", sends, len(others), d)
+			}
+		}
+	}
 	if got := ResolvedNotifyMarkerCode(ResolvedNotifySend, false); got != NotifyResolvedWouldSend {
 		t.Fatalf("shadow işareti %q", got)
 	}
@@ -124,6 +134,9 @@ func TestResolvedNotifySQLBounds(t *testing.T) {
 	}
 	if !strings.Contains(c, "channel_kind NOT IN ('none', 'ignore', 'policy')") || !strings.Contains(c, "related_kind = 'problem'") {
 		t.Errorf("gönderim sayımı gölge/sentetik satırları dışlamalı:\n%s", c)
+	}
+	if !strings.Contains(c, "channel_name != ?") || ca[1] != TeamMailResolvedChannel {
+		t.Errorf("ekibin ÇÖZÜLDÜ maili açılış gönderimi sayılmamalı:\n%s", c)
 	}
 	if !strings.Contains(d, "channel_kind = 'policy'") {
 		t.Errorf("markers:\n%s", d)
