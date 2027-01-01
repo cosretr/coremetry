@@ -752,7 +752,7 @@ export function ProblemDetail({ group, isAdmin, onBack, onChanged }: {
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="ov-card-h">
           <h3>{tl('probD.occ.title', lang)}</h3>
-          <span className="ov-sub">{occAll.length ? occSummary(group.occurrences, occAll, occState) : tf('probD.occ.total', lang, { n: fmtInt(group.occurrences) })}</span>
+          <span className="ov-sub">{occAll.length ? occSummary(group.occurrences, occAll, occState, ora) : tf('probD.occ.total', lang, { n: fmtInt(group.occurrences) })}</span>
         </div>
         <div className="ov-card-b">
           {occ.length === 0 ? (

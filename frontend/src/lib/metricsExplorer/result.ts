@@ -5,7 +5,7 @@
 import { otlpUnitToGrafana } from '@/lib/chart/metricUnit';
 import type { MetricResultMeta, MetricsCapabilities, SpanMetricSeries } from '@/lib/types';
 import { legendFor } from './compile';
-import type { MxRank, MxSrc } from './model';
+import type { MxModel, MxRank, MxSrc } from './model';
 import { currentLang, t, tf, type Lang } from '@/lib/i18n';
 
 export interface MxSeriesRow {
@@ -139,4 +139,12 @@ export function chartUnit(raw: string | undefined): string | undefined {
 export function unitText(u: string | undefined): string | undefined {
   if (u === 'percent') return '%';
   return u;
+}
+
+/** SAF: görünen her sorgu, türü BİLDİRİLMİŞ bir göstergenin ham değeri mi? Tür yalnız tahminse hayır. */
+export function rawGaugesOnly(model: Pick<MxModel, 'mode' | 'queries'>, ids: string[]): boolean {
+  return model.mode === 'builder' && ids.length > 0 && ids.every(id => {
+    const q = model.queries.find(x => x.id === id);
+    return q?.metricKind === 'gauge' && !q.kindEstimated && q.fn === 'raw';
+  });
 }

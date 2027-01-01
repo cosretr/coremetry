@@ -189,6 +189,9 @@ export interface CorePanelProps {
   // sekmesi). Verilmezse v0.9.743 kararı: varsayılan kapalı. Kullanıcının
   // kayıtlı tercihi her iki durumda da kazanır.
   legendDefaultOpen?: boolean;
+  // false → lejantta Toplam sütunu yok (anlık değer zaman boyunca toplanmaz).
+  // Verilmezse birim karar verir (isAdditiveUnit).
+  legendTotal?: boolean;
   // Görünen başlık. BOŞ ya da yalnız boşluk → başlık öğesi HİÇ çizilmez
   // (v0.10.978): görsel başlığı kendi kabuğunda taşıyan çağıranlar
   // (MultiLineChart, PanelRenderer, QueryPanel, MetricQueryEditor,
@@ -414,7 +417,7 @@ function fullNameOf(frame: { meta?: { custom?: Record<string, unknown> } } | und
 }
 
 export function CorePanel({
-  title, ariaLabel, data, height = 200, roles, colors, onZoom, onZoomReset, syncKey, logScale, zeroBase, storageKey, legendDefaultOpen,
+  title, ariaLabel, data, height = 200, roles, colors, onZoom, onZoomReset, syncKey, logScale, zeroBase, storageKey, legendDefaultOpen, legendTotal,
   thresholds, regions, queryText,
   defaultHidden, xRange, note, onExpandClick, exemplars, onExemplarClick, onRegionClick, regionClickHint,
   onBucketClick, bucketClickHint, hiddenNames, hideLegend, onCursorTime, dashed, viz = 'line',
@@ -1280,13 +1283,13 @@ export function CorePanel({
     // v0.9.1368 — lejant Son/Min/Maks sütunları da eksenin ondalığında;
     // dar bantta hepsi "6.85 TiB" okunuyordu (aynı kök neden).
     const d = keepSmall(disp(v, yTickDecimals > 0 ? yTickDecimals : undefined), () => disp(v), yTickDecimals); // v0.10.2696 — 0,04 çekirdek "0" okunmaz
-    return `${d.text}${d.suffix ?? ''}`;
+    return axisLabel(v, d);
   };
   // TOPLAM yalnız toplanabilir birimde anlamlı — v1 StatsLegend paritesi
   // (legendStats.isAdditiveUnit): pod'lar arası p95 latency'yi toplamak
   // anlamsız, yüzdeleri toplamak yanlış. Birimsiz panel bugünkü davranışta
   // kalır (isAdditiveUnit('') === true).
-  const sumAdditive = isAdditiveUnit(frames[0]?.fields[1].config.unit);
+  const sumAdditive = legendTotal !== false && isAdditiveUnit(frames[0]?.fields[1].config.unit);
 
   // Legend istatistikleri — GÖRÜNEN aralıktan (spec). Zoom bir sorgu
   // değil pencerelemedir; visibleRangeStats saf.

@@ -1,6 +1,8 @@
 import { useState, useMemo, useRef } from 'react';
 import { Empty } from '@/components/Spinner';
 import { LinkButton } from '@/components/ui';
+import { MiddleEllipsis } from '@/components/coremetry/DataTable';
+import { useLang, tf } from '@/lib/i18n';
 import { useAuth } from '@/components/AuthProvider';
 import { useAuditLog } from '@/lib/queries';
 import { tsLong, type GoDuration } from '@/lib/utils';
@@ -24,7 +26,7 @@ import { PageControls } from '@/components/coremetry/PageControls';
 const AUDIT_COLS: ColumnDef<AuditEntry>[] = [
   { id: 'time',    label: 'Time',    sortValue: e => e.time,       naturalDir: 'desc', width: 170, keepWidth: true, tone: () => 'muted' },
   { id: 'actor',   label: 'Actor',   sortValue: e => e.actorEmail, naturalDir: 'asc', width: 220 },
-  { id: 'action',  label: 'Action',  sortValue: e => e.action,     naturalDir: 'asc', width: 200, mono: true },
+  { id: 'action',  label: 'Action',  sortValue: e => e.action,     naturalDir: 'asc', width: 260, mono: true },
   { id: 'target',  label: 'Target',  sortValue: e => e.targetKind, naturalDir: 'asc', width: 200, mono: true },
   // v0.9.648 — ESNEK kolon: serbest metin, artan genişliği emsin.
   // Sabit genişlik toplamı 1280px'di ve tablo taşıyordu; details flex
@@ -248,16 +250,16 @@ export default function AuditPage() {
                     <DataTableCell dt={dt} col="actor" row={e}>
                       <div style={{ fontWeight: 600, fontSize: 12 }}>
                         {e.actorEmail
-                          ? <FilterClick onClick={() => setActor(e.actorEmail)}>{e.actorEmail}</FilterClick>
+                          ? <FilterClick value={e.actorEmail} onClick={() => setActor(e.actorEmail)} />
                           : '—'}
                       </div>
                       <div style={{ fontSize: 10, color: 'var(--text3)' }}>{e.actorRole}</div>
                     </DataTableCell>
                     <DataTableCell dt={dt} col="action" row={e}>
-                      <FilterClick onClick={() => setAction(e.action)}>{e.action}</FilterClick>
+                      <FilterClick value={e.action} keepLastWord onClick={() => setAction(e.action)} />
                     </DataTableCell>
-                    <DataTableCell dt={dt} col="target" row={e}>
-                      <FilterClick onClick={() => setTarget(e.targetKind)}>{e.targetKind}</FilterClick>
+                    <DataTableCell dt={dt} col="target" row={e} title={[e.targetKind, e.targetId].filter(Boolean).join(' · ')}>
+                      <FilterClick value={e.targetKind} full={[e.targetKind, e.targetId].filter(Boolean).join(' · ')} onClick={() => setTarget(e.targetKind)} />
                       {e.targetId && <span style={{ color: 'var(--text3)' }}> · {e.targetId}</span>}
                     </DataTableCell>
                     <td {...dt.cellProps(e, 'details')}
@@ -307,11 +309,18 @@ export default function AuditPage() {
 // hint pattern Grafana / Datadog use on tag chips. Lets an
 // operator iterate "who else did this" / "what else hit this
 // target" without retyping.
-function FilterClick({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
+// The tooltip carries the full value (`full` when the cell shows more than
+// the clickable part). `keepLastWord`: a narrow column clips the middle, so
+// the last word of an action ("update", "delete") always stays readable.
+function FilterClick({ value, full = value, keepLastWord, onClick }: {
+  value: string; full?: string; keepLastWord?: boolean; onClick: () => void;
+}) {
+  const lang = useLang();
+  const title = tf('ui.m.auditFilterBy', lang, { a: full });
+  const dot = value.lastIndexOf('.');
   return (
-    <LinkButton onClick={onClick} underline="dotted"
-      title="Click to filter by this value">
-      {children}
+    <LinkButton onClick={onClick} underline="dotted" title={title} style={keepLastWord ? { maxWidth: '100%' } : undefined}>
+      {keepLastWord && dot > 0 ? <MiddleEllipsis text={value} tail={value.length - dot} title={title} /> : value}
     </LinkButton>
   );
 }
