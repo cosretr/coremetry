@@ -1824,6 +1824,9 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		}
 		readIn = subjectPrefetchIn{Explained: readIn.Explained, WindowStated: stt.windowStated(), Blocked: emIn.Blocked, Question: emIn.Question, Topic: stt.topicAsked(), Service: subjSvc, PageService: toolScope.Service, RangeS: toolScope.RangeS,
 			Baseline: toolScope.CompareBaseline, Operation: toolScope.StateOperation, Focus: stt.focus(), PageFocus: pageFocus(pageCtx), Pod: toolScope.Pod, PodService: toolScope.PodService, Offered: func(n string) bool { return byName[n] != nil }}
+		if svc := cmp.Or(toolScope.Service, toolScope.StateService); dm.problemScope && !dm.On && !ct.On && !isTraceFollowUp && req.Context.ExplainAsk == nil && opPre == nil && guidedEsc == nil && problemSlowFollowUp(emIn.Question, svc) {
+			readIn.Blocked, readIn.Service = false, svc // problem sayfasında "neden yavaş peki": öznenin süre kanıtı okunur
+		}
 		if latencyOnlyAsk(emIn.Question) {
 			claimErrRateChart(ctx) // gecikme sorusunun altına hata oranı grafiği çizilmez
 		}

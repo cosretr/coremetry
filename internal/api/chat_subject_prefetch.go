@@ -293,6 +293,8 @@ func subjectPrefetchPlan(in subjectPrefetchIn) (tool string, args json.RawMessag
 		tool, v = focusCall(in.Explained, rangeS)
 	case in.Service == "" && messagingFleetAsk(in.Question):
 		tool, v = messagingHealthTool, map[string]any{"range_s": rangeS}
+	case fleetSlowAsk(in.Question):
+		tool, v = "list_services", map[string]any{"range_s": rangeS, "limit": fleetSlowShown} // sıra bağlamdan (serviceSortAsk)
 	case externalHostsAsk(in.Question):
 		a := map[string]any{"view": "outbound", "range_s": rangeS}
 		if in.Service != "" && dbNameInText(in.Question, in.Service) {

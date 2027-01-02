@@ -209,3 +209,23 @@ func TestLatencyProblemContext(t *testing.T) {
 		t.Error("ölçü adı")
 	}
 }
+
+func TestFleetSlowAsk(t *testing.T) {
+	for q, want := range map[string]bool{"en yavas servis hangisi su an": true, "hangi servisler yavaş": true, "bu servis neden yavaş": false,
+		"takımımda hangi servis yavaş": false, "hangi serviste hata var": false, "en yavaş dış servis hangisi": false} {
+		if got := fleetSlowAsk(q); got != want {
+			t.Errorf("%q: %v", q, got)
+		}
+	}
+}
+
+func TestProblemSlowFollowUp(t *testing.T) {
+	for q, want := range map[string]bool{"neden yavaş peki": true, "bu problem neden açıldı": false, "tüm servisler neden yavaş": false} {
+		if got := problemSlowFollowUp(q, "orders-api"); got != want {
+			t.Errorf("%q: %v", q, got)
+		}
+	}
+	if problemSlowFollowUp("neden yavaş peki", "") {
+		t.Error("servis yokken okunmaz")
+	}
+}

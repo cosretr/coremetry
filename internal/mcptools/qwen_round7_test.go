@@ -2,6 +2,7 @@ package mcptools
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -99,5 +100,25 @@ func TestDashboardGuide(t *testing.T) {
 	a, ok := GuideForV2("", "dashboard nasıl oluşturuluyor", "", "")
 	if !ok || !strings.Contains(strings.Join(a.Steps, " "), "Panel ekle") {
 		t.Errorf("%+v", a)
+	}
+}
+
+// Sohbette yol tarifi aracı ek konuları (dashboards) tanır; dış istemci eski tabloda.
+func TestProductGuideToolChatTopics(t *testing.T) {
+	h := productGuideTool(Deps{}).Handler
+	arg := json.RawMessage(`{"question":"dashboard nasıl oluşturuluyor"}`)
+	topic := func(ctx context.Context) string {
+		out, err := h(ctx, arg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := json.Marshal(out)
+		return string(b)
+	}
+	if got := topic(WithChatReads(context.Background())); !strings.Contains(got, `"topic":"dashboards"`) {
+		t.Errorf("sohbet konusu: %s", got)
+	}
+	if got := topic(context.Background()); strings.Contains(got, `"topic":"dashboards"`) {
+		t.Errorf("dış istemci değişmemeli: %s", got)
 	}
 }

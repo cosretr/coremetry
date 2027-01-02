@@ -152,3 +152,19 @@ func livePresetWindow(p *agentctx.PageContext, rangeS, toMs int64, now time.Time
 }
 
 var presetRangeRe = regexp.MustCompile(`^(\d{1,3})([mhd])$`)
+
+const fleetSlowShown = 10
+
+// fleetSlowAsk — SAF: "en yavaş servis hangisi", "hangi servisler yavaş".
+func fleetSlowAsk(q string) bool {
+	toks := guidedTokens(normalizeGuidedMsg(q))
+	return serviceSortAsk(q) == "p99_ms" && tokenHasPrefix(toks, "servis") && hasTok(toks, "hangi", "hangisi", "hangileri") &&
+		!hasErrorSignal(toks) && !hasHowToShape(toks) && !hasWhySignal(toks) && !namesIdentifier(q) && !externalHostsAsk(q) &&
+		!tokenHasPrefix(toks, "operasyon", "endpoint", "trace", "sorgu", "takım", "ekip", "veritaban", "kuyru")
+}
+
+// problemSlowFollowUp — SAF: problem kapsamında servisin yavaşlığı soruluyor;
+// problemin "neden"i değil, öznesi belli.
+func problemSlowFollowUp(q, service string) bool {
+	return service != "" && serviceSlowAsk(q, service) && !namesIdentifier(q) && !scopeWiderThanPage(q) && !productSlowAsk(q)
+}

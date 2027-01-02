@@ -546,14 +546,18 @@ func productGuideTool(_ Deps) mcp.Tool {
 				"trace_id": map[string]any{"type": "string", "description": "Trace id to fill into trace/log links (optional)."},
 			},
 		},
-		Handler: func(_ context.Context, raw json.RawMessage) (any, error) {
+		Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
 			var a productGuideArgs
 			if len(raw) > 0 {
 				if err := json.Unmarshal(raw, &a); err != nil {
 					return nil, fmt.Errorf("decode args: %w", err)
 				}
 			}
-			ans, ok := GuideFor(a.Topic, a.Question, a.Service, a.TraceID)
+			guide := GuideFor
+			if ChatReadsOn(ctx) {
+				guide = GuideForV2 // sohbetin ek konuları; dış istemcinin gövdesi aynı
+			}
+			ans, ok := guide(a.Topic, a.Question, a.Service, a.TraceID)
 			if !ok {
 				idx := make([]map[string]string, 0, len(productGuide))
 				for _, t := range productGuide {
