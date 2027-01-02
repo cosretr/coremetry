@@ -844,7 +844,12 @@ func (s *Store) WriteTopologyBucket(ctx context.Context, bucketStart time.Time) 
 						concat('queue:', msg_system, '@', infra_host),
 					msg_system != '' AND kind != 'consumer',
 						concat('queue:', msg_system),
-					peer_service != '' AND kind = 'client',
+					-- 2027-01-02 — cevaplanan çağrının kenarını cross-service
+					-- pass yazar; burada da yazılınca çağrı iki kat sayılıyordu
+					-- (hizmet + ext:hizmet). Çıkış geçidi istisna: geçit cevaplar
+					-- ama gerçek hedef url yolundadır, o kenar kalır.
+					peer_service != '' AND kind = 'client'
+						AND (unanswered OR `+gatewayExtExpr("peer_service")+` != peer_service),
 						concat('ext:', `+gatewayExtExpr("peer_service")+`),
 					-- v0.8.448 — semconv fallback: hedefini yalnız
 					-- server.address / net.peer.name ile adlandıran HTTP/RPC

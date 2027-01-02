@@ -56,7 +56,10 @@ func TestTopologyInfraPassKeepsMainframeAndMQBranches(t *testing.T) {
 	norm := strings.Join(strings.Fields(strings.Join(lines, "\n")), " ")
 	for _, want := range []string{
 		// CTG agent span after the converter: kind=client, peer_service=mainframe.
-		"peer_service != '' AND kind = 'client', concat('ext:',",
+		// Yalnız cevapsız çağrı (ya da çıkış geçidi): cevaplananı cross-service
+		// pass yazar, ikisi birden yazılınca çağrı iki kat sayılıyordu.
+		"peer_service != '' AND kind = 'client' AND (unanswered OR if(",
+		"!= peer_service), concat('ext:',",
 		// IBM MQ via JMS after the converter: msg_system=ibmmq, per queue.
 		"msg_system != '' AND kind != 'consumer' AND msg_dest != '', concat('queue:', msg_system, ':', msg_dest)",
 		"startsWith(child, 'ext:'), 'external'",
