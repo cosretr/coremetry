@@ -289,6 +289,13 @@ var (
 	rejectFolder = strings.NewReplacer("İ", "i", "I", "i", "ı", "i", "Ş", "s", "ş", "s", "Ğ", "g", "ğ", "g", "Ü", "u", "ü", "u", "Ö", "o", "ö", "o", "Ç", "c", "ç", "c", "_", " ")
 )
 
+// BusinessRejectMessage — SAF: hata metni iş kuralı reddi söylüyor ve teknik
+// arıza izi taşımıyor ("insufficient funds"). Kuşkuda false.
+func BusinessRejectMessage(msg string) bool {
+	text := strings.ToLower(rejectFolder.Replace(msg))
+	return businessRejectRe.MatchString(text) && !technicalFailRe.MatchString(text)
+}
+
 // businessRejectNoteTR — SAF: trace'teki hataların HEPSİ iş kuralı reddi
 // söylüyorsa hazır hüküm. Kuşkuda "" : gerçek arızaya iş reddi demek ipucu
 // vermemekten kötüdür. Mesajsız hata yalnız kökte kabul edilir (alttaki ret

@@ -232,3 +232,17 @@ func TestChatQuestionHint(t *testing.T) {
 		t.Errorf("söylenmeyen pencere taşındı: %+v", q)
 	}
 }
+
+func TestProblemsThenAsk(t *testing.T) {
+	for q, want := range map[string]int64{
+		"dün bu saatlerde kaç problem vardı":            86400,
+		"Geçen hafta bu saatte hangi problemler açıktı": 604800,
+		"dün kaç problem vardı":                         0,
+		"dün bu saatte hata oranı kaçtı":                0,
+		"dün bu saatte neden problem açıldı, kaç tane":  0,
+	} {
+		if got := problemsThenAsk(q, guidedTokens(normalizeGuidedMsg(q))); got != want {
+			t.Errorf("%q: %d, beklenen %d", q, got, want)
+		}
+	}
+}

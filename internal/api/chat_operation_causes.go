@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/mcptools"
 	"github.com/cilcenk/coremetry/internal/sourcestate"
 )
 
@@ -48,17 +49,19 @@ func errCausesTR(causes []chstore.TraceErrorCause, read, asked int, err error) s
 			fmt.Fprintf(&b, "- diğer %d neden: %d trace\n", len(causes)-i, rest)
 			break
 		}
-		msg := c.Message
+		msg, kind := c.Message, " → iş kuralı reddi DEĞİL, teknik arıza say"
 		if msg == "" {
-			msg = "mesaj yok"
+			msg, kind = "mesaj yok", ""
+		} else if mcptools.BusinessRejectMessage(msg) {
+			kind = " → iş kuralı reddi"
 		}
-		fmt.Fprintf(&b, "- %d/%d: %s · %s: %s (örnek %s)\n", c.Traces, read, c.Service, c.Name, clipBytes(msg, 160), c.TraceID)
+		fmt.Fprintf(&b, "- %d/%d: %s · %s: %s%s (örnek %s)\n", c.Traces, read, c.Service, c.Name, clipBytes(msg, 160), kind, c.TraceID)
 	}
 	if read < asked {
 		fmt.Fprintf(&b, "%d trace'in hatalı adımı okunamadı.\n", asked-read)
 	}
 	if len(causes) > 1 {
-		b.WriteString("Birden çok neden var: HEPSİNİ payıyla yaz, tek örneği bütün hataların nedeni diye anlatma; iş reddi ile teknik arızayı ayır.\n")
+		b.WriteString("Birden çok neden var: HEPSİNİ payıyla yaz, tek örneği bütün hataların nedeni diye anlatma; \"arıza mı\" sorusuna iki payı da söyle.\n")
 	}
 	return b.String()
 }

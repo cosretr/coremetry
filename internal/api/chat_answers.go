@@ -53,6 +53,13 @@ func answerFixedPlan(in subjectPrefetchIn, service string, rangeS int64) (fixedQ
 	if placesAsk(toks) && wordsCovered(in, toks, placesAskWords, false) {
 		return fixedQuestion{Tool: "list_services", Args: map[string]any{"range_s": rangeS}, Narrate: true, Places: true}, true
 	}
+	if back := problemsThenAsk(in.Question, toks); back > 0 {
+		a := map[string]any{"view": "window_events", "range_s": back}
+		if service != "" {
+			a["service"] = service
+		}
+		return fixedQuestion{Tool: mcptools.LFProblemsName, Args: a}, true
+	}
 	if service != "" && problemHistoryAsk(in.Question, toks) && (!namesIdentifier(in.Question) || dbNameInText(in.Question, service)) {
 		if !in.WindowStated {
 			rangeS = problemHistoryRangeS
@@ -60,6 +67,22 @@ func answerFixedPlan(in subjectPrefetchIn, service string, rangeS int64) (fixedQ
 		return fixedQuestion{Tool: mcptools.LFProblemsName, Args: map[string]any{"service": service, "view": "window_events", "range_s": rangeS}}, true
 	}
 	return fixedQuestion{}, false
+}
+
+var thenAskRe = regexp.MustCompile(`(dün|geçen hafta) bu saat`)
+
+// problemsThenAsk — SAF: "dün bu saatte kaç problem vardı" → kaç saniye geri.
+// Cevap o pencerenin open_at_window_start sayısıdır; model son 3 saati okuyup
+// bugünküleri düne sayıyordu. 0 = bu soru değil.
+func problemsThenAsk(q string, toks []string) int64 {
+	m := thenAskRe.FindStringSubmatch(normalizeGuidedMsg(q))
+	if m == nil || !tokenHasPrefix(toks, "problem") || !tokenHasPrefix(toks, "kaç", "hangi", "var", "açık") || hasWhySignal(toks) {
+		return 0
+	}
+	if m[1] == "dün" {
+		return 86400
+	}
+	return 604800
 }
 
 var placesAskWords = askWords{[]string{"cluster", "küme", "namespace", "servis", "service", "çalış"},

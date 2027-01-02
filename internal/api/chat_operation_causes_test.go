@@ -10,9 +10,9 @@ import (
 )
 
 func TestErrCausesTR(t *testing.T) {
-	causes := []chstore.TraceErrorCause{{Service: "account", Name: "SELECT", Message: "balance below", Traces: 11, TraceID: "t1"}, {Service: "cash", Name: "Dispense", Message: "cassette jam", Traces: 9, TraceID: "t2"}}
+	causes := []chstore.TraceErrorCause{{Service: "account", Name: "SELECT", Message: "available balance below requested amount", Traces: 11, TraceID: "t1"}, {Service: "cash", Name: "Dispense", Message: "cassette jam", Traces: 9, TraceID: "t2"}}
 	out := errCausesTR(causes, 20, 20, nil)
-	for _, w := range []string{"Hatalı 20 trace", "11/20: account", "9/20: cash · Dispense: cassette jam", "HEPSİNİ payıyla yaz"} {
+	for _, w := range []string{"Hatalı 20 trace", "11/20: account", "amount → iş kuralı reddi (örnek t1)", "9/20: cash · Dispense: cassette jam → iş kuralı reddi DEĞİL", "HEPSİNİ payıyla yaz"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("%q yok:\n%s", w, out)
 		}
