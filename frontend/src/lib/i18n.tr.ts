@@ -2713,6 +2713,8 @@ export const TR: Record<string, string> = {
   'cosre.fail.offline':         'Bağlantı yok: cihaz çevrimdışı görünüyor. Bağlantı gelince soruyu yeniden gönderebilirsin.',
   'cosre.fail.disconnect':      'Sunucuyla bağlantı koptu; cevap yarım kalmış olabilir. Soru sunucuda işlenmiş olabilir, bu yüzden kendiliğinden yeniden gönderilmedi.',
   'cosre.fail.generic':         'CoSRE bu cevabı tamamlayamadı. Soruyu yeniden gönderebilirsin.',
+  'cosre.fail.modelCut':        'Model cevabı yazarken bağlantı koptu, ikinci deneme de tamamlanmadı. Soruyu yeniden gönderebilirsin.',
+  'cosre.fail.modelTimeout':    'Model süresi içinde cevabı bitiremedi. Soruyu yeniden gönderebilirsin.',
   'cosre.fail.detail':          'Ayrıntı: {raw}',
   'cosre.offline.note':         'Çevrimdışısınız; bağlantı gelene dek soru cevaplanamaz.',
   'cosre.empty.answer':         'CoSRE bu soruya metin üretmedi. Soruyu daraltıp yeniden sorabilir ya da cevabı yeniden üretebilirsin.',

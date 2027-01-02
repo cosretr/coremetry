@@ -15,6 +15,8 @@ const (
 	ClassProviderDown = "provider_down"
 	ClassQuota        = "quota"
 	ClassClosed       = "closed"
+	ClassModelCut     = "model_cut"     // model bağlantısı cevap ortasında koptu
+	ClassModelTimeout = "model_timeout" // model çağrı süresi doldu
 	ClassUnknown      = "unknown"
 )
 
@@ -43,6 +45,10 @@ func ClassifyError(raw string) string {
 		return ClassMaxTokens
 	case isQuotaText(low):
 		return ClassQuota
+	case strings.Contains(low, "client.timeout"), strings.Contains(low, "context deadline exceeded"):
+		return ClassModelTimeout
+	case strings.Contains(low, "stream read:"), strings.Contains(low, "stream error:"):
+		return ClassModelCut
 	case reProvider5xx.MatchString(raw), strings.Contains(low, "connection refused"), strings.Contains(low, "no such host"):
 		return ClassProviderDown
 	}

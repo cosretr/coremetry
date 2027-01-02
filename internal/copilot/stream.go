@@ -29,8 +29,10 @@
 // and log "[copilot] stream unsupported, buffered fallback". A
 // deterministic rejection additionally caches an "unsupported" verdict
 // per (provider,baseURL,model) so subsequent guided calls skip the
-// probe; Configure resets the cache. Mid-stream failures (after data
-// has flowed) do NOT fall back — deltas already reached the client.
+// probe; Configure resets the cache. A connection cut AFTER data has
+// flowed also gets ONE buffered retry (retryCutStream): the returned text
+// is complete and replaces the partial deltas in the caller's answer event.
+// Timeouts and cancellations are never retried.
 package copilot
 
 import (
@@ -203,6 +205,30 @@ func streamFallbackPolicy[T any](s *Service, fe *aiprov.StreamFallbackError, pro
 	return buffered()
 }
 
+// streamCutRetryable — SAF: metin aktıktan sonraki kopma (sıfırlanma,
+// beklenmeyen EOF, bitiş işaretsiz son, akış içi hata). Süre sınırı ve iptal değil.
+func streamCutRetryable(ctx context.Context, err error) bool {
+	return err != nil && ctx.Err() == nil && (errors.Is(err, aiprov.ErrStreamCut) || isConnResetOrEOF(err))
+}
+
+// retryCutStream — operatör bildirimi: trace açıklaması cümle ortasında kopuyor,
+// sonda yazılan log bölümü hiç gelmiyordu. Tek tekrar, akışsız; o da düşerse
+// İLK hata döner. Yarım denemenin token'ları da sayılır.
+func (s *Service) retryCutStream(ctx context.Context, cut aiprov.Response, cutErr error,
+	buffered func() (string, uint32, uint32, error)) (string, uint32, uint32, error) {
+
+	markStreamFallback(ctx)
+	log.Printf("[copilot] akış cevap bitmeden koptu, bir kez akışsız yeniden deneniyor (%v)", cutErr)
+	out, in, outTok, err := buffered()
+	in += clampTokens(cut.InputTokens)
+	outTok += clampTokens(cut.OutputTokens)
+	if err != nil {
+		log.Printf("[copilot] kopan akışın tekrarı da başarısız: %v", err)
+		return "", in, outTok, cutErr
+	}
+	return out, in, outTok, nil
+}
+
 // ─── OpenAI-compat streaming (policy shell) ─────────────────────────
 
 func (s *Service) streamOpenAIWithUsage(ctx context.Context, systemPrompt, userPrompt string, onDelta func(string)) (string, uint32, uint32, error) {
@@ -233,6 +259,11 @@ func (s *Service) streamOpenAIWithUsage(ctx context.Context, systemPrompt, userP
 				return s.explainOpenAI(ctx, systemPrompt, userPrompt)
 			})
 	}
+	if streamCutRetryable(ctx, err) {
+		return s.retryCutStream(ctx, resp, err, func() (string, uint32, uint32, error) {
+			return s.explainOpenAI(ctx, systemPrompt, userPrompt)
+		})
+	}
 	// Mid-stream hatası ve boş-cevap hatası token sayılarını TAŞIR
 	// (başarısız çağrı da faturalıdır ve /ai satırı maliyeti gösterir).
 	return resp.Text, clampTokens(resp.InputTokens), clampTokens(resp.OutputTokens), err
@@ -262,6 +293,11 @@ func (s *Service) streamAnthropicWithUsage(ctx context.Context, systemPrompt, us
 			func() (string, uint32, uint32, error) {
 				return s.explainAnthropic(ctx, systemPrompt, userPrompt)
 			})
+	}
+	if streamCutRetryable(ctx, err) {
+		return s.retryCutStream(ctx, resp, err, func() (string, uint32, uint32, error) {
+			return s.explainAnthropic(ctx, systemPrompt, userPrompt)
+		})
 	}
 	return resp.Text, clampTokens(resp.InputTokens), clampTokens(resp.OutputTokens), err
 }

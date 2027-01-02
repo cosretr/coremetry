@@ -17,6 +17,8 @@ describe('cosreFailure', () => {
     ['AI copilot not configured', true, undefined, 'hint'],
     ['internal: unexpected token at offset 12', true, 'unknown', 'unknown'],
     ['', true, undefined, 'unknown'],
+    ['openai-compat stream read: unexpected EOF', true, 'model_cut', 'hint'],
+    ['openai-compat stream read: context deadline exceeded', true, 'model_timeout', 'hint'],
   ] as const)('%s (online=%s, class=%s) → %s', (raw, online, cls, kind) => {
     expect(cosreFailure(raw, { online, cls }).kind).toBe(kind);
   });

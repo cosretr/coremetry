@@ -2656,6 +2656,8 @@ export const EN: Record<string, string> = {
   'cosre.fail.offline':         'No connection: this device looks offline. Send the question again once you are back online.',
   'cosre.fail.disconnect':      'The connection to the server dropped; the answer may be incomplete. The question may already have run on the server, so it was not resent automatically.',
   'cosre.fail.generic':         'CoSRE could not finish this answer. You can send the question again.',
+  'cosre.fail.modelCut':        'The model connection dropped mid-answer and the second attempt did not finish either. You can send the question again.',
+  'cosre.fail.modelTimeout':    'The model did not finish the answer in time. You can send the question again.',
   'cosre.fail.detail':          'Detail: {raw}',
   'cosre.offline.note':         'You are offline; questions cannot be answered until the connection is back.',
   'cosre.empty.answer':         'CoSRE produced no text for this question. Narrow the question and ask again, or regenerate the answer.',

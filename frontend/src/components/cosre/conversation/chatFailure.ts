@@ -37,6 +37,8 @@ export function cosreFailure(err: string, opts: { online: boolean; cls?: string 
   if (isNetworkFailure(raw, opts.cls)) {
     return { kind: opts.online ? 'disconnect' : 'offline', text: tCosre(opts.online ? 'cosre.fail.disconnect' : 'cosre.fail.offline'), raw: raw || null };
   }
+  const modelKey = opts.cls === 'model_cut' ? 'cosre.fail.modelCut' : opts.cls === 'model_timeout' ? 'cosre.fail.modelTimeout' : null;
+  if (modelKey && opts.online) return { kind: 'hint', text: tCosre(modelKey), raw: raw || null };
   if (!opts.online) return { kind: 'offline', text: tCosre('cosre.fail.offline'), raw: raw || null };
   if (raw && ((opts.cls && SERVER_SENTENCE.has(opts.cls)) || TURKISH_RE.test(raw))) {
     return { kind: 'server', text: apiErrorText(raw), raw: null };

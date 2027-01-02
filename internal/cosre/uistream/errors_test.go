@@ -27,6 +27,8 @@ func TestClassifyError(t *testing.T) {
 		{`openai-compat call: Post "http://llm.internal.test/v1/chat/completions": dial tcp: connection refused`, ClassProviderDown},
 		// blocks.Emitter.Close / Translator.Finish
 		{"stream closed before completion", ClassClosed},
+		{"openai-compat stream read: unexpected EOF", ClassModelCut},
+		{"openai-compat stream read: context deadline exceeded (Client.Timeout or context cancellation while reading body)", ClassModelTimeout},
 		{"bambaşka bir hata", ClassUnknown},
 		{"", ClassUnknown},
 	}

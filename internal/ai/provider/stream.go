@@ -125,6 +125,9 @@ func sseDataPayload(line string) (string, bool) {
 	return strings.TrimSpace(line[len("data:"):]), true
 }
 
+// ErrStreamCut — akış, veri geldikten sonra cevap bitmeden kesildi.
+var ErrStreamCut = errors.New("stream cut before the answer finished")
+
 // scanSSE, SSE gövdesini satır satır fn'e verir. Okuma hatasını döner
 // (temiz EOF'ta nil). 1MB satır tavanı — tek bir SSE parçası birkaç
 // token'dır, daha büyüğü bozuk sunucudur.
@@ -155,6 +158,7 @@ type openAIStreamAccum struct {
 	sawData   bool            // en az bir çözümlenebilir data olayı (ilk-bayt hatası dedektörü)
 	done      bool            // [DONE] görüldü
 	finish    string          // son boş-olmayan finish_reason
+	errMsg    string          // akış içi hata olayı ({"error":…}; vLLM motoru cevap ortasında düşerse)
 	inTokens  int             // varsa son parçadaki usage
 	outTokens int
 	cached    int // v0.10.807 — prompt_tokens_details.cached_tokens
@@ -180,6 +184,7 @@ func (a *openAIStreamAccum) feed(line string) string {
 			} `json:"delta"`
 			FinishReason string `json:"finish_reason"`
 		} `json:"choices"`
+		Error json.RawMessage `json:"error"`
 		Usage *struct {
 			PromptTokens        int                `json:"prompt_tokens"`
 			CompletionTokens    int                `json:"completion_tokens"`
@@ -190,6 +195,12 @@ func (a *openAIStreamAccum) feed(line string) string {
 		return "" // bozuk satır — atla
 	}
 	a.sawData = true
+	if e := strings.TrimSpace(string(chunk.Error)); e != "" && e != "null" {
+		if r := []rune(e); len(r) > 300 {
+			e = string(r[:300])
+		}
+		a.errMsg = e
+	}
 	if chunk.Usage != nil {
 		if chunk.Usage.PromptTokens > 0 {
 			a.inTokens = chunk.Usage.PromptTokens
@@ -493,6 +504,14 @@ func StreamOpenAI(ctx context.Context, cfg Config, req Request, onDelta func(str
 		// Veri aktıktan SONRA kopma — geri düşüş yok (parçalar istemciye
 		// ulaştı); hatayı yüzeye çıkar.
 		return usage, fmt.Errorf("openai-compat stream read: %w", scanErr)
+	}
+	// Bitiş işareti (finish_reason / [DONE]) gelmeden biten ya da hata olayı
+	// taşıyan akış yarım cevaptır; tam cevap sayılıp önbelleğe girmesin.
+	if acc.errMsg != "" {
+		return usage, fmt.Errorf("openai-compat stream error: %s: %w", acc.errMsg, ErrStreamCut)
+	}
+	if acc.finish == "" && !acc.done && acc.content.Len() > 0 {
+		return usage, fmt.Errorf("openai-compat stream read: %w", ErrStreamCut)
 	}
 	// v0.10.1304 — tutulan etiket-öneki kuyruğu finish'ten ÖNCE boşalır.
 	if tail := acc.flushGate(); tail != "" && onDelta != nil {
