@@ -116,6 +116,22 @@ func identifierLike(t string) bool {
 	return upper > 0
 }
 
+// revisionTokenRe — sürüm / revizyon adı ("r2082", "v1.2.3", "1.4.0-rc1").
+// Bulanık aşamaya girmez: pod adında aynı revizyonu taşıyan ilgisiz bir
+// operasyona kart basılıyordu. Adı gerçekten bu olan operasyon tam eşleşir.
+var revisionTokenRe = regexp.MustCompile(`^(?i:(?:r|rev|v|build)[-.]?\d+(?:\.\d+)*|\d+(?:\.\d+)+)(?:-[0-9A-Za-z.]{1,12})?$`)
+
+// withoutRevisionTokens — SAF.
+func withoutRevisionTokens(toks []string) []string {
+	out := make([]string, 0, len(toks))
+	for _, t := range toks {
+		if !revisionTokenRe.MatchString(t) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
 // opMatch — eşleyici sonucu.
 type opMatch struct {
 	Kind string   // exact | case_insensitive | fuzzy | ""
@@ -876,6 +892,9 @@ func (s *Server) chatOperationPrefetch(ctx context.Context, emit func(string, an
 			return nil, false
 		}
 		m := matchOperationsIn(raw, toks, cands)
+		if m.Kind == "fuzzy" && cosreV2Marked(ctx) { // sürüm adı bulanık aday üretmez; tam ad yukarıda eşleşti
+			m = matchOperationsIn(raw, withoutRevisionTokens(toks), cands)
+		}
 		if cosreV2Marked(ctx) {
 			m = dropNavigationOps(raw, m)
 		}

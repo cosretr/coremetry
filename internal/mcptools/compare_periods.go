@@ -600,6 +600,9 @@ func runComparePeriods(ctx context.Context, d Deps, r comparePeriodsReader, a co
 	seen = slices.Clone(seen)
 	slices.Sort(seen)
 	seen = slices.Compact(seen)
+	if strings.TrimSpace(a.Env) == "" && len(seen) > 1 && ChatReadsOn(ctx) {
+		return cpSplitByEnv(ctx, r, scope, seen, cur, ref, out, append(problemNotes, clusterNote))
+	}
 	env, envNote, err := cpResolveEnv(a.Env, seen)
 	if err != nil {
 		return nil, err
@@ -639,6 +642,85 @@ func runComparePeriods(ctx context.Context, d Deps, r comparePeriodsReader, a co
 		rcur, rref = raw.Windows[0], raw.Windows[1]
 	}
 	out["sources"] = cpSources(cmp, raw, rcur, rref, cpSourceOpts{OpSet: opSet, Delayed: delayed, ProblemNote: problemNotes})
+	return out, nil
+}
+
+// cpSplitEnvMax — tek çağrıda ayrı kıyaslanan en çok ortam.
+const cpSplitEnvMax = 3
+
+// cpSplitOrder — SAF: önce üretim ortamları; kalan sıra alfabetik.
+func cpSplitOrder(seen []string) []string {
+	out := slices.Clone(seen)
+	slices.SortStableFunc(out, func(x, y string) int {
+		rank := func(e string) int {
+			if strings.HasPrefix(strings.ToLower(e), "prod") {
+				return 0
+			}
+			return 1
+		}
+		return rank(x) - rank(y)
+	})
+	return out
+}
+
+// cpPeriodBrief — SAF: dönemin RED özeti. Çağrı yoksa oran ve gecikme yazılmaz:
+// olmayan dönemin %0'ı ölçüm gibi okunuyordu.
+func cpPeriodBrief(p chstore.PeriodStats) map[string]any {
+	if p.Requests == 0 {
+		return map[string]any{"requests": 0, "no_data": true}
+	}
+	m := map[string]any{"requests": p.Requests, "errors": p.Errors, "error_rate_pct": p.ErrorRate, "rate_per_s": p.RatePerS,
+		"p50_ms": p.P50Ms, "p95_ms": p.P95Ms, "p99_ms": p.P99Ms}
+	if p.LowSample {
+		m["low_sample"] = true
+	}
+	if p.Coverage < chstore.PeriodCoverageNoteMin {
+		m["coverage"] = p.Coverage
+	}
+	if len(p.Versions) > 0 {
+		m["versions"] = p.Versions[:min(len(p.Versions), 3)]
+	}
+	return m
+}
+
+// cpSplitByEnv — sohbet okuması: ortam verilmediyse reddetmek yerine ortam
+// başına ayrı kıyas. Ortamlar birleştirilmez; okunmayanlar adıyla yazılır.
+func cpSplitByEnv(ctx context.Context, r comparePeriodsReader, scope chstore.PeriodScope, seen []string, cur, ref chstore.PeriodWindow, out cpEnvelope, notes []string) (any, error) {
+	order := cpSplitOrder(seen)
+	n := min(len(order), cpSplitEnvMax)
+	rows := make([]map[string]any, 0, n)
+	read := 0
+	for _, env := range order[:n] {
+		sc := scope
+		sc.Env = env
+		raw, err := r.ReadComparePeriods(ctx, sc, cur, ref)
+		if sourcestate.IsCancelled(err) && read == 0 {
+			return nil, err
+		}
+		if err != nil {
+			rows = append(rows, map[string]any{"env": env, "error": "okunamadı (" + string(sourcestate.Classify(err)) + "); bu ortam için veri yok denemez"})
+			continue
+		}
+		read++
+		c := chstore.BuildPeriodComparison(raw, cur, ref)
+		row := map[string]any{"env": env, "problem": cpPeriodBrief(c.Problem), "reference": cpPeriodBrief(c.Reference)}
+		if c.Problem.Requests > 0 && c.Reference.Requests > 0 {
+			row["deltas"] = c.Deltas
+		}
+		rows = append(rows, row)
+	}
+	out["environments"], out["envs_seen"] = rows, seen
+	if n < len(order) {
+		out["envs_not_read"] = order[n:]
+	}
+	delete(out, "percentile_method")
+	kept := []string{cpNoteSampling, "Servis birden çok ortamda çalışıyor; her satır TEK ortamın kendi kıyasıdır. Ortamları toplama ya da ortalama; hangi ortamın sayısı olduğunu yaz. no_data olan dönem sıfır değildir, kıyaslanmaz. Ayrıntı için aynı aracı env ile çağır."}
+	for _, x := range notes {
+		if x != "" {
+			kept = append(kept, x)
+		}
+	}
+	out["notes"] = kept
 	return out, nil
 }
 

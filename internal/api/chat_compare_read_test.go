@@ -204,3 +204,21 @@ func TestFleetWorseAsk(t *testing.T) {
 		t.Errorf("%s %s %v", tool, raw, ok)
 	}
 }
+
+func TestRevisionTokenIsNotAnOperation(t *testing.T) {
+	cands := []chstore.CatalogOperation{{Operation: "Navigation: /pod/web-prod-3-r2082", CallCount: 9}, {Operation: "r2077", CallCount: 1}, {Operation: "GET /v1.2.3/items", CallCount: 2}}
+	for q, want := range map[string]string{
+		"checkout dün r2082 çıktıktan sonra ne yapmış": "", "v1.2.3 sonrası nasıl": "", "1.4.0-rc1 kötü mü": "", "r2077 nasıl": "exact"} {
+		if m := matchOperationsIn(q, withoutRevisionTokens(opTokens(q)), cands); m.Kind == "fuzzy" {
+			t.Errorf("%q → %+v", q, m)
+		}
+		if m := matchOperationsIn(q, opTokens(q), cands); want == "exact" && m.Kind != want {
+			t.Errorf("tam ad kaçtı: %q → %+v", q, m)
+		}
+	}
+	for _, keep := range []string{"/v1/orders", "FN1234", "order_v2", "reserveStock2", "REV_LIST"} {
+		if len(withoutRevisionTokens([]string{keep})) != 1 {
+			t.Errorf("%q sürüm sayıldı", keep)
+		}
+	}
+}
