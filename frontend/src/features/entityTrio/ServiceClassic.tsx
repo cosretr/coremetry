@@ -79,11 +79,11 @@ export function ServiceMetricsBody({ service, range, from, to, cluster, onZoom, 
       {unread && <QueryErrorInline {...unread} />}
       {panels.length > 0 && (
         <div id="dtl-metrics"><Card title={s('card.appMetrics')}>
-          <LazyMount minHeight={240}><DetailsMetricsSection service={service} rangeNs={rangeNs} onZoom={onZoom} onZoomReset={onZoomReset} /></LazyMount>
+          <LazyMount minHeight={240} freezeOffscreen><DetailsMetricsSection service={service} rangeNs={rangeNs} onZoom={onZoom} onZoomReset={onZoomReset} /></LazyMount>
         </Card></div>
       )}
       <DbStatements service={service} range={range} from={from} to={to} cluster={cluster} title={s('card.dbStmts')} />
-      <div id="dtl-clusters"><LazyMount minHeight={48}><ClustersCard service={service} range={range} /></LazyMount></div>
+      <div id="dtl-clusters"><LazyMount minHeight={48} freezeOffscreen><ClustersCard service={service} range={range} /></LazyMount></div>
       <section className="trio-card">
         <ClosedDetailSections service={service} range={range} from={from} to={to} cluster={cluster} onZoom={onZoom} sec={sec} rolloutsFirst
           titles={{ endpoints: s('card.epDetails'), rollouts: s('card.rollouts'), notes: s('card.cosreNotes') }} />

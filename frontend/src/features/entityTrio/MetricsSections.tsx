@@ -65,7 +65,7 @@ export function DbStatements({ service, range, from, to, cluster, title, note }:
         badges={cluster ? <span className="badge b-info mono">cluster: {cluster}</span> : <ClusterModeToggle value={byCluster} onChange={setByCluster} label={title} />}
         right={<Link to="/databases/slow-queries">{tr('stmt.allStatements')} →</Link>}>
       {note}
-      <LazyMount minHeight={300}>
+      <LazyMount minHeight={300} freezeOffscreen>
         <DBQueriesPanel service={service} from={from} to={to} cluster={cluster} env={env} byCluster={byCluster && !cluster} range={range} defaultOpen />
       </LazyMount>
     </Card>
@@ -92,7 +92,7 @@ export function ClosedDetailSections({ service, range, from, to, cluster, onZoom
   );
   const rollouts = (
     <CollapsedSection key="ro" id="dtl-runtime" title={titles.rollouts} summary={<DetailsDeploysSummary service={service} />} {...sec('dtl-runtime')}>
-      <div id="deploys"><LazyMount minHeight={160}>
+      <div id="deploys"><LazyMount minHeight={160} freezeOffscreen>
         <DeployHistoryPanel service={service} cluster={cluster} range={range} onZoomWindow={tNs => onZoom(tNs / 1e9 - 1800, tNs / 1e9 + 1800)} />
       </LazyMount></div>
     </CollapsedSection>

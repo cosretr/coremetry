@@ -90,7 +90,7 @@ export default function ServiceWindowsMetrics({ service, hosts, site, range, fro
         </CollapsedSection>
         {panels.length > 0 && (
           <CollapsedSection id="dtl-metrics" title={s('card.appMetrics')} summary={tr('appSum')} {...sec('dtl-metrics')}>
-            <LazyMount minHeight={240}><DetailsMetricsSection service={service} rangeNs={windowNs} onZoom={onZoom} onZoomReset={onZoomReset} /></LazyMount>
+            <LazyMount minHeight={240} freezeOffscreen><DetailsMetricsSection service={service} rangeNs={windowNs} onZoom={onZoom} onZoomReset={onZoomReset} /></LazyMount>
           </CollapsedSection>
         )}
         <ClosedDetailSections service={service} range={range} from={from} to={to} cluster={cluster} onZoom={onZoom} sec={sec}
