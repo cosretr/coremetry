@@ -797,6 +797,12 @@ func (s *Server) chatOperationPrefetch(ctx context.Context, emit func(string, an
 	if cosreV2Marked(ctx) && pastedErrorAsk(raw) {
 		return nil, false
 	}
+	// Kod turunda "LedgerService.post metodunu kimler kullanıyor" operasyon adı
+	// değil kod sembolüdür (chat_code_ask.go).
+	_, codeQ := codeQuestionFrom(ctx)
+	if codeQ && codeSymbolAsk(raw) {
+		return nil, false
+	}
 	// v0.10.1416 — yapıştırılan PromQL guided metric_chart'ındır (http_route="/api/x"
 	// etiket değeri endpoint anması sanılmasın; copilot_metric_chart_promql.go).
 	if promqlVetoesOpPrefetch(raw) {
@@ -812,7 +818,7 @@ func (s *Server) chatOperationPrefetch(ctx context.Context, emit func(string, an
 	defer cancel()
 	// v0.10.1482 — sarmalayıcısız "/x/**": önekin altındaki tüm rotaların toplamı
 	// (chat_endpoint_prefix.go); rota yoksa / okunamadıysa aşağısı bayt bayt.
-	if s.endpointPrefixPrefetch(pctx, ctx, emit, raw, rangeS, anchor) {
+	if !codeQ && s.endpointPrefixPrefetch(pctx, ctx, emit, raw, rangeS, anchor) {
 		return nil, true
 	}
 	baseline, mention := "", raw
@@ -856,6 +862,8 @@ func (s *Server) chatOperationPrefetch(ctx context.Context, emit func(string, an
 		case cosreV2Marked(ctx) && m.Kind == "fuzzy" && len(m.Ops) > 1 && depTargetInText(raw, s.depTargetNames(pctx, guidedDBHealth, time.Time{})) != "":
 			// Mesaj katalogdaki bir veritabanını adıyla anıyor ("corebank"); adı
 			// taşıyan operasyonları seçtirmek soruyu saptırır.
+			return nil, false
+		case codeQ && len(m.Ops) > 1: // kod turu seçim sorusuyla bitmez: cevap kodda
 			return nil, false
 		case len(m.Ops) > 1:
 			ops := m.Ops

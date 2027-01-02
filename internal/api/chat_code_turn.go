@@ -205,6 +205,24 @@ func chatCodeTurnPromptTR(on bool) string {
 	return copilot.CodeTurnAddendum() + "\n\n" + copilot.CodeReviewAddendum() + "\n\n" // v0.10.2542 — hata bulma eki
 }
 
+// chatCodeTurnPromptFor — v2 sohbetinde kısa ek (sıra: neden, satır, düzeltme);
+// klasik sohbette chatCodeTurnPromptTR aynen.
+func chatCodeTurnPromptFor(ctx context.Context, on bool) string {
+	if on && cosreV2Marked(ctx) {
+		return copilot.CodeTurnShortAddendum() + "\n\n"
+	}
+	return chatCodeTurnPromptTR(on)
+}
+
+// codeTurnExtraPromptTR — döngü-önce isteminde kod turunun kalan ekleri (hedef,
+// açık-istek genişlemesi, iş kodu / kod arama); kod turu değilse "".
+func codeTurnExtraPromptTR(ctx context.Context, tools []mcp.Tool, tgt *codeTarget, ext *codeExt) string {
+	if _, on := codeQuestionFrom(ctx); !on || !hasTool(tools, mcptools.SourceCodeToolName) {
+		return ""
+	}
+	return codeTargetPromptTR(tgt) + ext.promptTR() + chatCodeResolvePromptTR(tools)
+}
+
 // externalToolsCached — kod turunda KURULMAYAN dış araçların sayısı (audit).
 // Ağ yok: kayıt defterinin önbellekli katalog boyu (Status) — kod turunda dış
 // sunucuya tools/list bile gitmez.

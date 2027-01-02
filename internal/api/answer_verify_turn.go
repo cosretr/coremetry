@@ -600,4 +600,7 @@ func (v *answerVerifyTurn) addCodeEvidence(name, content string) {
 			v.numbers = append(v.numbers, float64(n))
 		}
 	}
+	for _, n := range mcptools.SourceCodeRelatedLines(content) {
+		v.numbers = append(v.numbers, float64(n))
+	}
 }

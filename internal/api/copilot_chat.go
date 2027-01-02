@@ -470,7 +470,8 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			emit("done", map[string]bool{"ok": true})
 			return
 		}
-		if !req.Context.Code && codeOfferOptIn(cst) {
+		// Açık söz ("kodu incele") bu turun onayıdır (chat_code_ask.go).
+		if !req.Context.Code && (codeOfferOptIn(cst) || codeAskConsent(cosreV2Marked(ctx), false, lastUserText(req.Messages))) {
 			req.Context.Code = true
 			ct = s.chatCodeTurn(ctx, req, c, false)
 			if label := ct.stepLabel(false); !ct.On && label != "" {
@@ -529,15 +530,10 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		emit("done", map[string]bool{"ok": true})
 		return
 	}
-	// v0.10.2540 — kod inceleme teklifi (chat_code_offer.go): açık kod isteği +
-	// tek ekran servisi → LLM'siz teklif; yoksa cevabın ardından kural tabanlı
-	// teklif. Ayar kapalıyken / koşul tutmazken emit ve ctx aynen.
+	// v0.10.2540 — kod inceleme teklifi (chat_code_offer.go): cevabın ardından
+	// kural tabanlı teklif. Ayar kapalıyken / koşul tutmazken emit ve ctx aynen.
+	ctx = withCodeQuestion(ctx, ct.On, lastUserText(req.Messages)) // chat_code_ask.go — v2 kod turu işareti
 	if !apCont.on {
-		if s.chatCodeOfferExplicit(ctx, emit, &req, c, cst, evm != nil, codeSticky) {
-			cspan.tier("clarify", true)
-			emit("done", map[string]bool{"ok": true})
-			return
-		}
 		emit, ctx = s.beginCodeOfferTurn(ctx, emit, &req, c, cst, xch, evm != nil, codeSticky)
 	}
 	// v0.10.2497 — döngü-önce tur kipi kararı (chat_loop_first.go): ayar kapalıyken
@@ -828,6 +824,10 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	// Exceptions açıklamasından (aynı girdi + prompt + önbellek;
 	// chat_operation_exception_explain.go). Grup yok / okunamadı / soru
 	// hata-neden değil → handled=false, akış aşağıda bayt bayt eski.
+	_, codeQ := codeQuestionFrom(ctx)
+	if opPre != nil && codeQ {
+		opPre.errorAsk = false // kod turu hazır istisna açıklamasıyla bitmez: cevap kodda
+	}
 	if opPre != nil && opPre.errorAsk {
 		opPre.screen = opScreenTraceOf(req.Context.Trace, pageTID, req.Context.Subject, req.Context.Service) // v0.10.1572 — sentez sorusunun trace'i
 		if handled, eok := s.opExceptionExplainInChat(ctx, emit, opPre, chatLocationNamed(req.Context.Tz, req.Context.TzOffsetMin)); handled {
@@ -1089,6 +1089,9 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		podSlot = turnPodSlot(lastUserText(req.Messages), screenPod)
 	}
 	sk := chatSkillTurn(lf, evm, skillSelectIn{Question: lastUserText(req.Messages), Page: pageCtx, TraceFollowUp: lf.On && isTraceFollowUp, PodSlot: podSlot != "", MsgTopic: stt.topicAsked() != "", ExcFollowUp: stt.priorExceptionRead()}, stt, xch) // v0.10.2600
+	// Kod turu da kısa katalogla koşar (chat_code_ask.go): kitle ve istem ayarı
+	// döngü-önce turunkiyle aynı; Derin kip kendi kataloğunda kalır.
+	codeLF := s.chatLoopFirstTurn(ctx, c, evm, !ct.On || dm.On || isTraceFollowUp)
 	nativeTools := func(toolset string) ([]mcp.Tool, bool) {
 		tools := toolsForRole(mcptools.ChatToolListFor(s.mcpDeps(), toolset), role) // v0.10.993 — dış-yalnız araçlar (bubble_up) hariç
 		if cosreV2Marked(ctx) {
@@ -1106,6 +1109,9 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			// v0.10.2497 — döngü-önce tur: evren audit tablosunun 12 aracı (beşi yukarıdaki
 			// listeden adıyla, yedisi guided demetlerini saran araçlar; chat_loopfirst_tools.go).
 			tools = append(sk.catalog(s.loopFirstCatalog(tools, role), tools), s.loopFirstWikiTools(ctx, sk, tools)...) // v0.10.2501 — skill kipinde + load_skill ve uzman salt-okur araçlar
+		}
+		if codeLF.On {
+			tools = codeTurnCatalog(s.loopFirstCatalog(tools, role), tools)
 		}
 		// v0.10.1050 — read_source_code YALNIZ panel trace takibinde ve oturum
 		// kullanıcısına (API token'ı değil) (chat_source_code.go). Katalog/spec/prompt
@@ -1251,8 +1257,10 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	// grafik / bağlantı / görsel blok toplayıcısı (chat_loopfirst_tools.go); kapalıyken
 	// nil, ctx ve emit aynen. Cevap olayı sarılan rotanın özet kartını ve çiplerini alır.
 	var lfc *lfTurn
-	if lf.On {
-		xch.noteLoopFirst()
+	if lf.On || codeLF.On {
+		if lf.On {
+			xch.noteLoopFirst()
+		}
 		lfc = &lfTurn{next: newNextSteps(stt), verify: xch.verify, noPodCharts: podStateAsk(lastUserText(req.Messages))} // v0.10.2501 — sonraki adım çipleri (followUps kapalıyken nil); v0.10.2543 — sunucu eki dikişe
 		ctx = withLFTurn(ctx, lfc)
 		emit = lfc.wrapAnswer(emit, chatUserTexts(req.Messages))
@@ -1497,14 +1505,15 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	ctx = withToolResultFence(ctx, fenceOn)                                   // loopTurnOne modele giden kopyayı çitler (chat_tool_fence.go)
 	pastedLink := s.pastedLinkAddendum(ctx, emit, lastUserText(req.Messages)) // v0.10.2623
 	promptState := stateBeyondScreen(cst.ctx, screenCtx.Service)              // ekranın zaten yazdığı tek satır ikinci kez yazılmaz
-	loopPrompt := chatAgentLoopCore(ctx, simpleTools) +                       // v0.10.482 — telemetri ajanı çekirdek döngüsü (Ek A); v0.10.1302 — araç setine göre; v0.10.2326 — v2 durum açıkken bağlam aracı cümlesiz
+	codeTurnPrompt := chatCodeTurnPromptFor(ctx, ct.On && hasTool(tools, mcptools.SourceCodeToolName))
+	loopPrompt := chatAgentLoopCore(ctx, simpleTools) + // v0.10.482 — telemetri ajanı çekirdek döngüsü (Ek A); v0.10.1302 — araç setine göre; v0.10.2326 — v2 durum açıkken bağlam aracı cümlesiz
 		screenContextPreambleTR(screenCtx) +
 		agentctx.PreambleTRIn(pageCtx, pinnedCtx, screenCtx.Loc) + // v0.10.539 — sayfa bağlamı (pin önce)
 		chatContextPreambleFor(ctx, promptState) + // v0.10.478 — aktif sohbet bağlamı (Ek A ACTIVE_CONTEXT)
 		cosreRulesLoopPromptTR(rulesBlock) + // v0.10.1289 — kural yoksa ""
 		traceFollowUpPromptTR(traceFU, req.Context.Explain) + // v0.10.948 — boşsa ""
 		chatSourceCodePromptTR(tools) + // v0.10.1050 — read_source_code sunulmuyorsa ""
-		chatCodeTurnPromptTR(ct.On && hasTool(tools, mcptools.SourceCodeToolName)) + // v0.10.1461 — kod turu yoksa ""
+		codeTurnPrompt + // v0.10.1461 — kod turu yoksa ""
 		codeTargetPromptTR(codeTargetIf(ct.On && hasTool(tools, mcptools.SourceCodeToolName), codeTgt)) + // v0.10.2542 — hedef yoksa ""
 		codeExtIf(hasTool(tools, mcptools.SourceCodeToolName), cext).promptTR() + // 2026-12-19 — açık istek yoksa ""
 		chatWikiPromptTR(tools) + // v0.10.1122 — wiki araçları sunulmuyorsa ""
@@ -1523,9 +1532,9 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		chatTodayPromptTR(ctx) + // bugünün tarihi (chat_today.go); v1'de ""
 		s.loopFirstSelfMetaLine(ctx, lf) + // v0.10.2497 — self_meta: sunucunun yazdığı kimlik satırı (kip kapalıyken "")
 		stt.promptLine() // v0.10.2324 — konuşma durumu SONDA (değişken blok; kapalıyken "")
-	if lf.promptV2() { // v0.10.2497 — dilim 4: döngü-önce istem varyantı (statik kısım önde, değişken bloklar sonda; chat_loop_first.go)
+	if lf.promptV2() || codeLF.promptV2() { // v0.10.2497 — dilim 4: döngü-önce istem varyantı (statik kısım önde, değişken bloklar sonda; chat_loop_first.go)
 		loopPrompt = loopFirstPromptV2(addressee, chatTodayPromptTR(ctx), screenContextPreambleTR(screenCtx), agentctx.PreambleTRIn(pageCtx, pinnedCtx, screenCtx.Loc), chatContextPreambleFor(ctx, promptState), cosreRulesLoopPromptTR(rulesBlock),
-			traceFollowUpPromptTR(traceFU, req.Context.Explain), chatSourceCodePromptTR(tools), loopFirstWikiPromptTR(tools), // v0.10.2600 — trace takibi: AKTİF BAĞLAM + önceki açıklama, kaynak kod kuralı (takip değilse / araç yoksa "")
+			traceFollowUpPromptTR(traceFU, req.Context.Explain), chatSourceCodePromptTR(tools), codeTurnPrompt, codeTurnExtraPromptTR(ctx, tools, codeTgt, cext), loopFirstWikiPromptTR(tools), // v0.10.2600 — trace takibi: AKTİF BAĞLAM + önceki açıklama, kaynak kod kuralı (takip değilse / araç yoksa "")
 			opPre.loopFirstAddenda(), explainLoopPromptIf(exLoop, req.Context.Explain, req.Context.Subject, req.Messages), pastedLink, planBlockTR(loopCx.Subs), s.loopFirstSelfMetaLine(ctx, lf), stt.promptLine())
 	}
 	// v0.10.2507 — bölümlü trace takibinde sohbet çekirdeğinin "**Özet:**" kuralı
@@ -1804,7 +1813,17 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		conv = s.applyRedirect(ctx, emit, apCont.rd, conv, exchangeID) // v0.10.2368 — I2 (nil → aynen)
 	}
 	var readIn subjectPrefetchIn // soru planının girdisi; araçsız ikinci cevapta sunucu aynı girdiyle okur
-	if lf.On {                   // 2026-12-20 — hata mesajı ön-getirmesi: "X var mı" / "ne zamandan beri" (chat_error_message_prefetch.go)
+	if codeLF.On {
+		ctx = mcptools.WithChatReads(ctx)
+	}
+	if q := lastUserText(req.Messages); codeQ && !apCont.on && len(codeRefsIn(q)) > 0 { // soruda dosya:satır: kodu sunucu okur (chat_code_ask.go)
+		cr := s.runCodeRefPrefetch(ctx, emit, exec, byName[mcptools.SourceCodeToolName] != nil, q, s.codeRefService(ctx, q, codeTgt, cmp.Or(toolScope.Service, screenCtx.Service), stt), conv)
+		if cr.ran {
+			conv, calledTools, callsLeft = cr.conv, append(calledTools, cr.tools...), max(callsLeft-cr.executed, 1)
+			executedN, skippedN = executedN+cr.executed, skippedN+cr.skipped
+		}
+	}
+	if lf.On { // 2026-12-20 — hata mesajı ön-getirmesi: "X var mı" / "ne zamandan beri" (chat_error_message_prefetch.go)
 		ctx = mcptools.WithChatReads(ctx) // boş belge araması → yol tarifi, kuyruk problemleri (mcptools/chat_reads.go)
 		emIn := errMsgPrefetchIn{LoopFirst: true, Offered: byName[mcptools.LFTopErrorsName] != nil, Question: lastUserText(req.Messages),
 			Blocked: dm.On || ct.On || dm.problemScope || prRec != nil || isTraceFollowUp || !exLoop && (req.Context.Explain != "" || req.Context.Subject != "") || req.Context.ExplainAsk != nil || opPre != nil || guidedEsc != nil}

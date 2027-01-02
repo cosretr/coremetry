@@ -295,10 +295,18 @@ func (s *Server) readScopedSource(ctx context.Context, req mcptools.SourceCodeRe
 		out.Outcome, out.Reason = devops.SourceRateLimited, sourceRateReason(sourceRateRead, retry)
 		return out
 	}
-	out.SourceRead = s.devops.ReadSource(ctx, devops.SourceRequest{
+	sr := devops.SourceRequest{
 		Repo: res.Repo, Hint: res.Project, Service: svc,
 		File: req.File, Line: req.Line, Context: req.ContextLines, Version: version,
-	})
+	}
+	if cosreV2Marked(ctx) { // pencerenin kullandığı sınıflar da okunur (devops/source_related.go)
+		sr.Related = devops.SourceRelatedMax
+		sr.AllowRelated = func() bool {
+			ok, _ := s.sourceRateAllow(ctx, sourceRateRead)
+			return ok
+		}
+	}
+	out.SourceRead = s.devops.ReadSource(ctx, sr)
 	if out.Version != "" {
 		out.VersionBasis = basis
 	}

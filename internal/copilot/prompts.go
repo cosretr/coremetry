@@ -3075,6 +3075,22 @@ bloğu. Okumadığın kod hakkında hüküm verme; bulgu yoksa
 // CodeReviewAddendum — kod turu açıkken hata bulma eki.
 func CodeReviewAddendum() string { return codeReviewAddendum }
 
+// codeTurnShortAddendum — v2 sohbetinin kod turu eki: codeTurnAddendum ile
+// codeReviewAddendum'un YERİNE geçer (daha kısa). Cevap sırası sabit, kod bir
+// kez yazılır; uzun yöntem özeti ve yinelenen blok okunmuyordu.
+const codeTurnShortAddendum = `KOD TURU: yalnız bu turda okuduğun kod hakkında konuş; servis ve dosya adı uydurma.
+Neden / hata sorusunda cevap bu sırayla ve kısa:
+1. Neden: tek cümle; emin değilsen "olası" yaz.
+2. Satır: dosya:satır ve hatalı ifade satır içi kodla; kod bloğu koyma.
+3. Önerilen düzeltme: tek cümle ve yeni kodun tek bloğu.
+Başka bulgu varsa her biri tek satır. Dosyayı baştan anlatma, kodu ikinci kez yazma.
+Hata bulamadıysan "Okuduğum bölümde hata görmedim." yaz.
+related alanı okunan kodun kullandığı sınıflardır; zaman aşımı ve tekrarı oradan söyle.
+` + codeFixRules
+
+// CodeTurnShortAddendum — v2 kod turu eki.
+func CodeTurnShortAddendum() string { return codeTurnShortAddendum }
+
 // CodeTargetLine — v0.10.2542: sunucunun kullanıcının endpoint'inden
 // çözdüğü (ya da kullanıcının seçtiği) kod hedefi; döngü isteminin tek
 // satırı. Model servis / depo seçemez: kod araçlarına bu service değerini verir.

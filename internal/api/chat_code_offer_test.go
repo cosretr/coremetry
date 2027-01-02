@@ -49,9 +49,7 @@ func TestDecideCodeOffer(t *testing.T) {
 		{"hatırlanamaz", mut(func(i *codeOfferInputs) { i.CanRemember = false }), "no_memory"},
 		{"başka soru bekliyor", mut(func(i *codeOfferInputs) { i.Pending = true }), "pending_ask"},
 		{"önceden teklif edildi", mut(func(i *codeOfferInputs) { i.Offered = true }), "already_offered"},
-		{"önceden teklif + açık istek", mut(func(i *codeOfferInputs) { i.Offered, i.Signal, i.Explicit = true, false, true }), ""},
 		{"sinyal yok", mut(func(i *codeOfferInputs) { i.Signal = false }), "no_signal"},
-		{"açık istek sinyalsiz", mut(func(i *codeOfferInputs) { i.Signal, i.Explicit = false, true }), ""},
 		{"servis yok", mut(func(i *codeOfferInputs) { i.Services = nil }), "service_count"},
 		{"iki servis", mut(func(i *codeOfferInputs) { i.Services = []string{"a", "b"} }), "service_count"},
 		{"kod turu kapalı", mut(func(i *codeOfferInputs) { i.CodePossible = false }), "code_turn_closed"},
@@ -310,7 +308,7 @@ func TestCodeOfferYesRunsGatedCodeTurn(t *testing.T) {
 	if !hasToolName(names, mcptools.SourceCodeToolName) || !hasToolName(names, mcptools.RepoOverviewToolName) || hasExternalName(names) {
 		t.Fatalf("Evet turu kod turu kataloğu değil: %v", names)
 	}
-	if !strings.Contains(llmSystem(first), copilot.RepoOverviewAddendum()) || !strings.Contains(llmSystem(first), copilot.CodeTurnAddendum()) {
+	if !strings.Contains(llmSystem(first), copilot.RepoOverviewAddendum()) || !strings.Contains(llmSystem(first), copilot.CodeTurnShortAddendum()) {
 		t.Fatal("kod turu ekleri istemde yok")
 	}
 	if msgs := llmMessagesText(first); !strings.Contains(msgs, coQ) {
@@ -416,18 +414,29 @@ func TestCodeOfferNotForTokenOrPill(t *testing.T) {
 	}
 }
 
-// Açık istek + tek ekran servisi: LLM'siz teklif; kabulde istek kod turu.
-func TestCodeOfferExplicitAskLLMLess(t *testing.T) {
+// Açık istek o turun onayıdır: hap kapalıyken kod turu kapılardan geçerek koşar;
+// konuşmanın onayı ve teklif işareti yazılmaz.
+func TestExplicitCodeAskIsTurnConsent(t *testing.T) {
 	rg := newCoRig(t)
 	body := rg.postV2(t, coUID, nil, "orders-api kodunu incele")
-	if len(rg.llm.calls()) != 0 {
-		t.Fatalf("açık istekte model çağrıldı: %d", len(rg.llm.calls()))
+	if len(rg.llm.calls()) == 0 || len(questionParts(t, body)) != 0 {
+		t.Fatalf("açık istek teklif değil kod turu olmalı:\n%s", body)
 	}
-	if len(questionParts(t, body)) != 1 || !strings.Contains(body, mustJSONString(codeOfferExplicitTR)[1:30]) {
-		t.Fatalf("açık istek teklifi:\n%s", body)
+	if !hasToolName(llmToolNames(rg.llm.calls()[0]), mcptools.SourceCodeToolName) || !strings.Contains(body, "Kod okuma: ") {
+		t.Fatalf("kod aracı sunulmadı:\n%s", body)
 	}
-	if st := rg.state(t); st.Pending == nil || st.Pending.Question != "orders-api kodunu incele" {
-		t.Fatalf("bekleyen soru: %+v", st.Pending)
+	audited := false
+	for _, e := range drainAudit(rg.s) {
+		audited = audited || e.Action == "copilot.code_turn"
+	}
+	if st := rg.state(t); !audited || st.Pending != nil || st.CodeOffer != nil && st.CodeOffer.OptIn {
+		t.Fatalf("denetim=%v durum=%+v", audited, st)
+	}
+	// Kapılar aynen: API token'ı ve yerel profil yokluğu kodu açmaz, nedeni söylenir.
+	tok := newCoRig(t)
+	tok.s.meUsers.put("token:7", &chstore.User{ID: "token:7", Email: "token@example.test"}, time.Now())
+	if body := tok.postV2(t, "token:7", nil, "orders-api kodunu incele"); !strings.Contains(body, "API token") || hasToolName(llmToolNames(tok.llm.calls()[0]), mcptools.SourceCodeToolName) {
+		t.Fatalf("token çağıranına kod açıldı:\n%s", body)
 	}
 }
 

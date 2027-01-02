@@ -32,15 +32,33 @@ func (s *Server) codeSearcherOrNil() mcptools.CodeSearcher {
 }
 
 func (s *Server) searchServiceCode(ctx context.Context, service, query string, limit int) (mcptools.CodeSearchResult, error) {
-	out, err := s.searchServiceRepo(ctx, service, query, limit)
-	if err != nil || (out.Outcome != "no_repo" && out.Outcome != "no_hits") {
+	out, project, err := s.searchServiceRepo(ctx, service, query, limit)
+	if err != nil {
 		return out, err
 	}
-	// 2026-12-29 (operatör: "gerekirse tfs global arasın sorulan metni") —
-	// ikinci arama da kullanıcının git çağrı sınırından düşer.
+	usage := codeUsageSearch(ctx, query) // v2 kod turu: kullanım yeri (chat_code_usage.go)
+	switch {
+	case out.Outcome == "no_repo" || out.Outcome == "no_hits":
+		s.searchAllRepos(ctx, &out, query, limit)
+	case usage && out.Outcome == "ok":
+		s.addOtherRepos(ctx, &out, query, limit)
+	}
+	if usage && out.Outcome != "rate_limited" {
+		s.addCallerServices(ctx, &out, service)
+	}
+	if cosreV2Marked(ctx) {
+		s.fillHitLines(ctx, &out, project, query)
+	}
+	return out, nil
+}
+
+// searchAllRepos — 2026-12-29 (operatör: "gerekirse tfs global arasın sorulan
+// metni"): servisin deposunda isabet yokken bütün depolar. İkinci arama da
+// kullanıcının git çağrı sınırından düşer.
+func (s *Server) searchAllRepos(ctx context.Context, out *mcptools.CodeSearchResult, query string, limit int) {
 	if ok, retry := s.sourceRateAllow(ctx, sourceRateSearch); !ok {
 		out.Hint += " · bütün depolarda aranmadı: " + sourceRateReason(sourceRateSearch, retry)
-		return out, nil
+		return
 	}
 	hits, gerr := s.devops.SearchCollection(ctx, query, limit)
 	switch {
@@ -52,12 +70,12 @@ func (s *Server) searchServiceCode(ctx context.Context, service, query string, l
 		out.Elsewhere = hits
 		out.Hint += " · bütün depolarda arandı: elsewhere listesindeki isabetler BAŞKA depolardan olabilir, depo adıyla alıntıla"
 	}
-	return out, nil
 }
 
-// searchServiceRepo — yalnız servisin deposunda arama.
-func (s *Server) searchServiceRepo(ctx context.Context, service, query string, limit int) (mcptools.CodeSearchResult, error) {
-	out := mcptools.CodeSearchResult{Hits: []devops.ServiceCodeHit{}}
+// searchServiceRepo — yalnız servisin deposunda arama; ikinci değer
+// deponun çözülen projesi.
+func (s *Server) searchServiceRepo(ctx context.Context, service, query string, limit int) (out mcptools.CodeSearchResult, project string, _ error) {
+	out = mcptools.CodeSearchResult{Hits: []devops.ServiceCodeHit{}}
 	pin := ""
 	if s.store != nil {
 		md, err := s.store.GetServiceMetadataStrict(ctx, service)
@@ -68,7 +86,7 @@ func (s *Server) searchServiceRepo(ctx context.Context, service, query string, l
 		p, abort := pinReadDecision(mdRepo, md != nil, err)
 		if abort != "" {
 			out.Outcome, out.Hint = "error", abort
-			return out, nil
+			return out, project, nil
 		}
 		pin = p
 	}
@@ -82,17 +100,17 @@ func (s *Server) searchServiceRepo(ctx context.Context, service, query string, l
 	out.Repo, out.RepoSource = res.Repo, res.Source
 	if res.Repo == "" {
 		out.Outcome, out.Hint = "no_repo", strings.TrimSpace("servisin deposu çözülemedi: "+res.Reason)
-		return out, nil
+		return out, project, nil
 	}
 	// v0.10.1563 — kullanıcı başına git çağrı sınırı (chat_source_rate.go).
 	if ok, retry := s.sourceRateAllow(ctx, sourceRateSearch); !ok {
 		out.Outcome, out.Hint = "rate_limited", sourceRateReason(sourceRateSearch, retry)
-		return out, nil
+		return out, project, nil
 	}
 	// v0.10.2684 — proje ve depo adı read_source_code ile aynı kuralla çözülür
 	// (ortam eki, yazım farkı; v0.10.1885 proje süzgeci kuralı içeride).
 	found, err := s.devops.SearchRepo(ctx, res.Project, res.Repo, query, limit)
-	out.Repo = found.Repo
+	out.Repo, project = found.Repo, found.Project
 	switch {
 	case len(found.Near) > 0:
 		out.Outcome = "no_repo"
@@ -111,5 +129,5 @@ func (s *Server) searchServiceRepo(ctx context.Context, service, query string, l
 	if found.Note != "" {
 		out.Hint = found.Note + " · " + out.Hint
 	}
-	return out, nil
+	return out, project, nil
 }
