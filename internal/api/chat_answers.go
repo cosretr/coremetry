@@ -113,15 +113,19 @@ func askedServiceCount(q string) int {
 // ── A'dan B'ye yol ───────────────────────────────────────────────────
 
 var (
-	pathWordRe   = regexp.MustCompile(`\byol(dan|lardan|la|u|unu)\b|üzerinden`)
-	pathDativeRe = regexp.MustCompile(`([a-z0-9][a-z0-9._-]*)['’](?:y|n)?[ae](?:\s|$)`)
-	pathStoreRe  = regexp.MustCompile(`\b(oracle|kafka|redis|mssql|postgres|postgresql|mysql|mongodb|mongo|couchbase|elasticsearch|rabbitmq|ibmmq)`)
+	// pathWordRe — yalnız yolun kendisini soran biçim: "hangi yoldan", "hangi
+	// servisler üzerinden". "hangi topic / IP / pod üzerinden" başka sorudur.
+	pathWordRe = regexp.MustCompile(`hangi\s+(?:(?:ara|başka|diğer|servis)\s+)?(?:yol(?:dan|lardan|la|u|unu)?(?:[^\pL]|$)|servis\pL*\s+üzerinden)`)
+	// pathConsumeRe — kuyruktan okuma: çağrının yönü depodan servise doğrudur.
+	pathConsumeRe = regexp.MustCompile(`\b(?:kafka|rabbitmq|ibmmq)['’]?[dt][ae]n(?:[^\pL]|$)|tüket|dinli|mesaj\pL*\s+al|consum`)
+	pathDativeRe  = regexp.MustCompile(`([a-z0-9][a-z0-9._-]*)['’](?:y|n)?[ae](?:\s|$)`)
+	pathStoreRe   = regexp.MustCompile(`\b(oracle|kafka|redis|mssql|postgres|postgresql|mysql|mongodb|mongo|couchbase|elasticsearch|rabbitmq|ibmmq)`)
 )
 
 // pathAsk — SAF: çağrı yolu sorusunun iki ucu ("" = bu soru değil ya da uç belirsiz).
 func pathAsk(q string, services []string) (from, to string) {
 	low := strings.ToLower(q)
-	if !strings.Contains(low, "hangi") || !pathWordRe.MatchString(low) {
+	if !pathWordRe.MatchString(low) || pathConsumeRe.MatchString(low) {
 		return "", ""
 	}
 	type hit struct {
@@ -162,8 +166,14 @@ func pathCallArgs(in subjectPrefetchIn, services []string) (mcptools.LFDependenc
 	return mcptools.LFDependenciesArgs{Service: from, View: "topology", Target: to, Env: in.Env, RangeS: namedRange(in, subjectPrefetchDefault)}, from != ""
 }
 
-// pathSeeded — SAF: ön okuma yol aramasıydı; sonuç sorunun cevabıdır.
-func pathSeeded(tool string, args json.RawMessage) bool {
+// pathSeeded — SAF: ön okuma yol aramasıydı ve soru yalnız yolu soruyor; sonuç
+// sorunun cevabıdır. Neden, hata, süre, sorgu ya da pod da sorulduysa araçlar açık kalır.
+func pathSeeded(q, tool string, args json.RawMessage) bool {
+	low := normalizeGuidedMsg(q)
+	toks := guidedTokens(low)
+	if hasWhySignal(toks) || hasErrorSignal(toks) || hasLatencyAsk(low) || hasLogSignal(toks) || hasTok(toks, "ip") || tokenHasPrefix(toks, "sorgu", "pod", "topic", "kuyru", "kaç") {
+		return false
+	}
 	var a mcptools.LFDependenciesArgs
 	return tool == mcptools.LFDependenciesName && json.Unmarshal(args, &a) == nil && a.View == "topology" && a.Target != ""
 }
@@ -194,7 +204,7 @@ func dependencyPathTextTR(p mcptools.PathSearch) string {
 	if len(p.Paths) == 0 {
 		fmt.Fprintf(&b, "%s servisinden %s hedefine %d adım içinde çağrı yolu bulunamadı.", p.Service, p.Target, p.Depth)
 		if p.Truncated {
-			b.WriteString(" Arama kesildi: her düğümün yalnız en yoğun çağrılarına bakıldı; yol yok deme.")
+			b.WriteString(" Arama kesildi: daha uzak servislere ya da yoğun olmayan çağrılara bakılmadı; yol yok deme.")
 		} else {
 			b.WriteString(" Bu pencerede böyle bir çağrı kaydı yok; hedefin adı farklı yazılıyor olabilir.")
 		}

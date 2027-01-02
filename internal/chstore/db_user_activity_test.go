@@ -48,7 +48,7 @@ func TestDBUserSQLIsBounded(t *testing.T) {
 		{System: "oracle", Instance: "db-1", DBName: "SHOPDB", User: "APP_USER", Service: "orders-api"},
 	} {
 		where, args := dbUserWhere(q, []string{"orders-api"}, to.Add(-time.Hour), to)
-		for name, sql := range map[string]string{"çağrı": dbUserCallsSQL(where), "hata": dbUserErrorsSQL(where, true)} {
+		for name, sql := range map[string]string{"çağrı": dbUserCallsSQL(where, false), "hata": dbUserErrorsSQL(where, true)} {
 			for _, must := range []string{"FROM spans", "service_name IN (?)", "time >= ?", "time < ?", "LIMIT ", "max_execution_time"} {
 				if !strings.Contains(sql, must) {
 					t.Errorf("%s: %q yok\n%s", name, must, sql)
@@ -57,6 +57,9 @@ func TestDBUserSQLIsBounded(t *testing.T) {
 			if n := strings.Count(sql, "?"); n != len(args) {
 				t.Errorf("%s: %d yer tutucu, %d değer (%+v)", name, n, len(args), q)
 			}
+		}
+		if sql := dbUserCallsSQL(where, true); strings.Count(sql, "?") != len(args)+1 || strings.Index(sql, "lower(usr) = lower(?) DESC") < strings.Index(sql, "GROUP BY") {
+			t.Errorf("sorulan kullanıcı LIMIT'ten önce sıralanır\n%s", sql)
 		}
 		msql, margs := dbUserServicesSQL(q, to.Add(-time.Hour), to)
 		if strings.Count(msql, "?") != len(margs) || !strings.Contains(msql, "db_caller_summary_5m") || !strings.Contains(msql, "max_execution_time") {

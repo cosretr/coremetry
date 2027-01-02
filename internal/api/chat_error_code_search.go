@@ -43,8 +43,9 @@ type errCodeLogs struct {
 	Total       int64
 	Services    []excNamedCount // azalan
 	Other       int64
-	First, Last int64 // ns
-	Exact       bool  // ilk / son satırdan okundu (yoksa kova başlangıcı)
+	First, Last int64  // ns
+	Exact       bool   // ilk / son satırdan okundu (yoksa kova başlangıcı)
+	Partial     string // kısmi yanıtın nedeni: sayı alt sınırdır, 0 "yok" değildir
 	Err         error
 	Off         bool // log deposu yok
 }
@@ -85,11 +86,13 @@ func (s *Server) readErrCodeLogs(ctx context.Context, code, service string, from
 	defer cancel()
 	step := max(int(to.Sub(from).Seconds())/errCodeBuckets, 60)
 	f := logstore.Filter{Service: service, Search: `"` + code + `"`, From: from, To: to}
-	series, err := s.logs.Histogram(ctx, f, step, "service")
+	partial := ""
+	series, err := s.logs.Histogram(logstore.WithHistogramPartial(ctx, &partial), f, step, "service")
 	if err != nil {
 		return errCodeLogs{Err: err}
 	}
 	out := errCodeLogCounts(series)
+	out.Partial = partial
 	if out.Total == 0 {
 		return out
 	}
@@ -107,7 +110,7 @@ func (s *Server) readErrCodeLogs(ctx context.Context, code, service string, from
 		}
 		e.Limit, e.Ascending, e.LeanSource = 1, asc, true
 		page, err := s.logs.Search(ectx, e)
-		if err != nil || page == nil || len(page.Logs) == 0 {
+		if err != nil || page == nil || page.Partial || len(page.Logs) == 0 {
 			return 0
 		}
 		return page.Logs[0].Timestamp
@@ -153,7 +156,7 @@ func (s *Server) lfErrorCodeSearch(ctx context.Context, cp *lfRecorder, service,
 		spanErr = fmt.Errorf("span deposu yok")
 	}
 	wg.Wait()
-	cp.text = renderErrorCodeTR(code, scope, logs, spans, spanErr, from, to)
+	cp.text = renderErrorCodeTR(code, scope, logs, spans, spanErr, from, to, chatWindowLabel(ctx))
 	cp.links = errSearchTraceLinks(spans)
 	emitGuidedStepResult(cp.emit, n, "error_message_search", cp.text, nil)
 	return true, nil
@@ -172,18 +175,20 @@ func errCodeNames(xs []excNamedCount) string {
 }
 
 // renderErrorCodeTR — SAF: okunamadı / geçmiyor / sayı ayrı yazılır.
-func renderErrorCodeTR(code, scope string, l errCodeLogs, sp chstore.ErrorMessageResult, spErr error, from, to time.Time) string {
+func renderErrorCodeTR(code, scope string, l errCodeLogs, sp chstore.ErrorMessageResult, spErr error, from, to time.Time, win func(from, to time.Time) string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s araması: %s, son %s.\n", code, scope, fmtAgoTR(int64(to.Sub(from).Seconds())))
+	fmt.Fprintf(&b, "%s araması: %s, %s.\n", code, scope, win(from, to))
 	switch {
 	case l.Off:
 		b.WriteString("Log deposu bağlı değil; loglara bakılmadı.\n")
 	case l.Err != nil:
 		fmt.Fprintf(&b, "Loglar okunamadı (%v); loglarda olup olmadığı bilinmiyor.\n", l.Err)
+	case l.Total == 0 && l.Partial != "":
+		b.WriteString("Log araması tamamlanamadı (log deposu kısmi yanıt verdi); okunan kısımda çıkmadı, loglarda olup olmadığı bilinmiyor. Yok deme.\n")
 	case l.Total == 0:
 		b.WriteString("Loglarda geçmiyor.\n")
 	default:
-		cut := len(l.Services) >= errCodeCHGroups && l.Other == 0
+		cut := len(l.Services) >= errCodeCHGroups && l.Other == 0 || l.Partial != ""
 		b.WriteString("Loglarda: ")
 		if cut {
 			b.WriteString("en az ")
@@ -203,6 +208,9 @@ func renderErrorCodeTR(code, scope string, l errCodeLogs, sp chstore.ErrorMessag
 			fmt.Fprintf(&b, ", diğer servisler %s", fmtCountTR(uint64(l.Other)))
 		}
 		b.WriteString(".\n")
+		if l.Partial != "" {
+			b.WriteString("Log araması tamamlanamadı (log deposu kısmi yanıt verdi): sayılar alt sınırdır, daha eski satır ya da başka servis olabilir.\n")
+		}
 		if time.Unix(0, l.First).Sub(from) < to.Sub(from)/errSearchEdgeFrac {
 			b.WriteString("İlk satır pencerenin başında: daha eskiden başlamış olabilir.\n")
 		}
@@ -217,7 +225,7 @@ func renderErrorCodeTR(code, scope string, l errCodeLogs, sp chstore.ErrorMessag
 		fmt.Fprintf(&b, "Span'lerde: %s hatalı span; ilk %s, son %s. Servis başına span: %s.\n", fmtCountTR(sp.Total), excISO(sp.FirstSeen), excISO(sp.LastSeen), errCodeNames(per))
 	}
 	if spErr == nil && sp.Clamped {
-		fmt.Fprintf(&b, "Span'lerde yalnız son %s okundu.\n", fmtAgoTR(int64(sp.To.Sub(sp.From).Seconds())))
+		fmt.Fprintf(&b, "Span'lerde yalnız %s okundu.\n", win(sp.From, sp.To))
 	}
 	if l.Total > 0 && sp.Total > 0 {
 		b.WriteString("Log ve span sayıları aynı olayı iki kez sayabilir; toplama.\n")

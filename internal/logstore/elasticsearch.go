@@ -2204,6 +2204,7 @@ func (s *ESStore) Histogram(ctx context.Context, f Filter, bucketSec int, groupB
 	if d := raw.describe(); d != "" {
 		log.Printf("[logstore-es] PARTIAL histogram (%s) — buckets are a subset; a dip here may be the timeout, not traffic (service=%q, groupBy=%q)",
 			d, f.Service, groupBy)
+		NotePartialHistogram(ctx, d)
 	}
 
 	parseBuckets := func(a any) []LogPoint {

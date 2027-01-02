@@ -185,10 +185,36 @@ func wordsCovered(in subjectPrefetchIn, toks []string, w askWords, envCarried bo
 	return true
 }
 
-// leastAsk — SAF: "en az hata veren", "en sorunsuz": sıra tersinedir.
+// minAmountWords — "en az bir / 100": alt sınırın sayısı.
+var minAmountWords = []string{"bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz", "on", "yirmi", "otuz", "kırk", "elli", "yüz", "yüzde", "bin", "birkaç", "birer"}
+
+// minAmountAt — SAF: toks[i:] "en az <sayı>" ile mi başlıyor.
+func minAmountAt(toks []string, i int) bool {
+	return i+2 < len(toks) && toks[i] == "en" && toks[i+1] == "az" &&
+		(toks[i+2][0] >= '0' && toks[i+2][0] <= '9' || hasTok(toks[i+2:i+3], minAmountWords...))
+}
+
+// minAmountAsk — SAF: "en az 100 hata veren servisler".
+func minAmountAsk(toks []string) bool {
+	for i := range toks {
+		if minAmountAt(toks, i) {
+			return true
+		}
+	}
+	return false
+}
+
+// leastAsk — SAF: "en az hata veren", "en sorunsuz": sıra tersinedir. "en az
+// 100 hata veren" alt sınırdır, tersine çevirmez.
 func leastAsk(toks []string) bool {
 	for i, t := range toks {
-		if t == "en" && i+1 < len(toks) && hasTok(toks[i+1:i+2], "az", "düşük", "iyi", "sağlıklı", "hızlı", "temiz") {
+		if t != "en" || i+1 >= len(toks) {
+			continue
+		}
+		if minAmountAt(toks, i) {
+			continue
+		}
+		if hasTok(toks[i+1:i+2], "az", "düşük", "iyi", "sağlıklı", "hızlı", "temiz") {
 			return true
 		}
 	}

@@ -46,6 +46,19 @@ func TestAnswersFixedPlans(t *testing.T) {
 			t.Errorf("97 %q: %s %v sıra=%q", q, tool, a, serviceSortAsk(q))
 		}
 	}
+	// "en az N" alt sınırdır, "en az hata veren" değil: sıra ters dönmez.
+	for _, q := range []string{"En az 100 hata veren servisler hangileri?", "en az bir hata veren servisler", "hata oranı en az %5 olan servisler"} {
+		if serviceSortAsk(q) != "error_rate" {
+			t.Errorf("alt sınır %q: sıra=%q", q, serviceSortAsk(q))
+		}
+		if !(&chatStateTurn{question: q}).fleetAsk() {
+			t.Errorf("alt sınır %q: filo sorusudur", q)
+		}
+		in := subjectPrefetchIn{Question: q, Offered: allOffered}
+		if f, ok := fixedQuestionPlan(in, "", 3600); ok && (f.Tool == "list_services" || f.Narrate) {
+			t.Errorf("alt sınır %q: %+v", q, f)
+		}
+	}
 	// 88, 94 — geçmiş sorusu problem geçmişini okur.
 	for _, q := range []string{"bu daha önce yaşandı mı?", "buna benzer problem daha önce oldu mu", "bu sorun daha önce de olmuş muydu"} {
 		tool, a = plan(subjectPrefetchIn{Question: q, Service: "orders-api"})
@@ -79,6 +92,13 @@ func TestPathAsk(t *testing.T) {
 		"mobile-bff'ten ledger-api'ye hangi yoldan gidiliyor":           {"mobile-bff", "ledger-api"},
 		"istek ledger-api'ye mobile-bff'ten hangi yoldan geliyor":       {"mobile-bff", "ledger-api"},
 		"orders-api kafkaya hangi servisler üzerinden gidiyor":          {"orders-api", "kafka"},
+		"orders-api oracle'a hangi ara servisler üzerinden gidiyor":     {"orders-api", "oracle"},
+		// "üzerinden" başka bir şeyi soruyorsa ya da yön tüketimse yol sorusu değildir.
+		"orders-api hangi kafka topic üzerinden mesaj alıyor?":        {},
+		"ledger-api oracle'a hangi IP üzerinden bağlanıyor?":          {},
+		"ledger-api üzerinden oracle'a giden hangi sorgular yavaş":    {},
+		"orders-api'nin redis'e hangi pod üzerinden hatası var":       {},
+		"orders-api kafka'dan hangi servisler üzerinden mesaj alıyor": {},
 		"mobile-bff nasıl":                          {},
 		"mobile-bff oracle'a bağlanıyor mu":         {},
 		"oracle'a hangi yoldan gidiliyor":           {},
@@ -88,6 +108,21 @@ func TestPathAsk(t *testing.T) {
 	} {
 		if from, to := pathAsk(q, services); from != want[0] || to != want[1] {
 			t.Errorf("%q: %q → %q", q, from, to)
+		}
+	}
+}
+
+// Yol sorusuna ikinci iş eklendiyse araçlar kapanmaz.
+func TestPathSeededLocksOnlyPathAsk(t *testing.T) {
+	args := json.RawMessage(`{"service":"mobile-bff","view":"topology","target":"oracle"}`)
+	for q, want := range map[string]bool{
+		"mobile-bff oracle'a hangi yoldan gidiyor":                  true,
+		"mobile-bff oracle'a hangi yoldan gidiyor ve neden yavaş":   false,
+		"mobile-bff oracle'a hangi yoldan gidiyor, hata var mı":     false,
+		"mobile-bff oracle'a hangi yoldan gidiyor, sorguları neler": false,
+	} {
+		if got := pathSeeded(q, mcptools.LFDependenciesName, args); got != want {
+			t.Errorf("%q: %v", q, got)
 		}
 	}
 }

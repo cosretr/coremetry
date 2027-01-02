@@ -65,12 +65,15 @@ type DBUserActivity struct {
 	Calls, Errors uint64
 	Services      []string
 	ServicesCut   bool // dbUserServiceCap doldu
-	// Users — [CallsFrom, To) içindeki çağrılar.
+	// Users — [CallsFrom, To) içindeki çağrılar; sorulan kullanıcı varsa listede
+	// ilk sıradadır (LIMIT onu düşüremez).
 	Users     []DBUserRow
+	UsersCut  bool // dbUserRowCap doldu
 	CallsFrom time.Time
 	CallsErr  error
 	// Groups — [ErrorsFrom, To) içindeki hatalar.
 	Groups     []DBUserError
+	GroupsCut  bool // dbUserErrorRowCap doldu: listede olmayan kullanıcı hatasız değildir
 	ErrorsFrom time.Time
 	ErrorsErr  error
 	To         time.Time
@@ -144,7 +147,12 @@ func dbUserWhere(q DBUserQuery, services []string, from, to time.Time) (string, 
 	return where, args
 }
 
-func dbUserCallsSQL(where string) string {
+// dbUserCallsSQL — SAF. asked: sorulan kullanıcı önce gelir (son yer tutucu).
+func dbUserCallsSQL(where string, asked bool) string {
+	order := "calls DESC"
+	if asked {
+		order = "lower(usr) = lower(?) DESC, " + order
+	}
 	return `
 		SELECT ` + dbUserExpr + ` AS usr,
 		       count() AS calls,
@@ -153,7 +161,7 @@ func dbUserCallsSQL(where string) string {
 		FROM spans
 		WHERE ` + where + `
 		GROUP BY usr
-		ORDER BY calls DESC
+		ORDER BY ` + order + `
 		LIMIT ` + itoa(dbUserRowCap) + `
 		SETTINGS max_execution_time = 12`
 }
@@ -226,12 +234,17 @@ func (s *Store) DBUserActivity(ctx context.Context, q DBUserQuery) (DBUserActivi
 		out.ErrorsFrom = dbUserErrorsFrom(from, to, len(withErrs))
 		where, eargs := dbUserWhere(q, withErrs, out.ErrorsFrom, to)
 		out.Groups, out.ErrorsErr = s.dbUserErrorGroups(ctx, dbUserErrorsSQL(where, s.hasExCols), eargs)
+		out.GroupsCut = len(out.Groups) >= dbUserErrorRowCap
 	}
 	out.CallsFrom = dbUserCallsFrom(from, to, out.Calls)
 	all := q // kullanıcıya süzülmez: adsız çağrıların payı ve öteki adlar da görünsün
 	all.User = ""
 	where, cargs := dbUserWhere(all, out.Services, out.CallsFrom, to)
-	out.Users, out.CallsErr = s.dbUserCallRows(ctx, dbUserCallsSQL(where), cargs)
+	if q.User != "" {
+		cargs = append(cargs, q.User)
+	}
+	out.Users, out.CallsErr = s.dbUserCallRows(ctx, dbUserCallsSQL(where, q.User != ""), cargs)
+	out.UsersCut = len(out.Users) >= dbUserRowCap
 	return out, nil
 }
 

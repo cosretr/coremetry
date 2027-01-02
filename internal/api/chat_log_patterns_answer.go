@@ -12,6 +12,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -39,7 +40,11 @@ type logPatternsView struct {
 	Res       *logstore.PatternsResult
 	HasBase   bool
 	BaseErr   error
+	BaseCut   bool // önceki pencerenin desen listesi kesildi: listede olmayan "yok" değildir
 	AllLevels bool // hata düzeyinde satır yoktu; bütün düzeyler okundu
+	// ErrorsPartial — hata düzeyi okuması kısmiydi: "hata logu yok" denemez.
+	ErrorsPartial bool
+	Window        string // chatWindowLabel
 }
 
 func (s *Server) lfLogPatterns(ctx context.Context, cp *lfRecorder, service string, from, to time.Time) (bool, error) {
@@ -50,9 +55,10 @@ func (s *Server) lfLogPatterns(ctx context.Context, cp *lfRecorder, service stri
 	defer cancel()
 	n := emitGuidedStep(cp.emit, "log_patterns", fmt.Sprintf(`{"service":%s}`, jsonStr(service)))
 	f := logstore.Filter{Service: service, From: from, To: to, SeverityMin: logPatternsErrorFloor, SeverityByBand: true}
-	v := logPatternsView{Service: service, From: from, To: to}
+	v := logPatternsView{Service: service, From: from, To: to, Window: chatWindowLabel(ctx)(from, to)}
 	res, err := logstore.GroupBySignatureN(ctx, s.logs, f, 50, logPatternsSample)
 	if err == nil && res.Sampled == 0 {
+		v.ErrorsPartial = patternsPartial(res)
 		f.SeverityMin, f.SeverityByBand = 0, false
 		if res, err = logstore.GroupBySignatureN(ctx, s.logs, f, 50, logPatternsSample); err == nil {
 			v.AllLevels = res.Sampled > 0
@@ -67,14 +73,17 @@ func (s *Server) lfLogPatterns(ctx context.Context, cp *lfRecorder, service stri
 		bctx, bcancel := context.WithTimeout(ctx, logPatternsBaseBudget)
 		b := f
 		b.From, b.To = from.Add(-to.Sub(from)), from
-		base, berr := logstore.GroupBySignatureN(bctx, s.logs, b, 50, logPatternsSample)
+		base, berr := logstore.GroupBySignatureN(bctx, s.logs, b, logstore.PatternsMaxGroups, logPatternsSample)
 		bcancel()
 		switch {
 		case berr != nil:
 			v.BaseErr = berr
+		case patternsPartial(base):
+			v.BaseErr = errLogPatternsPartial
 		case base.Sampled < base.Cap: // tavan dolduysa önceki sayı kıyaslanamaz
+			base = logstore.AlignPatternBaseline(res, base)
 			logstore.JoinPatternBaseline(res, base)
-			v.HasBase = true
+			v.HasBase, v.BaseCut = true, base.Distinct > len(base.Groups)
 		}
 	}
 	v.Res = res
@@ -82,6 +91,10 @@ func (s *Server) lfLogPatterns(ctx context.Context, cp *lfRecorder, service stri
 	emitGuidedStepResult(cp.emit, n, "log_patterns", cp.text, nil)
 	return true, nil
 }
+
+var errLogPatternsPartial = errors.New("log deposu kısmi yanıt verdi")
+
+func patternsPartial(r *logstore.PatternsResult) bool { return r.Partial || r.ShardsFailed > 0 }
 
 // renderFrequentPatternsTR — SAF: sıra sayıya göre azalan; sığmazsa sondan düşer.
 func renderFrequentPatternsTR(v logPatternsView) string {
@@ -95,7 +108,11 @@ func renderFrequentPatternsTR(v logPatternsView) string {
 func logPatternsText(v logPatternsView, shown int) string {
 	var b strings.Builder
 	r := v.Res
-	fmt.Fprintf(&b, "%s logları, son %s", v.Service, fmtAgoTR(int64(v.To.Sub(v.From).Seconds())))
+	fmt.Fprintf(&b, "%s logları, %s", v.Service, v.Window)
+	if (r == nil || r.Sampled == 0) && (v.ErrorsPartial || r != nil && patternsPartial(r)) {
+		b.WriteString(": log deposu kısmi yanıt verdi ve satır gelmedi; log ya da hata olup olmadığı bilinmiyor. Yok deme.")
+		return b.String()
+	}
 	if r == nil || r.Sampled == 0 {
 		b.WriteString(": bu pencerede hata seviyesinde log satırı yok, başka düzeyde de yok.")
 		return b.String()
@@ -103,7 +120,11 @@ func logPatternsText(v logPatternsView, shown int) string {
 	kind := "hata logu"
 	if v.AllLevels {
 		kind = "log satırı"
-		b.WriteString(" (hata seviyesinde log yok; bütün düzeyler okundu)")
+		if v.ErrorsPartial {
+			b.WriteString(" (hata seviyesindeki loglar okunamadı: log deposu kısmi yanıt verdi; bütün düzeyler okundu, hata logu yok deme)")
+		} else {
+			b.WriteString(" (hata seviyesinde log yok; bütün düzeyler okundu)")
+		}
 	}
 	if r.Sampled >= r.Cap {
 		fmt.Fprintf(&b, ": satır çok olduğu için en yeni %s %s okundu (%s ile %s arası); sayılar ve paylar bu satırlarındır", fmtCountTR(uint64(r.Sampled)), kind, excISO(r.CoveredFromNs), excISO(r.CoveredToNs))
@@ -126,7 +147,7 @@ func logPatternsText(v logPatternsView, shown int) string {
 		if v.HasBase {
 			if g.PrevCount > 0 {
 				fmt.Fprintf(&b, "; önceki eşit süre %s", fmtCountTR(uint64(g.PrevCount)))
-			} else {
+			} else if !v.BaseCut {
 				b.WriteString("; önceki eşit sürede yok")
 			}
 		}
@@ -135,7 +156,10 @@ func logPatternsText(v logPatternsView, shown int) string {
 	if v.BaseErr != nil {
 		b.WriteString("Önceki eşit süre okunamadı; artış ya da yenilik için hüküm verme.\n")
 	}
-	if r.Partial {
+	if v.HasBase && v.BaseCut {
+		b.WriteString("Önceki eşit sürenin yalnız en sık desenleri okundu; önceki sayısı yazılmayan desene yeni deme.\n")
+	}
+	if patternsPartial(r) {
 		b.WriteString("Log deposu kısmi yanıt verdi; sayılar eksik olabilir.\n")
 	}
 	return strings.TrimSpace(b.String())

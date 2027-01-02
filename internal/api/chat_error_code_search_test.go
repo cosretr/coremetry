@@ -16,6 +16,7 @@ type fakeCodeLogs struct {
 	logstore.Store
 	series []logstore.LogSeries
 	err    error
+	part   bool // kısmi yanıt
 	filter logstore.Filter
 }
 
@@ -23,10 +24,13 @@ func (f *fakeCodeLogs) Search(context.Context, logstore.Filter) (*logstore.Page,
 	return &logstore.Page{}, nil
 }
 
-func (f *fakeCodeLogs) Histogram(_ context.Context, fl logstore.Filter, _ int, g string) ([]logstore.LogSeries, error) {
+func (f *fakeCodeLogs) Histogram(ctx context.Context, fl logstore.Filter, _ int, g string) ([]logstore.LogSeries, error) {
 	f.filter = fl
 	if g != "service" {
 		return nil, errors.New("servis kırılımı beklenir")
+	}
+	if f.part {
+		logstore.NotePartialHistogram(ctx, "soft timeout")
 	}
 	return f.series, f.err
 }
@@ -86,8 +90,11 @@ func TestErrorCodeSearchFleetWide(t *testing.T) {
 	}{
 		{"loglarda", &fakeCodeLogs{series: logs}, &fakeCodeSpans{}, []string{"20 log satırı", "en az 2 servis", "billing-api 9", "orders-api 7", "diğer servisler 4", "Hatalı span'lerde geçmiyor"}, nil},
 		{"ikisinde", &fakeCodeLogs{series: logs}, &fakeCodeSpans{res: spans}, []string{"20 log satırı", "3 hatalı span", "orders-api 3"}, nil},
-		{"span geniş okunamadı", &fakeCodeLogs{series: logs}, &fakeCodeSpans{res: spans, wideErr: errors.New("timeout")}, []string{"yalnız son 1sa"}, nil},
+		{"span geniş okunamadı", &fakeCodeLogs{series: logs}, &fakeCodeSpans{res: spans, wideErr: errors.New("timeout")}, []string{"Span'lerde yalnız 01/11"}, nil},
 		{"log okunamadı", &fakeCodeLogs{err: errors.New("timeout")}, &fakeCodeSpans{}, []string{"Loglar okunamadı"}, []string{"Loglarda geçmiyor", "hiçbir yerde"}},
+		{"kısmi ve boş", &fakeCodeLogs{part: true}, &fakeCodeSpans{}, []string{"tamamlanamadı", "bilinmiyor"}, []string{"Loglarda geçmiyor"}},
+		{"kısmi ve sayılı", &fakeCodeLogs{series: logs, part: true}, &fakeCodeSpans{}, []string{"en az 20 log satırı", "en az 2 servis", "alt sınırdır"}, nil},
+		{"geçmiş pencere", &fakeCodeLogs{}, &fakeCodeSpans{}, []string{"01/11", "Loglarda geçmiyor"}, []string{"son 1gün", "son 1sa"}},
 		{"yok", &fakeCodeLogs{}, &fakeCodeSpans{}, []string{"Loglarda geçmiyor", "Hatalı span'lerde geçmiyor"}, []string{"okunamadı"}},
 	} {
 		errSearchReadFn = func(*Server) errSearchReader { return c.sp }
@@ -114,13 +121,18 @@ func TestErrorCodeSearchFleetWide(t *testing.T) {
 	}
 }
 
+// testWinLabel — saati sabit pencere etiketi.
+func testWinLabel(now time.Time) func(from, to time.Time) string {
+	return func(from, to time.Time) string { return slowWindowTR(from, to, now, time.UTC) }
+}
+
 // ClickHouse kırılımı 20 serviste kesilir: toplam ve servis sayısı kesin yazılmaz.
 func TestErrorCodeCountsAreLowerBoundWhenCut(t *testing.T) {
 	l := errCodeLogs{Total: 20, First: 1, Last: 2}
 	for i := 0; i < errCodeCHGroups; i++ {
 		l.Services = append(l.Services, excNamedCount{Name: "svc", Count: 1})
 	}
-	got := renderErrorCodeTR("ORA-00060", "bütün servisler", l, chstore.ErrorMessageResult{}, nil, time.Unix(0, 0), time.Unix(86400, 0))
+	got := renderErrorCodeTR("ORA-00060", "bütün servisler", l, chstore.ErrorMessageResult{}, nil, time.Unix(0, 0), time.Unix(86400, 0), testWinLabel(time.Unix(86400, 0)))
 	if !strings.Contains(got, "en az 20 log satırı, en az 20 servis") {
 		t.Fatal(got)
 	}

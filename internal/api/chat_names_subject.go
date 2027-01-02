@@ -8,6 +8,7 @@ import (
 	"context"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // errorCodeRe — filoda aranabilecek kadar özgül hata kodları (veritabanı ve
@@ -25,7 +26,11 @@ func specificErrorCode(text string) string {
 // namedDBRe — "SHOPDB veritabanı", "SHOPDB'ye bağlanan".
 var (
 	namedDBRe   = regexp.MustCompile(`(?i)([A-Za-z][A-Za-z0-9_$#-]{2,})(?:['’]\p{L}+)?\s+(?:veritaban|database|db(?:\s|$|['’]))`)
-	namedDBStop = setOf("hangi", "which", "the", "tüm", "bir", "her", "all", "oracle", "postgres", "mysql", "mongo", "redis", "bizim", "our", "slow", "yavas")
+	namedDBStop = setOf("hangi", "which", "the", "tüm", "bir", "her", "all", "oracle", "postgres", "mysql", "mongo", "redis", "bizim", "our", "slow", "yavas", "prod", "test", "uat", "sql", "nosql", "db")
+	// namedDBShape — ad biçimi: iki büyük harf, rakam, ayraç ya da "db" soneki.
+	// Sıradan sözcük ("sorunlu veritabanı", "ekibimin veritabanları") ad değildir;
+	// düz yazılmış ad ("orders veritabanı") katalogdan tanınır (chatNamesSubject).
+	namedDBShape = regexp.MustCompile(`[A-Z].*[A-Z]|[0-9_$#-]|(?i:db)$`)
 )
 
 // namesSubject — SAF.
@@ -33,7 +38,7 @@ func namesSubject(q string, services, envs []string) bool {
 	if specificErrorCode(q) != "" || len(explicitStateServices(q, services)) > 0 || serviceWordName(q, services) != "" || extractServiceEntity(normalizeGuidedMsg(q), services, envs) != "" {
 		return true
 	}
-	if m := namedDBRe.FindStringSubmatch(q); m != nil && !namedDBStop[strings.ToLower(m[1])] {
+	if m := namedDBRe.FindStringSubmatch(q); m != nil && !namedDBStop[strings.ToLower(m[1])] && namedDBShape.MatchString(m[1]) {
 		return true
 	}
 	user, ok := dbUserAsk(q)
@@ -41,5 +46,13 @@ func namesSubject(q string, services, envs []string) bool {
 }
 
 func (s *Server) chatNamesSubject(ctx context.Context, q string) bool {
-	return namesSubject(q, s.guidedServiceNames(ctx), s.guidedEnvNames(ctx))
+	if namesSubject(q, s.guidedServiceNames(ctx), s.guidedEnvNames(ctx)) {
+		return true
+	}
+	if m := namedDBRe.FindStringSubmatch(q); m == nil || namedDBStop[strings.ToLower(m[1])] || teamShapedQuestion(q) {
+		return false
+	}
+	to := chatClockNow(ctx, chatStateNow)
+	rows, err := s.dbTargetRows(ctx, to.Add(-time.Hour), to)
+	return err == nil && dbHealthTextTarget(q, rows) != ""
 }

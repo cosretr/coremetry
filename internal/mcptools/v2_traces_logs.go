@@ -993,7 +993,7 @@ func cosreSearchLogsTool(d Deps) mcp.Tool {
 					}
 				}
 				if ownWindow {
-					stampTraceLogWindow(out, from, to, len(page.Logs))
+					stampTraceLogWindow(out, from, to, len(page.Logs), p, page.Partial || page.ShardsFailed > 0)
 				}
 				return out, nil
 			})

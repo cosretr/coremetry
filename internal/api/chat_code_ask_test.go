@@ -34,6 +34,28 @@ func TestCodeAskConsent(t *testing.T) {
 		{"ORA-00942 koduna bak", true, false, false},
 		{"fonksiyon kodunu kontrol et", true, false, false},
 		{"loan-service neden yavaş", true, false, false},
+		// açık ret onay sayılmaz
+		{"don't read the code", true, false, false},
+		{"don’t read the code", true, false, false},
+		{"do not check the code, just logs", true, false, false},
+		{"you don't need to look at the code", true, false, false},
+		{"don't guess, check the code", true, false, true},
+		{"why don't you check the code", true, false, true},
+		{"kodu kontrol etme, loglara bak", true, false, false},
+		// iş kodu kaynak kod değildir
+		{"şube koduna bak", true, false, false},
+		{"ürün kodunu kontrol et", true, false, false},
+		{"kampanya koduna bak", true, false, false},
+		{"müşterinin kodunu kontrol et", true, false, false},
+		{"müşteri kodu kontrol ediliyor mu", true, false, false},
+		{"para birimi kodu kontrolü yapılıyor mu", true, false, false},
+		{"kodu kontrol ediliyor mu", true, false, false},
+		// kaynak kod
+		{"loan-service'in kodunu incele", true, false, true},
+		{"LoanService kodunu incele", true, false, true},
+		{"servisin kodunu kontrol et", true, false, true},
+		{"lütfen kodu incele", true, false, true},
+		{"nedenini bulmak için kodu incele", true, false, true},
 	} {
 		if got := codeAskConsent(c.v2, c.pill, c.q); got != c.want {
 			t.Errorf("%q v2=%v hap=%v → %v", c.q, c.v2, c.pill, got)
