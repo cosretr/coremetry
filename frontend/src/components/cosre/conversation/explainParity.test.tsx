@@ -132,14 +132,14 @@ async function face() {
   await act(async () => { thread.dispatchEvent(new Event('scroll')); });
   const buttons = [...document.body.querySelectorAll('button')].map(b => b.textContent?.trim() ?? '');
   return {
-    strip: document.body.querySelector('.ai-ctx')?.textContent ?? null,
+    strip: document.body.querySelector('.ai-ctx, .cosre-ctx')?.textContent ?? null,
     verdict: document.body.querySelector('.cx-verdict')?.textContent ?? null,
     evidence: /Kanıt:.*2 span.*waterfall'da kutulu/.test(bodyText()),
     cached: /♻ önbellekten · 5 dk önce üretildi — ✨ Explain düğmesiyle aynı cevap/.test(bodyText()),
     link: [...document.body.querySelectorAll('a')].some(a => a.textContent?.includes("Trace'i aç") && a.getAttribute('href')?.includes(TRACE)),
-    history: buttons.includes('🕘 Geçmiş'),
-    ctxChip: bodyText().includes('✨ trace 0af76519…'),
-    jump: buttons.includes('↓ En alta'),
+    history: buttons.some(b => /^(🕘 )?Geçmiş$/.test(b)),
+    ctxChip: /✨ trace 0af76519…|Soru kapsamı(bu trace|açıklama: trace 0af76519…)/.test(bodyText()),
+    jump: buttons.some(b => /^(↓ )?En alta$/.test(b)),
   };
 }
 
@@ -154,6 +154,8 @@ describe('"Bu trace\'i açıkla" — v1 ↔ v2 açıklama paritesi (operatör ka
     expect(v1.strip).toContain('charge');
     expect(v1.verdict).toContain('Ödeme sağlayıcısı kartı reddediyor.');
     expect(v1).toMatchObject({ evidence: true, cached: true, link: true, history: true, ctxChip: true, jump: true });
-    expect(v2).toEqual(v1);
+    // v2 (2027-01-02): aynı sekiz öğe, yeni yerleşim: tek satırlık bağlam, "Soru kapsamı" düğmesi, lucide simgeler.
+    expect(v2.strip).toContain('charge');
+    expect({ ...v2, strip: v1.strip }).toEqual(v1);
   });
 });

@@ -26,9 +26,7 @@ export interface CosreSheetProps {
   width: number;
   /** Katalog: portal içeriğine hücre teması (data-theme/data-density). */
   contentProps?: Record<`data-${string}`, string>;
-  /** Başlıkta marka ile eylemler arası (v1 bağlam pini); yoksa boşluk. */
-  headerContext?: ReactNode;
-  /** Başlık eylemleri (Tam sayfada aç, Temizle). */
+  /** Başlık eylemleri (Geçmiş, Temizle, Sabitle, Tam sayfada aç). */
   headerActions?: ReactNode;
   /** araç seti dilim 5 — başlıktaki kapsam rozeti (evidence/ScopeBadge); yoksa çizilmez. */
   headerBadge?: ReactNode;
@@ -36,7 +34,7 @@ export interface CosreSheetProps {
   children?: ReactNode;
 }
 
-export function CosreSheet({ open, onOpenChange, width, contentProps, headerContext, headerActions, headerBadge, children }: CosreSheetProps) {
+export function CosreSheet({ open, onOpenChange, width, contentProps, headerActions, headerBadge, children }: CosreSheetProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const setPanel = useCallback((el: HTMLDivElement | null) => {
     panelRef.current = el;
@@ -84,13 +82,13 @@ export function CosreSheet({ open, onOpenChange, width, contentProps, headerCont
         // v0.10.1721 — border-border: preflight yok, renksiz border-l currentColor (siyah çerçeve).
         className="w-full gap-0 border-border bg-card p-0 sm:w-(--cosre-sheet-w) sm:max-w-none"
         {...contentProps}>
-        <SheetHeader className="cosre-head flex-row flex-wrap items-center gap-3 border-b border-border px-4 py-3 pr-12">
+        <SheetHeader className="cosre-head h-12 flex-row items-center gap-2 px-4 py-0 pr-12">
           <AiMark size={20} />
           <SheetTitle>{T.title}</SheetTitle>
           <SheetDescription className="sr-only">{T.description}</SheetDescription>
           {headerBadge}
-          {headerContext ?? <span className="flex-1" />}
-          {headerActions}
+          <span className="flex-1" />
+          <div className="flex shrink-0 items-center">{headerActions}</div>
         </SheetHeader>
         {children}
       </SheetContent>

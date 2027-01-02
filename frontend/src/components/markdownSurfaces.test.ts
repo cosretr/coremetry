@@ -33,7 +33,7 @@ describe('AI açıklama yüzeyi markdown basıyor', () => {
 
   it('RenderedMarkdown kullanıyor (v0.10.165: ExplainBody üzerinden)', () => {
     // İki halka birden pinli: ChatBubble → ExplainBody → RenderedMarkdown.
-    expect(src).toContain('<ExplainBody text={turn.text}');
+    expect(src).toContain("<ExplainBody text={turn.text ?? ''}");
     const body = read('./ai/ExplainBody.tsx');
     // v0.10.1384 — gövde yazma efektinin önekini basar; kaynak yine hoisted.rest.
     expect(body).toContain('useTypewriter(hoisted.rest,');

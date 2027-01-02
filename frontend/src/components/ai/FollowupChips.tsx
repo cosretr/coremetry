@@ -48,15 +48,17 @@ export interface FollowupChipsProps {
   /** son cevabın exchangeId'si (sinyal); yoksa sinyal gönderilmez */
   exchangeId?: string;
   disabled?: boolean;
+  /** v2 — çip metninin başında ok / emoji yok (v1 aynen). */
+  plain?: boolean;
   onAsk: (text: string, opts?: ChatSendOpts) => void;
 }
 
-function ActionChip({ action, disabled, onClicked }: { action: SREHypothesisAction; disabled?: boolean; onClicked: () => void }) {
+function ActionChip({ action, disabled, onClicked, plain }: { plain?: boolean; action: SREHypothesisAction; disabled?: boolean; onClicked: () => void }) {
   const { state, run } = useSREHypothesisVerify(action);
   return (
     <Chip pill disabled={disabled || state !== 'idle'} title="Doğrulama koşusunu kuyruğa al (problem sayfasındaki AI SRE kartı)"
       onClick={() => { onClicked(); void run(); }}>
-      🔎 {state === 'done' ? 'Doğrulama kuyrukta' : action.label}
+      {!plain && '🔎 '}{state === 'done' ? 'Doğrulama kuyrukta' : action.label}
     </Chip>
   );
 }
@@ -64,13 +66,13 @@ function ActionChip({ action, disabled, onClicked }: { action: SREHypothesisActi
 // LinkChip — v0.10.1331: link çipi ("<KOD> grubunu açıkla" → grubun Exceptions
 // sayfası + AI açıklaması). Mesaj göndermez; yol isSafeAppPath'ten geçmiştir.
 // /cosre (kromsuz) sayfada diğer sohbet linkleri gibi yeni sekmede açılır.
-function LinkChip({ href, text, disabled, onClicked }: { href: string; text: string; disabled?: boolean; onClicked: () => void }) {
+function LinkChip({ href, text, disabled, onClicked, plain }: { plain?: boolean; href: string; text: string; disabled?: boolean; onClicked: () => void }) {
   const navigate = useNavigate();
   const newTab = useChatLinkNewTab();
   return (
     <Chip pill disabled={disabled} title={href}
       onClick={() => { onClicked(); if (newTab) window.open(href, '_blank', 'noopener,noreferrer'); else navigate(href); }}>
-      ↗ {text}
+      {!plain && '↗ '}{text}
     </Chip>
   );
 }
@@ -98,7 +100,7 @@ function PickPanel({ f, disabled, onPick }: { f: ChatFollowup; disabled?: boolea
   );
 }
 
-export function FollowupChips({ followups: all, suggestions, fallback, exchangeId, disabled, onAsk }: FollowupChipsProps) {
+export function FollowupChips({ followups: all, suggestions, fallback, exchangeId, disabled, plain, onAsk }: FollowupChipsProps) {
   const [openPick, setOpenPick] = useState<string | null>(null); // v0.10.1515 — açık seçici çipinin türü
   // Kod sorusu çip değil kart (operatör, 2026-12-17); kalan takipler aynı kuralla.
   const ask = codeAskOf(all);
@@ -116,19 +118,19 @@ export function FollowupChips({ followups: all, suggestions, fallback, exchangeI
         <Chip key={`p:${f.kind}`} pill disabled={disabled} data-fu-pick-chip={f.kind} aria-expanded={open}
           title="Servis seç — cümle o servisle gönderilir"
           onClick={() => setOpenPick(open ? null : f.kind)}>
-          ↳ {f.label || f.text}
+          {!plain && '↳ '}{f.label || f.text}
         </Chip>
       );
     }
     if (f.action) {
       // Aksiyon bloğuyla AYNI doğrulama (kapalı tür kümesi); bozuk yük → çip yok.
       const a = parseSREHypothesisAction(f.action);
-      return a ? <ActionChip key={`a:${f.text}`} action={a} disabled={disabled} onClicked={() => signal(f.kind)} /> : null;
+      return a ? <ActionChip plain={plain} key={`a:${f.text}`} action={a} disabled={disabled} onClicked={() => signal(f.kind)} /> : null;
     }
     if (f.href !== undefined) {
       // v0.10.1331 — link çipi; güvensiz yol → çip yok (metin olarak da gönderilmez).
       const h = safeAppPath(f.href);
-      return h ? <LinkChip key={`l:${f.text}`} href={h} text={f.text} disabled={disabled} onClicked={() => signal(f.kind)} /> : null;
+      return h ? <LinkChip plain={plain} key={`l:${f.text}`} href={h} text={f.text} disabled={disabled} onClicked={() => signal(f.kind)} /> : null;
     }
     // v0.10.1383 — kısa etiket (label) görünür, tam cümle (text) gönderilir + title'da.
     // v0.10.2501 — sonraki adım çipi (tür `next_*`): etiket ve soru katalogdan; değilse sunucunun metni.
@@ -138,7 +140,7 @@ export function FollowupChips({ followups: all, suggestions, fallback, exchangeI
     return (
       <Chip key={f.text} pill disabled={disabled} title={label ? text : undefined}
         onClick={() => { signal(f.kind); onAsk(text, followupSendOpts(f)); }}>
-        {f.explainAsk ? '✨' : '↳'} {label || text}{/* v0.10.1400 — açıklama çipi sohbet içi tur */}
+        {!plain && (f.explainAsk ? '✨ ' : '↳ ')}{label || text}{/* v0.10.1400 — açıklama çipi sohbet içi tur */}
       </Chip>
     );
   };
@@ -171,7 +173,7 @@ export function FollowupChips({ followups: all, suggestions, fallback, exchangeI
       {askCard}
       {extra.map(chip)}
       {(server ? suggestions ?? [] : fallback).slice(0, offers > 0 ? Math.max(0, FOLLOWUP_MAX - offers) : undefined).map(q => (
-        <Chip key={q} pill disabled={disabled} onClick={() => { if (server) signal('guided'); onAsk(q); }}>↳ {q}</Chip>
+        <Chip key={q} pill disabled={disabled} onClick={() => { if (server) signal('guided'); onAsk(q); }}>{!plain && '↳ '}{q}</Chip>
       ))}
     </>
   );

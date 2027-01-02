@@ -156,6 +156,42 @@ export function traceIdentityRows(v: TraceEvidenceView | null | undefined, fmtMs
   return rows;
 }
 
+/** İstek başarılı mı: model "Başarılı" dediyse ya da sunucu isteği hatasız ölçtüyse (kendi hata kodu yoksa). */
+export function traceRequestOk(v: TraceEvidenceView | null | undefined, label: TraceNarrativeLabel | null): boolean {
+  const id = v?.identity;
+  if (label === 'Başarılı') return true;
+  return !!id && !id.failed && !!id.http && id.http < 400 && !id.errorCode && !id.errorMsg;
+}
+
+/** Yeni panel görünümünün ölçülen satırları. `k` = değerin önündeki sözcüğün anahtarı (fonksiyon / kanal). */
+export interface TraceFactPart { v: string; k?: 'function' | 'channel'; mono?: boolean; strong?: boolean; bad?: boolean }
+export interface TraceFactRow { key: 'request' | 'result' | 'error' | 'sideError'; parts: TraceFactPart[] }
+
+/** İstek / Sonuç / Hata satırları; hepsi sunucu verisi. Başarılı istekte hata satırı "Yan hata" olur. */
+export function traceFactRows(v: TraceEvidenceView | null | undefined, fmtMs: (ms: number) => string, ok: boolean): TraceFactRow[] {
+  const id = v?.identity;
+  if (!id) return [];
+  const by = new Map(traceIdentityRows(v, fmtMs).map(r => [r.key, r]));
+  const rows: TraceFactRow[] = [];
+  const add = (key: TraceFactRow['key'], parts: (TraceFactPart | false | undefined)[]) => {
+    const p = parts.filter((x): x is TraceFactPart => !!x && !!x.v);
+    if (p.length) rows.push({ key, parts: p });
+  };
+  const op = by.get('operation'), fn = by.get('function'), ch = by.get('channel'), res = by.get('result'), err = by.get('error');
+  add('request', [
+    op && { v: [op.value, op.extra].filter(Boolean).join(' ') },
+    fn && { k: 'function', v: fn.value, mono: true }, ch && { k: 'channel', v: ch.value, mono: true },
+  ]);
+  if (res) add('result', [{ v: res.value, strong: true, bad: res.bad }, { v: res.extra ?? '' }]);
+  const origin = v.flow?.find(f => f.errOrigin);
+  const svc = v.origin?.service || origin?.to || '';
+  if (err || svc) {
+    const msg = err?.extra || (err?.value ? '' : v.chain?.find(h => h.spanId === origin?.spanId)?.error) || '';
+    add(ok ? 'sideError' : 'error', [{ v: svc, strong: true }, { v: err?.value ?? '', mono: true }, { v: msg }]);
+  }
+  return rows;
+}
+
 /**
  * En büyük paylı adım yalnız yavaşlık / zaman aşımında ya da pay ≥%50 iken. v0.10.2523: adım zincirde bir
  * satırsa (sunucu kimliği o satırınkine eşitler) o satır etiketlenir — `row` onun indeksi; değilse ek satır.

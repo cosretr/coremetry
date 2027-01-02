@@ -7,6 +7,7 @@
 //     (SDK sendMessage messageId; attempt 'edit').
 // Metinler i18n kataloğundan (cosre.msg.*), TR + EN.
 import { useState, type ReactNode } from 'react';
+import { Pencil, RefreshCw } from 'lucide-react';
 import '@/styles/cosreChat.css';
 import { Button } from '@/components/shadcn/button';
 import { Textarea } from '@/components/shadcn/textarea';
@@ -18,7 +19,7 @@ export function RegenerateButton({ onRegenerate, disabled }: { onRegenerate: () 
   return (
     <Button variant="ghost" size="xs" onClick={onRegenerate} disabled={disabled} data-cosre-regenerate=""
       title={t('cosre.msg.regenerate.title')}>
-      {t('cosre.msg.regenerate')}
+      <RefreshCw aria-hidden="true" />{t('cosre.msg.regenerate')}
     </Button>
   );
 }
@@ -54,14 +55,12 @@ export function EditableUserMessage({ text, onEdit, disabled, children }: {
     );
   }
   return (
-    <>
-      {children}
-      <div className="cm-msg cm-msg--user" data-cosre-edit-row="">
+    <div className="cosre-ask" data-cosre-edit-row="">
         <Button variant="ghost" size="xs" disabled={disabled} title={t('cosre.msg.edit.title')} data-cosre-edit=""
           onClick={() => { setDraft(text); setEditing(true); }}>
-          {t('cosre.msg.edit')}
+          <Pencil aria-hidden="true" />{t('cosre.msg.edit')}
         </Button>
-      </div>
-    </>
+      {children}
+    </div>
   );
 }

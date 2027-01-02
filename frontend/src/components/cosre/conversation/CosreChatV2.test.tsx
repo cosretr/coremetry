@@ -156,10 +156,12 @@ describe('CosreChatV2 kabuğu', () => {
     expect(el.textContent).toContain('CoSRE');
     expect(el.textContent).toContain('Kapat');
     expect(el.textContent).not.toMatch(/\bClose\b/);
-    expect(el.querySelector('a[href="/cosre"]')?.textContent).toBe('Tam sayfada aç ↗');
+    expect(el.querySelector('a[href="/cosre"]')?.getAttribute('title')).toContain('tam sayfa');
+    expect(el.querySelector('[aria-label="Tam sayfada aç"]')?.contains(el.querySelector('a[href="/cosre"]'))).toBe(true);
     const ta = el.querySelector('textarea')!;
     expect(ta.disabled).toBe(false);
-    expect(ta.placeholder).toBe("CoSRE'ye sor… (Shift+Enter: yeni satır · @ kapsam · / komutlar)");
+    expect(ta.placeholder).toBe("CoSRE'ye sor… @ kapsam, / komut");
+    expect(ta.title).toContain('Shift+Enter');
     expect(fab()).toBeNull();
     // v0.10.2462 — «Eş adlarım» başlık düğmesi kaldırıldı.
     expect(el.textContent).not.toContain('Eş adlarım');
@@ -328,11 +330,11 @@ describe('CosreChatV2 B6: kalıcılık, ?chat=, Geçmiş, tutamak', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
-  it('🕘 Geçmiş: liste açılışta çekilir, satır konuşmayı yükler; boş liste boş durumu çizer', async () => {
+  it('Geçmiş: liste açılışta çekilir, satır konuşmayı yükler; boş liste boş durumu çizer', async () => {
     vi.spyOn(api, 'aiConversations').mockResolvedValue([{ id: 'c2', title: 'Eski konuşma', updatedAt: Date.now() * 1e6, messages: 2 }] as never);
     vi.spyOn(api, 'aiConversation').mockResolvedValue({ id: 'c2', title: 'Eski konuşma', messages: [{ role: 'user', text: 'q' }, { role: 'assistant', text: 'arşiv cevabı' }] } as never);
     await render({ defaultOpen: true });
-    const btn = [...sheet()!.querySelectorAll('button')].find(b => b.textContent === '🕘 Geçmiş')!;
+    const btn = [...sheet()!.querySelectorAll('button')].find(b => b.textContent === 'Geçmiş')!;
     await act(async () => { btn.click(); });
     await tick();
     const row = [...sheet()!.querySelectorAll<HTMLButtonElement>('[data-chat-history] button')].find(b => b.textContent === 'Eski konuşma')!;
@@ -380,7 +382,7 @@ describe('CosreChatV2 × v1 paylaşılan karşılama + composer (plan §10)', ()
 
   // v0.10.1697 — karşılama v2'nin kendisi (mockup B, operatör onayı 2026-10-31):
   // hata hapı ve satır içi seçiciler yok, niyet sekmeleri var. Composer v1 ile AYNI.
-  it('v2 karşılaması mockup B; composer v1 ile AYNI (Derin/Aa/model, bağlam şeridi)', async () => {
+  it('v2 karşılaması mockup B; composer v1 ile aynı düğmeler, bağlam "Soru kapsamı"nda', async () => {
     await render({ defaultOpen: true }, URL);
     const el = sheet()!;
     const v2 = welcomeFace(el);
@@ -396,8 +398,10 @@ describe('CosreChatV2 × v1 paylaşılan karşılama + composer (plan §10)', ()
     expect(v2.composer).toContain('Derin düşün');
     expect(v2.ctxBar).toBe(true);
     expect(v2.composer[0]).toBe('Takım seç'); // v2 kapsam satırı (yalnız karşılamada)
-    expect(v2.composer.slice(1)).toEqual(v1.composer);
-    expect(v2.placeholder).toEqual(v1.placeholder);
+    // 2027-01-02 — v1'in bağlam çipleri v2'de tek düğme; içindekiler "Soru kapsamı" listesinde.
+    expect(v2.composer[1]).toBe('Soru kapsamıorders-api · son 3 saat');
+    expect(v2.composer.slice(2)).toEqual(v1.composer.slice(0, 3).map(x => x?.replace('↑', '')));
+    expect(v1.composer.slice(3).join()).toContain('Servis: orders-api bağlamını bu konuşmadan çıkar');
   });
 
   it('gönderim: v2 gövdesinin context\'i v1\'inkiyle aynı; cevap çizilir (yalnız son metin), Temizle karşılamaya döner', async () => {
@@ -750,14 +754,18 @@ describe('CoSRE panel overlay varsayılanı (v0.10.2459)', () => {
 // v2 kabuğunda uçtan uca istek bağlamı + tam sayfa kipinde şerit.
 describe('bağlam şeridi seçicisi (v0.10.2536)', () => {
   const SVC = '/service?name=orders-api&env=env-a&range=3h';
-  const bar = () => document.querySelector<HTMLElement>('.cm-context-bar');
+  // 2027-01-02 — aynı öğeler yazma kutusundaki "Soru kapsamı" listesinde.
+  const bar = () => document.querySelector<HTMLElement>('[data-question-scope-list]');
+  const openBar = async () => { if (!bar()) await act(async () => { document.querySelector<HTMLButtonElement>('[data-question-scope]')!.click(); }); };
   const pickChip = (k: string) => bar()!.querySelector<HTMLButtonElement>(`button[data-ctx-pick="${k}"]`);
 
   it('aralık seçilir → v2 isteği rangeS + sayfa ikizi; ✕ sonrası ekleme çipi; Temizle seçimi düşürür', async () => {
     await render({ defaultOpen: true }, SVC);
+    expect(document.querySelector('[data-question-scope]')!.textContent).toContain('son 3 saat');
+    await openBar();
     expect(bar()!.textContent).toContain('Son 3 saat');
     await act(async () => { pickChip('range')!.click(); });
-    const item = document.querySelector<HTMLButtonElement>('[role="menu"] [data-range="1h"]')!;
+    const item = document.querySelector<HTMLButtonElement>('[role="radiogroup"] [data-range="1h"]')!;
     await act(async () => { item.click(); });
     expect(bar()!.textContent).toContain('Son 1 saat');
     await typeAndSend('neden yavaş?');
@@ -770,6 +778,7 @@ describe('bağlam şeridi seçicisi (v0.10.2536)', () => {
     expect(ctx.env).toBe('env-a');
 
     // v0.10.2550 — konuşma başlayınca ekran aralığı "Ekran:" etiketli (tek pencere göstergesi).
+    await openBar();
     const x = bar()!.querySelector<HTMLButtonElement>('button[aria-label="Ekran: Son 1 saat bağlamını bu konuşmadan çıkar"]')!;
     await act(async () => { x.click(); });
     expect(bar()!.querySelector('[data-ctx-add][data-ctx-pick="range"]')).not.toBeNull();
@@ -779,6 +788,7 @@ describe('bağlam şeridi seçicisi (v0.10.2536)', () => {
 
     const clear = [...sheet()!.querySelectorAll('button')].find(b => b.textContent === 'Temizle')!;
     await act(async () => { clear.click(); });
+    await openBar();
     expect(bar()!.textContent).toContain('Son 3 saat');
   });
 
@@ -789,6 +799,7 @@ describe('bağlam şeridi seçicisi (v0.10.2536)', () => {
     v2Body = cosreFixture('ui-stream-v1').replace('data: {"finishReason":"stop","type":"finish"}', STATE + 'data: {"finishReason":"stop","type":"finish"}');
     await render({ defaultOpen: true }, SVC);
     await typeAndSend('neden yavaş?');
+    await openBar();
     await vi.waitFor(() => expect(bar()!.textContent).toContain('Konuşma: son 1 saat'));
     expect(bar()!.textContent).toContain('Konuşma kapsamı: orders-api · env-a');
     expect(bar()!.textContent).toContain('Ekran: Son 3 saat');
@@ -805,12 +816,13 @@ describe('bağlam şeridi seçicisi (v0.10.2536)', () => {
 
   it('tam sayfa kipi: şerit seçici çiplerle çizilir; aralık çıkarılınca "+ Zaman aralığı"', async () => {
     await mount(<CosreChatV2 variant="page" />, '/cosre?range=6h&env=env-b');
+    await openBar();
     expect(bar()).not.toBeNull();
     expect(bar()!.textContent).toContain('Son 6 saat');
     expect(bar()!.textContent).toContain('Env: env-b');
     expect(pickChip('range')).not.toBeNull();
     const x = bar()!.querySelector<HTMLButtonElement>('button[aria-label="Son 6 saat bağlamını bu konuşmadan çıkar"]')!;
     await act(async () => { x.click(); });
-    expect(bar()!.querySelector('[data-ctx-add][data-ctx-pick="range"]')?.textContent).toContain('+ Zaman aralığı');
+    expect(bar()!.querySelector('[data-ctx-add][data-ctx-pick="range"]')?.textContent).toContain('Zaman aralığı');
   });
 });

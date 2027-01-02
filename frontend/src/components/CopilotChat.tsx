@@ -31,6 +31,8 @@ import { ChatComposer } from './ai/ChatComposer'; // v0.10.1145 — markdown bil
 import { NameCompletionPopup } from './ai/NameCompletionPopup';
 import { ModelPicker } from './ai/ModelPicker'; // v0.10.1138 — kompakt "model ▾" menüsü
 import { removeToken } from './ai/chatScope'; // v0.10.1138 — @/ kapsamı
+import { ArrowUp } from 'lucide-react';
+import { QuestionScope } from '@/components/coremetry/ai/QuestionScope'; // 2027-01-02 — v2 yazma kutusu
 import { ChatContextBar } from './ai/ChatContextBar'; // v0.10.1274 — aktif bağlam şeridi
 import { useChatEnvOptions } from './ai/useChatEnvOptions'; // v0.10.2536
 import { type ContextBarItem, type ContextKey } from './ai/chatContextScope';
@@ -734,7 +736,7 @@ export function CosreWelcome({ firstName, env, data, wiki: wikiOn, ctxStarter, o
 export interface CosreComposerFormProps {
   input: CosreComposerInput;
   ask: Pick<CosreAskContext, 'profiles' | 'defaultProfile' | 'profile' | 'setProfile' | 'activeModel' | 'deep' | 'setDeep' | 'codePill' | 'setCodePill' | 'codeRead'
-    | 'reqCtx' | 'pickCtxRange' | 'pickCtxEnv'>;
+    | 'reqCtx' | 'pickCtxRange' | 'pickCtxEnv' | 'pinned' | 'setPinned' | 'page'>;
   busy: boolean;
   stop: () => void;
   codeLocked: boolean;
@@ -754,6 +756,8 @@ export function CosreComposerForm({ input: composer, ask, busy, stop, codeLocked
   const { profiles, defaultProfile, profile, setProfile, activeModel, deep, setDeep, codePill, setCodePill, codeRead } = ask;
   // v0.10.2536 — şeritteki ortam menüsü: Topbar ortam seçicisiyle aynı kaynak (useChatEnvOptions).
   const envOpts = useChatEnvOptions(ask.reqCtx.env);
+  const picker = { current: ask.reqCtx, envOptions: envOpts.options, envTruncated: envOpts.truncated, envFailed: envOpts.failed,
+    onPickRange: ask.pickCtxRange, onPickEnv: ask.pickCtxEnv };
   return (
     <form className="cm-composer" data-tour="cosre-composer"
       onSubmit={e => { e.preventDefault(); submit(input); }}>
@@ -772,7 +776,10 @@ export function CosreComposerForm({ input: composer, ask, busy, stop, codeLocked
         onSubmit={() => submit(input)}
         textareaRef={textareaRef}
         autoFocus
-        placeholder="CoSRE'ye sor… (Shift+Enter: yeni satır · @ kapsam · / komutlar)"
+        placeholder={segmented ? tCosre('cosre.scope.placeholder') : "CoSRE'ye sor… (Shift+Enter: yeni satır · @ kapsam · / komutlar)"}
+        inputTitle={segmented ? tCosre('cosre.scope.keys') : undefined}
+        scopeLine={segmented ? <QuestionScope items={ctxItems} onRemove={onRemoveCtx} picker={picker}
+          pin={{ pinned: ask.pinned, setPinned: ask.setPinned, page: ask.page }} /> : undefined}
         ariaLabel="CoSRE'ye mesaj"
         deep={deep} onDeepChange={setDeep} deepDisabled={busy} segmented={segmented}
         {...(codeRead || codeLocked ? { code: codePill, onCodeChange: setCodePill, codeDisabled: busy, codeReason: codeRead?.available ? undefined : (codeRead?.reason || 'kapalı'), codeLocked } : {})}
@@ -818,16 +825,14 @@ export function CosreComposerForm({ input: composer, ask, busy, stop, codeLocked
         // v0.10.1254 (operatör: "Claude chat gibi profesyonel") — yuvarlak ↑ gönder.
         <Button variant="primary" type="submit" disabled={!input.trim()} className="cm-send"
           title="Gönder (Enter)">
-          <span aria-hidden="true">↑</span><span className="sr-only">Gönder</span>
+          {segmented ? <ArrowUp size={16} aria-hidden="true" /> : <span aria-hidden="true">↑</span>}<span className="sr-only">Gönder</span>
         </Button>
       )}
         </>} />
       {/* v0.10.1274 — aktif bağlam şeridi: sunucu bu kapsamı araçlara uygular; ✕ bu konuşmadan çıkarır. */}
       {/* v0.10.2536 — aralık / ortam çipi menü açar; yoksa "+ Zaman aralığı" / "+ Ortam". */}
-      <ChatContextBar items={ctxItems}
-        onRemove={onRemoveCtx}
-        picker={{ current: ask.reqCtx, envOptions: envOpts.options, envTruncated: envOpts.truncated, envFailed: envOpts.failed,
-          onPickRange: ask.pickCtxRange, onPickEnv: ask.pickCtxEnv }} />
+      {/* v2'de aynı öğeler kutunun içindeki "Soru kapsamı" listesinde (QuestionScope). */}
+      {!segmented && <ChatContextBar items={ctxItems} onRemove={onRemoveCtx} picker={picker} />}
       {/* v0.10.1138 — yapısal kapsam çipleri: gönderimde context.scope/command olarak gider. */}
       {composerChips.length > 0 && (
         <div className="cm-scope-chips" aria-label="Mesaj kapsamı">

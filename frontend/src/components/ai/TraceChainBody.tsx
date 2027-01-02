@@ -15,19 +15,23 @@
 //   6. "Kanıt ve teknik ayrıntı" — KAPALI: yaygınlık, tam hata zinciri / kritik
 //      yol, modele giden tüm log satırları, stack, iş verisi, Oracle, diğer
 //      hatalı çağrılar, hata kaynağı pod'u, giriş ucu, sayımlar, kod künyesi.
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
+import '@/styles/cosreChat.css';
+import { ChevronDown } from 'lucide-react';
 import { Link } from 'react-router';
 import { useCatalogs } from '@/lib/i18n';
-import { tCosre } from './capabilityHints';
+import { COSRE_LANG, tCosre } from './capabilityHints';
 import { Spinner } from '@/components/Spinner';
 import { KeyValue, KeyValueRow } from '@/components/coremetry/KeyValue';
 import { HlText } from './HlText';
 import { LinkButton } from '@/components/ui/LinkButton';
+import { AiGeneratedMark } from './AiGeneratedMark';
+import { AiThinking } from './AiThinking';
 import { traceHref } from '@/lib/traceHref';
 import { formatTraceClock } from '@/lib/traceAiContext';
 import type { AICodeContext, TraceEvidenceLogRef, TraceEvidenceView } from '@/lib/types';
 import { TRACE_LABEL_KEY, fmtTraceMs, shareVars, traceLogsNote, traceOtherEvidence } from '@/lib/traceNarrative';
-import { dropRepeatedLogService, inlineCodeParts, parseTraceChain, replaceTraceLogIds, resolveTraceLogRefs, traceIdentityRows, traceShowSlowest } from '@/lib/traceChain';
+import { dropRepeatedLogService, inlineCodeParts, parseTraceChain, replaceTraceLogIds, resolveTraceLogRefs, traceFactRows, traceIdentityRows, traceRequestOk, traceShowSlowest } from '@/lib/traceChain';
 import { TraceCallChain } from '@/components/coremetry/ai/TraceCallChain';
 import { CodeFinding } from './CodeFinding';
 import { ChainBlock, CriticalBlock, PrevalenceLine, TraceOtherEvidenceRows } from './TraceNarrativeBody';
@@ -103,13 +107,62 @@ function LogLine({ l }: { l: TraceEvidenceLogRef }) {
   return <><LogHead l={l} /> · <HlText text={nl >= 0 ? `${l.key.slice(0, nl)}…` : l.key} /></>;
 }
 
-export function TraceChainBody({ text, busy, view, traceId, code }: {
+/**
+ * Panelin yeni görünümünde başlık kutusu (operatör onayı 2027-01-02): üstte sunucunun ölçtüğü istek bilgisi (nötr
+ * zemin), altta modelin kararı (mavi zemin). Tür etiketi cevabın ilk satırından gelir, bu yüzden karar bölümündedir.
+ * Kutu `cx-verdict` taşır: cevap buradan okunmaya başlar (stickToBottom answerStartOf).
+ */
+function VerdictBox({ view, label, ok, busy, waiting, fallback, tr, children }: {
+  view: TraceEvidenceView | null; label: string | null; ok: boolean; busy: boolean; waiting: boolean; fallback: boolean;
+  tr: (k: string) => string; children: ReactNode;
+}) {
+  const facts = useMemo(() => traceFactRows(view, fmtTraceMs, ok), [view, ok]);
+  if (!facts.length && !children) return null;
+  return (
+    <div className="cx-verdict cosre-tr__box">
+      {facts.length > 0 && (
+        <dl className="cosre-dl cosre-tr__facts" data-tc-facts="">
+          {facts.map(f => (
+            <div key={f.key}>
+              <dt>{tr(`ai.tc.fact.${f.key}`)}</dt>
+              <dd data-tc-fact={f.key}>
+                {f.parts.map((p, i) => (
+                  <span key={i}>{i > 0 && ' · '}{p.k && `${tr(`ai.tc.fact.k.${p.k}`)} `}
+                    <span className={[p.mono && 'mono', p.strong && 'is-strong', p.bad && 'is-bad'].filter(Boolean).join(' ') || undefined}>{p.v}</span>
+                  </span>
+                ))}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {children && (
+        <section className="cosre-tr__ai" data-tc-verdict="" aria-busy={busy}>
+          <div className="cosre-tr__top">
+            <span className="cosre-tr__k">{tr('ai.tn.verdict')}</span>
+            {label && <strong data-tc-label="">{label}</strong>}
+            {fallback ? <span className="cosre-tr__by" data-tc-fallback="">{tr('ai.tc.byServer')}</span>
+              : !waiting && <AiGeneratedMark lang={COSRE_LANG} style={AI_MARK} />}
+          </div>
+          {children}
+        </section>
+      )}
+    </div>
+  );
+}
+const AI_MARK = { marginLeft: 'auto', border: 0, padding: 0, fontSize: 'var(--fs-sm)', background: 'none' } as const;
+
+export function TraceChainBody({ text, busy, view, traceId, code, sade, waitLabel }: {
   text: string;
   busy: boolean;
   /** sunucunun kanıt bloğu; gelmediyse kod-çizimli bölümler yerine yükleniyor */
   view: TraceEvidenceView | null;
   traceId: string;
   code?: AICodeContext | null;
+  /** CoSRE panelinin yeni görünümü (v2 sohbeti); verilmezse v1 düzeni aynen. */
+  sade?: boolean;
+  /** İlk kelime gelmeden gösterilen bekleme yazısı (sunucunun durum satırı). */
+  waitLabel?: string;
 }) {
   // v0.10.2520 (operatör: "Sonraki adım yerine İngilizce NEXT STEP diyorsun") — kartın etiketleri arayüz
   // dilini değil İÇERİĞİN dilini izler: açıklama metni her zaman Türkçe üretilir (AnswerInTurkish); İngilizce
@@ -140,9 +193,15 @@ export function TraceChainBody({ text, busy, view, traceId, code }: {
   }) + (logsNote.kind === 'failed' && view?.logReason && view.logReason !== 'nostore' ? ` (${tr(`ai.tn.logs.reason.${view.logReason}`)})` : '') : '';
   const other = view ? traceOtherEvidence(view) : null;
   const flow = view?.flow ?? [];
+  const ok = traceRequestOk(view, c.label);
+  const head = (k: string) => (sade ? <h3>{tr(k)}</h3> : <div style={HEAD}>{tr(k)}</div>);
+  const Steps = sade ? 'ol' : 'ul';
+  const openLogs = <Link to={logsHref}>{tr('ai.tn.openLogs')}</Link>;
+  const logsCount = !view ? '' : logsNote?.kind === 'failed' ? tr('ai.tc.sum.logsFailed')
+    : view.logRows ? fill(tr('ai.tc.sum.logs'), { n: view.logRows }) : tr('ai.tc.sum.noLogs');
   return (
-    <div data-trace-chain="" lang="tr">{/* içerik Türkçe: büyük harf dönüşümü Türkçe kuralla (İ / I) */}
-      {ids.length > 0 && (
+    <div data-trace-chain="" lang="tr" className={sade ? 'cosre-tr' : undefined}>{/* içerik Türkçe: büyük harf dönüşümü Türkçe kuralla (İ / I) */}
+      {!sade && ids.length > 0 && (
         <div className="cx-evidence" data-tc-identity="">
           <span className="cx-verdict-k">{tr('ai.tc.identity')}</span>
           <KeyValue>
@@ -156,7 +215,7 @@ export function TraceChainBody({ text, busy, view, traceId, code }: {
           </KeyValue>
         </div>
       )}
-      {(!!c.paras.length || fallback || busy) && (
+      {!sade && (!!c.paras.length || fallback || busy) && (
         <div className="cx-verdict" data-tc-verdict="">
           <span className="cx-verdict-k">{tr('ai.tn.verdict')}</span>
           {c.label && <span className="chip" data-tc-label=""><b>{tr(`ai.tn.label.${TRACE_LABEL_KEY[c.label]}`)}</b></span>}
@@ -171,17 +230,27 @@ export function TraceChainBody({ text, busy, view, traceId, code }: {
           {fallback && <div className="field-hint" data-tc-fallback="">{tr('ai.tn.fallbackNote')}</div>}
         </div>
       )}
+      {sade && (
+        <VerdictBox view={view} label={c.label && tr(`ai.tn.label.${TRACE_LABEL_KEY[c.label]}`)} ok={ok} busy={busy}
+          waiting={busy && !c.paras.length} fallback={fallback} tr={tr}>
+          {c.paras.map((p, i) => (
+            <p key={i} data-tc-para={i + 1}><ChainText text={p} />{busy && i === c.paras.length - 1 && <span className="cm-ai-cursor" />}</p>
+          ))}
+          {fallback && <p>{view!.fallback}</p>}
+          {busy && !c.paras.length && !fallback && <div className="cosre-tr__wait"><AiThinking label={waitLabel || tr('ai.tc.writing')} /></div>}
+        </VerdictBox>
+      )}
       {!view && <div className="cx-evidence"><Spinner label={tr('ai.tn.loading')} /></div>}
       {(!!flow.length || !!slowest) && (
         <div className="cx-evidence" data-tc-flow="" style={SECTION}>
-          <div style={HEAD}>{tr('ai.tc.flow')}</div>
+          {head('ai.tc.flow')}
           <TraceCallChain rows={slowest ? [...flow, slowest] : flow} slowestRow={slowest ? flow.length : slow?.row ?? -1}
-            slowTag={slowTag} separateSlowest={!!slowest} tr={tr} />
+            slowTag={slowTag} separateSlowest={!!slowest} tr={tr} originTag={sade && ok ? tr('ai.tc.flow.sideError') : undefined} />
         </div>
       )}
       {(!!c.logs || !!decisive.length || !!view) && (
         <div className="cx-evidence" data-tc-logs="" style={SECTION}>
-          <div style={HEAD}>{tr('ai.tc.logs')}</div>
+          {sade ? <div className="cosre-tr__row">{head('ai.tc.logs')}{view && openLogs}</div> : head('ai.tc.logs')}
           {c.logs && !logsMissing && <p className="cm-md-p" style={{ margin: '4px 0 0' }}><ChainText text={c.logs} /></p>}
           {logsMissing && <p className="cm-md-p" style={{ margin: '4px 0 0' }} data-tc-logsmissing="">{logsNoteText}; {tr('ai.tn.logs.spansOnly')}.</p>}
           {decisive.length > 0 && (
@@ -189,10 +258,10 @@ export function TraceChainBody({ text, busy, view, traceId, code }: {
               {decisive.map(l => <div key={l.id} style={LOG_BOX} data-tc-decrow=""><DecisiveLog l={l} tr={tr} /></div>)}
             </div>
           )}
-          {view && (
+          {view && (!sade || (logsNote && !logsMissing)) && (
             <div className="field-hint" data-tc-logsnote={logsNote?.kind ?? ''}>
-              {logsNote && !logsMissing && <span>{logsNoteText} · </span>}
-              <Link to={logsHref}>{tr('ai.tn.openLogs')}</Link>
+              {logsNote && !logsMissing && <span>{logsNoteText}{sade ? '' : ' · '}</span>}
+              {!sade && openLogs}
             </div>
           )}
         </div>
@@ -200,13 +269,13 @@ export function TraceChainBody({ text, busy, view, traceId, code }: {
       <CodeFinding code={c.code} codeBlock={c.codeBlock} fix={c.fix} fixBlock={c.fixBlock} tr={tr} renderText={t => <ChainText text={t} />} />
       {c.next.length > 0 && (
         <div className="cx-evidence" data-tc-next="" style={SECTION}>
-          <div style={HEAD}>{tr('ai.tn.next')}</div>
-          <ul style={LIST}>{c.next.map((n, i) => <li key={i}><ChainText text={n} /></li>)}</ul>
+          {head('ai.tn.next')}
+          <Steps {...(sade ? {} : { style: LIST })}>{c.next.map((n, i) => <li key={i}><ChainText text={n} /></li>)}</Steps>
         </div>
       )}
       {view && other && (
         <details className="cm-md-details" data-tc-details="">
-          <summary>{tr('ai.tc.details')}</summary>
+          <summary>{tr('ai.tc.details')}{sade && <><span className="cosre-tr__sum">{fill(tr('ai.tc.sum.spans'), { n: view.spans })} · {logsCount}</span><ChevronDown size={16} aria-hidden="true" /></>}</summary>
           <div className="cm-md-details__b">
             {view.prevalence && <PrevalenceLine p={view.prevalence} />}
             {view.chain?.length ? <ChainBlock view={view} /> : null}
@@ -233,7 +302,7 @@ export function TraceChainBody({ text, busy, view, traceId, code }: {
           </div>
         </details>
       )}
-      {!busy && <div className="field-hint" data-tc-footer="">{tr('ai.tc.footer')}</div>}
+      {!busy && <div className="field-hint" data-tc-footer="">{tr(sade && fallback ? 'ai.tc.footerFallback' : 'ai.tc.footer')}</div>}
     </div>
   );
 }

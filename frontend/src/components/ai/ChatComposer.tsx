@@ -111,13 +111,17 @@ export interface ChatComposerProps {
    * kutu tek kart (cm-composer__box--card). Yalnız v2 verir; v1 hapları aynı.
    */
   segmented?: boolean;
+  /** CoSRE paneli — kutunun ilk satırı (Soru kapsamı). */
+  scopeLine?: ReactNode;
+  /** Metin kutusunun ipucu (kısa yer tutucunun taşımadığı tuş bilgisi). */
+  inputTitle?: string;
 }
 
 export function ChatComposer({
   value, onChange, onSubmit, onCaret, onBeforeKey, popup, actions,
   placeholder, ariaLabel, textareaRef, autoFocus, comboboxProps,
   deep, onDeepChange, deepDisabled,
-  code, onCodeChange, codeDisabled, codeReason, codeLocked, segmented,
+  code, onCodeChange, codeDisabled, codeReason, codeLocked, segmented, scopeLine, inputTitle,
 }: ChatComposerProps) {
   const innerRef = useRef<HTMLTextAreaElement>(null);
   const ref = textareaRef ?? innerRef;
@@ -317,6 +321,7 @@ export function ChatComposer({
 
   return (
     <div className={`cm-composer__box${toolsOn ? ' has-tools' : ''}${segmented ? ' cm-composer__box--card' : ''}`}>
+      {scopeLine}
       {toolsOn && (
         <div id={toolsId} className="cm-composer__tools" role="toolbar" aria-label="Biçimlendirme"
           onKeyDown={onToolsKey}
@@ -362,6 +367,7 @@ export function ChatComposer({
           {...comboboxProps}
           className="cm-composer__input"
           aria-label={ariaLabel}
+          title={inputTitle}
           style={{ maxHeight: CHAT_INPUT_MAX_PX }} />
         {preview && (
           <div className="cm-msg-ai cm-composer__preview" role="region" aria-label="Önizleme" tabIndex={0}>
@@ -430,7 +436,7 @@ function ModeGroup({ toolsOn, toggleTools, deep, onDeepChange, deepDisabled, cod
     : codeClosed ? `${tr('ai.codeTurnUnavailable')} — ${codeReason}` : tr('ai.codeTurnHint');
   const keep = (e: React.MouseEvent) => e.preventDefault();
   return (
-    <ToggleGroup type="multiple" variant="outline" size="sm" className="cm-mode-group" aria-label="Kip" value={value}
+    <ToggleGroup type="multiple" size="sm" className="cm-mode-group" aria-label="Kip" value={value}
       onValueChange={next => {
         if (next.includes('aa') !== toolsOn) toggleTools();
         if (onDeepChange && next.includes('deep') !== !!deep) onDeepChange(!deep);

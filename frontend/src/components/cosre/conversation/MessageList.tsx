@@ -246,6 +246,7 @@ function AssistantMessage({ m, visibleParts, live, error, followups, followupFal
     && !showEndpointPick(epPick) && !showTeamPick(scopeOf(m.parts)) && steps.stop?.reason !== 'approval_pending';
   const slots = useMemo<ChatBubbleSlots>(() => ({
     hideSteps: true,
+    sade: true,
     // v0.10.2529 — balonun eylem satırı + AI etiketi sohbetin dilinde (sabit TR).
     lang: COSRE_LANG,
     // CoSRE Faz E — "Düzelt": açık düzeltme → ekip notu (tık-only kayıt).
@@ -314,14 +315,14 @@ function AssistantMessage({ m, visibleParts, live, error, followups, followupFal
       {showContinue && (
         <div className="cm-followups" data-cosre-continue="">
           <Chip pill title={tCosre('cosre.continue.title')} onClick={() => onContinue?.(tCosre('cosre.continue.ask'))}>
-            ↳ {tCosre('cosre.continue')}
+            {tCosre('cosre.continue')}
           </Chip>
         </div>
       )}
       {showSg && suggestions && <SuggestionChips suggestions={suggestions} onSuggest={onSuggest} />}
       {showFu && !showSg && (
         <div className="cm-followups" data-cosre-followups="">
-          <FollowupChips followups={turn.followups} suggestions={turn.suggestions} fallback={followupFallback}
+          <FollowupChips plain followups={turn.followups} suggestions={turn.suggestions} fallback={followupFallback}
             exchangeId={turn.exchangeId} onAsk={followups} />
         </div>
       )}

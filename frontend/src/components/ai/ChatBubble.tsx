@@ -35,7 +35,7 @@ import { parseStepPreview, fmtPreviewBytes } from './stepPreview';
 import { DisclosureButton } from '@/components/ui/DisclosureButton';
 import { Chip } from '@/components/ui/Chip';
 import { Badge } from '@/components/ui/Badge'; // v0.10.1170 — kaynak türü rozeti
-import { Brain } from 'lucide-react'; // v0.10.1150 — "Derin" rozeti
+import { ArrowUpRight, Brain, Check, Copy, ExternalLink } from 'lucide-react'; // v0.10.1150 — "Derin" rozeti
 
 // CoSRE Faz E — ekip notu onay kartı ("Düzeltme: …"); yalnız kart gelince yüklenir.
 const CosreMemoryConfirm = lazy(() => import('./CosreMemoryConfirm'));
@@ -118,6 +118,9 @@ export interface ChatBubbleSlots {
   errorView?: (error: string) => ReactNode;
   /** v0.10.2533 — v2: bitmiş, hatasız ama metinsiz turda gövdenin yerine. */
   emptyNote?: ReactNode;
+  /** 2027-01-02 — CoSRE panelinin yeni görünümü: lucide simgeler, trace cevabı ölçülen + karar kutusuyla,
+   *  "Trace'i aç" eylem satırında. v1 vermez, görünümü değişmez. */
+  sade?: boolean;
 }
 export const ChatBubbleSlotsContext = createContext<ChatBubbleSlots>({});
 
@@ -1028,7 +1031,7 @@ function ChatBubbleView({ turn, onRetry, stepsOpen, onRegenerate, busy, versions
   const isUser = turn.role === 'user';
   const navigate = useNavigate();
   const loc = useLocation(); // v0.10.542 — aksiyon görünürlüğü/uygulaması açık sayfaya göre
-  const { actionsExtra, hideSteps, lang: slotLang, errorView, emptyNote } = useContext(ChatBubbleSlotsContext); // v0.10.1659 · v0.10.1710 · v0.10.2529
+  const { actionsExtra, hideSteps, lang: slotLang, errorView, emptyNote, sade } = useContext(ChatBubbleSlotsContext); // v0.10.1659 · v0.10.1710 · v0.10.2529
   const uiLang = useLang();
   const lang = slotLang ?? uiLang;
   const [copied, setCopied] = useState(false);
@@ -1121,7 +1124,13 @@ function ChatBubbleView({ turn, onRetry, stepsOpen, onRegenerate, busy, versions
   );
   const hasSteps = !isUser && (!!turn.steps?.length || !!turn.stepDetails?.length);
   // v0.10.1389 — metin henüz yokken (ilk token öncesi) yalnız gösterge.
-  const thinkingOnly = !isUser && turn.pending && !turn.text && !turn.error;
+  // Yeni görünüm: trace kanıtı modelden ÖNCE gelir; kutu ilk kelimeyi beklemeden çizilir, sonradan zıplamaz.
+  const chainView = ex?.kind === 'trace' ? traceEvidenceBlock(turn.blocks) : null;
+  const sadeChain = !!sade && chainView?.style === 'zincir';
+  const early = sadeChain && !!turn.pending && !turn.text && !turn.error;
+  const thinkingOnly = !isUser && turn.pending && !turn.text && !turn.error && !early;
+  const soleLink = sadeChain && effLinks.length === 1 ? effLinks[0] : undefined;
+  const onSoleLink = () => signal('link_click', soleLink?.href);
 
   if (isUser) {
     // Operatörün mesajı: sağa yaslı kompakt hap; v0.10.1145'ten beri markdown (ChatMarkdown).
@@ -1140,13 +1149,13 @@ function ChatBubbleView({ turn, onRetry, stepsOpen, onRegenerate, busy, versions
       {/* v0.10.1389 (operatör: "Düşünüyor yazarken telemetry logosu çakmasına gerek
           yok ve ortalı olsun") — marka etiketi ilk metin gelince görünür; bekleyiş
           yalnız ortalanmış AiThinking. */}
-      {!thinkingOnly && (
+      {!thinkingOnly && !sadeChain && (
         <div className="cm-msg-ai__who">
           <span aria-hidden="true" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
             {/* i18n-exempt: product name */}
             <img src="/favicon.svg" width={14} height={14} alt="" draggable={false} /> CoSRE
           </span>
-          <AiGeneratedMark lang={lang} />{/* wave 3 — AI içeriği etiketi (tek bileşen) */}
+          <AiGeneratedMark lang={lang} style={sade ? { fontSize: 'var(--fs-sm)' } : undefined} />{/* wave 3 — AI içeriği etiketi (tek bileşen) */}
         </div>
       )}
       <div onClick={onBodyClick} className="cm-msg-ai" style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
@@ -1154,7 +1163,7 @@ function ChatBubbleView({ turn, onRetry, stepsOpen, onRegenerate, busy, versions
         {hasSteps && !hideSteps && <StepsDisclosure turn={turn} evId={evId} setEvId={openEvidence} initialOpen={stepsOpen} />}
         {/* v0.10.1273 — evre kırıntısı (Metrik → Log → Trace), cevabın üstünde, canlı. */}
         <PhaseTrail details={turn.stepDetails} />
-        {turn.text ? (
+        {turn.text || early ? (
           // `turn.pending` çözücüye GEÇİYOR: yarım tablo satırı / kapanmamış
           // çit kararı ona bağlı (chatMarkdown.ts); imleç de son metnin içinde.
           <>
@@ -1193,13 +1202,13 @@ function ChatBubbleView({ turn, onRetry, stepsOpen, onRegenerate, busy, versions
               // v0.10.2480 — trace anlatım biçimi: kanıt bloğu (modelden ÖNCE gelir) ya da künye kipi.
               const tev = ex.kind === 'trace' ? traceEvidenceBlock(turn.blocks) : null;
               if (ex.kind === 'trace' && tev?.style === 'zincir') { // v0.10.2511 — zincir biçimi (varsayılan)
-                return <TraceChainBody text={turn.text} busy={!!turn.pending} view={tev} traceId={ex.id} code={turn.pending ? null : ex.code} />;
+                return <TraceChainBody sade={sade} waitLabel={turn.statusLine} text={turn.text ?? ''} busy={!!turn.pending} view={tev} traceId={ex.id} code={turn.pending ? null : ex.code} />;
               }
               if (ex.kind === 'trace' && (tev || ex.renderer === 'trace-narrative')) {
-                return <TraceNarrativeBody text={turn.text} busy={!!turn.pending} view={tev} traceId={ex.id} code={turn.pending ? null : ex.code} />;
+                return <TraceNarrativeBody text={turn.text ?? ''} busy={!!turn.pending} view={tev} traceId={ex.id} code={turn.pending ? null : ex.code} />;
               }
               const exBody = (
-                <ExplainBody text={turn.text} busy={!!turn.pending} evidence={turn.pending ? undefined : explainEvidence(ex)}
+                <ExplainBody text={turn.text ?? ''} busy={!!turn.pending} evidence={turn.pending ? undefined : explainEvidence(ex)}
                   revealAt={ex.cached ? undefined : turn.arrivedAt?.at} />
               );
               const r = explainRenderer(ex);
@@ -1325,18 +1334,18 @@ function ChatBubbleView({ turn, onRetry, stepsOpen, onRegenerate, busy, versions
 
       {/* Derin-link çipleri (v0.9.419; v0.10.546 etiketli "Aç →" satırı). Dış
           URL <a target=_blank> (v0.9.709), iç link SPA <Link>. */}
-      {!!effLinks.length && !turn.pending && !turn.error && (
+      {!!effLinks.length && !soleLink && !turn.pending && !turn.error && (
         <div className="ai-links" role="group" aria-label={t('chatB.links.aria', lang)}
           onClickCapture={e => { const a = (e.target as HTMLElement).closest?.('a[href]'); if (a) signal('link_click', a.getAttribute('href') ?? undefined); }}>
           <span className="ai-links__cap">{t('chatB.links.cap', lang)}</span>
           {effLinks.map((l, i) => (
             /^https?:/i.test(l.href) ? (
               <a key={i} href={l.href} target="_blank" rel="noopener noreferrer" className="ai-link" title={l.href}>
-                🔗 {chatLinkLabel(l.label, lang)}
+                {sade ? <ExternalLink size={12} aria-hidden="true" /> : '🔗'} {chatLinkLabel(l.label, lang)}
               </a>
             ) : (
               <Link key={i} to={l.href} className="ai-link" title={l.href} {...linkProps}>
-                ↗ {chatLinkLabel(l.label, lang)}
+                {sade ? <ArrowUpRight size={12} aria-hidden="true" /> : '↗'} {chatLinkLabel(l.label, lang)}
               </Link>
             )
           ))}
@@ -1350,7 +1359,9 @@ function ChatBubbleView({ turn, onRetry, stepsOpen, onRegenerate, busy, versions
           <Button variant="ghost" size="sm" onClick={copy}
             title={t('chatB.copy.title', lang)} aria-label={t('chatB.copy.aria', lang)}
             className={copied ? 'is-ok' : undefined}>
-            {copied ? t('chatB.copied', lang) : t('chatB.copy', lang)}
+            {sade
+              ? <>{copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}{t(copied ? 'chatB.copied.text' : 'chatB.copy.text', lang)}</>
+              : copied ? t('chatB.copied', lang) : t('chatB.copy', lang)}
           </Button>
           {/* v0.10.1393 — 👍/👎 rayı kaldırıldı (operatör; oy zayıf sinyal). */}
           {/* v0.10.1138 — yeniden üret: yalnız son cevapta, akarken kapalı. */}
@@ -1364,6 +1375,9 @@ function ChatBubbleView({ turn, onRetry, stepsOpen, onRegenerate, busy, versions
           {actionsExtra /* v0.10.1659 — v2 yuvası (Not) */}
           {/* v0.10.1443 — cevabın bütün grafikleri tek panoya (≥2 çevrilebilen panel). */}
           {dashPanels.length >= 2 && <AddToDashboardButton panels={dashPanels} mode="all" />}
+          {soleLink && (/^https?:/i.test(soleLink.href)
+            ? <a href={soleLink.href} target="_blank" rel="noopener noreferrer" className="cm-msg-open" title={soleLink.href} onClick={onSoleLink}>{chatLinkLabel(soleLink.label, lang)}</a>
+            : <Link to={soleLink.href} className="cm-msg-open" title={soleLink.href} {...linkProps} onClick={onSoleLink}>{chatLinkLabel(soleLink.label, lang)}</Link>)}
           {versions && versions.total > 1 && (
             <span className="cm-msg-versions" role="group" aria-label={t('chatB.versions.aria', lang)}>
               <Button variant="ghost" size="sm" disabled={versions.index === 0 || busy}

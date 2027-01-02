@@ -170,7 +170,7 @@ describe('eylem satırı — sohbetin dili (arayüz EN iken TR)', () => {
     const bar = el.querySelector('[role="toolbar"]')!;
     expect(bar.getAttribute('aria-label')).toBe(t('chatB.actions.aria', 'tr'));
     const texts = [...bar.querySelectorAll('button')].map(b => b.textContent?.trim());
-    expect(texts).toEqual([t('chatB.copy', 'tr'), 'Yeniden üret', '✎ Not', '✎ Düzelt']);
+    expect(texts).toEqual(['Kopyala', 'Yeniden üret', 'Not', 'Düzelt']);
     const labels = [...bar.querySelectorAll('button')].map(b => `${b.getAttribute('aria-label') ?? ''} ${b.getAttribute('title') ?? ''}`).join(' ');
     expect(labels).not.toMatch(/Copy|Regenerate|answer|note/);
     const mark = el.querySelector('[data-ai-generated]')!;

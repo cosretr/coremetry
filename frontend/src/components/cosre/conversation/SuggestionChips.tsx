@@ -57,7 +57,7 @@ export function SuggestionChips({ suggestions, onSuggest, disabled }: Suggestion
             if (xid) api.aiSignal(xid, 'suggestion_click', suggestionClickDetail(c, i + 1));
             onSuggest(c);
           }}>
-          ↳ {c.label}
+          {c.label}
         </Chip>
       ))}
     </div>

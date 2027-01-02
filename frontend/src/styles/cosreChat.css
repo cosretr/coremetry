@@ -518,4 +518,75 @@
 [data-cosre-v2].cosre-root--page .cm-composer { width: 100%; box-sizing: border-box; }
 [data-cosre-v2].cosre-root--page .cm-msg-user { border-radius: 18px; }
 [data-cosre-v2].cosre-root--page .cm-composer__box--card { border-radius: 18px; }
+/* ── 2027-01-02 — CoSRE paneli yeni görünüm (operatör onayı; docs/frontend/mockups/
+   cosre-panel-once-sonra.html "Sonra"). Panelde ve /cosre sayfasında en küçük yazı 12 px:
+   küçük basamaklar burada --fs-sm'e bağlanır. */
+[data-cosre-v2] .cosre-root--drawer, [data-cosre-v2].cosre-root--page { --fs-3xs: var(--fs-sm); --fs-2xs: var(--fs-sm); --fs-xs: var(--fs-sm); }
+[data-cosre-v2] .cosre-head { border-bottom: 1px solid var(--border); }
+[data-cosre-v2] .cosre-head:has(~ .cosre-root > .cosre-ctx) { border-bottom-color: transparent; }
+[data-cosre-v2] .cosre-head [data-slot="sheet-title"] { font-size: 16px; }
+[data-cosre-v2] .cosre-head .cm-head-btn { color: var(--text2); }
+[data-cosre-v2] .cosre-dl { margin: 0; font-weight: 400; }
+[data-cosre-v2] .cosre-dl > div { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: var(--sp-6); align-items: baseline; }
+[data-cosre-v2] .cosre-dl > div + div { margin-top: var(--sp-2); }
+[data-cosre-v2] .cosre-dl dt { font-size: var(--fs-sm); line-height: 20px; color: var(--text3); }
+[data-cosre-v2] .cosre-dl dd { margin: 0; font-size: var(--fs-md); line-height: 20px; overflow-wrap: anywhere; }
+[data-cosre-v2] .cosre-dl .mono { font-size: var(--fs-sm); }
+[data-cosre-v2] .cosre-dl .is-strong { font-weight: 600; }
+[data-cosre-v2] .cosre-dl .is-bad { color: var(--err); }
+/* Bağlam satırı */
+[data-cosre-v2] .cosre-ctx { flex: none; border-bottom: 1px solid var(--border); font-size: var(--fs-sm); }
+[data-cosre-v2] .cosre-ctx > summary { display: flex; align-items: flex-start; gap: var(--sp-4); padding: 0 var(--sp-7) 10px; line-height: 20px; color: var(--text2); list-style: none; cursor: pointer; }
+[data-cosre-v2] .cosre-ctx > summary:hover { color: var(--text); }
+[data-cosre-v2].cosre-root--page .cosre-ctx > summary { padding-top: 10px; }
+[data-cosre-v2] .cosre-ctx__line { flex: 1; min-width: 0; }
+[data-cosre-v2] .cosre-ctx__line > span + span::before { content: " · "; }
+[data-cosre-v2] .cosre-ctx__line > span { overflow-wrap: anywhere; }
+[data-cosre-v2] .cosre-ctx svg, [data-cosre-v2] .cosre-tr summary > svg { flex: none; margin-top: 2px; }
+[data-cosre-v2] .cosre-ctx[open] > summary > svg, [data-cosre-v2] .cosre-tr details[open] > summary > svg { transform: rotate(180deg); }
+[data-cosre-v2] .cosre-ctx .cosre-dl { padding: var(--sp-2) var(--sp-7) var(--sp-6); }
+[data-cosre-v2] .cosre-ctx .cosre-dl > div { grid-template-columns: 128px minmax(0, 1fr); }
+[data-cosre-v2] .cosre-ctx__more { color: var(--text3); }
+/* Soru balonu: Düzenle balonun solunda */
+[data-cosre-v2] .cosre-ask { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); }
+[data-cosre-v2] .cosre-ask > .cm-msg { flex: 0 1 auto; min-width: 0; }
+[data-cosre-v2] .cosre-ask .cm-msg-user { max-width: 100%; }
+/* Trace cevabı: ölçülen istek bilgisi (nötr) + karar (mavi) tek kutuda */
+[data-cosre-v2] .cosre-tr__box { margin: 0; padding: 0; background: none; overflow: hidden; font-weight: 400; }
+[data-cosre-v2] .cosre-tr__facts { padding: 10px 14px; background: var(--bg2); }
+[data-cosre-v2] .cosre-tr__ai { padding: 10px 14px 14px; background: var(--accent-soft); }
+[data-cosre-v2] .cosre-tr__top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-4); min-height: 26px; margin-bottom: var(--sp-2); }
+[data-cosre-v2] .cosre-tr__top strong { font-size: var(--fs-xl); font-weight: 650; line-height: 26px; }
+[data-cosre-v2] .cosre-tr__k { font-size: var(--fs-sm); font-weight: 600; color: var(--accent2); }
+[data-cosre-v2] .cosre-tr__by { margin-left: auto; font-size: var(--fs-sm); color: var(--text3); }
+[data-cosre-v2] .cosre-tr__ai p { margin: 0; }
+[data-cosre-v2] .cosre-tr__ai p + p { margin-top: var(--sp-4); }
+[data-cosre-v2] .cosre-tr__ai code.cm-hl.cm-hl-err { color: var(--text); }
+/* İlk kelime gelene dek üç satırlık yer: metin gelince alttaki bölümler sıçramaz. */
+[data-cosre-v2] .cosre-tr__wait { min-height: 63px; }
+[data-cosre-v2] .cosre-tr > .cx-evidence, [data-cosre-v2] .cosre-tr > .cm-md-details { margin: 20px 0 0; }
+[data-cosre-v2] .cosre-tr h3 { margin: 0; font-size: var(--fs-lg); font-weight: 650; line-height: 20px; color: var(--text); }
+[data-cosre-v2] .cosre-tr .tcc--root { margin-top: var(--sp-2); }
+[data-cosre-v2] .cosre-tr__row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--sp-6); }
+[data-cosre-v2] .cosre-tr__row a, [data-cosre-v2] .cosre-tr .field-hint { font-size: var(--fs-sm); }
+[data-cosre-v2] .cosre-tr .field-hint { margin-top: var(--sp-2); }
+[data-cosre-v2] .cosre-tr > .field-hint { margin-top: var(--sp-4); }
+[data-cosre-v2] .cosre-tr ol:not(.tcc) { margin: var(--sp-2) 0 0; padding-left: 22px; list-style: decimal; }
+[data-cosre-v2] .cosre-tr ol:not(.tcc) > li + li { margin-top: var(--sp-3); }
+[data-cosre-v2] .cosre-tr ol:not(.tcc) > li::marker { color: var(--text3); font-variant-numeric: tabular-nums; }
+[data-cosre-v2] .cosre-tr details > summary { display: flex; align-items: center; gap: var(--sp-4); min-height: 36px; padding: 0 var(--sp-6); color: var(--text); list-style: none; }
+[data-cosre-v2] .cosre-tr__sum { margin-left: auto; font-size: var(--fs-sm); font-weight: 400; color: var(--text3); }
+[data-cosre-v2] .cosre-tr details .cx-evidence > span:first-child { text-transform: none; letter-spacing: 0; color: var(--text); font-weight: 600; }
+/* Cevabın sonu */
+[data-cosre-v2] .cosre-root--drawer .cm-msg-actions, [data-cosre-v2].cosre-root--page .cm-msg-actions { flex-wrap: wrap; margin: var(--sp-4) -8px 0; }
+[data-cosre-v2] .cm-msg-actions > button { min-height: 24px; padding: 0 var(--sp-4); font-size: var(--fs-sm); font-weight: 500; }
+[data-cosre-v2] .cm-msg-open { margin-left: auto; padding: 0 var(--sp-4); font-size: var(--fs-md); font-weight: 500; color: var(--accent2); }
+[data-cosre-v2] .cm-followups { padding: var(--sp-6) 0 0; border-top: 1px solid var(--divider); }
+/* Yazma kutusu */
+[data-cosre-v2] .cm-composer__box--card .cm-composer__input { min-height: 24px; padding: 0; }
+[data-cosre-v2] .cm-composer__box--card { padding: var(--sp-4) var(--sp-4) var(--sp-4) var(--sp-6); }
+[data-cosre-v2] .cm-mode-group { margin-left: -8px; --primary: var(--accent-soft); --primary-foreground: var(--accent2); }
+[data-cosre-v2] .cm-composer__box--card .cm-model-label { padding: 0 var(--sp-2); border: 0; background: none; color: var(--text3); font-weight: 400; }
+[data-cosre-v2] .cm-thread-wrap:has(> .cm-jump)::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 52px; pointer-events: none; background: linear-gradient(to bottom, transparent, var(--bg1) 45%); }
+[data-cosre-v2].cosre-root--page .cm-thread-wrap:has(> .cm-jump)::after { background: linear-gradient(to bottom, transparent, var(--bg) 45%); }
 }

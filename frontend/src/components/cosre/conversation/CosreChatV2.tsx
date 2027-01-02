@@ -7,7 +7,7 @@
 // composer'ını AYNEN kullanır — v0.10.1697: karşılama artık v2'nin kendi
 // CosreWelcomeV2'si (mockup B, operatör onayı 2026-10-31; v1 CosreWelcome aynen),
 // CosreComposerForm (Aa / Derin / Kod, model seçici, `@` kapsam + `/` komut,
-// Bağlam çipleri), CosreHeaderContext (pin) — aynı kancalarla (ai/cosreAsk).
+// Soru kapsamı + pin) — aynı kancalarla (ai/cosreAsk).
 // Yalnız cevap yolu farklı: gönderim useCosreChat → POST /api/cosre/v2/chat,
 // gövdenin `context`i v1 kuralıyla (requestContext); cevap MessageList
 // (renderMessage motoru, visibleParts ile reset gizleme). Sohbet state'i bu
@@ -19,7 +19,7 @@
 // v0.10.1672 (B7) — bağlam paritesi: gövdeye `conversation`, `wikiRefs` ve son
 // açıklama turunun takip bağlamı (ai/useExplainContext — v1 ile AYNI kanca:
 // explain / subject / trace / page / env / pencere; bağlam şeridinde "✨ trace"
-// çipi, canlı TraceContextStrip). Kullanıcı mesajı niyeti metadata'da taşır
+// çipi, canlı TraceContextLine). Kullanıcı mesajı niyeti metadata'da taşır
 // (explainAsk fresh'siz + pencere) → bekleyen cevap baştan açıklama balonu,
 // "↺ Yeniden dene" aynı niyet ve pencereyle.
 //
@@ -52,8 +52,9 @@ import { toChatTurns } from '@/lib/cosre/toChatTurn';
 import { useAiSubject } from '@/components/ai/useAiSubject';
 import { useExplainContext } from '@/components/ai/useExplainContext';
 import { prevWikiRefs } from '@/components/ai/chatWikiRefs';
-import { TraceContextStrip } from '@/components/ai/TraceContextStrip';
+import { TraceContextLine } from '@/components/coremetry/ai/TraceContextLine';
 import { getRaw } from '@/lib/storage';
+import { useTraceAiContext } from '@/lib/traceAiContext';
 import { syncChatParam } from '@/lib/chatUrl';
 import type { AiConversationSummary, ChatTurn, CosreApprovalAnswer, CosreEndpointPick, CosreStepDirective, CosreStepRedirect, CosreSuggestion, CosreSuggestionPick } from '@/lib/types';
 import { noteSuggestionsIgnored } from './SuggestionChips';
@@ -77,7 +78,7 @@ import { useCosreAskContext, useCosreComposerInput, useCosreWelcomeData } from '
 import { answerStartOf, useStickToBottomState } from '@/components/ai/stickToBottom';
 import { explainAskFor, explainAskSubject, explainTurnSendOpts, withoutFresh } from '@/components/ai/explainTurn';
 import type { ChatSendOpts } from '@/components/ai/useChatThread';
-import { ChatHistoryPanel, CosreComposerForm, CosreHeaderContext, deleteConversation } from '@/components/CopilotChat';
+import { ChatHistoryPanel, CosreComposerForm, deleteConversation } from '@/components/CopilotChat';
 import { CosreTeamScopeChip, CosreWelcomeV2 } from './CosreWelcomeV2';
 import { useCosreTeamScope } from './useCosreTeamScope';
 import { withTeamPick, type TeamPickResend } from './teamPick';
@@ -86,6 +87,7 @@ import { withClarifyOption } from './question';
 import { briefingView } from './briefingView';
 import { useOpenTeamServices } from './useOpenTeamServices';
 import type { BriefingLineRef } from './BriefingFeed';
+import { ArrowDown, Clock, PanelRight, SquareArrowOutUpRight, Trash2 } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { convStateLine, convWindow, latestConvState, withStateEcho, withWindowDrop } from './convState';
 import { withConversationItems, type ContextKey } from '@/components/ai/chatContextScope';
@@ -170,6 +172,11 @@ export function CosreChatV2({ defaultOpen = false, variant = 'sheet' }: CosreCha
     baseCtxItems: ask.baseCtxItems, conversationId: conv.conversationId,
     ctxOverride: ask.ctxOverride, setCtxOverride: ask.setCtxOverride, // v0.10.2536
   });
+  // 2027-01-02 — bağlam satırı cevap yazılırken de durur: cevap bitince belirip paneli itmesin.
+  const lastTurn = turns[turns.length - 1];
+  const stripMeta = busy && lastTurn?.explain?.kind === 'trace' ? lastTurn.explain : explainCtx.activeExplain?.meta;
+  const stripId = stripMeta?.kind === 'trace' ? stripMeta.id : null;
+  const stripCtx = useTraceAiContext(stripId);
   const ignoredSent = useRef(new Set<string>()); // v0.10.2364 (I4) — suggestion_ignored alışveriş başına bir kez
   const live = useRef({ ask, codeLocked, busy, sendMessage, stop, pinBottom, prefill: composer.prefill, turns, explainCtx, conv, teamScope, convState, dropWindow });
   live.current = { ask, codeLocked, busy, sendMessage, stop, pinBottom, prefill: composer.prefill, turns, explainCtx, conv, teamScope, convState, dropWindow };
@@ -531,9 +538,7 @@ export function CosreChatV2({ defaultOpen = false, variant = 'sheet' }: CosreCha
   const bodyNode = (<>
       {/* v0.10.1672 (B7) — etkin açıklama turu bir trace ve sayfa canlı bağlamını
           yayınlıyorsa şerit (v1 ile aynı yer: başlığın altı). */}
-      {explainCtx.activeExplain?.meta.kind === 'trace' && explainCtx.liveTraceCtx && (
-        <TraceContextStrip traceId={explainCtx.activeExplain.meta.id} ctx={explainCtx.liveTraceCtx} />
-      )}
+      {stripId && stripCtx && <TraceContextLine traceId={stripId} ctx={stripCtx} />}
       {showHistory && (
         <ChatHistoryPanel history={history} activeId={conv.conversationId}
           onNew={() => { clear(); setShowHistory(false); }}
@@ -558,7 +563,7 @@ export function CosreChatV2({ defaultOpen = false, variant = 'sheet' }: CosreCha
           // v0.10.1729 (mockup A) — ortada küçük gölgeli hap (cosre-jump-pill, cosreChat.css).
           // Yerleşim ve köşe yardımcı sınıfla: Button tabanı (utilities) .cm-jump kuralını (legacy) yener.
           <Button variant="outline" size="xs" className="cm-jump cosre-jump-pill absolute rounded-full px-3 border-border bg-card" onClick={toBottom}
-            title={T.jumpBottomTitle} aria-label={T.jumpBottomLabel}>{T.jumpBottom}</Button>
+            title={T.jumpBottomTitle} aria-label={T.jumpBottomLabel}><ArrowDown aria-hidden="true" />{T.jumpBottom}</Button>
         )}
       </div>
       <ChatNotices online={online} saveFailed={conv.saveFailed} saving={conv.saving} onRetrySave={conv.retrySave} />
@@ -586,18 +591,20 @@ export function CosreChatV2({ defaultOpen = false, variant = 'sheet' }: CosreCha
         onOpenChange={setOpen}
         width={width}
         headerBadge={scope ? <ScopeBadge scope={scope} /> : undefined}
-        headerContext={<CosreHeaderContext currentService={ask.currentService} env={ask.env} pinned={ask.pinned} setPinned={ask.setPinned} page={ask.page} />}
         headerActions={<>
-          <Link to={cosreFullPageHref(messages.length > 0 ? conv.conversationId : null)} className="cosre-page__home cm-fullpage"
-            data-fullpage="" aria-disabled={busy || opening || undefined}
-            title={busy ? T.fullPageBusyTitle : T.fullPageTitle} onClick={openFullPage}>{T.fullPage}</Link>
           <Button variant="ghost" size="sm" className="cm-head-btn" onClick={() => setShowHistory(h => !h)}
-            aria-expanded={showHistory} title={T.historyTitle}>{T.history}</Button>
-          <Button variant="ghost" size="sm" className="cm-head-btn" data-testid="cosre-dock-toggle"
-            onClick={() => setDocked(!docked)} aria-pressed={docked} title={T.dockTitle}>{T.dock}</Button>
+            aria-expanded={showHistory} title={T.historyTitle}><Clock aria-hidden="true" />{T.history}</Button>
           {messages.length > 0 && (
-            <Button variant="ghost" size="sm" className="cm-head-btn" onClick={clear} title={T.clearTitle}>{T.clear}</Button>
+            <Button variant="ghost" size="sm" className="cm-head-btn" onClick={clear} title={T.clearTitle}><Trash2 aria-hidden="true" />{T.clear}</Button>
           )}
+          <span className="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+          <Button variant="ghost" size="icon-sm" className="cm-head-btn" data-testid="cosre-dock-toggle"
+            onClick={() => setDocked(!docked)} aria-pressed={docked} aria-label={T.dock} title={T.dockTitle}><PanelRight aria-hidden="true" /></Button>
+          <Button asChild variant="ghost" size="icon-sm" className="cm-head-btn cm-fullpage" aria-label={T.fullPage}>
+            <Link to={cosreFullPageHref(messages.length > 0 ? conv.conversationId : null)}
+              data-fullpage="" aria-disabled={busy || opening || undefined}
+              title={busy ? T.fullPageBusyTitle : T.fullPageTitle} onClick={openFullPage}><SquareArrowOutUpRight aria-hidden="true" /></Link>
+          </Button>
         </>}>
         <SheetResizeHandle width={width} onWidth={setDragW}
           onReset={() => setDragW(cosreSheetWidth(null, AI_DRAWER_WIDTH, window.innerWidth))} />

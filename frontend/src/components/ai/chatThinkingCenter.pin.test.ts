@@ -13,8 +13,8 @@ describe('sohbet bekleyişi: logosuz + ortalı', () => {
   it('marka etiketi yalnız bekleyiş bitince', () => {
     const who = src.indexOf('className="cm-msg-ai__who"');
     expect(who).toBeGreaterThan(0);
-    expect(src.slice(Math.max(0, who - 120), who)).toContain('{!thinkingOnly && (');
-    expect(src).toContain('const thinkingOnly = !isUser && turn.pending && !turn.text && !turn.error;');
+    expect(src.slice(Math.max(0, who - 120), who)).toContain('{!thinkingOnly && !sadeChain && (');
+    expect(src).toContain('const thinkingOnly = !isUser && turn.pending && !turn.text && !turn.error && !early;');
   });
   it('gösterge ortalı kapta', () => {
     expect(src).toContain('{thinkingOnly && <div className="cm-wait-center"><AiThinking variant="row" label={turn.statusLine} /></div>}');

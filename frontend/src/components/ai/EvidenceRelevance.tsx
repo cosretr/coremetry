@@ -10,6 +10,7 @@
 //     UTF-8, lib/cosre/signalDetail).
 // exchangeId yokken (akış bitmeden / arşiv turu) düğmeler devre dışı.
 import { useState } from 'react';
+import { StickyNote } from 'lucide-react';
 import '@/styles/cosreChat.css';
 import { api } from '@/lib/api';
 import { noteDetail } from '@/lib/cosre/signalDetail';
@@ -46,7 +47,7 @@ export function MessageNote({ exchangeId }: { exchangeId?: string }) {
   if (!open) {
     return (
       <Button variant="ghost" size="xs" disabled={!exchangeId} onClick={() => setOpen(true)}
-        title={tCosre('cosre.msg.note.title')} aria-label={tCosre('cosre.msg.note.aria')}>{tCosre('cosre.msg.note')}</Button>
+        title={tCosre('cosre.msg.note.title')} aria-label={tCosre('cosre.msg.note.aria')}><StickyNote aria-hidden="true" />{tCosre('cosre.msg.note')}</Button>
     );
   }
   const detail = noteDetail(text);

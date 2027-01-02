@@ -210,7 +210,7 @@ describe('MessageList × paylaşılan fixture (gerçek SDK)', () => {
         { exchangeId: 'golden-xid', kind: 'evidence_relevant', detail: 's2' },
         { exchangeId: 'golden-xid', kind: 'evidence_irrelevant', detail: 's2' },
       ]);
-      await act(async () => { btn('✎ Not').click(); });
+      await act(async () => { btn('Not').click(); });
       const ta = el.querySelector<HTMLTextAreaElement>('[data-cosre-note] textarea')!;
       await act(async () => {
         Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(ta, 'ş'.repeat(300));
@@ -281,7 +281,7 @@ describe('MessageList × paylaşılan fixture (gerçek SDK)', () => {
     expect(src?.textContent).toContain('wiki-42'); // v1 SourceList belge adını çizer (etiket = "Kaynak n" sunucuda)
     expect(src?.textContent).toContain('orders-runbook.md');
     const fu = [...el.querySelectorAll('[data-cosre-followups] button')];
-    expect(fu.map(b => b.textContent?.trim())).toEqual(['↳ orders-api loglarına bak']); // v1: kural-türevli takip varsa öneriler gizli
+    expect(fu.map(b => b.textContent?.trim())).toEqual(['orders-api loglarına bak']); // v1: kural-türevli takip varsa öneriler gizli
     await act(async () => { (fu[0] as HTMLButtonElement).click(); });
     expect(asked).toEqual(['orders-api loglarına bak']);
   });

@@ -11,7 +11,7 @@ describe('örtük sinyal kablolaması', () => {
     expect(b).toContain("signal('copy')");
     expect(b).toContain("signal('evidence_click')");
     expect(b).toContain("onSaved={() => signal('problem_note')}");
-    expect(b.match(/signal\('link_click'/g)?.length).toBe(2); // gövde linkleri + "Aç →" çipleri
+    expect(b.match(/signal\('link_click'/g)?.length).toBe(3); // gövde linkleri + "Aç →" çipleri + v2 eylem satırındaki tek bağlantı
     expect(b).toContain('setEvId={openEvidence}');
   });
   it('v0.10.1291 — takip çipi tıkı followup_click gönderir (yalnız sunucu çipleri)', () => {

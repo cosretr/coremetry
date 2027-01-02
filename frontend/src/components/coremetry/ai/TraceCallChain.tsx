@@ -21,7 +21,7 @@ function Rail({ rail, node, bad, head }: { rail: ChainRail; node?: 'stop' | 'ste
   );
 }
 
-export function TraceCallChain({ rows, slowestRow, slowTag, separateSlowest, tr }: {
+export function TraceCallChain({ rows, slowestRow, slowTag, separateSlowest, tr, originTag }: {
   rows: readonly TraceEvidenceFlow[];
   /** en yavaş adımın satırı; yoksa -1 */
   slowestRow: number;
@@ -29,6 +29,8 @@ export function TraceCallChain({ rows, slowestRow, slowTag, separateSlowest, tr 
   /** en yavaş adım zincirde yoktu, sona ayrı satır olarak eklendi */
   separateSlowest: boolean;
   tr: (k: string) => string;
+  /** verilirse "hatanın kaynağı" yerine (istek başarılıysa "yan hata") */
+  originTag?: string;
 }) {
   const fill = (k: string, v: Record<string, string | number>) => tr(k).replace(/\{(\w+)\}/g, (_m, x: string) => String(v[x] ?? ''));
 
@@ -37,7 +39,7 @@ export function TraceCallChain({ rows, slowestRow, slowTag, separateSlowest, tr 
     const slow = row === slowestRow && slowTag;
     return (origin || slow) && (
       <span className="tcc-tags">
-        {origin && <span className="tcc-tag tcc-bad" data-tc-origin="">{tr('ai.tc.flow.origin')}</span>}
+        {origin && <span className="tcc-tag tcc-bad" data-tc-origin="">{originTag ?? tr('ai.tc.flow.origin')}</span>}
         {slow && <span className="tcc-tag tcc-mut" data-tc-slowtag="">{slowTag}</span>}
       </span>
     );
