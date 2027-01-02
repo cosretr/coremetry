@@ -19,6 +19,11 @@ func (s *Server) namedSubjectCall(ctx context.Context, in subjectPrefetchIn) (st
 	}
 	tool, v, ok := s.dbUsersCall(ctx, in)
 	if !ok {
+		if a, hit := pathCallArgs(in, s.guidedServiceNames(ctx)); hit { // "A'dan B'ye hangi yoldan" (chat_answers.go)
+			tool, v, ok = mcptools.LFDependenciesName, a, true
+		}
+	}
+	if !ok {
 		if a, hit := s.errorCodeCall(ctx, in); hit {
 			tool, v, ok = mcptools.LFTopErrorsName, a, true
 		} else if a, hit := s.logPatternsCall(ctx, in); hit {

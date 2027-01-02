@@ -453,9 +453,9 @@ func TestRankAnswerTeamScopedLoopFirst(t *testing.T) {
 		!strings.Contains(seen, "kapsam: team-orion takımının servisleri (takım kapsamın)") {
 		t.Errorf("modele tablo değil kısa hâl + takım kapsamı gitmeli:\n%s", seen)
 	}
-	nar := raPart(t, body, "data-narration")
-	if c, _ := nar["context"].(string); c != "Servisler sayfasındasın, 03.12 18:37 → 03.12 22:37 aralığına bakıyorsun." {
-		t.Errorf("anlatım satırı yerel saat + 'sen' olmalı: %q", c)
+	// Hazır okumanın anlatım turu: modelin istediği aynı okuma ikinci kez koşmaz.
+	if strings.Count(body, `"toolName":"top_errors","type":"tool-input-start"`) != 1 {
+		t.Errorf("sıralama bir kez okunmalı:\n%s", body)
 	}
 	if sys := raSystem(t, l); !strings.Contains(sys, "03/12 perşembe 18:37–22:37 (Europe/Istanbul)") || strings.Contains(sys, "19:37 UTC") {
 		t.Errorf("modele giden ekran bağlamı yerel + dilim adlı olmalı:\n%s", sys)

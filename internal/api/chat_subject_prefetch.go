@@ -424,7 +424,7 @@ func (s *Server) runSubjectPrefetch(ctx context.Context, emit func(string, any),
 		}
 	}
 	run := s.runSeededLoopCall(ctx, emit, exec, tool, subjectPrefetchCallID, args, conv, func(string) bool { return true })
-	if p := v2LoopPlanFrom(ctx); p != nil && isFixed && fixed.Narrate && fixed.Tool == tool && len(run.tools) > 0 {
+	if p := v2LoopPlanFrom(ctx); p != nil && (isFixed && fixed.Narrate && fixed.Tool == tool || pathSeeded(tool, args)) && len(run.tools) > 0 {
 		p.NarrateOnly = true
 	}
 	return run

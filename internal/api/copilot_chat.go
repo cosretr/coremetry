@@ -1829,6 +1829,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		}
 	}
 	if lf.On { // 2026-12-20 — hata mesajı ön-getirmesi: "X var mı" / "ne zamandan beri" (chat_error_message_prefetch.go)
+		ctx = mcptools.WithChatQuestion(ctx, chatQuestionHint(lastUserText(req.Messages), stt.windowStated(), toolScope.RangeS, toolScope.CompareBaseline, chatLoc(ctx)))
 		ctx = mcptools.WithChatReads(ctx) // boş belge araması → yol tarifi, kuyruk problemleri (mcptools/chat_reads.go)
 		emIn := errMsgPrefetchIn{LoopFirst: true, Offered: byName[mcptools.LFTopErrorsName] != nil, Question: lastUserText(req.Messages),
 			Blocked: dm.On || ct.On || dm.problemScope || prRec != nil || isTraceFollowUp || !exLoop && (req.Context.Explain != "" || req.Context.Subject != "") || req.Context.ExplainAsk != nil || opPre != nil || guidedEsc != nil}
@@ -1889,6 +1890,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	if p := v2LoopPlanFrom(ctx); p != nil && lf.On {
 		p.Rules = questionRulesFor(lastUserText(req.Messages), lastAssistantText(req.Messages))
 	}
+	narrateBare := false // anlatım turunda araç istendi: tur araçsız yinelenir
 	for round := 0; round < maxRounds; round++ {
 		if round < apStartRound {
 			continue // S5 — devam önceki turların bütçesini harcamış sayılır
@@ -1898,9 +1900,13 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		stepTurnOf(ctx).setRound(exitRounds)
 		tctx, endTurn := cspan.turn(ctx, round, overflowRetried) // v0.10.425 — ai.chat.turn
 		// v0.10.1273 — final turun metni canlı akar (chat_step_phase.go chatLoopTurn).
+		turnSpecs := specs
+		if narrateBare && round == 0 {
+			turnSpecs = nil
+		}
 		turn, _, err := s.loopTurn(tctx, tt.prompt(loopPrompt), stepInput{
 			State: loopState{Round: round, MaxRounds: maxRounds, CallsLeft: callsLeft, MaxCalls: maxCalls, Executed: executedN, Skipped: skippedN, TokensIn: totalIn, TokensOut: totalOut},
-			Kind:  stepNormal, Conv: conv, Specs: specs, Role: role,
+			Kind:  stepNormal, Conv: conv, Specs: turnSpecs, Role: role,
 		}, holdUnreadClaims(emit, holdClaims && nothingRead(append(opPre.seededTools(), calledTools...)))) // agent-core S3 — normal tur: boş plan (bayt aynı)
 		endTurn(turn.InputTokens, turn.OutputTokens, turn.CachedTokens, err)
 		if evm != nil && evm.OnTurn != nil {
@@ -1952,6 +1958,15 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			deadlineOut(msg) // v0.10.2533 — süre dolduysa kanıt özeti
 			exitReason = ctxExitReason(dctx.Err(), stopModelError)
 			break
+		}
+		if len(turn.ToolCalls) > 0 && narrateOnlyTurn(ctx, round) { // tool_choice none'a uymayan model: çağrı koşulmaz (chat_answers.go)
+			turn.ToolCalls = nil
+			if !narrateBare {
+				narrateBare = true
+				emit("delta", chatDeltaPayload(copilot.TextDelta{Reset: true}))
+				round--
+				continue
+			}
 		}
 		// v0.10.2495 — v2: kesik turun yarım argümanlı çağrısı yürütülmez (chat_tool_transport.go).
 		keepCalls, truncRetry, truncFail := tt.truncatedCalls(turn, round, maxRounds)

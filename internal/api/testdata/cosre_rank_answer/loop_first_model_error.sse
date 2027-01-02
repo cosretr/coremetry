@@ -36,27 +36,23 @@ data: {"dynamic":true,"output":{"bytes":438,"durationMs":0,"ok":true,"preview":"
 
 data: {"data":{"bytes":438,"duration_ms":0,"kind":"text","ok":true,"text":"team-orion takımının en hatalı servisleri (son 4sa, hata sayısına göre, ilk 8 servis):\n- svc-01: 60000 hata / 200000 span (%30.00)\n- svc-02: 30000 hata / 100000 span (%30.00)\n- svc-03: 20000 hata / 66666 span (%30.00)\n- svc-04: 15000 hata / 50000 span (%30.00)\n- svc-05: 12000 hata / 24000 span (%50.00)\n- svc-06: 10000 hata / 33333 span (%30.00)\n- svc-07: 8571 hata / 28571 span (%30.00)\n- svc-08: 7500 hata / 25000 span (%30.00)\n","tool":"top_error_services"},"id":"s6","type":"data-tool-result"}
 
-data: {"data":{"context":"Servisler sayfasındasın, 03.12 18:37 → 03.12 22:37 aralığına bakıyorsun.","text":"Araçları çalıştırıyorum…"},"id":"n1","type":"data-narration"}
-
-data: {"dynamic":true,"toolCallId":"s7","toolName":"top_errors","type":"tool-input-start"}
-
-data: {"dynamic":true,"input":{"args":{"breakdown":"services","range_s":14400},"argsText":"{\"breakdown\":\"services\",\"range_s\":14400}"},"toolCallId":"s7","toolName":"top_errors","type":"tool-input-available"}
-
-data: {"dynamic":true,"output":{"bytes":243,"ok":true,"preview":"önbellekten — aynı çağrı bu turda yapıldı, sonuç yukarıda","served":"cache","truncated":false},"toolCallId":"s7","type":"tool-output-available"}
-
-data: {"data":{"bytes":243,"kind":"text","ok":true,"text":"önbellekten — aynı çağrı bu turda yapıldı, sonuç yukarıda","tool":"top_errors"},"id":"s7","type":"data-tool-result"}
-
 data: {"id":"t1","type":"text-start"}
 
-data: {"delta":"Model bu turda cevabı tamamlayamadı; aşağıdaki bölümler okunan veriden sunucu tarafından yazıldı (model yorumu yok).\n\n**En çok hata veren servisler** — team-orion takımının servisleri (takım kapsamın), 03.12 18:37 → 03.12 22:37; hata sayısına göre ilk 8 servis içinde hata oranına göre:\n\n| Servis | Hata oranı | Hata | Span | p99 |\n| --- | ---: | ---: | ---: | ---: |\n| svc-05 | **%50,00** | 12.000 | 24.000 | 600 ms |\n| svc-03 | **%30,00** | 20.000 | 66.666 | 400 ms |\n| svc-06 | **%30,00** | 10.000 | 33.333 | 700 ms |\n| svc-01 | **%30,00** | **60.000** | 200.000 | 200 ms |\n| svc-02 | **%30,00** | 30.000 | 100.000 | 300 ms |\n\n+3 servis daha bu sıralamada. Tümü: [Servisler · team-orion](/services?ownerTeam=team-orion)","id":"t1","type":"text-delta"}
-
 data: {"id":"t1","type":"text-end"}
+
+data: {"data":{"textId":"t1"},"transient":true,"type":"data-reset"}
+
+data: {"id":"t2","type":"text-start"}
+
+data: {"delta":"Model bu turda cevabı tamamlayamadı; aşağıdaki bölümler okunan veriden sunucu tarafından yazıldı (model yorumu yok).\n\n**En çok hata veren servisler** — team-orion takımının servisleri (takım kapsamın), 03.12 18:37 → 03.12 22:37; hata sayısına göre ilk 8 servis içinde hata oranına göre:\n\n| Servis | Hata oranı | Hata | Span | p99 |\n| --- | ---: | ---: | ---: | ---: |\n| svc-05 | **%50,00** | 12.000 | 24.000 | 600 ms |\n| svc-03 | **%30,00** | 20.000 | 66.666 | 400 ms |\n| svc-06 | **%30,00** | 10.000 | 33.333 | 700 ms |\n| svc-01 | **%30,00** | **60.000** | 200.000 | 200 ms |\n| svc-02 | **%30,00** | 30.000 | 100.000 | 300 ms |\n\n+3 servis daha bu sıralamada. Tümü: [Servisler · team-orion](/services?ownerTeam=team-orion)","id":"t2","type":"text-delta"}
+
+data: {"id":"t2","type":"text-end"}
 
 data: {"data":{"suggestions":["Tüm servislerde en hatalı servisler?","svc-01 en hatalı operasyonları?","svc-02 en hatalı operasyonları?"]},"id":"followups","type":"data-followups"}
 
 data: {"messageMetadata":{"exchangeId":"<exchangeId>"},"type":"message-metadata"}
 
-data: {"data":{"calls":1,"elapsed_ms":0,"free":1,"reason":"error","rounds":2},"id":"stop","type":"data-stop"}
+data: {"data":{"calls":1,"elapsed_ms":0,"reason":"error","rounds":1},"id":"stop","type":"data-stop"}
 
 data: {"data":{"address":"sen","team":"team-orion","teamOwn":true,"teamPick":"team-orion","updatedAt":0,"window":{"label":"son 4 saat","rangeS":14400}},"id":"state","type":"data-state"}
 

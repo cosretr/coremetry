@@ -52,6 +52,7 @@ const (
 	lfAnswerNone     lfAnswerKind = ""
 	lfAnswerTopology lfAnswerKind = "topology"
 	lfAnswerOutbound lfAnswerKind = "outbound"
+	lfAnswerPath     lfAnswerKind = "path" // dependencies: servisten hedefe çağrı yolu (chat_answers.go)
 	// lfAnswerExternalHosts — hedefsiz outbound (chat_external_hosts.go).
 	lfAnswerExternalHosts lfAnswerKind = "external_hosts"
 	lfAnswerHealthcheck   lfAnswerKind = "healthcheck"
@@ -76,6 +77,8 @@ type lfCall struct {
 	ProbePath string
 	// PairTarget / FanoutTarget — dependencies: düğüm türü lfRun'da çözülür.
 	PairTarget, FanoutTarget string
+	// PathTarget — dependencies/topology + target: servisten hedefe yol.
+	PathTarget string
 	// Exception — top_errors exception=<ad>: tek grubun detayı (chat_exception_detail.go).
 	Exception string
 	// Contains — top_errors contains=<metin>: hata mesajı araması (chat_error_message_search.go).
@@ -325,6 +328,9 @@ func lfPlanCompareWindows(a mcptools.LFCompareWindowsArgs) (lfCall, error) {
 }
 
 func lfPlanDependencies(a mcptools.LFDependenciesArgs) (lfCall, error) {
+	if strings.TrimSpace(a.Target) == "/" { // kök yol hedef değildir
+		a.Target = ""
+	}
 	if strings.TrimSpace(a.View) == "outbound" && strings.TrimSpace(a.Target) == "" {
 		// Hedefsiz giden çağrı: bütün dış hedeflerin sağlığı (chat_external_hosts.go).
 		// Servis verildiyse yalnız onun çağırdıkları.
@@ -344,6 +350,9 @@ func lfPlanDependencies(a mcptools.LFDependenciesArgs) (lfCall, error) {
 	switch view {
 	case "topology":
 		c.Route.Intent, c.Answer = guidedServiceTopology, lfAnswerTopology
+		if target != "" && !strings.EqualFold(target, svc) {
+			c.Answer, c.PathTarget = lfAnswerPath, target
+		}
 	case "trace_topology":
 		// guided trace_topology: örnek trace'in çizimi. target = operasyon ya da
 		// 32 haneli trace kimliği; boşsa servisin örnek trace'i.
@@ -720,8 +729,6 @@ func lfSplitCharts(evidence string) (text string, charts []string) {
 // lfServerChartNoteTR — kanıttan sökülen SUNUCU grafiğinin yerine modele giden not.
 const lfServerChartNoteTR = "(Bu noktadaki grafik kullanıcıya ayrıca gösteriliyor; grafik yazma.)"
 
-func lfNoEmit(string, any) {}
-
 // ── yürütme ─────────────────────────────────────────────────────────────
 
 // lfResult — araç gövdesi. Kısa alanlar başta, kanıt sonda (kırpma kanıtın
@@ -864,7 +871,10 @@ func (s *Server) lfRun(ctx context.Context, c lfCall) (any, error) {
 			return nil, err
 		}
 		if !handled {
-			res.Note = "bu rota şu an okunamıyor (okuyucu yok ya da eşleşme bulunamadı)"
+			res.Note = lfReaderMissingTR
+			if c.ProbePath != "" {
+				res.Note = outboundMissNoteTR(outboundReadFn(s) != nil, c.ProbePath)
+			}
 		}
 		evidence, links = rec.text, rec.links
 	}
@@ -956,11 +966,17 @@ func (s *Server) lfAnswer(ctx context.Context, cp *lfRecorder, c lfCall, rp *gui
 	case lfAnswerHealthcheck:
 		handled, _ := s.guidedHealthcheckAnswer(ctx, cp.emit, route, "")
 		return handled, nil
+	case lfAnswerPath:
+		return s.lfDependencyRoute(ctx, cp, route, c.PathTarget, from, to)
 	case lfAnswerOutbound:
 		if c.ProbePath != "" {
 			// Yol sondası guided yönlendiricisinin adımıdır: ölçen çağıranları ve tek hostu bulur.
 			pctx := armOutboundSlot(ctx, route.Service, route.Env, c.RangeS, to)
-			hit, ok := s.outboundProbe(pctx, lfNoEmit, outboundSlotFrom(pctx), c.ProbePath, route.Service, nil)
+			failed := false
+			hit, ok := s.outboundProbe(pctx, stepFailureEmit(&failed), outboundSlotFrom(pctx), c.ProbePath, route.Service, nil)
+			if !ok && failed {
+				return false, errOutboundProbe
+			}
 			if !ok {
 				return false, nil
 			}
