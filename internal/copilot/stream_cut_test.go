@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	aiprov "github.com/cilcenk/coremetry/internal/ai/provider"
 )
@@ -143,5 +144,59 @@ func TestStreamCutRetryable(t *testing.T) {
 		if got := streamCutRetryable(tc.ctx, tc.err); got != tc.want {
 			t.Errorf("%v: got %v", tc.err, got)
 		}
+	}
+}
+
+// Kopmanın biçimi sayılmaz: HTTP/2 geçidinin akış sıfırlaması (INTERNAL_ERROR)
+// "unexpected EOF" demez ama cevap yine yarımdır. Süre sınırı ise tekrar edilmez.
+func TestStreamTextHTTP2ResetRetriesOnce(t *testing.T) {
+	stream, buffered := 0, 0
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		if requestWantsStream(t, b) {
+			stream++
+			if r.ProtoMajor != 2 {
+				t.Errorf("HTTP/2 bekleniyordu: %s", r.Proto)
+			}
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = io.WriteString(w, `data: {"choices":[{"delta":{"content":"KARAR: istek sırasında "}}]}`+"\n\n")
+			w.(http.Flusher).Flush()
+			panic(http.ErrAbortHandler)
+		}
+		buffered++
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"tam cevap"},"finish_reason":"stop"}]}`)
+	}))
+	srv.EnableHTTP2 = true
+	srv.StartTLS()
+	defer srv.Close()
+	resp, err := aiprov.StreamOpenAI(context.Background(), aiprov.Config{BaseURL: srv.URL, Model: "m", HTTPClient: srv.Client()},
+		aiprov.Request{System: "sys", User: "user", MaxTokens: 16}, nil)
+	if err == nil || !streamCutRetryable(context.Background(), err) {
+		t.Fatalf("yarım cevap yeniden denenmeli: resp=%+v err=%v", resp, err)
+	}
+	if !strings.Contains(err.Error(), "stream read:") {
+		t.Fatalf("asıl hata metni korunmalı: %v", err)
+	}
+	if stream != 1 || buffered != 0 {
+		t.Fatalf("stream=%d buffered=%d", stream, buffered)
+	}
+}
+
+// Okuma süresi dolan akış kopma işareti taşısa da yeniden denenmez.
+func TestStreamReadTimeoutIsNotRetried(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, `data: {"choices":[{"delta":{"content":"KARAR: "}}]}`+"\n\n")
+		w.(http.Flusher).Flush()
+		<-release
+	}))
+	defer srv.Close()
+	defer close(release)
+	_, err := aiprov.StreamOpenAI(context.Background(), aiprov.Config{BaseURL: srv.URL, Model: "m", HTTPClient: &http.Client{Timeout: 200 * time.Millisecond}},
+		aiprov.Request{System: "sys", User: "user", MaxTokens: 16}, nil)
+	if err == nil || streamCutRetryable(context.Background(), err) {
+		t.Fatalf("süre sınırı tekrar edilmemeli: %v", err)
 	}
 }

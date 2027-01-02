@@ -40,6 +40,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"strings"
 	"time"
 
@@ -209,7 +210,14 @@ func streamFallbackPolicy[T any](s *Service, fe *aiprov.StreamFallbackError, pro
 // streamCutRetryable — SAF: metin aktıktan sonraki kopma (sıfırlanma,
 // beklenmeyen EOF, bitiş işaretsiz son, akış içi hata). Süre sınırı ve iptal değil.
 func streamCutRetryable(ctx context.Context, err error) bool {
-	return err != nil && ctx.Err() == nil && (errors.Is(err, aiprov.ErrStreamCut) || errors.Is(err, aiprov.ErrStreamNoEnd) || isConnResetOrEOF(err))
+	if err == nil || ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	var ne net.Error
+	if errors.As(err, &ne) && ne.Timeout() {
+		return false
+	}
+	return errors.Is(err, aiprov.ErrStreamCut) || errors.Is(err, aiprov.ErrStreamNoEnd) || isConnResetOrEOF(err)
 }
 
 // retryCutStream — operatör bildirimi: trace açıklaması cümle ortasında kopuyor,

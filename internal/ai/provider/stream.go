@@ -128,6 +128,13 @@ func sseDataPayload(line string) (string, bool) {
 // ErrStreamCut — akış, veri geldikten sonra cevap bitmeden kesildi.
 var ErrStreamCut = errors.New("stream cut before the answer finished")
 
+// cutErr — veri aktıktan sonraki okuma hatası: metni ve zinciri asıl hatanınki,
+// ayrıca ErrStreamCut'tır (HTTP/2 sıfırlaması, GOAWAY, kapanan bağlantı da).
+type cutErr struct{ error }
+
+func (e cutErr) Unwrap() error        { return e.error }
+func (e cutErr) Is(target error) bool { return target == ErrStreamCut }
+
 // ErrStreamNoEnd — akış temiz kapandı ama bitiş işareti (finish_reason / [DONE])
 // hiç gelmedi: yarım cevap da olabilir, işaret göndermeyen bir geçit de.
 // Response.Text elde kalan metindir; kararı çağıran verir.
@@ -508,7 +515,7 @@ func StreamOpenAI(ctx context.Context, cfg Config, req Request, onDelta func(str
 	if scanErr != nil {
 		// Veri aktıktan SONRA kopma — geri düşüş yok (parçalar istemciye
 		// ulaştı); hatayı yüzeye çıkar.
-		return usage, fmt.Errorf("openai-compat stream read: %w", scanErr)
+		return usage, fmt.Errorf("openai-compat stream read: %w", cutErr{scanErr})
 	}
 	// Akış içi hata olayı taşıyan cevap yarımdır; tam cevap sayılıp önbelleğe girmesin.
 	if acc.errMsg != "" {
@@ -621,7 +628,7 @@ func StreamAnthropic(ctx context.Context, cfg Config, req Request, onDelta func(
 	}
 	usage := Response{InputTokens: acc.inTokens, OutputTokens: acc.outTokens, CachedTokens: acc.cached}
 	if scanErr != nil {
-		return usage, fmt.Errorf("anthropic stream read: %w", scanErr)
+		return usage, fmt.Errorf("anthropic stream read: %w", cutErr{scanErr})
 	}
 	if tail := acc.flushGate(); tail != "" && onDelta != nil { // v0.10.1304
 		onDelta(tail)
