@@ -139,6 +139,9 @@ func (m *chatStoredResults) clampForLoop(v2 *v2LoopPlan, tool, content string, s
 	if m == nil {
 		return out
 	}
+	if truncated && v2 != nil && len(content) <= v2.Budget.ToolTextBytes+v2.Budget.ToolTextBytes/8 {
+		return content // kısacık kuyruk için ayrı okuma turu gitmesin
+	}
 	m.mu.Lock()
 	m.budget = loopBudgetCapOf(v2, scale)
 	m.mu.Unlock()

@@ -108,6 +108,10 @@ type SourceRequest struct {
 	Line    int    // pencere merkezi; 0 = dosyanın ilk penceresi
 	Context int    // yarıçap; 0 = SourceContextDefault, tavan SourceContextMax
 	Version string // çalışan sürüm (SUNUCU türetir: öznenin trace'i); boş = dal sırası
+	// Related — pencerenin kullandığı proje içi sınıflardan en çok kaçının tanımı
+	// eklensin (0 = hiç; source_related.go). AllowRelated her ek istekten önce.
+	Related      int
+	AllowRelated func() bool
 }
 
 // SourceRead — okumanın ürünü. Content YALNIZ modele gider: tarayıcıya,
@@ -144,6 +148,9 @@ type SourceRead struct {
 	// DeniedMatches — eşleşip dosya türü yüzünden okunmayan yol sayısı.
 	DeniedMatches int
 	TreeCapped    bool
+	// Related / RelatedNote — kullanılan sınıfların tanımları ve okunmayanların adı.
+	Related     []RelatedSource
+	RelatedNote string
 	// Reason — operatöre/modele düz cümle (düzeltme izi, geri-düşüş, ıska);
 	// KOD İÇERMEZ.
 	Reason string
@@ -741,6 +748,9 @@ func (s *Service) ReadSource(ctx context.Context, req SourceRequest) SourceRead 
 	out.Outcome, out.Reason = SourceOK, note
 	out.Line, out.TotalLines, out.FromLine, out.ToLine = w.Line, total, w.FromLine, w.ToLine
 	out.Content, out.Signature, out.SignatureLine = w.Content, w.Signature, w.SignatureLine
+	if req.Related > 0 {
+		out.Related, out.RelatedNote = readRelated(ctx, sc, path, body, w, min(req.Related, SourceRelatedMax), req.AllowRelated)
+	}
 	return out
 }
 

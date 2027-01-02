@@ -136,6 +136,8 @@ type sourceCodeResult struct {
 	Signature       string             `json:"enclosing_signature,omitempty"`
 	SignatureLine   int                `json:"enclosing_signature_line,omitempty"`
 	Code            string             `json:"code,omitempty"`
+	Related         []relatedCode      `json:"related,omitempty"` // pencerenin kullandığı sınıflar (source_related.go)
+	RelatedNote     string             `json:"related_note,omitempty"`
 	Candidates      []string           `json:"candidates,omitempty"`
 	CandidatesTotal int                `json:"candidates_total,omitempty"`
 	Hint            string             `json:"hint,omitempty"`
@@ -200,6 +202,7 @@ func readSourceCodeTool(d Deps) mcp.Tool {
 			if c, ok := SourceCodeRuneCap(ctx); ok {                          // 2026-12-19 — derin kod bütçesinin kalanı
 				capSourceCodeRunes(&res, sr, c)
 			}
+			addRelatedCode(ctx, &res, sr, scaleCap(SourceResultMaxRunes, EvidenceScale(ctx)))
 			return res, nil
 		},
 	}
@@ -424,6 +427,11 @@ type sourceCodeRefView struct {
 	ToLine          int      `json:"to_line"`
 	Candidates      []string `json:"candidates"`
 	CandidatesTotal int      `json:"candidates_total"`
+	Related         []struct {
+		Path     string `json:"path"`
+		FromLine int    `json:"from_line"`
+		ToLine   int    `json:"to_line"`
+	} `json:"related"`
 }
 
 // sourceCodeOpaque — çözülemeyen sonucun maskeli hâli (içerik yok).
@@ -451,6 +459,9 @@ func SourceCodeReference(content string) string {
 		}
 		if v.ScopeBasis != "" {
 			b.WriteString(" · " + v.ScopeBasis)
+		}
+		for _, r := range v.Related {
+			b.WriteString("\nbağlı sınıf: " + sourceRefLine(r.Path, r.FromLine, r.ToLine, ""))
 		}
 		b.WriteString("\nkod içeriği yalnız modele gider — tarayıcıya gönderilmez")
 	case devops.SourceAmbiguous:
@@ -510,6 +521,9 @@ func SourceCodeVerifyEvidence(content string) (code string, from, to int) {
 		ToLine    int    `json:"to_line"`
 		Code      string `json:"code"`
 		Signature string `json:"enclosing_signature"`
+		Related   []struct {
+			Code string `json:"code"`
+		} `json:"related"`
 	}
 	if json.Unmarshal([]byte(content), &v) != nil || devops.SourceOutcome(v.Outcome) != devops.SourceOK || v.Code == "" {
 		return "", 0, 0
@@ -519,7 +533,11 @@ func SourceCodeVerifyEvidence(content string) (code string, from, to int) {
 		b.WriteString(v.Signature)
 		b.WriteByte('\n')
 	}
-	for _, ln := range strings.Split(v.Code, "\n") {
+	code = v.Code
+	for _, r := range v.Related {
+		code += "\n" + r.Code
+	}
+	for _, ln := range strings.Split(code, "\n") {
 		if i := strings.Index(ln, "| "); i > 0 && strings.Trim(ln[:i], "0123456789") == "" {
 			ln = ln[i+2:]
 		}
@@ -540,11 +558,18 @@ func SourceCodeReadStats(content string) (repo, path string, from, to, codeRunes
 		FromLine int    `json:"from_line"`
 		ToLine   int    `json:"to_line"`
 		Code     string `json:"code"`
+		Related  []struct {
+			Code string `json:"code"`
+		} `json:"related"`
 	}
 	if json.Unmarshal([]byte(content), &v) != nil || devops.SourceOutcome(v.Outcome) != devops.SourceOK {
 		return "", "", 0, 0, 0, false
 	}
-	return v.Repo, v.Path, v.FromLine, v.ToLine, utf8.RuneCountInString(v.Code), true
+	n := utf8.RuneCountInString(v.Code)
+	for _, r := range v.Related {
+		n += utf8.RuneCountInString(r.Code)
+	}
+	return v.Repo, v.Path, v.FromLine, v.ToLine, n, true
 }
 
 type sourceRuneCapKey struct{}

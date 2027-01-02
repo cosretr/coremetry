@@ -279,6 +279,16 @@ func getRunbookTool(d Deps) mcp.Tool {
 					return nil, fmt.Errorf("give runbook_id, problem_id, rule_id or service")
 				}
 				u, v := resolveRunbookURL(ctx, d, ruleID, service)
+				if u == "" && ChatReadsOn(ctx) { // bağlı değil: başlığı soruyla örtüşen var mı
+					if books, err := d.Store.ListRunbooks(ctx); err == nil {
+						if rb, ok := runbookByName(books, service, chatQuestionFrom(ctx).Text); ok {
+							out := runbookViewScaled(rb, EvidenceScale(ctx))
+							out["found"], out["external"], out["via"] = true, false, "title"
+							out["note"] = "Bu runbook servise bağlı değil; başlığı soruyla eşleştiği için bulundu. Bunu söyle."
+							return out, nil
+						}
+					}
+				}
 				if u == "" {
 					return map[string]any{"found": false, "ruleId": ruleID, "service": service, "note": "No runbook attached to this rule or service (Alerts → rule runbook URL; Services → metadata)."}, nil
 				}

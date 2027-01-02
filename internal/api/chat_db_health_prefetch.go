@@ -37,7 +37,7 @@ const (
 
 // dbHealthOtherAskRe — başka sorular: hangi veritabanı (filo), sorgu / tablo
 // listesi, loglar, kim çağırıyor, kıyas ve geçmiş gün.
-var dbHealthOtherAskRe = regexp.MustCompile(`hangi\s+(veritaban|db|database)|which\s+(db|database)|(^|\s)(sorgu|ifade|quer|statement|tablo|log|kim|çağır|cagir|kıyas|karşılaştır|compare|dün|geçen|yesterday|slo)`)
+var dbHealthOtherAskRe = regexp.MustCompile(`hangi\s+(veritaban|db|database)|which\s+(db|database)|(^|\s)(sorgu|ifade|quer|statement|tablo|log|kim|çağır|cagir|kıyas|karşılaştır|compare|dün|geçen|yesterday|slo|kullanıcı|\busers?\b)`)
 
 // dbHealthAskShaped — SAF: soru bir sağlık / hata / sorun sorusu mu.
 func dbHealthAskShaped(q string) bool {

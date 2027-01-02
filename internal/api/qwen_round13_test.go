@@ -236,7 +236,7 @@ func TestNarrateOnlyWhenTheReadCoversTheQuestion(t *testing.T) {
 	if f, _ := plan("en yavaş servisler"); f.Args["env"] != "prod" {
 		t.Errorf("ortam okumaya geçmeli: %+v", f.Args)
 	}
-	for _, q := range []string{"en az hata veren servisler hangileri?", "en az hata veren 5 endpoint hangisi?", "en az yavaş endpoint", "takımımın en az hata veren servisleri"} {
+	for _, q := range []string{"en az hata veren 5 endpoint hangisi?", "en az yavaş endpoint", "takımımın en az hata veren servisleri"} {
 		if f, ok := plan(q); ok {
 			t.Errorf("%q: azalan sıra okundu: %+v", q, f)
 		}

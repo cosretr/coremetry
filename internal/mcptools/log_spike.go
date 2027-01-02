@@ -122,6 +122,9 @@ type LogSpikeRequest struct {
 	From, To  time.Time
 	SpikeFrom time.Time
 	SpikeTo   time.Time
+	// ChatLoc — v2 sohbeti: saatler bu dilimde yazılır, payı değişmeyen değerler
+	// katkı sayılmaz (nil = dış istemci, gövde aynen).
+	ChatLoc *time.Location
 }
 
 // LogSpikeWindow — tespit edilen / verilen artış + taban.
@@ -137,6 +140,7 @@ type LogSpikeWindow struct {
 	SpikeCount      int64   `json:"spikeCount"`
 	BaseCount       int64   `json:"baseCount"`
 	BucketS         int     `json:"bucketS"`
+	LocalTime       string  `json:"localTime,omitempty"` // yalnız sohbette
 }
 
 // LogSpikeDim — boyutun durumu (okunamadı ≠ yok).
@@ -499,6 +503,9 @@ func logSpikeExec(ctx context.Context, d Deps, req LogSpikeRequest, warnings []s
 		ttl = logSpikeTTLLong // artış (en geç pencere sonu) 10 dk'dan eski: veri oturdu
 	}
 	key := logSpikeKey(req, from, to, r.backend, spikeFieldList(plans)) + ":w=" + fnvHex(warnings...)
+	if req.ChatLoc != nil {
+		key += ":chat=" + req.ChatLoc.String()
+	}
 	body, err := d.Memo(ctx, key, ttl, func(c context.Context) (any, bool, error) {
 		res, err := runLogSpike(c, r, req, m, plans, warnings)
 		if err != nil {
@@ -698,6 +705,9 @@ func runLogSpike(ctx context.Context, r logSpikeReaders, req LogSpikeRequest, m 
 	if win.RatePerMinBase > 0 {
 		win.Factor = round4(win.RatePerMinSpike / win.RatePerMinBase)
 	}
+	if req.ChatLoc != nil {
+		win.LocalTime = spikeLocalTR(sFrom, sTo, req.ChatLoc)
+	}
 	res.Spike = win
 	if Lb <= 0 {
 		res.OK = true
@@ -856,6 +866,9 @@ wait:
 		res.Dims = append(res.Dims, dim)
 	}
 	res.Contributors, res.ContributorsHasMore = rankSpikeContributors(inputs, totals, spikeContribMax)
+	if req.ChatLoc != nil {
+		res.Contributors = meaningfulSpikeContributors(res.Contributors)
+	}
 
 	// ── kanıtlar ───────────────────────────────────────────────────────
 	if len(fields) > 0 && r.fieldStats != nil {
@@ -1269,6 +1282,15 @@ func explainLogSpikeTool(d Deps) mcp.Tool {
 				res := newLogSpikeResult(req, warnings)
 				res.Error = cerr
 				return res, nil
+			}
+			if ChatReadsOn(ctx) {
+				if req.ChatLoc = chatQuestionFrom(ctx).Loc; req.ChatLoc == nil {
+					req.ChatLoc = time.UTC
+				}
+				if w := spikeAskedWindow(ctx, req.Window); w > 0 && req.SpikeFrom.IsZero() && req.From.IsZero() {
+					req.From, req.To = rangeWindow(ctx, int(w/time.Second)) // "bugün" 24 saat değildir
+					req.Window = "custom"
+				}
 			}
 			if h := yearSlipHint(ctx, d, "spike_start_iso", req.SpikeFrom, wallNow()); h != "" {
 				warnings = append(warnings, h)

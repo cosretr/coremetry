@@ -191,9 +191,10 @@ func getOperationHealthTool(d Deps) mcp.Tool {
 				}
 			}
 			if a.Service == "" || a.Sort == opSortWorsened {
-				return readFleetEndpoints(ctx, d.Store.GetEndpoints, func(ctx context.Context, service string, from, to time.Time) ([]chstore.OperationSummary, error) {
+				res, err := readFleetEndpoints(ctx, d.Store.GetEndpoints, func(ctx context.Context, service string, from, to time.Time) ([]chstore.OperationSummary, error) {
 					return d.Store.GetOperationSummaryCompared(ctx, service, 0, from, to, true, "")
 				}, a)
+				return operationResult(ctx, res), err
 			}
 			windowS := opHealthWindowS(a.RangeS)
 			from, to := rangeWindow(ctx, windowS)
@@ -233,7 +234,7 @@ func getOperationHealthTool(d Deps) mcp.Tool {
 					out["source"] = "operation_summary_5m"
 					out["note"] = "No HTTP routes in this window: rows are span operations (gRPC / consumer methods, and the service's own outbound calls); `path` is the operation name."
 					stampThreshold(ctx, out)
-					return out, nil
+					return operationResult(ctx, out), nil
 				}
 				out["reasons"] = []string{
 					"service name may be wrong — verify with list_services",
@@ -241,7 +242,7 @@ func getOperationHealthTool(d Deps) mcp.Tool {
 				}
 			}
 			stampThreshold(ctx, out)
-			return out, nil
+			return operationResult(ctx, out), nil
 		},
 	}
 }

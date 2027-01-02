@@ -359,7 +359,7 @@ func (s *Server) docRowsAnswer(ctx context.Context, emit func(string, any), msgs
 			s.docTextEmit(ctx, emit, text)
 			return true, true
 		case back != "":
-			plainSourceAnswer(emit, docOrEntityNoRowsTR(back))
+			plainSourceAnswer(emit, s.docNoRowsText(ctx, back))
 			return true, true
 		}
 		return false, false

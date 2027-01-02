@@ -203,13 +203,21 @@ func readFleetEndpoints(ctx context.Context, read endpointReader, readOps operat
 	}
 	switch {
 	case worse && len(cur) > 0:
-		out["compared_to"] = "previous_equal_window"
+		shift := chatQuestionFrom(ctx).EndpointShift
+		if isOps {
+			shift = 0 // operasyon yedeği yalnız önceki eşit pencereyi okur
+		}
+		out["compared_to"], _ = endpointBase(shift)
 		var perr error
 		if !isOps {
-			prior, perr = read(ctx, chstore.EndpointsPriorQuery(q, cur))
+			pq := chstore.EndpointsPriorQuery(q, cur)
+			if shift > 0 { // "düne göre": aynı saatler, bir gün geriden
+				pq.From, pq.To = q.From.Add(-shift), q.To.Add(-shift)
+			}
+			prior, perr = read(ctx, pq)
 		}
 		if perr != nil {
-			out["note"] = fleetEndpointNoPriorTR
+			out["note"] = endpointBaseNote(fleetEndpointNoPriorTR, shift)
 			out["rows"], out["count"] = []FleetEndpointRow{}, 0
 			return out, nil
 		}
@@ -217,11 +225,11 @@ func readFleetEndpoints(ctx context.Context, read endpointReader, readOps operat
 		rows = worsenedEndpoints(cur, prior)
 		switch {
 		case compared == 0:
-			out["note"] = fleetEndpointEmptyPriorTR
+			out["note"] = endpointBaseNote(fleetEndpointEmptyPriorTR, shift)
 		case len(rows) == 0:
-			out["note"] = fleetEndpointNoWorseTR
+			out["note"] = endpointBaseNote(fleetEndpointNoWorseTR, shift)
 		default:
-			out["note"] = fleetEndpointWorseTR
+			out["note"] = endpointBaseNote(fleetEndpointWorseTR, shift)
 		}
 		out["compared"] = compared
 		if n := len(cur) - compared; n > 0 && compared > 0 {

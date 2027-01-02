@@ -61,6 +61,9 @@ func lfPlanErrorSearch(svc, txt string, a mcptools.LFTopErrorsArgs) (lfCall, err
 	if n := utf8.RuneCountInString(txt); n < errSearchMinRunes || n > errSearchMaxRunes {
 		return lfCall{}, lfBadArgs(fmt.Sprintf("contains %d karakter", n), fmt.Sprintf("kullanıcının andığı anahtar kelimeyi ver (%d–%d karakter), ör. timeout, JWT, 503", errSearchMinRunes, errSearchMaxRunes))
 	}
+	if a.RangeS <= 0 && specificErrorCode(txt) != "" {
+		a.RangeS = errCodeDefaultRangeS // chat_error_code_search.go
+	}
 	c := lfCall{View: lfErrSearchView, RangeS: int64(mcptools.LFRangeS(a.RangeS)), Answer: lfAnswerErrSearch, Contains: txt}
 	if svc != "" {
 		c.Route = guidedRoute{Intent: guidedTopErrorOps, Service: svc}
@@ -234,6 +237,9 @@ func errSearchGroupsSorted(gs []chstore.ErrorMessageGroup) {
 
 // lfErrorSearch — top_errors contains=<metin>: okur, kanıtı kaydediciye yazar.
 func (s *Server) lfErrorSearch(ctx context.Context, cp *lfRecorder, route guidedRoute, text string, from, to time.Time) (bool, error) {
+	if code := specificErrorCode(text); code != "" {
+		return s.lfErrorCodeSearch(ctx, cp, route.Service, code, from, to)
+	}
 	rd := errSearchReadFn(s)
 	if rd == nil {
 		return false, nil

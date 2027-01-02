@@ -11,6 +11,7 @@ func TestShortSourcePrompts(t *testing.T) {
 	for p, v1 := range map[SourcePrompt]string{
 		SourceWiki: SystemPromptWikiChat(), SourceWikiFollowUp: SystemPromptWikiFollowUp(), SourceRAG: SystemPromptRAGChat(),
 		SourceRAGWiki: SystemPromptRAGChatWiki(), SourceRecords: SystemPromptRecordsAnswer(),
+		SourceWikiGeneral: SystemPromptWikiGeneral(),
 	} {
 		if SystemPromptSource(p, false) != v1 {
 			t.Errorf("%d: v1 istemi değişti", p)
@@ -35,5 +36,20 @@ func TestShortSourcePrompts(t *testing.T) {
 	}
 	if !strings.Contains(SystemPromptSource(SourceWikiFollowUp, true), WikiNotInPageSentinel) {
 		t.Error("takip işareti korunmalı")
+	}
+}
+
+// Wiki'de bulunamayan soruda v2 uzun kılavuz istemez: tek yol, en çok 5 adım.
+func TestWikiGeneralShortPrompt(t *testing.T) {
+	s := SystemPromptSource(SourceWikiGeneral, true)
+	for _, bad := range []string{"UYGULANABİLİR derinlikte", "önce yolları say", "import'lar dahil", "sık\n  yapılan hataları"} {
+		if strings.Contains(s, bad) {
+			t.Errorf("kısa istemde %q kaldı", bad)
+		}
+	}
+	for _, want := range []string{"en çok 5 kısa adım", "uydurma sürüm numarası yazma", "UYDURMA"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("kısa istemde %q yok", want)
+		}
 	}
 }

@@ -626,6 +626,9 @@ func getBlastRadiusTool(d Deps) mcp.Tool {
 				return nil, err
 			}
 			body := blastRadiusPayload(br, windowS)
+			if ChatReadsOn(ctx) {
+				addSecondRing(ctx, body, br, from, to, d.Store.GetBlastRadiusBatch)
+			}
 			if len(br.Callers) == 0 {
 				if names, cerr := serviceCatalogue(ctx, d); cerr == nil {
 					noteNotAService(body, service, names)

@@ -112,7 +112,11 @@ func scopeServicesFrom(tool string, args json.RawMessage, res any) []string {
 		if json.Unmarshal(args, &a) != nil {
 			return nil
 		}
-		return []string{a.Service}
+		out := []string{a.Service}
+		for _, c := range r.CallerServices { // telemetride servisi çağıranlar: kodları da okunabilir
+			out = append(out, c.Service)
+		}
+		return out
 	case "resolve_business_code":
 		m, ok := res.(map[string]any)
 		if !ok {

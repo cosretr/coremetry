@@ -251,7 +251,7 @@ func TestCodeTargetAskCardAndPick(t *testing.T) {
 		t.Fatalf("seçim sonrası model çağrılmadı:\n%s", body)
 	}
 	sys := llmSystem(calls[0])
-	if !strings.Contains(sys, copilot.CodeTargetLine("orders-api", "orders-api")) || !strings.Contains(sys, copilot.CodeReviewAddendum()) {
+	if !strings.Contains(sys, copilot.CodeTargetLine("orders-api", "orders-api")) || !strings.Contains(sys, copilot.CodeTurnShortAddendum()) || strings.Contains(sys, copilot.CodeReviewAddendum()) {
 		t.Fatal("hedef satırı / hata bulma eki istemde yok")
 	}
 	if !strings.Contains(llmMessagesText(calls[0]), "POST /api/orders/{id}/cancel neden 500") {

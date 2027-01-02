@@ -108,6 +108,7 @@ var promptVersionRegistry = map[string]string{
 	"sourceCodeChatAddendum":             sourceCodeChatAddendum,
 	"codeTurnAddendum":                   codeTurnAddendum,        // v0.10.1461 — R2 kod turu
 	"codeFixRules":                       codeFixRules,            // önerilen düzeltme kuralları
+	"codeTurnShortAddendum":              codeTurnShortAddendum,   // v2 kod turu: neden, satır, düzeltme
 	"codeReviewAddendum":                 codeReviewAddendum,      // v0.10.2542 — kod turunda hata bulma
 	"codeResolveChatAddendum":            codeResolveChatAddendum, // v0.10.1210
 	"codeSearchChatAddendum":             codeSearchChatAddendum,  // v0.10.1210     // v0.10.1050 — read_source_code sunulunca

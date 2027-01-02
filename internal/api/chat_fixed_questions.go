@@ -32,6 +32,7 @@ type fixedQuestion struct {
 	Tool    string
 	Args    map[string]any
 	Narrate bool
+	Places  bool // list_services: cluster × namespace dökümü (ctx işareti)
 }
 
 // withoutTeamName — SAF: sorudan takımın adı çıkar ("team-orion" tanımlayıcı sayılmasın).
@@ -51,10 +52,13 @@ func withoutTeamName(q, team string) (string, bool) {
 // fixedQuestionPlan — SAF: sunulan soruların okuması (ok=false → akış aynen).
 func fixedQuestionPlan(in subjectPrefetchIn, service string, rangeS int64) (fixedQuestion, bool) {
 	none := fixedQuestion{}
-	if in.Topic != "" || in.Baseline != "" || in.Explained != nil {
+	if in.Topic != "" || in.Explained != nil || in.Baseline != "" && !baselineEndpointAsk(in, service) {
 		return none, false
 	}
 	if f, ok := tracesPagePlan(in.Page, in.Question, rangeS); ok {
+		return f, true
+	}
+	if f, ok := answerFixedPlan(in, service, rangeS); ok { // chat_answers.go
 		return f, true
 	}
 	toks := guidedTokens(normalizeGuidedMsg(in.Question))
@@ -64,11 +68,11 @@ func fixedQuestionPlan(in subjectPrefetchIn, service string, rangeS int64) (fixe
 			if service != "" && !scopeWiderThanPage(in.Question) { // servis sayfasında soru o servisin endpoint'leridir
 				a["service"] = service
 			}
-			return fixedQuestion{opHealthToolName, a, narrateWords(in, toks, endpointAskWords, false)}, true
+			return fixedQuestion{Tool: opHealthToolName, Args: a, Narrate: narrateWords(in, toks, endpointWordsFor(in), false)}, true
 		}
 		if a, ok := hostAskArgs(in.Question); ok {
 			a["range_s"] = rangeS
-			return fixedQuestion{mcptools.ListHostsName, a, narrateWords(in, toks, hostAskWords, false)}, true
+			return fixedQuestion{Tool: mcptools.ListHostsName, Args: a, Narrate: narrateWords(in, toks, hostAskWords, false)}, true
 		}
 	}
 	rest, named := withoutTeamName(in.Question, in.Team)
@@ -96,17 +100,17 @@ func fixedQuestionPlan(in subjectPrefetchIn, service string, rangeS int64) (fixe
 	deploy, why := hasDeploySignal(toks), hasWhySignal(toks)
 	switch {
 	case service != "" && deploy && tokenHasPrefix(toks, "etki"): // "Son deploy X servisini etkiledi mi?"
-		return fixedQuestion{mcptools.LFCompareWindowsName, args("service", service, "baseline", "deploy"), true}, true
+		return fixedQuestion{Tool: mcptools.LFCompareWindowsName, Args: args("service", service, "baseline", "deploy"), Narrate: true}, true
 	case deploy:
 		return none, false
 	case service != "" && hasErrorSignal(toks) && tokenHasPrefix(toks, "nereden", "nerden"): // "X hataları nereden geliyor?"
-		return fixedQuestion{mcptools.LFProblemsName, args("service", service, "view", "root_cause"), false}, true
+		return fixedQuestion{Tool: mcptools.LFProblemsName, Args: args("service", service, "view", "root_cause"), Narrate: false}, true
 	case inText:
 		return none, false
 	}
 	if in.Team != "" && (named || hasTeamSelfSignal(toks)) {
 		if v := teamViewAsk(low, toks, in.WindowStated); v != "" {
-			return fixedQuestion{mcptools.LFTeamOverviewName, args("team", in.Team, "view", v), narrateWords(in, toks, teamAskWords, true)}, true
+			return fixedQuestion{Tool: mcptools.LFTeamOverviewName, Args: args("team", in.Team, "view", v), Narrate: narrateWords(in, toks, teamAskWords, true)}, true
 		}
 		return none, false
 	}
@@ -115,18 +119,20 @@ func fixedQuestionPlan(in subjectPrefetchIn, service string, rangeS int64) (fixe
 	}
 	plural := tokenHasPrefix(toks, "servisler", "services")
 	switch {
+	case !why && service == "" && leastServiceAsk(rest): // "En az hata veren 5 servis?"
+		return fixedQuestion{Tool: "list_services", Args: args("limit", askedServiceCount(rest)), Narrate: wordsCovered(in, toks, leastAskWords, true)}, true
 	case why && !in.WindowStated && tokenHasPrefix(toks, "problemler", "sorunlar", "alarmlar", "problems") && !asksOneProblem(rest):
 		a := args("view", "root_cause")
 		if service != "" && !scopeWiderThanPage(rest) {
 			a["service"] = service
 		}
-		return fixedQuestion{mcptools.LFProblemsName, a, narrateWords(in, toks, problemAskWords, true)}, true
+		return fixedQuestion{Tool: mcptools.LFProblemsName, Args: a, Narrate: narrateWords(in, toks, problemAskWords, true)}, true
 	case why:
 		return none, false
 	case plural && hasTok(toks, "en") && worstErrorWord(toks) && !hasLatencyAsk(low): // "Şu an en sorunlu servisler hangileri?"
-		return fixedQuestion{mcptools.LFTopErrorsName, args("breakdown", "services"), narrateWords(in, toks, serviceAskWords, true)}, true
+		return fixedQuestion{Tool: mcptools.LFTopErrorsName, Args: args("breakdown", "services"), Narrate: narrateWords(in, toks, serviceAskWords, true)}, true
 	case plural && hasTok(toks, "en") && !leastAsk(toks) && serviceSortAsk(rest) == "p99_ms" && !hasErrorSignal(toks) && !fleetSlowedAsk(rest): // "En yavaş servisler?"
-		return fixedQuestion{"list_services", args("limit", fleetSlowShown), narrateWords(in, toks, serviceAskWords, true)}, true
+		return fixedQuestion{Tool: "list_services", Args: args("limit", fleetSlowShown), Narrate: narrateWords(in, toks, serviceAskWords, true)}, true
 	}
 	return none, false
 }
@@ -155,6 +161,13 @@ type askWords struct{ stems, exact []string }
 // narrateWords — SAF: sorunun bütün sözcükleri tanınıyor mu. envCarried: okuma
 // turun ortamını taşıyor, adının geçmesi daraltma eksiği değildir.
 func narrateWords(in subjectPrefetchIn, toks []string, w askWords, envCarried bool) bool {
+	return !leastAsk(toks) && wordsCovered(in, toks, w, envCarried)
+}
+
+func wordsCovered(in subjectPrefetchIn, toks []string, w askWords, envCarried bool) bool {
+	if repeatAskRe.MatchString(normalizeGuidedMsg(in.Question)) {
+		return false
+	}
 	env := ""
 	if envCarried {
 		env = strings.ToLower(in.Env)
@@ -169,7 +182,7 @@ func narrateWords(in subjectPrefetchIn, toks []string, w askWords, envCarried bo
 			return false
 		}
 	}
-	return !leastAsk(toks) && !repeatAskRe.MatchString(normalizeGuidedMsg(in.Question))
+	return true
 }
 
 // leastAsk — SAF: "en az hata veren", "en sorunsuz": sıra tersinedir.
@@ -333,6 +346,9 @@ func narrateOnlyPlan(in stepInput, p stepPlan) stepPlan {
 // takımsız okunur (sayfanın gösterdiği liste); modelin kendi trace araması
 // kapsam istemeye devam eder.
 func withFixedQuestion(ctx context.Context, p *agentctx.PageContext, f fixedQuestion) context.Context {
+	if f.Places {
+		return mcptools.WithServicePlaces(ctx)
+	}
 	if f.Tool != mcptools.FindTracesName || p == nil {
 		return ctx
 	}

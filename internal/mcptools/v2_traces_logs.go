@@ -955,9 +955,20 @@ func cosreSearchLogsTool(d Deps) mcp.Tool {
 			}
 			backend := logsBackendSource(st)
 			from, to := rangeWindow(ctx, p.WindowS)
+			ownWindow := false
+			if p.TraceID != "" && ChatReadsOn(ctx) && d.Store != nil {
+				if lo, hi, ok := d.Store.TraceWindow(ctx, p.TraceID); ok { // trace'in kendi saatleri; sorulan aralık değil
+					from, to, ownWindow = lo, hi, true
+					p.WindowS = max(int(hi.Sub(lo)/time.Second), 60)
+				}
+			}
 			scale := EvidenceScale(ctx) // v0.10.2384 — kanıt ölçeği (memo kapanışının dışında okunur)
 			p.Limit = slScaledLimit(p.Limit, scale)
-			return v2Memo(ctx, d, searchLogsCacheKey(backend, p, to), slCacheTTL, func(c context.Context) (map[string]any, error) {
+			key := searchLogsCacheKey(backend, p, to)
+			if ownWindow {
+				key += ":trace"
+			}
+			return v2Memo(ctx, d, key, slCacheTTL, func(c context.Context) (map[string]any, error) {
 				f := p.filter(from, to)
 				page, err := logstore.SearchWithTimeout(c, st, f, searchLogsTimeout)
 				if err != nil {
@@ -980,6 +991,9 @@ func cosreSearchLogsTool(d Deps) mcp.Tool {
 					if note := probeLogSeverityCoverage(c, st, f, slHistTimeout); note != "" {
 						out["severity_coverage"] = note
 					}
+				}
+				if ownWindow {
+					stampTraceLogWindow(out, from, to, len(page.Logs))
 				}
 				return out, nil
 			})
@@ -1167,6 +1181,12 @@ func explainTraceBaseTool(d Deps) mcp.Tool {
 				out := explainTracePayloadScaled(id, withOwnPathMs(an), scope, ev, scale)
 				if an.StartUnixNs > 0 { // model epoch'u saate çeviremez
 					out["start_iso"] = iso(time.Unix(0, an.StartUnixNs))
+				}
+				if errs, _ := out["error_spans"].([]etErr); !an.StoreCapped {
+					if n := businessRejectNoteTR(errs, int(an.ErrorSpanCount), an.Root.Service, truncateRunes(an.Root.Name, 80)); n != "" {
+						out["business_reject"] = n
+						delete(out, "error_origin") // "hatanın kaynağı" sözü reddi arıza gibi okutuyordu
+					}
 				}
 				return out, nil
 			})

@@ -38,7 +38,26 @@ var recordsShortDrops = []styleDrop{
 	{ChatAnswerStyle, sourceShortStyle},
 }
 
+// wikiGeneralShortDrops — wiki'de bulunamayan sorunun genel cevabı: yalnız en
+// yaygın yol, kısa adımlar. Ayrıntı istenirse devam sorusunda verilir.
+var wikiGeneralShortDrops = []styleDrop{
+	{"genel teknik bilginle, UYGULANABİLİR derinlikte cevapla.", "genel teknik bilginle KISA cevapla."},
+	{`- Teknik "nasıl yaparım" sorusunda: önce yolları say (ör. otomatik / manuel),
+  sonra her yol için "### Başlık" altında numaralı adımlar ver.
+- Her adımda çalıştırılabilir ÖRNEK ver: komut, bağımlılık (Maven/Gradle/npm),
+  kod (SDK kullanımı) ve yapılandırma (ortam değişkeni, YAML) dil etiketli kod
+  bloklarında. Örnek gerçekçi ve tam olsun (import'lar dahil).
+- Önemli parametreleri madde madde açıkla; sonunda nasıl DOĞRULANACAĞINI ve sık
+  yapılan hataları yaz.
+`, `- "Nasıl yaparım" sorusunda yalnız en yaygın tek yolu anlat: en çok 5 kısa adım,
+  en çok bir kısa kod bloğu. Başka yol varsa adını tek cümlede söyle.
+- Son cümlede kurumun kendi yöntemini bilmediğini, bunu ilgili ekibin bildiğini söyle.
+`},
+	{ChatAnswerStyle, sourceShortStyle},
+}
+
 var (
+	systemWikiGeneralShort   = applyStyleDrops(systemWikiGeneral, wikiGeneralShortDrops)
 	systemWikiChatShort      = applyStyleDrops(systemWikiChat, wikiShortDrops)
 	systemWikiFollowUpShort  = applyStyleDrops(systemWikiFollowUp, wikiShortDrops)
 	systemRAGChatShort       = strings.Replace(systemRAGChat, ChatAnswerStyle, sourceShortStyle, 1)
@@ -55,6 +74,7 @@ const (
 	SourceRAG
 	SourceRAGWiki
 	SourceRecords
+	SourceWikiGeneral
 )
 
 // SystemPromptSource — short=false v1 metnini bayt bayt döner.
@@ -71,6 +91,8 @@ func SystemPromptSource(p SourcePrompt, short bool) string {
 		pair = [2]string{systemRAGChatWiki, systemRAGChatWikiShort}
 	case SourceRecords:
 		pair = [2]string{systemRecordsAnswer, systemRecordsAnswerShort}
+	case SourceWikiGeneral:
+		pair = [2]string{systemWikiGeneral, systemWikiGeneralShort}
 	}
 	if short {
 		return pair[1]

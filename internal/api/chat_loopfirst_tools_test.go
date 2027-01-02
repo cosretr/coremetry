@@ -116,6 +116,7 @@ func TestLoopFirstNewToolContracts(t *testing.T) {
 	for _, tpl := range metricChartCatalogue {
 		ids = append(ids, tpl.ID)
 	}
+	ids = append(ids, mcErrorRate) // yalnız döngü-önce sohbetinde (chat_metric_chart_series.go)
 	if !reflect.DeepEqual(ids, mcptools.LFMetricFamilies) {
 		t.Errorf("metric enum'u şablon kataloğundan saptı:\n got %v\nwant %v", mcptools.LFMetricFamilies, ids)
 	}
@@ -219,7 +220,7 @@ func TestLoopFirstPlans(t *testing.T) {
 	c, err = lfPlanTopErrors(mcptools.LFTopErrorsArgs{Service: "checkout", Breakdown: "exceptions"})
 	check("top_errors/exceptions", c, err, want{guidedServiceExceptions, lfAnswerNone, "exceptions"})
 	c, err = lfPlanMetricChart(mcptools.LFMetricChartArgs{Service: "checkout", Metric: "cpu", GroupBy: "pod", Env: "prod"})
-	check("metric_chart/family", c, err, want{guidedMetricChart, lfAnswerNone, "cpu"})
+	check("metric_chart/family", c, err, want{guidedMetricChart, lfAnswerChart, "cpu"})
 	if c.Route.ChartTemplate != "cpu" || c.Route.ChartGroupBy != "pod" || !c.Route.ChartEnvAsked {
 		t.Errorf("metric_chart rotası: %+v", c.Route)
 	}

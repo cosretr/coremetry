@@ -12,9 +12,9 @@ package api
 //     sohbet (panel takibi değil, değerlendirme değil) + hap kapalı + konuşma
 //     kod-kilitli değil ve önceden onaylanmamış + bekleyen başka soru yok +
 //     konuşma hatırlanabiliyor (kullanıcı + Redis) + konuşmada daha önce
-//     teklif edilmemiş (kullanıcı açıkça kod isterse bu madde aranmaz) +
+//     teklif edilmemiş +
 //     sinyal (turda hata / yavaşlık / davranış okuyan bir araç çağrıldı —
-//     codeOfferSignalTools — ya da açık kod isteği) + turda TEK servis
+//     codeOfferSignalTools) + turda TEK servis
 //     (ekran servisi ∪ araç sonuçlarının servisleri; kapsam kuralı
 //     chat_resolved_code_scope.go scopeServicesFrom) + kod turu MÜMKÜN
 //     (decideCodeTurn'ün AYNI girdileri, hap açıkmış gibi) + servisin deposu
@@ -32,10 +32,10 @@ package api
 //     Onay konuşmaya yazılır (CodeOffer.OptIn): sonraki turlar da hap açık
 //     gibi koşar; kullanıcının kalıcı hap tercihi DEĞİŞMEZ. "Hayır" → kısa
 //     LLM'siz cevap. Başka bir metin → bekleyen soru düşer, tur yeni soru.
-//  4. AÇIK İSTEK: "kodu incele", "repoyu incele", "review the code" … (SAF
-//     kalıp listesi, isExplicitCodeAsk) ve hap kapalıysa teklif o turda çıkar
-//     — ekran servisi tekse LLM'siz (sorunun kendisi kod turunda yeniden
-//     yürür), değilse cevabın ardından aynı kuralla. Hap kendiliğinden AÇILMAZ.
+//  4. AÇIK İSTEK: "kodu incele", "koda da bak", "review the code" … (SAF kalıp
+//     listesi, isExplicitCodeAsk) teklif değil o turun ONAYIDIR: tur hap açık
+//     gibi koşar, aynı kapılardan geçer (chat_code_ask.go). Kullanıcının kalıcı
+//     hap tercihi ve konuşmanın onayı değişmez.
 
 import (
 	"context"
@@ -58,8 +58,6 @@ const (
 	codeOfferNo          = "no"
 	// codeOfferDeclinedTR — "Hayır" cevabının LLM'siz metni.
 	codeOfferDeclinedTR = "Tamam, kodu okumadan devam ediyorum."
-	// codeOfferExplicitTR — açık kod isteğinin LLM'siz cevabı (soru kartta).
-	codeOfferExplicitTR = "Bu soruyu servisin kodunu okuyarak cevaplayabilirim; kod okuma bu konuşmada henüz açık değil."
 )
 
 // codeOfferMark — konuşmanın teklif durumu (Redis bağlamı; CodeSticky gibi
@@ -115,7 +113,6 @@ type codeOfferInputs struct {
 	CanRemember bool // bekleyen soru bir sonraki tura taşınabilir
 	Pending     bool // turda / konuşmada başka bekleyen soru var
 	Offered     bool // bu konuşmada teklif daha önce çıktı
-	Explicit    bool // kullanıcı açıkça kod istedi
 	Signal      bool // turda codeOfferSignalTools'tan bir araç çağrıldı
 	Services    []string
 	// CodePossible — decideCodeTurn(hap açıkmış gibi).On; RepoResolvable —
@@ -146,9 +143,9 @@ func decideCodeOffer(in codeOfferInputs) (bool, string) {
 		return false, "no_memory"
 	case in.Pending:
 		return false, "pending_ask"
-	case in.Offered && !in.Explicit:
+	case in.Offered:
 		return false, "already_offered"
-	case !in.Signal && !in.Explicit:
+	case !in.Signal:
 		return false, "no_signal"
 	case len(in.Services) != 1:
 		return false, "service_count"
@@ -173,6 +170,16 @@ var (
 	codeAskEN = regexp.MustCompile(`\b(review|check|read|inspect|look at|look into|go through)\s+(the\s+|its\s+|this\s+|that\s+)?(source\s+)?(code|codebase|repo|repository)\b`)
 )
 
+// codeAskCodeID — "bqrz001", "500": kaynak kod değil, kod adı.
+var codeAskCodeID = regexp.MustCompile(`^[a-z]{0,6}\d{2,}$`)
+
+// codeAskNotSource — SAF: "hata koduna bak", "ORA-00942 koduna bak",
+// "fonksiyon kodunu kontrol et" kaynak kod isteği değildir.
+func codeAskNotSource(prev string) bool {
+	return codeAskCodeID.MatchString(prev) || strings.HasPrefix(prev, "ora-") ||
+		tokenHasPrefix([]string{prev}, "hata", "fonksiyon", "kanal", "durum", "statü", "status", "error", "http", "işlem", "dönüş", "cevap", "yanıt")
+}
+
 // isExplicitCodeAsk — SAF, tablo-testli: kullanıcı açıkça kod okumayı mı
 // istiyor ("kodu incele", "koda bak", "repoyu incele", "review the code").
 // Nesne sözcüğünden sonraki en çok iki sözcükte ("da", "de", "bir" geçilir)
@@ -188,7 +195,7 @@ func isExplicitCodeAsk(q string) bool {
 	toks := guidedTokens(norm)
 	for i, t := range toks {
 		obj := codeAskObjects[t] || (t == "kaynak" && i+1 < len(toks) && strings.HasPrefix(toks[i+1], "kod"))
-		if !obj {
+		if !obj || i > 0 && codeAskNotSource(toks[i-1]) {
 			continue
 		}
 		start := i + 1
@@ -332,7 +339,6 @@ func (s *Server) codeOfferBase(ctx context.Context, req *chatRequest, cst *chatC
 		Pill:        req.Context.Code,
 		Locked:      codeSticky || req.Context.CodeLocked,
 		CanRemember: s.canRemember(cst),
-		Explicit:    isExplicitCodeAsk(lastUserText(req.Messages)),
 	}
 	if cst != nil {
 		in.Pending = cst.ctx.Pending != nil
@@ -367,26 +373,6 @@ func emitCodeOffer(emit func(string, any), cst *chatContextState, svc, question 
 	cst.setPending(&chatPendingAsk{Kind: pendingKindCodeOffer, Question: clipRunes(strings.TrimSpace(question), chatPendingQuestionMax),
 		Entity: svc, AskedAt: time.Now().UnixNano()})
 	cst.markCodeOffer(func(m *codeOfferMark) { m.Offered = true })
-}
-
-// chatCodeOfferExplicit — açık kod isteği + tek ekran servisi: LLM'siz teklif
-// (sorunun kendisi kabulde kod turu olarak yürür). handled=false → akış aynen.
-func (s *Server) chatCodeOfferExplicit(ctx context.Context, emit func(string, any), req *chatRequest, c *auth.Claims, cst *chatContextState, eval, codeSticky bool) bool {
-	in := s.codeOfferBase(ctx, req, cst, eval, codeSticky)
-	if !in.Explicit {
-		return false
-	}
-	if svc := strings.TrimSpace(req.Context.Service); svc != "" {
-		in.Services = []string{svc}
-	}
-	if ok, _ := s.codeOfferFinish(ctx, req, c, in); !ok {
-		return false
-	}
-	svc := in.Services[0]
-	chatExchangeFrom(ctx).noteRoute("code_offer")
-	emit("answer", map[string]any{"text": codeOfferExplicitTR, "sources": []any{}, "links": []guidedAnswerLink{}, "allowedLinks": []string{}})
-	emitCodeOffer(emit, cst, svc, lastUserText(req.Messages))
-	return true
 }
 
 // beginCodeOfferTurn — cevabın ardından kural tabanlı teklif. Ucuz koşullardan

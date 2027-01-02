@@ -400,7 +400,10 @@ func (s *Server) pastedErrorCall(ctx context.Context, in subjectPrefetchIn) (str
 
 // runSubjectPrefetch — plan eşleşirse tek araç döngüden önce koşar.
 func (s *Server) runSubjectPrefetch(ctx context.Context, emit func(string, any), exec *agenttools.Executor, in subjectPrefetchIn, conv []copilot.ChatMessage) pastedIDRun {
-	tool, args, ok := s.pastedErrorCall(ctx, in)
+	tool, args, ok := s.namedSubjectCall(ctx, in) // chat_named_subject_prefetch.go
+	if !ok {
+		tool, args, ok = s.pastedErrorCall(ctx, in)
+	}
 	if !ok {
 		tool, args, ok = subjectPrefetchPlan(in)
 	}
@@ -421,7 +424,7 @@ func (s *Server) runSubjectPrefetch(ctx context.Context, emit func(string, any),
 		}
 	}
 	run := s.runSeededLoopCall(ctx, emit, exec, tool, subjectPrefetchCallID, args, conv, func(string) bool { return true })
-	if p := v2LoopPlanFrom(ctx); p != nil && isFixed && fixed.Narrate && fixed.Tool == tool && len(run.tools) > 0 {
+	if p := v2LoopPlanFrom(ctx); p != nil && (isFixed && fixed.Narrate && fixed.Tool == tool || pathSeeded(tool, args)) && len(run.tools) > 0 {
 		p.NarrateOnly = true
 	}
 	return run

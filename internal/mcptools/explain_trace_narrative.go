@@ -105,6 +105,9 @@ func withNarrativeTool(d Deps, base mcp.Tool) mcp.Tool {
 				body[k] = v
 			}
 		}
+		if n, ok := body["business_reject"].(string); ok && body["narrative_status"] != "cached" {
+			body["text"] = n // "Hata kaynağı: X" özeti reddi arıza gibi okutuyordu
+		}
 		return body, nil
 	}
 	return t

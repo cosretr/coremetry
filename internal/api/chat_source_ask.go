@@ -922,7 +922,7 @@ func (s *Server) routeSourceChoice(ctx context.Context, emit func(string, any), 
 			break
 		}
 		if len(rows) == 0 {
-			plainSourceAnswer(ew, docOrEntityNoRowsTR(question))
+			plainSourceAnswer(ew, s.docNoRowsText(ctx, question))
 			out.tier = aisurface.TierClarify
 			break
 		}

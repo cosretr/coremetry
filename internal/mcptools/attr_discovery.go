@@ -259,6 +259,9 @@ func describeAttributesTool(d Deps) mcp.Tool {
 					return nil, fmt.Errorf("decode args: %w", err)
 				}
 			}
+			if ChatReadsOn(ctx) && strings.TrimSpace(a.Service+a.Namespace+a.Cluster) == "" {
+				return fleetAttributes(ctx, d, a)
+			}
 			sc, err := a.scope(d)
 			if err != nil {
 				return nil, err
@@ -282,6 +285,37 @@ func describeAttributesTool(d Deps) mcp.Tool {
 			return res, nil
 		},
 	}
+}
+
+// fleetAttributes — kapsamsız soru ("hangi alanlara göre arayabilirim"): filo
+// taranmaz, en yoğun birkaç servisin örneklemi okunur ve bu söylenir.
+func fleetAttributes(ctx context.Context, d Deps, a describeAttrsArgs) (any, error) {
+	from, to := rangeWindow(ctx, clampProbeRange(a.RangeS))
+	svcs, _, err := readServices(WithChatReadHints(ctx, "", 0), d, from, to, "", "", attrFleetServices)
+	if err != nil {
+		return nil, err
+	}
+	var (
+		sets  [][]chstore.ServiceAttrRow
+		names []string
+	)
+	for _, s := range svcs {
+		rows, err := d.Store.GetScopedAttrs(ctx, chstore.AttrScope{Service: s.Name}, from, to, a.Top, a.Samples)
+		if err != nil {
+			continue // okunamayan servis nota girmez
+		}
+		sets, names = append(sets, rows), append(names, s.Name)
+	}
+	if len(names) == 0 {
+		return nil, fmt.Errorf("attribute örneklemi okunamadı; bir servis adıyla yeniden dene")
+	}
+	rows, capped := capSampleValues(mergeScopedAttrs(sets, clampLimit(a.Top, 50, 200)))
+	keys := tagKeys(rows, chstore.AttrIndexAvailable())
+	return map[string]any{
+		"services_read": names, "keys": keys, "count": len(keys), "window_s": int(to.Sub(from).Seconds()),
+		"sample_relative": true, "sample_spans": chstore.ScopedAttrsInnerLimit, "values_capped": capped,
+		"note": "Yalnız en çok çağrı alan " + fmt.Sprint(len(names)) + " servisin (" + strings.Join(names, ", ") + ") son span örneklemi; öteki servislerde başka alanlar olabilir. Bunu söyle.",
+	}, nil
 }
 
 // ─── find_attribute_by_value ───────────────────────────────────

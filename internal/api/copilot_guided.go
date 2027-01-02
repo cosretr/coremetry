@@ -5236,7 +5236,7 @@ func (s *Server) guidedWindowCompareBundle(ctx context.Context, emit func(string
 	}
 	ev, src := windowCompareEvidenceTR(route.Service, route.Env, scoped, route.Windows, reds, loc)
 	if v2 {
-		ev = compareSummaryTR(route.Service, route.Windows, reds, loc) + partial + ev
+		ev = compareSummaryTR(route.Service, route.Windows, reds, loc) + partial + withEmptyWindow(ev, route.Service, route.Windows, reds, loc)
 	}
 	return ev, src, nil
 }

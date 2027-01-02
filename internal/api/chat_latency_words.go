@@ -145,11 +145,15 @@ func hasCallerAsk(toks []string) bool {
 // hata oranına göre sıralatır ("" = çağrı sayısı).
 func serviceSortAsk(question string) string {
 	toks := guidedTokens(normalizeGuidedMsg(question))
+	dir := ""
+	if leastAsk(toks) { // "en az hata veren": artan sıra (mcptools leastServices)
+		dir = " asc"
+	}
 	switch {
 	case tokenHasPrefix(toks, "yavaş", "gecik", "latency", "p99", "slow") || hasLatencyGrowthSignal(question):
-		return "p99_ms"
+		return "p99_ms" + dir
 	case tokenHasPrefix(toks, "hata", "error"):
-		return "error_rate"
+		return "error_rate" + dir
 	}
 	return ""
 }
