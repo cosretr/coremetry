@@ -1540,7 +1540,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	if lf.promptV2() || codeLF.promptV2() { // v0.10.2497 — dilim 4: döngü-önce istem varyantı (statik kısım önde, değişken bloklar sonda; chat_loop_first.go)
 		loopPrompt = loopFirstPromptV2(addressee, chatTodayPromptTR(ctx), screenContextPreambleTR(screenCtx)+chatListPageTR(pageCtx, pinnedCtx), agentctx.PreambleTRIn(pageCtx, pinnedCtx, screenCtx.Loc), chatContextPreambleFor(ctx, promptState), cosreRulesLoopPromptTR(rulesBlock),
 			traceFollowUpPromptTR(traceFU, req.Context.Explain), chatSourceCodePromptTR(tools), codeTurnPrompt, codeTurnExtraPromptTR(ctx, tools, codeTgt, cext), loopFirstWikiPromptTR(tools), // v0.10.2600 — trace takibi: AKTİF BAĞLAM + önceki açıklama, kaynak kod kuralı (takip değilse / araç yoksa "")
-			opPre.loopFirstAddenda(), explainLoopPromptIf(exLoop, req.Context.Explain, req.Context.Subject, req.Messages), pastedLink, planBlockTR(loopCx.Subs), s.loopFirstSelfMetaLine(ctx, lf), stt.promptLine())
+			opPre.loopFirstAddenda(), explainLoopPromptIf(exLoop, req.Context.Explain, req.Context.Subject, req.Messages), pastedLink, planBlockTR(loopCx.Subs), s.loopFirstSelfMetaLine(ctx, lf), stt.promptLine()+chatShortAnswerTR(lastUserText(req.Messages)))
 	}
 	// v0.10.2507 — bölümlü trace takibinde sohbet çekirdeğinin "**Özet:**" kuralı
 	// Karar satırına döner (v0.10.2505 düzeni); v0.10.2508 — anlatım takibinde
