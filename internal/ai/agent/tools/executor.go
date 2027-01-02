@@ -292,7 +292,7 @@ func runTool(ctx context.Context, h Handler, args json.RawMessage, budget time.D
 	if err != nil {
 		return "", err
 	}
-	b, merr := json.Marshal(out)
+	b, merr := mcp.MarshalResult(out) // `&` ve `>` modele kaçışsız gider
 	if merr != nil {
 		return "", merr
 	}
