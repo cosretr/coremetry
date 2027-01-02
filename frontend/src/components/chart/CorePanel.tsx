@@ -398,6 +398,10 @@ export interface CorePanelProps {
   titleExtra?: ReactNode;
   /** ⋯ menüsünün solundaki büyük değer. */
   headValue?: ReactNode;
+  /** Tablonun üstünde kısa, tıklanır lejant. */
+  quickLegend?: boolean;
+  /** Kısa lejantta atılan ortak ad başı (ör. "/api/v1"); ipucu, tablo ve CSV tam adla. */
+  namePrefix?: string;
   /** Başlığın altındaki satır. */
   subline?: ReactNode;
   /** Kartın kendi lejantı. Verilince seri tablosu yalnız tam ekranda çizilir. */
@@ -422,7 +426,7 @@ export function CorePanel({
   defaultHidden, xRange, note, onExpandClick, exemplars, onExemplarClick, onRegionClick, regionClickHint,
   onBucketClick, bucketClickHint, hiddenNames, hideLegend, onCursorTime, dashed, viz = 'line',
   tipExtra, focusedLabel, menuExtra, onFocusChange, embedded, rightAxis, rightAxisLabel, fillBetween, plain, bridgeNullRuns,
-  widths, frontFirst, quietTip, fullscreenTitle, titleExtra, headValue, subline, footer, onPlot,
+  widths, frontFirst, quietTip, fullscreenTitle, titleExtra, headValue, subline, footer, onPlot, quickLegend, namePrefix,
 }: CorePanelProps) {
   const lang = useLang();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -1596,7 +1600,7 @@ export function CorePanel({
           focusName={focusName}
           onHover={(name, leaving) => setHoverName(n => (name !== null ? name : (n === leaving ? null : n)))}
           roles={roles} colors={lineCols} dashes={plain ? undefined : seriesCueDashes(aligned.names.length, roles, dashed)} fullNames={frames.map(f => fullNameOf(f))}
-          fmtCell={fmtCell} sumAdditive={sumAdditive} />
+          fmtCell={fmtCell} sumAdditive={sumAdditive} quick={quickLegend} namePrefix={namePrefix} />
       )}
     </div>
   );

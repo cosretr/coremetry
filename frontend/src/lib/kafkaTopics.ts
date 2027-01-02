@@ -14,7 +14,8 @@
 // düzeyi seriler `topic!=""` (ya da seçili topic) ile — istemci düzeyi
 // topic="" toplamı çift saymasın (kafkaMetrics.ts ile aynı kural).
 import { promStr } from './httpMetrics';
-import { kafkaCodeOf, kafkaSel, kafkaTopicScoped, type KafkaScope } from './kafkaMetrics';
+import { kafkaCodeOf, kafkaMsgUnit, kafkaSel, kafkaTopicScoped, type KafkaScope } from './kafkaMetrics';
+import type { Lang } from './i18n';
 import type { MetricsLinkSpec } from './metricsLink';
 import type { SpanMetricSeries } from './types';
 
@@ -71,7 +72,7 @@ export interface KafkaTopicChart { id: 'produce' | 'consume' | 'errors' | 'laten
  * Başlık i18n `ktop.c.<id>`. v0.10.2467 — kapsam (KafkaScope) pod / client /
  * topic süzgeçlerini taşır; tablo kaldırıldı, topic kırılımı grafiklerde.
  */
-export function kafkaTopicCharts(f: KafkaFamily, s: KafkaScope, rateWin: string): KafkaTopicChart[] {
+export function kafkaTopicCharts(f: KafkaFamily, s: KafkaScope, rateWin: string, lang: Lang = 'tr'): KafkaTopicChart[] {
   const top = (e: string) => `topk(${KAFKA_TOPIC_CHART_LIMIT}, ${e})`;
   const byTopic = (m: string, side: Side) => top(`sum by (topic) (${rateExpr(f, m, s, side, rateWin)})`);
   // Gecikme istemci/node düzeyinde (topic yok): istemci düzeyi node_id="" varsa o;
@@ -81,8 +82,8 @@ export function kafkaTopicCharts(f: KafkaFamily, s: KafkaScope, rateWin: string)
     return `avg(${kafkaTopicScoped(`${m}${sel.replace(/}$/, ', node_id=""}')}`, s, side)}) or avg(${kafkaTopicScoped(`${m}${sel}`, s, side)})`;
   };
   return [
-    { id: 'produce', unit: 'reqps', queries: [{ expr: byTopic(f.produce, 'producer'), legend: '{{topic}}' }] },
-    { id: 'consume', unit: 'reqps', queries: [{ expr: byTopic(f.consume, 'consumer'), legend: '{{topic}}' }] },
+    { id: 'produce', unit: kafkaMsgUnit(lang), queries: [{ expr: byTopic(f.produce, 'producer'), legend: '{{topic}}' }] },
+    { id: 'consume', unit: kafkaMsgUnit(lang), queries: [{ expr: byTopic(f.consume, 'consumer'), legend: '{{topic}}' }] },
     { id: 'errors', unit: '', queries: [{ expr: byTopic(f.errors, 'producer'), legend: '{{topic}}' }] },
     { id: 'latency', unit: 'ms',
       queries: [{ expr: lat(f.prodLatency, 'producer'), legend: 'producer' }, { expr: lat(f.consLatency, 'consumer'), legend: 'consumer fetch' }] },

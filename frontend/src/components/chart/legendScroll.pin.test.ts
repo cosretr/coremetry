@@ -14,8 +14,8 @@ describe('lejant: kaydırılabilir tablo + Kafka panellerinde kapalı', () => {
     expect(css).toContain('.cp-legend-scroll thead th { position: sticky; top: 0;');
   });
   it('Kafka panelleri seri lejantını kapalı açar', () => {
-    expect(read('../../pages/service/ServiceMessagingTab.tsx')).toContain('legendOpen={false}');
+    expect(read('../../pages/service/ServiceMessagingTab.tsx')).toMatch(/legendKey=\{.*\} flat /);
     expect(read('../../features/dependencies/KafkaTopicMetrics.tsx')).toContain('legendOpen={false}');
-    expect(read('../../pages/service/httpMetricsViz.tsx')).toContain('legendDefaultOpen={legendOpen}');
+    expect(read('../../pages/service/httpMetricsViz.tsx')).toContain('legendDefaultOpen={legendOpen && !flat}');
   });
 });

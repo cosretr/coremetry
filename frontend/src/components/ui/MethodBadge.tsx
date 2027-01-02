@@ -48,10 +48,12 @@ const methodClass: Record<MethodTone, string> = {
 export interface MethodBadgeProps extends Omit<HTMLAttributes<HTMLSpanElement>, 'children'> {
   /** Ham method adı; görüntü büyük harf. */
   method: string;
+  /** Renksiz rozet (rengin yalnız sapan değerde olduğu tablolar). */
+  neutral?: boolean;
 }
 
-export function MethodBadge({ method, className, ...rest }: MethodBadgeProps) {
+export function MethodBadge({ method, neutral, className, ...rest }: MethodBadgeProps) {
   const label = normalizeMethod(method);
-  const cls = ['badge', 'mono', methodClass[methodTone(label)], className].filter(Boolean).join(' ');
+  const cls = ['badge', 'mono', methodClass[neutral ? 'other' : methodTone(label)], className].filter(Boolean).join(' ');
   return <span className={cls} data-method={label} {...rest}>{label}</span>;
 }

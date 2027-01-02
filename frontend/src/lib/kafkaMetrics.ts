@@ -209,12 +209,16 @@ function legendIn(legend: string, lang: Lang): string {
   return hit ? t(hit[1], lang) + legend.slice(hit[0].length) : legend;
 }
 
+/** Kafka mesaj hızı birimi ("count:" = sayı ölçeği, kendi adıyla): "80 mesaj/sn" / "80 msg/s". */
+export const kafkaMsgUnit = (lang: Lang = 'tr'): string => `count:${t('ui.g.msgsS', lang)}`;
+
 /** Panolar; lang ≠ 'tr' iken başlık / ipucu / Türkçe lejant öneki katalogdan (kafka.p.<id>). */
 export function kafkaPanels(s: KafkaScope, lang: Lang = 'tr'): KafkaPanel[] {
   const ps = kafkaPanelsTR(s);
   if (lang === 'tr') return ps;
   return ps.map(p => ({
     ...p, title: t(`kafka.p.${p.id}`, lang), hint: t(`kafka.p.${p.id}.hint`, lang),
+    ...(p.id === 'flow' ? { unit: kafkaMsgUnit(lang) } : {}),
     queries: p.queries.map(q => ({ ...q, legend: legendIn(q.legend, lang) })),
   }));
 }
@@ -270,7 +274,7 @@ function kafkaPanelsTR(s: KafkaScope): KafkaPanel[] {
     { id: 'producer_conns', section: 'overview', kind: 'stat', title: 'Producer bağlantıları', unit: '',
       hint: 'Seçili pod / producer client’lardaki toplam producer connection sayısı (0 = bağlı değil).',
       queries: [{ expr: `sum(${vec('kafka_producer_connection_count', 'producer')})`, legend: uiT('ui.m.producerConns') }], tone: zeroIsBad },
-    { id: 'active_pods', section: 'overview', kind: 'stat', title: 'Aktif pod', unit: '',
+    { id: 'active_pods', section: 'overview', kind: 'stat', title: 'Aktif pod', unit: 'count',
       hint: 'Metrik gönderen (consumer ya da producer client’ı olan) pod sayısı.',
       queries: [{ expr: `count(count by (host_name) (${vec('kafka_consumer_connection_count', 'consumer')}) or count by (host_name) (${vec('kafka_producer_connection_count', 'producer')}))`, legend: 'pods' }] },
     { id: 'producer_errors', section: 'overview', kind: 'stat', title: 'Producer kayıt hatası/sn', unit: '',
@@ -284,7 +288,7 @@ function kafkaPanelsTR(s: KafkaScope): KafkaPanel[] {
       queries: [{ expr: pref('avg', 'kafka_producer_request_latency_avg', 'producer', 'node_id=""'), legend: uiT('ui.m.avgLatency') }], tone: ge(100, 500) },
 
     // ── Sağlık (açık): dört soru — akıyor mu, geride mi, yavaş mı, hata var mı ──
-    { id: 'flow', section: 'health', kind: 'chart', title: 'Produce / Consume — kayıt /sn', unit: 'reqps',
+    { id: 'flow', section: 'health', kind: 'chart', title: 'Produce / Consume — mesaj /sn', unit: kafkaMsgUnit(),
       hint: 'İstemci düzeyi kafka_producer_record_send_rate ve kafka_consumer_records_consumed_rate (topic toplamı; çift sayım yok).',
       queries: [byP('sum', 'kafka_producer_record_send_rate', `produce - ${CL}`, 'topic=""'),
         byC('sum', 'kafka_consumer_records_consumed_rate', `consume - ${CL}`, 'topic=""')] },

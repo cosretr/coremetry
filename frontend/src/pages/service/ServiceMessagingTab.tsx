@@ -6,7 +6,8 @@
 // tablo testli); yürütme /api/metrics/promql (?metricsrc=vm, 30 sn sunucu
 // önbelleği) — HTTP Metrics sekmesiyle aynı yol (useHttpPromql).
 //
-// Bölümler (v0.10.1548) açık gelir; operatör kapattığı bölüm sorgu atmaz.
+// 2027-01-02 (onaylı örnek) — Sağlık açık, Ayrıntı ve Diğer kapalı gelir; başlıklar eşiği aşanı ve
+// baştan sona 0 olanı söylediği için kapalı bölüm de sorgulanır (yük önceki "hepsi açık" hâliyle aynı).
 // v0.10.1540 — 30 grafik → 9 (operatör: "sade, anlamlı"). Süzgeçler (pod / consumer / producer client) URL'de (?khost,
 // ?kcons, ?kprod); seçenekler süzgeçsiz anlık bağlantı serilerinden.
 // Servis VM'de hiç Kafka istemci metriği yazmıyorsa sekme bunu söyler
@@ -31,12 +32,14 @@
 // panellerinde aksiyon yok.
 import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { PairGrid, SectionSummary, ToggleLine } from '@/components/coremetry/MetricSections';
 import { DisclosureButton, SelectField } from '@/components/ui';
 import { Empty, Spinner } from '@/components/Spinner';
 import { HttpStat, HttpChartPanel, HttpEnvScopeBand } from './httpMetricsViz';
 import { useHttpPromql, type HttpPromqlItem } from '@/lib/queries/httpMetrics';
+import { isQuietZero, kafkaPanelState, kafkaSectionSummary } from '@/lib/kafkaPanelState';
 import { relabel, scalarOf, sparkValues, seriesLabels, stepSeconds } from '@/lib/httpMetrics';
-import { kafkaEnvScopeView, kafkaPanelLink, kafkaPanels, kafkaOptionQueries, kafkaOptionValues, kafkaSectionTitle, KAFKA_SECTIONS, type KafkaPanel, type KafkaSection } from '@/lib/kafkaMetrics';
+import { kafkaEnvScopeView, kafkaPanelLink, kafkaPanels, kafkaOptionQueries, kafkaOptionValues, kafkaSectionTitle, type KafkaPanel, type KafkaSection } from '@/lib/kafkaMetrics';
 import { t, tf, useLang } from '@/lib/i18n'; // v0.10.2306 — sekme metinleri arayüz dilinde (TR aynı)
 import { fmtSmart } from '@/lib/chartFmt';
 import { useMetricsExpand } from '@/components/chart/useMetricsExpand'; // v0.10.2489 — tek açılış deseni
@@ -56,9 +59,10 @@ import { QueryErrorInline, QueryError } from '@/components/QueryError';
 import { isUnread, unreadParts } from '@/lib/unreadParts';
 
 const TOPIC_PICK_LIMIT = 50;
-// v0.10.1548 (operatör: "paneller açık olsun ama series kısmı kapalı") — tüm
-// bölümler açık; seri lejantları kapalı (v0.10.1547), panel boyu kısa kalır.
-const OPEN_BY_DEFAULT: KafkaSection[] = ['overview', 'health', 'detail', 'more'];
+const OPEN_BY_DEFAULT: KafkaSection[] = ['health'];
+/** Sağlık sırası: lag önce ve tam genişlik; hata sinyalleri 0 iken de burada çizilir (operatör). */
+const HEALTH_ORDER = ['lag', 'flow', 'latency', 'errors'];
+const WIDE: ReadonlySet<string> = new Set(['lag', 'errors']);
 
 /** Karo sırası: önce bozulanı söyleyen ölçüler. */
 const OVERVIEW_ORDER = ['max_lag', 'producer_errors', 'producer_latency', 'consumer_conns', 'producer_conns', 'active_pods'];
@@ -79,6 +83,8 @@ export function ServiceMessagingTab({ service, range, env = '', cluster = '', on
   const lang = useLang();
   const [f, setF] = useUrlParams(KAFKA_FILTER_SPEC);
   const [open, setOpen] = useState<Set<KafkaSection>>(new Set(OPEN_BY_DEFAULT));
+  const [openZero, setOpenZero] = useState<ReadonlySet<string>>(new Set()); // "hep 0" satırından açılan grafikler
+  const [srcOpen, setSrcOpen] = useState(false);
   // v0.10.2346 — grafiğe tık: Metrics'te tam grafik (Overview gibi; lib/metricsLink).
   const [searchParams] = useSearchParams();
   const rangeParam = searchParams.get('range');
@@ -127,11 +133,11 @@ export function ServiceMessagingTab({ service, range, env = '', cluster = '', on
       });
   }, [spansMode, spanTopics, service, envSel]);
   const bySection = (s: KafkaSection) => panels.filter(p => p.section === s);
-  // Bölüm başına ayrı kanca: kapalı bölüm sorgu atmaz (enabled=false).
+  // Bölüm başına ayrı kanca; hepsi okunur (başlık özeti ve "hep 0" satırı kapalı bölümü de söyler).
   const ov = useHttpPromql(itemsOf(bySection('overview')), win, envReady && !noKafka);
-  const he = useHttpPromql(itemsOf(bySection('health')), win, envReady && !noKafka && open.has('health'));
-  const de = useHttpPromql(itemsOf(bySection('detail')), win, envReady && !noKafka && open.has('detail'));
-  const mo = useHttpPromql(itemsOf(bySection('more')), win, envReady && !noKafka && open.has('more')); // v0.10.1545
+  const he = useHttpPromql(itemsOf(bySection('health')), win, envReady && !noKafka);
+  const de = useHttpPromql(itemsOf(bySection('detail')), win, envReady && !noKafka);
+  const mo = useHttpPromql(itemsOf(bySection('more')), win, envReady && !noKafka); // v0.10.1545
   const res: Record<KafkaSection, typeof ov> = { overview: ov, health: he, detail: de, more: mo };
 
   if (opts.pending('cons') && opts.pending('prod')) return <Spinner />;
@@ -181,6 +187,7 @@ export function ServiceMessagingTab({ service, range, env = '', cluster = '', on
     );
   }
 
+  const flip = (set: ReadonlySet<string>, id: string) => { const n = new Set(set); if (n.has(id)) n.delete(id); else n.add(id); return n; };
   const toggle = (s: KafkaSection) => setOpen(prev => {
     const next = new Set(prev);
     if (next.has(s)) next.delete(s); else next.add(s);
@@ -191,9 +198,9 @@ export function ServiceMessagingTab({ service, range, env = '', cluster = '', on
     const series = p.queries.flatMap((q, i) => relabel(r.data[`${p.id}#${i}`], q.legend));
     const pending = p.queries.some((_, i) => r.pending(`${p.id}#${i}`));
     return (
-      <div key={p.id} title={p.hint}>
+      <div key={p.id} title={p.hint} style={WIDE.has(p.id) ? { gridColumn: '1 / -1' } : undefined}>
         <HttpChartPanel title={p.title} series={series} unit={p.unit} stepSec={step} loading={pending} failed={p.queries.some((_, i) => r.error(`${p.id}#${i}`))}
-          syncKey="svc-kafka" xRange={xRange} onZoom={onZoom} onZoomReset={onZoomReset} legendKey={`svc-kafka:${p.id}`} legendOpen={false}
+          syncKey="svc-kafka" xRange={xRange} onZoom={onZoom} onZoomReset={onZoomReset} legendKey={`svc-kafka:${p.id}`} flat zeroBase={p.id === 'flow' ? true : undefined}
           onExpandClick={expand(kafkaPanelLink(p))} />
       </div>
     );
@@ -205,7 +212,35 @@ export function ServiceMessagingTab({ service, range, env = '', cluster = '', on
     return (
       <HttpStat key={p.id} label={p.title} title={p.hint}
         value={r.pending(`${p.id}#0`) ? '…' : v == null ? '—' : fmtSmart(v, p.unit)}
-        tone={tone ?? (v == null ? undefined : 'ok')} spark={sparkValues(data)} />
+        tone={tone ?? (v == null ? undefined : 'ok')} accent="var(--text3)" spark={sparkValues(data)} />
+    );
+  };
+  // Baştan sona 0 okunan "olay yok" panelleri bölümünden çıkıp tek satıra iner; okunamayan ya da kısmi okunan asla inmez.
+  const rowsOf = (id: KafkaSection) => bySection(id).map(panel => ({ panel, res: res[id], state: kafkaPanelState(panel, res[id]) }));
+  const zeros = [...rowsOf('detail'), ...rowsOf('more')].filter(r => isQuietZero(r.panel, r.state));
+  const shownZeros = zeros.filter(z => openZero.has(z.panel.id));
+  const section = (id: KafkaSection) => {
+    const title = kafkaSectionTitle(id, lang);
+    const rows = rowsOf(id).filter(r => !isQuietZero(r.panel, r.state));
+    if (id === 'health') rows.sort((a, b) => HEALTH_ORDER.indexOf(a.panel.id) - HEALTH_ORDER.indexOf(b.panel.id));
+    const sum = kafkaSectionSummary(rows);
+    const over = sum.over.length > 0;
+    return (
+      <section key={id} aria-label={title} style={{ marginBottom: 12 }}>
+        <DisclosureButton anatomy="section" expanded={open.has(id)} onClick={() => toggle(id)} style={{ paddingLeft: 0, marginBottom: open.has(id) ? 12 : 0 }}>
+          <span>{title}</span>
+          <SectionSummary tone={over ? (sum.over.some(o => o.tone === 'err') ? 'err' : 'warn') : undefined}>
+            {[
+              tf('kmsg.charts', lang, { n: sum.count }),
+              over ? tf('kmsg.overList', lang, { v: sum.over.map(o => o.title).join(', ') })
+                : sum.pending ? t('kmsg.reading', lang)
+                  : sum.unread ? '' : t(sum.hasLimit ? 'kmsg.noneOver' : 'kmsg.noLimit', lang),
+              sum.unread ? tf('kmsg.unreadN', lang, { n: sum.unread }) : '',
+            ].filter(Boolean).join(' · ')}
+          </SectionSummary>
+        </DisclosureButton>
+        {open.has(id) && <PairGrid>{rows.map(r => renderChart(r.panel, r.res))}</PairGrid>}
+      </section>
     );
   };
   const grid = (min: string) => ({ display: 'grid', gap: 12, gridTemplateColumns: `repeat(auto-fit, minmax(${min}, 1fr))`, marginBottom: 14 });
@@ -229,25 +264,21 @@ export function ServiceMessagingTab({ service, range, env = '', cluster = '', on
         {topicField}
         {badgeCell}
       </div>
-      {KAFKA_SECTIONS.map(s0 => {
-        const sec = { ...s0, title: kafkaSectionTitle(s0.id, lang) };
-        const ps = bySection(sec.id);
-        const isOpen = sec.id === 'overview' || open.has(sec.id);
-        return (
-          <section key={sec.id} aria-label={sec.title} style={{ marginBottom: 12 }}>
-            {sec.id === 'overview'
-              ? <h3 className="svc-kafka-h">{sec.title}</h3>
-              : <DisclosureButton anatomy="section" expanded={isOpen} onClick={() => toggle(sec.id)}>{sec.title}</DisclosureButton>}
-            {isOpen && (sec.id === 'overview'
-              ? <div style={grid('150px')}>{[...ps].sort((a, b) => OVERVIEW_ORDER.indexOf(a.id) - OVERVIEW_ORDER.indexOf(b.id)).map(p => renderStat(p, res.overview))}</div>
-              : <div style={grid(sec.id === 'health' ? 'min(100%, max(420px, 34%))' : 'min(100%, max(340px, 30%))')}>{ps.map(p => renderChart(p, res[sec.id]))}</div>)}
-            {sec.id === 'overview' && topics}
-          </section>
-        );
-      })}
-      <div className="field-hint">
-        {tf('kmsg.svcFoot', lang, { s: service })}
-      </div>
+      <section aria-label={kafkaSectionTitle('overview', lang)} style={grid('150px')}>
+        {[...bySection('overview')].sort((a, b) => OVERVIEW_ORDER.indexOf(a.id) - OVERVIEW_ORDER.indexOf(b.id)).map(p => renderStat(p, ov))}
+      </section>
+      {section('health')}
+      {zeros.length > 0 && (
+        <ToggleLine label={t('kmsg.allZero', lang)}
+          items={zeros.map(({ panel }) => ({ id: panel.id, text: panel.title, title: panel.hint, open: openZero.has(panel.id), onToggle: () => setOpenZero(prev => flip(prev, panel.id)) }))}>
+          {shownZeros.length > 0 && <PairGrid>{shownZeros.map(x => renderChart(x.panel, x.res))}</PairGrid>}
+        </ToggleLine>
+      )}
+      {topics}
+      {section('detail')}
+      {section('more')}
+      <DisclosureButton expanded={srcOpen} onClick={() => setSrcOpen(o => !o)}>{t('kmsg.whereFrom', lang)}</DisclosureButton>
+      {srcOpen && <div className="field-hint">{tf('kmsg.svcFoot', lang, { s: service })}</div>}
     </div>
   );
 }

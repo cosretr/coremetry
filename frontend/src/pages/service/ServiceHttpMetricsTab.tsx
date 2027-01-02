@@ -18,9 +18,11 @@
 // bölümünün süzgeçleri ?groute/?gmethod. Downstream (http_client_*) yalnız HTTP.
 import { readErrorMessage } from '@/lib/readError';
 import { useMemo, type ReactNode } from 'react';
+import { panelSeriesColors } from '@/lib/chart/seriesRole';
+import { resolveVar } from '@/lib/chart/resolveVar';
 import { useSearchParams } from 'react-router';
-import { Badge, Card, MethodBadge, PanelTitle, SelectField } from '@/components/ui';
-import { SectionHead } from '@/components/coremetry/SectionHead';
+import { Badge, MethodBadge, SelectField } from '@/components/ui';
+import { FlatTitle, PairGrid, RankBars, SubHead } from '@/components/coremetry/MetricSections';
 import { InfraRoutesToggle } from '@/components/coremetry/InfraRoutesToggle';
 import { useShowInfraRoutes, withInfraExclude } from '@/lib/infraRoutes';
 import { HttpStat, HttpGauge, HttpChartPanel, HttpDonutPanel, NoSeries, HttpEnvScopeBand } from './httpMetricsViz';
@@ -35,10 +37,11 @@ import { timeRangeToNs, fmtMs } from '@/lib/utils';
 import { fmtSmart } from '@/lib/chartFmt';
 import { useUrlParams, strParam } from '@/lib/urlParams';
 import {
-  httpQueries, relabel, scalarOf, barsOf, mergeTable, filterOptions,
+  commonRoutePrefix, httpQueries, relabel, scalarOf, barsOf, mergeTable, filterOptions,
   HTTP_INSTANT_IDS, httpQuantileNote, stepSeconds, fmtCount, fmtRatio, fmtSeconds, fmtCompact, type BarRow, type LegendTpl,
-  latencyTone, errorRatioTone, clientErrorTone, sliTone, sparkValues, statusCodeColorVar, methodRouteLegend,
+  latencyTone, errorRatioTone, clientErrorTone, sliTone, sparkValues, statusCodeColorVar, methodRouteLegend, seriesLabels,
 } from '@/lib/httpMetrics';
+import { statusClassOf, statusClassToken } from '@/lib/redFamily';
 import type { TimeRange, SpanMetricSeries } from '@/lib/types';
 import { useThemeTick } from '@/lib/useThemeTick';
 import { useMetricsExpand } from '@/components/chart/useMetricsExpand'; // v0.10.2489 — tek açılış deseni
@@ -46,15 +49,9 @@ import { httpPanelLinks } from '@/lib/httpMetricsLinks';
 import { t, tf, useLang, type Lang, uiT } from '@/lib/i18n'; // v0.10.2305 — sekme metinleri arayüz dilinde (TR aynı)
 
 // v0.10.1247 — sabit seri renkleri tema token'ından (tema değişince yeniden).
-// v0.10.1247 — Grafana tablo hücreleri: gradient arka plan (eşik rengi) ve
-// Toplam İstek gauge çubuğu (cellOptions gauge / color-background).
-function ToneCell({ tone, children }: { tone: 'ok' | 'warn' | 'err'; children: ReactNode }) {
-  return (
-    <span style={{ display: 'block', margin: '-4px -8px', padding: '4px 8px',
-      background: `linear-gradient(90deg, color-mix(in srgb, var(--${tone}) 18%, transparent), color-mix(in srgb, var(--${tone}) 42%, transparent))` }}>
-      {children}
-    </span>
-  );
+// 2027-01-02 (operatör onaylı örnek) — eşiği aşan hücre renkli YAZI; aşmayan renksiz. Toplam çubuğu nötr.
+function ToneCell({ tone, children }: { tone: 'ok' | 'warn' | 'err' | undefined; children: ReactNode }) {
+  return <span className={tone === 'err' ? 'cell-err' : tone === 'warn' ? 'cell-warn' : undefined}>{children}</span>;
 }
 function GaugeCell({ value, max, text }: { value: unknown; max: number; text: string }) {
   const v = typeof value === 'number' && Number.isFinite(value) ? value : 0;
@@ -62,7 +59,7 @@ function GaugeCell({ value, max, text }: { value: unknown; max: number; text: st
     <span style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'flex-end' }}>
       <span aria-hidden="true" style={{ flex: '1 1 auto', maxWidth: 90, height: 8, borderRadius: 2, background: 'var(--bg2)' }}>
         <span style={{ display: 'block', height: 8, borderRadius: 2, width: `${max > 0 ? (v / max) * 100 : 0}%`,
-          background: 'linear-gradient(90deg, var(--info), var(--purple))' }} />
+          background: 'var(--text3)' }} />
       </span>
       <span style={{ minWidth: 44, textAlign: 'right' }}>{text}</span>
     </span>
@@ -76,6 +73,11 @@ const compact = (v: number | null | undefined) => fmtCompact(v);
 // HTTP: ?hroute/?hmethod (v0.10.1244); gRPC bölümü: ?groute/?gmethod (v0.10.1429 — iki bölüm aynı sekmede).
 const FILTER_SPEC = { hroute: strParam(), hmethod: strParam(), groute: strParam(), gmethod: strParam() };
 
+const ROLE_COLORS: Record<string, string> = {
+  '2xx': 'var(--info)', ok: 'var(--info)', '3xx': 'var(--teal)', '4xx': 'var(--orange)', client: 'var(--orange)', '5xx': 'var(--err)', server: 'var(--err)',
+  p50: 'var(--text3)', p90: 'var(--teal)', p95: 'var(--orange)', p99: 'var(--purple)',
+};
+
 type Row = Record<string, string | number | null>;
 
 // v0.10.1245 — eksik hücre (undefined) / NaN güvenli (lib/httpMetrics fmt*).
@@ -87,15 +89,15 @@ function cols(keyCols: Array<{ id: string; label: string }>, prefix: string, err
   return [
     ...keyCols.map((c, i) => ({
       id: c.id, label: c.label, sortValue: (r: Row) => String(r[c.id] ?? ''), naturalDir: 'asc' as const,
-      mono: true, minWidth: i === 0 ? 70 : 180, priority: 1, ...(i === keyCols.length - 1 ? { flex: true } : { width: 160 }),
+      mono: true, minWidth: i === 0 ? 70 : 180, priority: 1, ...(i === keyCols.length - 1 ? { flex: true } : { width: c.id === 'http_request_method' ? 90 : 160 }),
     })),
     { id: `${prefix}Total`, label: t('hm.total', lang), numeric: true, width: 120, minWidth: 90, priority: 2, sortValue: r => n(r, `${prefix}Total`) },
     { id: `${prefix}Rps`, label: 'RPS', numeric: true, width: 90, minWidth: 70, priority: 2, sortValue: r => n(r, `${prefix}Rps`) },
     { id: `${prefix}Avg`, label: t('hm.avg', lang), numeric: true, width: 100, minWidth: 80, priority: 2, sortValue: r => n(r, `${prefix}Avg`) },
     { id: `${prefix}P95`, label: 'P95', numeric: true, width: 90, minWidth: 70, priority: 2, sortValue: r => n(r, `${prefix}P95`) },
     { id: `${prefix}P99`, label: 'P99', numeric: true, width: 90, minWidth: 70, priority: 3, sortValue: r => n(r, `${prefix}P99`) },
-    { id: `${prefix}Err5`, label: errLabels[0], numeric: true, width: 90, minWidth: 70, priority: 2, sortValue: r => n(r, `${prefix}Err5`) },
-    { id: `${prefix}Err4`, label: errLabels[1], numeric: true, width: 90, minWidth: 70, priority: 3, sortValue: r => n(r, `${prefix}Err4`) },
+    { id: `${prefix}Err5`, label: errLabels[0], numeric: true, width: errLabels[0].length > 6 ? 130 : 90, minWidth: 70, priority: 2, sortValue: r => n(r, `${prefix}Err5`) },
+    { id: `${prefix}Err4`, label: errLabels[1], numeric: true, width: errLabels[1].length > 6 ? 130 : 90, minWidth: 70, priority: 3, sortValue: r => n(r, `${prefix}Err4`) },
   ];
 }
 const OUT_COLS = (lang: Lang) => cols([{ id: 'http_request_method', label: uiT('ui.m.method') }, { id: 'server_address', label: uiT('ui.m.downstream3') }], 'dt', ['5xx %', '4xx %'], lang);
@@ -110,8 +112,8 @@ function famText(F: RedFamilySpec, lang: Lang = 'tr') {
     err4: k('err4'),
     errCols: (grpc ? [t('hm.grpc.col5', lang), t('hm.grpc.col4', lang)] : ['5xx %', '4xx %']) as [string, string],
     cls: k('cls'),
-    err5Chart: k('err5Chart'),
-    err4Chart: k('err4Chart'),
+    err5Chart: k('err5By'),
+    err4Chart: k('err4By'),
     source: k('source'),
     detail: k('detail'),
   };
@@ -122,12 +124,12 @@ export function ServiceHttpMetricsTab({ service, range, env = '', cluster = '', 
   // v0.10.1429 — aile çözümü (HTTP / gRPC) + aile başına ortam eşleyicisi; çözüm gelene dek sorgu yok.
   const lang = useLang();
   const fam = useRedFamily(service, env, cluster, win.to);
-  if (!fam.ready) return <Spinner />;
+  if (!fam.ready) return <section className="trio-card"><Spinner /></section>;
   const sections = familySections(fam);
   const note = familyUnknownNote(fam, lang) ?? familyPartialNote(fam); // v0.10.1559 — kısmi okuma da söylenir
   return (
-    <div>
-      {note && <div className="field-hint" style={{ marginBottom: 10 }}>{note}</div>}
+    <div className="trio-tb">
+      {note && <div className="field-hint">{note}</div>}
       {sections.map(sec => (
         <FamilySection key={sec.family.id} onZoom={onZoom} onZoomReset={onZoomReset} service={service} win={win} range={range} family={sec.family}
           envScope={sectionEnvScope(sec, fam, env, cluster)}
@@ -182,7 +184,7 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
   // v0.10.1352 — route etiketsiz seri "GET (route yok)", çıplak "GET" değil; gRPC "pkg.Service/Method" (v0.10.1429).
   const MR: LegendTpl = l => methodRouteLegend(l, false, family, lang);
   const SMR: LegendTpl = l => methodRouteLegend(l, true, family, lang);
-  const statusCodeColor = (code: string) => statusCodeColorVar(code, family);
+  const statusCodeColor = (code: string) => ROLE_COLORS[statusClassToken(statusClassOf(family, code))] ?? statusCodeColorVar(code, family);
   const IN_COLS = useMemo(() => cols([{ id: FL.method, label: family.methodTitle }, { id: FL.route, label: family.routeTitle }], 't', T.errCols, lang),
     [FL.method, FL.route, family.methodTitle, family.routeTitle, T.errCols[0], T.errCols[1], lang]); // eslint-disable-line react-hooks/exhaustive-deps
   const outCols = useMemo(() => OUT_COLS(lang), [lang]);
@@ -197,66 +199,63 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
   const inDt = useDataTable<Row>({ storageKey: grpc ? 'svc-grpc-methods' : 'svc-http-endpoints', columns: IN_COLS, rows: inRows, initialSort: { id: 'tTotal', dir: 'desc' } });
   const outDt = useDataTable<Row>({ storageKey: 'svc-http-downstream', columns: outCols, rows: outRows, initialSort: { id: 'dtTotal', dir: 'desc' } });
 
-  const header = head ? (
-    <SectionHead title={tf('hm.famMetrics', lang, { f: family.label })} meta={family.names.count.replace(/_count$/, '_*')} />
-  ) : null;
-  if (res.pending('opts')) return <>{header}<Spinner /></>; // v0.10.1377 — ortam çözülürken de (sorgu bekler)
+  // Kart başlığı: "Gelen istekler  HTTP" / "gRPC"; iki aile varsa ya da gRPC'de okunan metrik ailesi sağda.
+  const header = (
+    <h2 className="trio-card__h">
+      {t('hm.in', lang)}<span className="trio-card__n">{family.label}</span>
+      {head && <span className="trio-card__r mono">{family.names.count.replace(/_count$/, '_*')}</span>}
+    </h2>
+  );
+  if (res.pending('opts')) return <section className="trio-card">{header}<Spinner /></section>; // v0.10.1377 — ortam çözülürken de (sorgu bekler)
   if (optsErr) {
     return (
-      <>
+      <section className="trio-card">
         {header}
         <Empty icon="!" title={tf('hm.famErr', lang, { f: family.label })}>
           {tf('hm.famErr.tab', lang, { e: readErrorMessage(optsErr, lang, false, true), m: `${family.names.count.replace(/_count$/, '_*')}${grpc ? '' : ' / http_client_request_duration_seconds_*'}` })}
         </Empty>
-      </>
+      </section>
     );
   }
   if (!data.opts?.length && !fRoute && !fMethod) {
     return (
-      <>
+      <section className="trio-card">
         {header}
         <Empty icon="∿" title={tf('hm.noFam', lang, { f: family.label })}>
           {tf('hm.noFam.body', lang, { s: service, env: envSel ? `, ${envSel}` : '', m: family.names.count.replace(/_count$/, '') })}
           {tried.length > 0 && <>{tf('hm.tried', lang, { v: tried.join('; ') })}</>}
         </Empty>
-      </>
+      </section>
     );
   }
 
   const pending = res.pending;
   // v0.10.1355 — stepSec: boşluk dolgusu (sorgunun adımı); note: panel altı tek satır.
   const step = stepSeconds(windowSec);
-  const chart = (title: string, id: string, tpl: LegendTpl, unit: string, scale = 1, extra?: { id: string; tpl: LegendTpl }[], note?: string) => {
+  // Ortak "/api/v1" gibi baş kısım lejantta gizli, ipucunda tam; pasta ve çubuk rengi çizginin rengi.
+  const namePrefix = grpc ? '' : commonRoutePrefix(opts.routes);
+  const lineColors = (names: string[]) => { const c = panelSeriesColors(names); return new Map(names.map((n, i) => [n, resolveVar(c[i])])); };
+  const rateNames = relabel(data.rateByRoute, MR).map(x => x.groupKey[0]);
+  const rateColors = lineColors(rateNames);
+  const routeColors = new Map((data.rateByRoute ?? []).map((x, i) => [seriesLabels(x)[FL.route], rateColors.get(rateNames[i])] as const).reverse());
+  const downColors = lineColors(relabel(data.dRateByAddr, '{{server_address}}').map(x => x.groupKey[0]));
+  // Sabit roller: yeşil dolgu yok (sağlıklı nötr mavi), kırmızı yalnız 5xx; yüzdelikler birbirinden ayrı tonlar.
+  const fixedColors = new Map(Object.entries(ROLE_COLORS).map(([n, c]) => [n, resolveVar(c)]));
+  const inboundName = `Inbound (${service})`;
+  const chart = (title: string, id: string, tpl: LegendTpl, unit: string, scale = 1, extra?: { id: string; tpl: LegendTpl }[], note?: string, ref?: string) => {
     const series = [
       ...relabel(data[id], tpl, scale),
       ...(extra ?? []).flatMap(e => relabel(data[e.id], e.tpl, scale)),
     ];
-    return <HttpChartPanel title={title} series={series} unit={unit} stepSec={step} loading={pending(id)} failed={!!res.error(id)} syncKey="svc-http" xRange={xRange} onZoom={onZoom} onZoomReset={onZoomReset} legendKey={`svc-http:${family.kind}:${id}`} note={note} onExpandClick={expandOf(id)} />;
+    return <HttpChartPanel title={title} series={series} unit={unit} stepSec={step} loading={pending(id)} failed={!!res.error(id)} syncKey="svc-http" xRange={xRange} onZoom={onZoom} onZoomReset={onZoomReset} legendKey={`svc-http:${family.kind}:${id}`} note={note} onExpandClick={expandOf(id)}
+      flat namePrefix={namePrefix} dashedNames={ref ? new Set([ref]) : undefined} seriesColors={ref ? new Map([[ref, resolveVar('var(--text)')]]) : fixedColors} />;
   };
-  // v0.10.1248 — gradient=true: Grafana bargauge (gradient mod, değer renkli).
-  const bars = (title: string, rows: BarRow[], fmt: (v: number) => string, loading?: boolean, gradient = false, failed = false) => {
-    const max = rows[0]?.value ?? 0;
-    const top = Math.max(...rows.map(r => r.value), 0);
-    return (
-      <Card header={<PanelTitle>{title}</PanelTitle>}>
-        {loading ? <Spinner /> : rows.length === 0 ? <NoSeries failed={failed} /> : (
-          <div style={{ display: 'grid', gap: 4 }}>
-            {rows.map(r => (
-              <div key={r.label} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 8, fontSize: 12 }}>
-                <div style={{ minWidth: 0 }}>
-                  <div className="mono dt-trunc" title={r.label}>{r.label}</div>
-                  <div style={{ height: gradient ? 10 : 4, background: 'var(--bg2)', borderRadius: 2 }}>
-                    <div style={{ width: `${(top || max) > 0 ? (r.value / (top || max)) * 100 : 0}%`, height: gradient ? 10 : 4, background: gradient ? 'linear-gradient(90deg, var(--info), var(--purple))' : 'var(--accent2)', borderRadius: 2 }} />
-                  </div>
-                </div>
-                <span style={{ fontVariantNumeric: 'tabular-nums', color: gradient ? 'var(--purple)' : undefined, fontWeight: gradient ? 600 : undefined }}>{fmt(r.value)}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </Card>
-    );
-  };
+  const bars = (title: string, rows: BarRow[], fmt: (v: number) => string, loading: boolean, failed: boolean) => (
+    <div>
+      <FlatTitle>{title}</FlatTitle>
+      {loading ? <Spinner /> : rows.length === 0 ? <NoSeries failed={failed} /> : <RankBars rows={rows} fmt={fmt} colorOf={l => downColors.get(l)} />}
+    </div>
+  );
   const table = (dt: typeof inDt, prefix: string, keys: string[], loadingId: string) => (
     <div className="table-wrap">
       <table {...dt.tableProps}>
@@ -270,7 +269,7 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
                 {/* v0.10.1425 — method hücresi atomdan (renk method'a göre); boş → soluk "—". gRPC: rpc_service düz mono (HTTP fiili değil). */}
                 {keys.map(k => <DataTableCell key={k} dt={dt} col={k} row={r} value={String(r[k] ?? '')}>
                   {k === 'http_request_method'
-                    ? (String(r[k] ?? '') ? <MethodBadge method={String(r[k])} /> : <span className="cell-empty">—</span>)
+                    ? (String(r[k] ?? '') ? <MethodBadge method={String(r[k])} neutral /> : <span className="cell-empty">—</span>)
                     : <span className="dt-trunc">{String(r[k] ?? '') || '—'}</span>}
                 </DataTableCell>)}
                 <DataTableCell dt={dt} col={`${prefix}Total`} row={r}>
@@ -278,10 +277,10 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
                 </DataTableCell>
                 <DataTableCell dt={dt} col={`${prefix}Rps`} row={r}>{num(r[`${prefix}Rps`] as number | null, 2)}</DataTableCell>
                 <DataTableCell dt={dt} col={`${prefix}Avg`} row={r}>{sec(r[`${prefix}Avg`] )}</DataTableCell>
-                <DataTableCell dt={dt} col={`${prefix}P95`} row={r}><ToneCell tone={latencyTone(r[`${prefix}P95`]) ?? 'ok'}>{sec(r[`${prefix}P95`] )}</ToneCell></DataTableCell>
-                <DataTableCell dt={dt} col={`${prefix}P99`} row={r}><ToneCell tone={latencyTone(r[`${prefix}P99`]) ?? 'ok'}>{sec(r[`${prefix}P99`] )}</ToneCell></DataTableCell>
-                <DataTableCell dt={dt} col={`${prefix}Err5`} row={r}><ToneCell tone={errorRatioTone(r[`${prefix}Err5`]) ?? 'ok'}>{pct(r[`${prefix}Err5`] )}</ToneCell></DataTableCell>
-                <DataTableCell dt={dt} col={`${prefix}Err4`} row={r}><ToneCell tone={errorRatioTone(r[`${prefix}Err4`]) ?? 'ok'}>{pct(r[`${prefix}Err4`] )}</ToneCell></DataTableCell>
+                <DataTableCell dt={dt} col={`${prefix}P95`} row={r}><ToneCell tone={latencyTone(r[`${prefix}P95`])}>{sec(r[`${prefix}P95`] )}</ToneCell></DataTableCell>
+                <DataTableCell dt={dt} col={`${prefix}P99`} row={r}><ToneCell tone={latencyTone(r[`${prefix}P99`])}>{sec(r[`${prefix}P99`] )}</ToneCell></DataTableCell>
+                <DataTableCell dt={dt} col={`${prefix}Err5`} row={r}><ToneCell tone={errorRatioTone(r[`${prefix}Err5`])}>{pct(r[`${prefix}Err5`] )}</ToneCell></DataTableCell>
+                <DataTableCell dt={dt} col={`${prefix}Err4`} row={r}><ToneCell tone={errorRatioTone(r[`${prefix}Err4`])}>{pct(r[`${prefix}Err4`] )}</ToneCell></DataTableCell>
               </tr>
             ))}
         </tbody>
@@ -290,16 +289,18 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
   );
   // v0.10.1258 — onSelect: dilim/lejant tıkı (route pastası route süzgecini uygular).
   const donut = (title: string, rows: BarRow[], id: string, colorOf?: (l: string) => string | undefined, onSelect?: (label: string) => void) => (
-    <HttpDonutPanel title={title} rows={rows} loading={pending(id)} failed={!!res.error(id)} fmt={v => compact(v)} colorOf={colorOf} onSelect={onSelect} />
+    <HttpDonutPanel title={title} rows={rows} loading={pending(id)} failed={!!res.error(id)} fmt={v => compact(v)} colorOf={colorOf} onSelect={onSelect} flat namePrefix={namePrefix} />
   );
-  const grid = (min: number) => ({ display: 'grid', gap: 12, gridTemplateColumns: `repeat(auto-fit, minmax(${min}px, 1fr))`, marginBottom: 14 });
-  // Dört kart 2 × 2: üçlü sırada dördüncü kart tek başına kalıyor, seri tablosu dar kartta kesiliyordu.
-  const pairs = { ...grid(0), gridTemplateColumns: 'repeat(auto-fit, minmax(max(420px, 34%), 1fr))' };
+  const tiles = { display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' };
+  const sub = (title: string, body: ReactNode) => <><SubHead title={title} /><PairGrid>{body}</PairGrid></>;
+  const tableHead = (title: string) => <SubHead title={title} right={t('hm.selRange', lang)} />;
+  const by = (c: string, rt: string) => tf('hm.byRt', lang, { c, rt });
+  const rt = T.RT.toLowerCase();
   // gRPC durum kodu dilimleri "14 UNAVAILABLE" adıyla (renk sınıftan).
   const statusRows = barsOf(data.statusCodes, FL.status, 20, lang).map(r => (grpc ? { ...r, label: statusCodeLabel(family, r.label) } : r));
 
-  return (
-    <div>
+  return (<>
+    <section className="trio-card">
       {header}
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 12 }}>
         <SelectField label={family.routeTitle} value={fRoute} onChange={e => setRoute(e.target.value)}>
@@ -310,66 +311,67 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
           <option value="">{t('podpage.all', lang)}</option>
           {opts.methods.map(m => <option key={m} value={m}>{m}</option>)}
         </SelectField>
-        <span className="field-hint">{T.source}</span>
         {!grpc && <InfraRoutesToggle />}
         {grpc && <Badge tone="info" title={tf('hm.grpcTitle', lang, { m: family.names.count.replace(/_count$/, '_*'), p: family.probe, u: family.unit, s: family.serverErr, c: family.clientErr })}>gRPC</Badge>}
         <HttpEnvScopeBand view={envScope} />
+        <span className="field-hint trio-card__r">{T.source}</span>
       </div>
 
-      <SectionHead title={t('hm.sec.overview', lang)} />
-      <div style={grid(150)}>
-        <HttpStat label={t('hm.total', lang)} value={compact(scalarOf(data.total))} title={num(scalarOf(data.total))} accent="var(--info)" />
-        <HttpStat label={uiT('ui.m.throughput')} value={`${num(scalarOf(data.rps), 2)} req/s`} accent="var(--purple)" spark={sparkValues(data.rps)} />
-        <HttpStat label={T.err5} value={pct(scalarOf(data.err5))} tone={errorRatioTone(scalarOf(data.err5)) ?? 'ok'} spark={sparkValues(data.err5)} />
-        <HttpStat label={T.err4} value={pct(scalarOf(data.err4))} tone={clientErrorTone(scalarOf(data.err4)) ?? 'ok'} spark={sparkValues(data.err4)} />
-        <HttpStat label={uiT('ui.m.p95Latency')} value={sec(scalarOf(data.p95))} tone={latencyTone(scalarOf(data.p95)) ?? 'ok'} spark={sparkValues(data.p95)} />
-        <HttpGauge label={`SLI: < ${fmtMs(500)}`} ratio={scalarOf(data.sli)} text={pct(scalarOf(data.sli))} tone={sliTone(scalarOf(data.sli)) ?? 'ok'} />
-      </div>
+      <section aria-label={t('hm.sec.overview', lang)} style={tiles}>
+        <HttpStat label={t('hm.total', lang)} value={compact(scalarOf(data.total))} title={num(scalarOf(data.total))} />
+        <HttpStat label={uiT('ui.m.throughput')} value={`${num(scalarOf(data.rps), 2)} req/s`} accent="var(--text3)" spark={sparkValues(data.rps)} />
+        <HttpStat label={T.err5} value={pct(scalarOf(data.err5))} tone={errorRatioTone(scalarOf(data.err5)) ?? 'ok'} accent="var(--text3)" spark={sparkValues(data.err5)} />
+        <HttpStat label={T.err4} value={pct(scalarOf(data.err4))} tone={clientErrorTone(scalarOf(data.err4)) ?? 'ok'} accent="var(--text3)" spark={sparkValues(data.err4)} />
+        <HttpStat label={uiT('ui.m.p95Latency')} value={sec(scalarOf(data.p95))} tone={latencyTone(scalarOf(data.p95)) ?? 'ok'} accent="var(--text3)" spark={sparkValues(data.p95)} />
+        <HttpGauge label={`SLI: < ${fmtMs(500)}`} ratio={scalarOf(data.sli)} text={pct(scalarOf(data.sli))} tone={sliTone(scalarOf(data.sli)) ?? 'ok'} quiet />
+      </section>
+      <div className="field-hint">{t('hm.tileNote', lang)}</div>
 
-      <SectionHead title={T.detail} meta={t('hm.selRange', lang)} />
-      <div style={{ marginBottom: 14 }}>{table(inDt, 't', [FL.method, FL.route], 'tTotal')}</div>
+      {tableHead(T.detail)}
+      {table(inDt, 't', [FL.method, FL.route], 'tTotal')}
 
-      <SectionHead title={t('hm.sec.traffic', lang)} />
-      <div style={pairs}>
-        {chart(tf('hm.chartBy', lang, { c: t('ep.chart.rate', lang), rt: T.RT }), 'rateByRoute', MR, 'req/s')}
-        {chart(T.cls, 'statusClass', '{{cls}}', 'req/s')}
-        {donut(tf('hm.reqDist', lang, { rt: T.RT }), barsOf(data.topRoutes, FL.route, 10, lang), 'topRoutes', undefined,
+      {sub(t('hm.sec.traffic', lang), <>
+        {chart(by(t('ep.chart.rate', lang), rt), 'rateByRoute', MR, 'req/s')}
+        {donut(tf('hm.reqDist', lang, { rt }), barsOf(data.topRoutes, FL.route, 10, lang), 'topRoutes', l => routeColors.get(l),
           r => setRoute(fRoute === r ? '' : r))}
-        {donut(t('hm.statusDist', lang), statusRows, 'statusCodes', statusCodeColor)}
-      </div>
-
-      <SectionHead title={t('hm.sec.latency', lang)} />
-      <div style={grid(420)}>
+        {chart(T.cls, 'statusClass', '{{cls}}', 'req/s')}
+        {donut(t('hm.statusCodes', lang), statusRows, 'statusCodes', statusCodeColor)}
+      </>)}
+      {sub(t('hm.sec.latency', lang), <>
         {chart(t('hm.latPct', lang), 'p50', 'p50', 's', 1,
           [{ id: 'p90', tpl: 'p90' }, { id: 'p95', tpl: 'p95' }, { id: 'p99', tpl: 'p99' }], httpQuantileNote(lang))}
-        {chart(tf('hm.latBy', lang, { q: 'P95', rt: T.RT.toLowerCase() }), 'p95ByRoute', MR, 's')}
-      </div>
+        {chart(by(uiT('ui.m.p95Latency'), rt), 'p95ByRoute', MR, 's')}
+      </>)}
+      {sub(t('hm.sec.errors', lang), <>
+        {chart(by(T.err5Chart, rt), 'err5ByRoute', SMR, 'req/s')}
+        {chart(by(T.err4Chart, rt), 'err4ByRoute', SMR, 'req/s')}
+      </>)}
+    </section>
 
-      <SectionHead title={t('hm.sec.errors', lang)} />
-      <div style={grid(420)}>
-        {chart(tf('hm.chartBy', lang, { c: T.err5Chart, rt: T.RT }), 'err5ByRoute', SMR, 'req/s')}
-        {chart(tf('hm.chartBy', lang, { c: T.err4Chart, rt: T.RT }), 'err4ByRoute', SMR, 'req/s')}
-      </div>
-
-      {!grpc && (<>
-        <SectionHead title={tf('hm.downDeps', lang, { s: service })} />
-        <div style={grid(150)}>
-          <HttpStat label={uiT('ui.m.downstreamRps')} value={`${num(scalarOf(data.dRps), 2)} req/s`} accent="var(--purple)" spark={sparkValues(data.dRps)} />
-          <HttpStat label={t('hm.downErr', lang)} value={pct(scalarOf(data.dErr))} tone={errorRatioTone(scalarOf(data.dErr)) ?? 'ok'} spark={sparkValues(data.dErr)} />
-          <HttpStat label={uiT('ui.m.downstreamP95')} value={sec(scalarOf(data.dP95))} tone={latencyTone(scalarOf(data.dP95)) ?? 'ok'} spark={sparkValues(data.dP95)} />
+    {!grpc && (
+      <section className="trio-card">
+        <h2 className="trio-card__h">{t('hm.down', lang)}<span className="trio-card__n">{tf('hm.downDeps', lang, { s: service })}</span></h2>
+        <div style={tiles}>
+          <HttpStat label={uiT('ui.m.downstreamRps')} value={`${num(scalarOf(data.dRps), 2)} req/s`} accent="var(--text3)" spark={sparkValues(data.dRps)} />
+          <HttpStat label={t('hm.downErr', lang)} value={pct(scalarOf(data.dErr))} tone={errorRatioTone(scalarOf(data.dErr)) ?? 'ok'} accent="var(--text3)" spark={sparkValues(data.dErr)} />
+          <HttpStat label={uiT('ui.m.downstreamP95')} value={sec(scalarOf(data.dP95))} tone={latencyTone(scalarOf(data.dP95)) ?? 'ok'} accent="var(--text3)" spark={sparkValues(data.dP95)} />
           <HttpStat label={t('hm.connErr', lang)} value={num(scalarOf(data.dConnErr))} tone={(scalarOf(data.dConnErr) ?? 0) > 0 ? 'err' : 'ok'} />
         </div>
-        <SectionHead title={t('hm.downSum', lang)} meta={t('hm.selRange', lang)} />
-        <div style={{ marginBottom: 14 }}>{table(outDt, 'dt', ['http_request_method', 'server_address'], 'dtTotal')}</div>
-        <div style={grid(420)}>
-          {chart(tf('hm.chartBy', lang, { c: t('ep.chart.rate', lang), rt: 'Downstream' }), 'dRateByAddr', '→ {{server_address}}', 'req/s')}
-          {chart(tf('hm.chartBy', lang, { c: uiT('ui.m.p95Latency'), rt: 'Downstream' }), 'dP95ByAddr', '→ {{server_address}}', 's')}
-          {chart(tf('hm.chartBy', lang, { c: t('hm.errRate', lang), rt: 'Downstream' }), 'dErrByAddr', '→ {{server_address}}', '%', 100)}
+        {tableHead(t('hm.downSum', lang))}
+        {table(outDt, 'dt', ['http_request_method', 'server_address'], 'dtTotal')}
+        {sub(t('hm.sec.traffic', lang), <>
+          {chart(by(t('ep.chart.rate', lang), 'downstream'), 'dRateByAddr', '{{server_address}}', 'req/s')}
+          {bars(t('hm.downSvcs', lang), barsOf(data.dBars, 'server_address', 30, lang), v => `${num(v, 2)} req/s`, pending('dBars'), !!res.error('dBars'))}
+        </>)}
+        {sub(t('hm.sec.latency', lang), <>
+          {chart(by(uiT('ui.m.p95Latency'), 'downstream'), 'dP95ByAddr', '{{server_address}}', 's')}
+          {chart(t('hm.inVsDown', lang), 'p95', inboundName, 's', 1, [{ id: 'dP95ByAddr', tpl: '{{server_address}}' }], undefined, inboundName)}
+        </>)}
+        {sub(t('hm.sec.errors', lang), <>
+          {chart(by(t('hm.errRate', lang), 'downstream'), 'dErrByAddr', '{{server_address}}', '%', 100)}
           {chart(t('hm.errTypes', lang), 'dErrTypes', '{{server_address}} · {{error_type}}', 'req/s')}
-          {chart('Inbound P95 vs Downstream P95', 'p95', `Inbound (${service})`, 's', 1, [{ id: 'dP95ByAddr', tpl: '→ {{server_address}}' }])}
-          {bars(t('hm.downSvcs', lang), barsOf(data.dBars, 'server_address', 30, lang).map(r => ({ ...r, label: `→ ${r.label}` })), v => `${num(v, 2)} req/s`, pending('dBars'), true, !!res.error('dBars'))}
-        </div>
-      </>)}
-    </div>
-  );
+        </>)}
+      </section>
+    )}
+  </>);
 }

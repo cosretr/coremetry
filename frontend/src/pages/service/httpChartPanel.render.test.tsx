@@ -113,7 +113,7 @@ describe('kaynak pinleri (v0.10.1355)', () => {
   });
   it('panel politikası tek yerde: zeroBase + fillStepGaps', () => {
     const viz = read('httpMetricsViz.tsx');
-    expect(viz).toContain('zeroBase={httpPanelZeroBase(unit)}');
+    expect(viz).toContain('zeroBase={zeroBase ?? httpPanelZeroBase(unit)}');
     expect(viz).toContain('const drawn = fillStepGaps(series, stepSec);');
   });
   it('CorePanel: SIKI boşluk korunur + çizgi dalında yalıtık-nokta filtresi', () => {

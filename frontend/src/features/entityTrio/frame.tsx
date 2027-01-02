@@ -497,8 +497,9 @@ export interface FrameProps {
  *  beyaz yüzeye oturur (operatör 2026-11-28: "arka planı yine gri kalmış"). */
 // v0.10.2498 (ekran görüntüsüyle bakıldı): klasikten gömülen Altyapı / GitOps / HTTP / Mesajlaşma gövdeleri
 // de bölüm başlıklarını, süzgeçlerini ve notlarını çıplak bırakıyordu — onlar da yüzeyde.
+// HTTP / gRPC görünümü kendi kartlarını çizer (gelen istekler, downstream).
 // i18n-exempt: kod (koşullu ifade), kullanıcı metni değil
-const SURFACE_TABS: ReadonlySet<TrioTab> = new Set<TrioTab>(['backtrace', 'problem', 'trace', 'log', 'degisiklik', 'operasyon', 'altyapi', 'gitops', 'http', 'mesaj', 'sunucu']);
+const SURFACE_TABS: ReadonlySet<TrioTab> = new Set<TrioTab>(['backtrace', 'problem', 'trace', 'log', 'degisiklik', 'operasyon', 'altyapi', 'gitops', 'mesaj', 'sunucu']);
 
 // Topbar başlığı klasik sayfalarla aynı katalog anahtarından (page.*).
 const PAGE_KEY: Record<Kind, string> = { service: 'page.service', endpoint: 'page.endpoint', pod: 'page.pod' };

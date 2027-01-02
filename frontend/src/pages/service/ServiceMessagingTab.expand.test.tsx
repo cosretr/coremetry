@@ -65,6 +65,11 @@ async function mount(search: string) {
   for (let i = 0; i < 5; i++) await act(async () => { await new Promise(r => setTimeout(r, 20)); });
 }
 
+async function openAll() {
+  const closed = [...host!.querySelectorAll<HTMLButtonElement>('.dsc-section[aria-expanded="false"]')];
+  await act(async () => { closed.forEach(b => b.click()); });
+}
+
 const last = (key: string) => [...m.charts].reverse().find(c => c.key === key);
 const mxOf = (loc: string) => JSON.parse(new URLSearchParams(loc.split('?')[1]).get('mx') ?? '{}');
 const OTEL = {
@@ -77,6 +82,8 @@ const OTEL = {
 describe('ServiceMessagingTab — grafiğe tık → Metrics tam grafik', () => {
   it('her grafik paneli tıklanabilir (`or` yedekli çok-ifadeliler dahil)', async () => {
     await mount('?tab=messaging');
+    expect([...new Set(m.charts.map(c => c.key))]).toEqual(['svc-kafka:lag', 'svc-kafka:flow', 'svc-kafka:latency', 'svc-kafka:errors']); // Sağlık açık, lag önce
+    await openAll();
     const keys = [...new Set(m.charts.map(c => c.key))];
     expect(keys.length).toBe(24); // Sağlık 4 + Ayrıntı 5 + Diğer 15
     for (const k of keys) expect(typeof last(k)?.onExpandClick, k).toBe('function');

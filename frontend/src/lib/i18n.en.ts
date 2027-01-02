@@ -6121,6 +6121,24 @@ export const EN: Record<string, string> = {
   'hm.applyFilter': ' — apply as filter',
   'hm.noData': 'No data in this window.',
   'hm.total': 'Total requests',
+  'hm.in': 'Incoming requests',
+  'hm.tileNote': 'Total requests covers the selected range; the other tiles show the latest reading.',
+  'hm.byRt': '{c} by {rt}',
+  'hm.statusCodes': 'Status code distribution',
+  'hm.http.err5By': '5xx errors',
+  'hm.http.err4By': '4xx errors',
+  'hm.grpc.err5By': 'Server errors',
+  'hm.grpc.err4By': 'Client errors',
+  'hm.inVsDown': 'Inbound P95 and downstream P95',
+  'kmsg.charts': '{n} charts',
+  'kmsg.noneOver': 'none over threshold',
+  'kmsg.noLimit': 'no threshold defined',
+  'kmsg.overList': 'over threshold: {v}',
+  'kmsg.unreadN': '{n} could not be read',
+  'kmsg.reading': 'loading',
+  'kmsg.allZero': 'Always 0 in this range:',
+  'kmsg.whereFrom': 'Where do these charts come from?',
+  'ui.g.msgsS': 'msg/s',
   'hm.avg': 'Average',
   'hm.grpc.err5': 'Server error rate',
   'hm.http.err5': '5xx error rate',
@@ -6138,7 +6156,6 @@ export const EN: Record<string, string> = {
   'hm.http.source': 'Source: VictoriaMetrics · OpenTelemetry HTTP semconv metrics',
   'hm.grpc.detail': 'RPC details',
   'hm.http.detail': 'Endpoint details',
-  'hm.famMetrics': '{f} metrics',
   'hm.famErr': 'Could not read {f} metrics',
   'hm.famErr.tab': '{e} — this tab reads from VictoriaMetrics ({m}).',
   'hm.famErr.mode': '{e} — metric mode reads from VictoriaMetrics ({m}, the same queries as the Metrics › HTTP/GRPC view).',
@@ -6149,7 +6166,7 @@ export const EN: Record<string, string> = {
   'hm.sec.overview': 'Overview',
   'hm.sec.traffic': 'Traffic',
   'hm.chartBy': '{c} (by {rt})',
-  'hm.reqDist': 'Request distribution ({rt}, top 10)',
+  'hm.reqDist': 'Request distribution by {rt} (top 10)',
   'hm.statusDist': 'Status code distribution',
   'hm.sec.latency': 'Latency',
   'hm.latPct': 'Latency percentiles (p50 / p90 / p95 / p99)',
@@ -6157,10 +6174,11 @@ export const EN: Record<string, string> = {
   'hm.latBy': '{q} latency ({rt})',
   'hm.sec.errors': 'Errors',
   'hm.selRange': 'selected time range',
-  'hm.downDeps': 'Downstream dependencies ({s} →)',
+  'hm.down': 'Downstream',
+  'hm.downDeps': 'Called by {s}',
   'hm.downErr': 'Downstream error rate',
   'hm.connErr': 'Connection errors',
-  'hm.downSvcs': 'Downstream services (RPS)',
+  'hm.downSvcs': 'Downstream services, last 5 min RPS',
   'hm.errRate': 'Error rate',
   'hm.errTypes': 'Error types (error_type)',
   'hm.downSum': 'Downstream summary',
@@ -6394,8 +6412,8 @@ export const EN: Record<string, string> = {
   'ktop.src.metricHint': 'Kafka client metrics (VictoriaMetrics) — unsampled, all traffic.', // v0.10.2450
   'ktop.src.spans': 'Source: spans (sampled) · {min} min', // v0.10.2450
   'ktop.src.spansHint': 'The service emits no Kafka client metrics; numbers come from sampled spans (messaging summary). Lag cannot be derived from spans.', // v0.10.2450
-  'ktop.c.produce': 'Produce — records /s (topic)', // v0.10.2450
-  'ktop.c.consume': 'Consume — records /s (topic)', // v0.10.2450
+  'ktop.c.produce': 'Produce — messages /s (topic)', // v0.10.2450
+  'ktop.c.consume': 'Consume — messages /s (topic)', // v0.10.2450
   'ktop.c.errors': 'Send errors /s (topic)', // v0.10.2450
   'ktop.c.latency': 'Latency — producer request / consumer fetch (avg)', // v0.10.2450
   'ktop.c.lag': 'Consumer lag (topic, max)', // v0.10.2450

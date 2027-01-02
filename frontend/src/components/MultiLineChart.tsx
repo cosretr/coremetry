@@ -114,6 +114,13 @@ export interface MultiLineChartProps {
   // geçer; jest önceliği (◆ > bant > bucket > bu) ve 250 ms çift-tık
   // koruması orada. Verilmezse grafik tık affordance'ı kazanmaz.
   onExpandClick?: () => void;
+  /** Başlık panelin kendi satırında (⋯ ile aynı satır); verilmezse çağıran kendi kabuğunda yazar. */
+  title?: string;
+  /** Kısa tıklanır lejant + gizlenen ortak ad başı (CorePanel). */
+  quickLegend?: boolean;
+  namePrefix?: string;
+  /** Kesikli çizilecek seri adları (kıyas çizgisi). */
+  dashedNames?: ReadonlySet<string>;
 }
 
 // v0.9.760 (operatör: "Endpoint/Database sayfalarındaki chartlar da yeni
@@ -128,6 +135,7 @@ export function MultiLineChart(props: MultiLineChartProps) {
     series, unit, height = 320, deploys, thresholds, regions, syncKey,
     onZoom, onZoomReset, onCursorTime, xRange, legendStorageKey, defaultHidden,
     compareSeries, onBucketClick, logScale, zeroBase, maxSeries, seriesColors, legendDefaultOpen, onExpandClick,
+    title = '', quickLegend, namePrefix, dashedNames,
   } = props;
   // v0.9.807 — "others" katlaması. v0.9.789'da v2 kapısı açılırken bu adım
   // atlanmıştı: v1 gövdesi >N seriyi katlarken v2 yolu HEPSİNİ çiziyordu
@@ -149,13 +157,16 @@ export function MultiLineChart(props: MultiLineChartProps) {
   return (
     <Suspense fallback={<div style={{ height, display: 'grid', placeItems: 'center' }}><Spinner /></div>}>
       <CoreMultiLazy
-        title=""
+        title={title}
+        quickLegend={quickLegend}
+        namePrefix={namePrefix}
         storageKey={legendStorageKey ?? 'mlc'}
         height={height}
         unit={unit}
         items={eff.map((s0, i) => ({
           name: s0.groupKey?.length ? s0.groupKey.join(' · ') : `seri ${i + 1}`,
           color: seriesColors?.get(s0.groupKey?.join(' · ') ?? ''),
+          ...(dashedNames?.has(s0.groupKey?.join(' · ') ?? '') ? { dashed: true } : {}),
           // Katlanan kuyruk SESSİZ gri: v1 gövdesinin mutedGray'inin rol
           // karşılığı (seriesRoleColor('muted') → var(--text3)). Renk yine
           // tek kanaldan gelir, burada ikinci bir palet doğmaz.

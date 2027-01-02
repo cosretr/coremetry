@@ -15,6 +15,7 @@ import { seriesRoleColor, type SeriesRole } from '@/lib/chart/seriesRole';
 import { isolateSeriesVisibility, toggleSeriesVisibility } from '@/lib/chart/legendVisibility';
 import type { SeriesStat } from '@/lib/chart/legendStats';
 import { useState } from 'react';
+import { QuickLegend } from '@/components/coremetry/QuickLegend';
 import { t, tf, useLang } from '@/lib/i18n';
 import { legendOrder, nextLegendSort, type LegendSort, type LegendSortKey } from '@/lib/chart/legendSort';
 
@@ -26,14 +27,17 @@ function LegendSwatch({ color, dash }: { color: string; dash?: readonly number[]
   if (dash) {
     return <span data-dash={dash.join(',')} style={{
       display: 'inline-block', width: 12, height: 0, verticalAlign: 'middle', marginRight: 6,
-      borderTop: `2px ${dash[0] <= 2 ? 'dotted' : 'dashed'} ${color}`,
+      borderTop: `${dash.length ? 2 : 3}px ${!dash.length ? 'solid' : dash[0] <= 2 ? 'dotted' : 'dashed'} ${color}`,
     }} />;
   }
   return <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 2, background: color, marginRight: 6 }} />;
 }
 
+// Kısa lejantın düz serisi: kare yerine çizgi işareti (boş desen = düz çizgi).
+const LINE: readonly number[] = [];
+
 export function PanelLegend({
-  count, open, onToggle, stats, vis, onVisChange, focusName, onHover, roles, colors, dashes, fullNames, fmtCell, sumAdditive,
+  count, open, onToggle, stats, vis, onVisChange, focusName, onHover, roles, colors, dashes, fullNames, fmtCell, sumAdditive, quick, namePrefix,
 }: {
   count: number;
   open: boolean;
@@ -52,12 +56,17 @@ export function PanelLegend({
   fullNames: (string | undefined)[];
   fmtCell: (i: number, v: number | null) => string;
   sumAdditive: boolean;
+  /** Tablonun üstünde kısa, tıklanır lejant (tık = yalnız o seri; tablo kapalıyken de görünür). */
+  quick?: boolean;
+  /** Kısa lejantta atılan ortak baş kısım; tam ad ipucunda. */
+  namePrefix?: string;
 }) {
   // v0.10.1248 — sütun başlığı tıkı sıralar (Grafana legend sortBy). Yalnız
   // görüntü sırası; renk/görünürlük orijinal indeksle kalır.
   const lang = useLang();
   const [sort, setSort] = useState<LegendSort | null>(null);
   const order = legendOrder(stats, sort);
+  const color = (i: number) => resolveVar(colors?.[i] ?? seriesRoleColor(stats[i].name, roles?.[i] ?? 'data'));
   const head = (key: LegendSortKey, label: string, left = false) => (
     <th className={left ? undefined : 'num'} style={left ? { textAlign: 'left' } : undefined}
       aria-sort={sort?.key === key ? (sort.desc ? 'descending' : 'ascending') : 'none'}>
@@ -68,6 +77,12 @@ export function PanelLegend({
   );
   return (
     <div style={{ fontSize: 11 }}>
+      {quick && (
+        <QuickLegend names={stats.map(s => s.name)} fullNames={fullNames} vis={vis} namePrefix={namePrefix}
+          swatch={i => <LegendSwatch color={color(i)} dash={dashes?.[i] ?? LINE} />}
+          onPick={(i, toggle) => onVisChange(v => (toggle ? toggleSeriesVisibility(v, i) : isolateSeriesVisibility(v, i)))}
+          onHover={onHover} onMore={open ? undefined : onToggle} />
+      )}
       <Button variant="secondary" size="xs"
         aria-expanded={open} onClick={onToggle}>
         {open ? '▼' : '▶'} {t('legend.series', lang)} ({count})
@@ -115,7 +130,7 @@ export function PanelLegend({
                   if (e.key === ' ') { e.preventDefault(); onVisChange(v => toggleSeriesVisibility(v, i)); }
                 }}>
                 <td>
-                  <LegendSwatch color={resolveVar(colors?.[i] ?? seriesRoleColor(s.name, roles?.[i] ?? 'data'))} dash={dashes?.[i]} />
+                  <LegendSwatch color={color(i)} dash={dashes?.[i]} />
                   {/* v0.9.1369 — tam ad title'da: lejant Grafana
                       yoğunluğunda kısa kalır (v0.9.539 operatör
                       isteği) ama operatör pod adını üzerine gelerek

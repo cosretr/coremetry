@@ -62,7 +62,7 @@ vi.mock('@/components/AuthProvider', () => ({
   useAuth: () => ({ user: { username: 'op', role: 'editor' }, loading: false }),
 }));
 vi.mock('@/components/MultiLineChart', () => ({
-  MultiLineChart: ({ series }: { series: SpanMetricSeries[] }) => <div data-testid="mlc">{series.map(s => s.groupKey[0]).join('|')}</div>,
+  MultiLineChart: ({ series, title }: { series: SpanMetricSeries[]; title?: string }) => <div data-testid="mlc">{title}|{series.map(s => s.groupKey[0]).join('|')}</div>,
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -128,9 +128,9 @@ describe('Endpoints / endpoint detayı / HTTP metrikleri — İngilizce arayüz 
     expect(bad).toEqual([]);
     for (const en of ['Pick a service in metric mode', 'Source: span', 'Source: metric', 'Data source',
       'Total of the 2 listed rows: ', ' calls · ', 'The top 100 rows by calls.', 'No endpoints in this window',
-      'Overview', 'Total requests', 'Traffic', 'Request Rate (by Route)', 'Request distribution (Route, top 10)',
-      'Status code distribution', 'Latency percentiles (p50 / p90 / p95 / p99)', 'P95 latency (route)', '5xx errors (by Route)',
-      'Endpoint details', 'selected time range', 'Downstream dependencies (svc-a →)', 'Connection errors', 'Error types (error_type)',
+      'Overview', 'Total requests', 'Traffic', 'Request Rate by route', 'Request distribution by route (top 10)',
+      'Status code distribution', 'Latency percentiles (p50 / p90 / p95 / p99)', ' by route', '5xx errors by route',
+      'Endpoint details', 'selected time range', 'Called by svc-a', 'Connection errors', 'Error types (error_type)',
       'Source: VictoriaMetrics · OpenTelemetry HTTP semconv metrics', 'Percentiles are computed from histogram buckets',
       'Latency percentile', 'Source of the RED strip', 'Source: RAW spans', 'The ranking pool is limited to',
       'Compare every number with the preceding window']) expect(r.text, en).toContain(en);
@@ -163,9 +163,9 @@ describe('Endpoints / endpoint detayı / HTTP metrikleri — Türkçe arayüzde 
     const r = await all();
     for (const tr of ["Metrik kipinde servis seçin — liste, seçili servisin Metrik › HTTP/GRPC görünümüyle aynı PromQL'i okur", 'Kaynak: span', 'Kaynak: metrik',
       'Listelenen 2 satırın toplamı: ', ' çağrı · ', 'En çok çağrılan ilk 100 satır.', 'Bu pencerede endpoint yok',
-      'Genel Bakış', 'Toplam İstek', 'Trafik', 'İstek hızı (Route bazında)', 'İstek Dağılımı (Route, Top 10)', 'Status Code Dağılımı',
-      'Latency Yüzdelikleri (p50 / p90 / p95 / p99)', 'P95 gecikme (route)', '5xx Hataları (Route bazında)', 'Endpoint Detayları',
-      'seçili zaman aralığı', 'Downstream Bağımlılıkları (svc-a →)', 'Bağlantı Hataları', 'Hata Tipleri (error_type)',
+      'Genel Bakış', 'Toplam İstek', 'Trafik', 'İstek hızı, route bazında', 'İstek dağılımı, route bazında (ilk 10)', 'Status code dağılımı',
+      'Latency yüzdelikleri (p50 / p90 / p95 / p99)', ', route bazında', '5xx hataları, route bazında', 'Endpoint Detayları',
+      'seçili zaman aralığı', 'svc-a servisinin çağırdıkları', 'Bağlantı Hataları', 'Hata tipleri (error_type)',
       'Kaynak: VictoriaMetrics · OpenTelemetry HTTP semconv metrikleri', 'Yüzdelikler histogram kovalarından hesaplanır',
       'Gecikme ölçüsü', 'RED şeridinin kaynağı', 'Kaynak: HAM spans', 'Sıralama havuzu',
     ]) expect(r.text, tr).toContain(tr);

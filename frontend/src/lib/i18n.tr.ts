@@ -6057,6 +6057,24 @@ export const TR: Record<string, string> = {
   'hm.applyFilter': ' — süzgeç olarak uygula',
   'hm.noData': 'Bu pencerede veri yok.',
   'hm.total': 'Toplam İstek',
+  'hm.in': 'Gelen istekler',
+  'hm.tileNote': 'Toplam İstek seçili aralığın, öteki karolar son ölçümün değeridir.',
+  'hm.byRt': '{c}, {rt} bazında',
+  'hm.statusCodes': 'Status code dağılımı',
+  'hm.http.err5By': '5xx hataları',
+  'hm.http.err4By': '4xx hataları',
+  'hm.grpc.err5By': 'Sunucu hataları',
+  'hm.grpc.err4By': 'İstemci hataları',
+  'hm.inVsDown': 'Inbound P95 ve Downstream P95',
+  'kmsg.charts': '{n} grafik',
+  'kmsg.noneOver': 'eşiği aşan yok',
+  'kmsg.noLimit': 'eşik tanımlı değil',
+  'kmsg.overList': 'eşiği aşan: {v}',
+  'kmsg.unreadN': '{n} okunamadı',
+  'kmsg.reading': 'okunuyor',
+  'kmsg.allZero': 'Bu aralıkta hep 0:',
+  'kmsg.whereFrom': 'Bu grafikler nereden geliyor?',
+  'ui.g.msgsS': 'mesaj/sn',
   'hm.avg': 'Ortalama',
   'hm.grpc.err5': 'Sunucu hatası oranı',
   'hm.http.err5': '5xx Hata Oranı',
@@ -6074,7 +6092,6 @@ export const TR: Record<string, string> = {
   'hm.http.source': 'Kaynak: VictoriaMetrics · OpenTelemetry HTTP semconv metrikleri',
   'hm.grpc.detail': 'RPC Detayları',
   'hm.http.detail': 'Endpoint Detayları',
-  'hm.famMetrics': '{f} metrikleri',
   'hm.famErr': '{f} metrikleri okunamadı',
   'hm.famErr.tab': '{e} — bu sekme VictoriaMetrics\'ten okur ({m}).',
   'hm.famErr.mode': '{e} — metrik kipi VictoriaMetrics\'ten okur ({m}, Metrik › HTTP/GRPC görünümüyle aynı sorgular).',
@@ -6085,20 +6102,21 @@ export const TR: Record<string, string> = {
   'hm.sec.overview': 'Genel Bakış',
   'hm.sec.traffic': 'Trafik',
   'hm.chartBy': '{c} ({rt} bazında)',
-  'hm.reqDist': 'İstek Dağılımı ({rt}, Top 10)',
+  'hm.reqDist': 'İstek dağılımı, {rt} bazında (ilk 10)',
   'hm.statusDist': 'Status Code Dağılımı',
-  'hm.sec.latency': 'Gecikme (Latency)',
-  'hm.latPct': 'Latency Yüzdelikleri (p50 / p90 / p95 / p99)',
+  'hm.sec.latency': 'Gecikme',
+  'hm.latPct': 'Latency yüzdelikleri (p50 / p90 / p95 / p99)',
   'hm.latAvgPct': 'Gecikme (ort. / p90 / p95 / p99)',
   'hm.latBy': '{q} gecikme ({rt})',
   'hm.sec.errors': 'Hatalar',
   'hm.selRange': 'seçili zaman aralığı',
-  'hm.downDeps': 'Downstream Bağımlılıkları ({s} →)',
+  'hm.down': 'Downstream',
+  'hm.downDeps': '{s} servisinin çağırdıkları',
   'hm.downErr': 'Downstream Hata Oranı',
   'hm.connErr': 'Bağlantı Hataları',
-  'hm.downSvcs': 'Downstream Servisler (RPS)',
-  'hm.errRate': 'Hata Oranı',
-  'hm.errTypes': 'Hata Tipleri (error_type)',
+  'hm.downSvcs': 'Downstream servisler, son 5 dk RPS',
+  'hm.errRate': 'Hata oranı',
+  'hm.errTypes': 'Hata tipleri (error_type)',
   'hm.downSum': 'Downstream Özeti',
   'hm.compareTitle': 'Her sayıyı aynı uzunluktaki bir önceki pencereyle karşılaştır (aynı PromQL, offset)',
   'hm.latQ': 'Gecikme ölçüsü',
@@ -6325,8 +6343,8 @@ export const TR: Record<string, string> = {
   'ktop.src.metricHint': 'Kafka istemci metrikleri (VictoriaMetrics) — örneklenmemiş, tüm trafik.', // v0.10.2450
   'ktop.src.spans': 'Kaynak: span (örneklenmiş) · {min} dk', // v0.10.2450
   'ktop.src.spansHint': 'Servis Kafka istemci metriği yaymıyor; sayılar örneklenmiş span\'lerden (messaging özeti). Lag span\'den türemez.', // v0.10.2450
-  'ktop.c.produce': 'Produce — kayıt /sn (topic)', // v0.10.2450
-  'ktop.c.consume': 'Consume — kayıt /sn (topic)', // v0.10.2450
+  'ktop.c.produce': 'Produce — mesaj /sn (topic)', // v0.10.2450
+  'ktop.c.consume': 'Consume — mesaj /sn (topic)', // v0.10.2450
   'ktop.c.errors': 'Gönderim hatası /sn (topic)', // v0.10.2450
   'ktop.c.latency': 'Gecikme — producer istek / consumer fetch (ort.)', // v0.10.2450
   'ktop.c.lag': 'Consumer lag (topic, maks.)', // v0.10.2450

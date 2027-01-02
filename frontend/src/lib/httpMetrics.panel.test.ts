@@ -1,6 +1,7 @@
+import { shortSeriesName } from '@/lib/chart/shortSeriesName';
 import { describe, it, expect } from 'vitest';
 import uPlot from 'uplot';
-import { httpPanelZeroBase, fillStepGaps, stepSeconds, HTTP_QUANTILE_NOTE } from './httpMetrics';
+import { httpPanelZeroBase, fillStepGaps, dataStepNs, commonRoutePrefix, stepSeconds, HTTP_QUANTILE_NOTE } from './httpMetrics';
 import { yScaleSoftMin } from './chart/overlays';
 import { isolatedPointIdxs } from './chart/gapPolicy';
 import type { SpanMetricSeries } from './types';
@@ -106,6 +107,30 @@ describe('fillStepGaps — eksik adımlar null, atlanmaz (v0.10.1355)', () => {
     expect(secs(out2[0])).toEqual([0, 10, 20, 30, 40]);
     expect(secs(out2[1])).toEqual([0, 20, 30, 40]);
     expect(vals(out2[1])).toEqual([2, null, null, 2]);
+  });
+
+  it('veri beklenenden seyrek ama düzenliyse çizgi kalır; gerçek boşluk yine kırılır', () => {
+    const grid = Array.from({ length: 20 }, (_, i) => [i * 30, 1] as [number, number]);
+    const s = [ser('a', grid)];
+    expect(fillStepGaps(s, 18)).toBe(s); // 30 sn veri, 18 sn beklenen adım
+    const holed = grid.filter(([x]) => x !== 300 && x !== 330);
+    const [out] = fillStepGaps([ser('a', holed)], 18);
+    expect(out.points.filter(p => !Number.isFinite(p.value)).map(p => p.time / NS)).toEqual([300, 330]);
+  });
+
+  it('saatte bir örnek (beklenen adımın çok üstü) ya da az örnek düzenli sayılmaz', () => {
+    const hourly = ser('a', Array.from({ length: 20 }, (_, i) => [i * 3600, 1] as [number, number]));
+    expect(fillStepGaps([hourly], 288)[0].points.length).toBeGreaterThan(20);
+    expect(dataStepNs([0, 30, 60, 90].map(x => x * NS), 18 * NS)).toBe(18 * NS);
+  });
+
+  it('ortak rota başı: yalnız bölüt sınırında, hiçbir rota boş kalmaz', () => {
+    expect(commonRoutePrefix(['/api/v1/payments', '/api/v1/payments/{id}', '/api/v1/payments/limits'])).toBe('/api/v1');
+    expect(commonRoutePrefix(['/api/v1/a', '/api/v2/b'])).toBe('/api');
+    expect(commonRoutePrefix(['/a', '/b'])).toBe('');
+    expect(commonRoutePrefix(['/api/v1/a'])).toBe('');
+    expect(shortSeriesName('503 GET /api/v1/payments', '/api/v1')).toBe('503 GET /payments');
+    expect(shortSeriesName('GET /health', '/api/v1')).toBe('GET /health');
   });
 
   it('boş girdi, null points ve geçersiz adım güvenli', () => {

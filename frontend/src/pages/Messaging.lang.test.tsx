@@ -26,6 +26,8 @@ import { opLabelTR, opMissingTitle, OP_MISSING_LABEL, OP_MISSING_TITLE } from '@
 
 const m = vi.hoisted(() => ({ lang: 'en' as 'en' | 'tr', kafka: true, overviewFail: false, detailCalls: 0, role: 'viewer', vmError: '', vmCalls: 0 }));
 vi.mock('@/lib/i18n', async (orig) => ({ ...(await orig<typeof import('@/lib/i18n')>()), useLang: () => m.lang }));
+// Tembel grafik yerine başlığı: panel adları da dil taramasına girsin (2027-01-02, başlık grafiğin içinde).
+vi.mock('@/components/MultiLineChart', () => ({ MultiLineChart: ({ title }: { title?: string }) => <div>{title}</div> }));
 vi.mock('@/lib/api', () => {
   const series = [{ groupKey: ['topic="topic-1"', 'service_name="svc-a"', 'client_id="c1"', 'host_name="pod-1"', 'partition="0"'], points: [{ time: 1, value: 12000 }, { time: 61, value: 12000 }] }];
   const caller = (role: string) => ({ service: 'svc-a', pod: 'pod-1', role, spanCount: 10, errorCount: 1, errorRate: 10, avgDurationMs: 4, p50DurationMs: 3, p95DurationMs: 5, p99DurationMs: 6 });
@@ -103,12 +105,17 @@ async function all(): Promise<{ text: string; html: string }> {
   await mount(`${TOPIC}&tab=consumers`, <MessagingTopicPage />); take();
   await mount(`${TOPIC}&tab=producers`, <MessagingTopicPage />); take();
   await mount(`${TOPIC}&tab=traces`, <MessagingTopicPage />); take();
-  await mount('/service', <ServiceMessagingTab service="svc-a" range={{ preset: '1h' }} />); take();
+  await mount('/service', <ServiceMessagingTab service="svc-a" range={{ preset: '1h' }} />); await openSections(); take();
   m.kafka = false;
   await mount(TOPIC, <MessagingTopicPage />); take();
-  await mount('/service', <ServiceMessagingTab service="svc-a" range={{ preset: '1h' }} />); take();
+  await mount('/service', <ServiceMessagingTab service="svc-a" range={{ preset: '1h' }} />); await openSections(); take();
   m.kafka = true;
   return { text: out.join('\n'), html: html.join('\n') };
+}
+
+// 2027-01-02 — Ayrıntı, Diğer ve kaynak notu kapalı gelir; metinleri de taransın.
+async function openSections() {
+  await act(async () => { document.querySelectorAll<HTMLButtonElement>('button.btn-disclose[aria-expanded="false"]').forEach(b => b.click()); });
 }
 
 afterEach(() => { close(); m.lang = 'en'; });

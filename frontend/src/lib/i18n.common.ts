@@ -463,7 +463,7 @@ export const EN_EAGER: Record<string, string> = {
   'kafka.p.max_lag.hint': 'kafka_consumer_records_lag_max — the highest partition lag value.',
   'kafka.p.producer_latency': 'Producer request latency (avg.)',
   'kafka.p.producer_latency.hint': 'Producer average request latency (ms).',
-  'kafka.p.flow': 'Produce / Consume — records/s',
+  'kafka.p.flow': 'Produce / Consume — messages/s',
   'kafka.p.flow.hint': 'Client-level kafka_producer_record_send_rate and kafka_consumer_records_consumed_rate (topic total; no double counting).',
   'kafka.p.lag': 'Consumer lag (worst partition)',
   'kafka.p.lag.hint': 'kafka_consumer_records_lag_max, per client. Yellow above 1,000, red above 10,000 (Overview threshold).',

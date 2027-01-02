@@ -679,6 +679,35 @@ export function httpPanelZeroBase(unit: string): boolean {
 
 /** Boşluk eşiği: ardışık iki zaman damgası arası > 1.5 adım ⇒ en az bir adım eksik. */
 const GAP_FACTOR = 1.5;
+/** Verinin ızgarası ancak bu kadar aralık görüldüyse, bu payda düzenliyse ve beklenen adımın en çok
+ *  bu katıysa kabul edilir; seyrek seri (ör. saatte bir örnek) boşluklu kalır. */
+const GRID_MIN_DELTAS = 8;
+const GRID_SHARE = 0.8;
+const GRID_MAX_FACTOR = 4;
+
+/** SAF: panelin gerçek adımı (ns): verinin baskın aralığı beklenenden büyük ve düzenliyse o, yoksa beklenen. */
+export function dataStepNs(times: readonly number[], stepNs: number): number {
+  const n = times.length - 1;
+  if (n < GRID_MIN_DELTAS) return stepNs;
+  const count = new Map<number, number>();
+  for (let i = 1; i < times.length; i++) {
+    const d = Math.round((times[i] - times[i - 1]) / 1e9) * 1e9;
+    count.set(d, (count.get(d) ?? 0) + 1);
+  }
+  const [mode, hits] = [...count].reduce((a, b) => (b[1] > a[1] ? b : a));
+  return mode > stepNs && mode <= GRID_MAX_FACTOR * stepNs && hits >= GRID_SHARE * n ? mode : stepNs;
+}
+
+/** SAF: rotaların ortak baş kısmı ("/api/v1"); lejantta gizlenir, tam ad ipucunda kalır. Hiçbir rota boş kalmaz. */
+export function commonRoutePrefix(routes: readonly string[]): string {
+  const segs = routes.filter(r => r.startsWith('/')).map(r => r.split('/').slice(1));
+  if (segs.length < 2) return '';
+  const max = Math.min(...segs.map(s => s.length)) - 1;
+  let k = 0;
+  while (k < max && segs.every(s => s[k] === segs[0][k])) k++;
+  return k > 0 ? `/${segs[0].slice(0, k).join('/')}` : '';
+}
+
 /** Savunma tavanı: yanlış/küçük adımda dolgu döngüsü sınırsız büyümesin. */
 const MAX_FILL = 4 * HTTP_METRICS_POINTS;
 
@@ -695,11 +724,14 @@ const MAX_FILL = 4 * HTTP_METRICS_POINTS;
  * saniye kaysa da başka bir serinin çizgisini kıramaz.
  * SIKI doktrin (CorePanel, operatör onayı 2026-08-06): tek eksik adım da
  * boşluktur; 1.5 çarpanı köprüleme değil, adım yuvarlama payıdır.
+ * 2027-01-02 — veri panelin beklediğinden SEYREK ama düzenli gelirse (sunucu
+ * adımı ya da toplama aralığı daha büyük) adım verinin kendi ızgarasıdır:
+ * yoksa her aralık boşluk sayılır ve çizgi nokta nokta görünür (dataStepNs).
  */
 export function fillStepGaps(series: SpanMetricSeries[], stepSec: number): SpanMetricSeries[] {
-  const stepNs = stepSec * 1e9;
-  if (!(stepNs > 0) || series.length === 0) return series;
+  if (!(stepSec > 0) || series.length === 0) return series;
   const times = [...new Set(series.flatMap(s => (s.points ?? []).map(p => p.time)))].sort((a, b) => a - b);
+  const stepNs = dataStepNs(times, stepSec * 1e9);
   const fill: number[] = [];
   for (let i = 1; i < times.length && fill.length < MAX_FILL; i++) {
     const a = times[i - 1], b = times[i];

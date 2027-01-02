@@ -13,6 +13,8 @@ import { Badge, Button, Card, PanelTitle } from '@/components/ui';
 import { httpEnvScopeNote, type HttpEnvScopeView } from '@/lib/httpEnvScopeNote';
 import { Spinner } from '@/components/Spinner';
 import { MultiLineChart } from '@/components/MultiLineChart';
+import { FlatTitle } from '@/components/coremetry/MetricSections';
+import { shortSeriesName } from '@/lib/chart/shortSeriesName';
 import { seriesPalette } from '@/lib/chartFmt';
 import {
   fmtShare, donutSlices, httpSeriesColors, httpPanelZeroBase, fillStepGaps, type BarRow, type DonutSlice, type HttpTone,
@@ -62,7 +64,7 @@ export function HttpStat({ label, value, tone, accent = 'var(--info)', spark, ti
 }
 
 /** Grafana gauge (yarım yay): 0–1 oran, eşik rengi ile dolu. */
-export function HttpGauge({ label, ratio, tone, text }: { label: string; ratio: number | null; tone?: StatTone; text: string }) {
+export function HttpGauge({ label, ratio, tone, text, quiet }: { label: string; ratio: number | null; tone?: StatTone; text: string; /** Sapma yokken nötr gri (yeşil dolgu yok). */ quiet?: boolean }) {
   const r = 46, cx = 60, cy = 58, w = 10;
   const v = ratio === null ? 0 : Math.max(0, Math.min(1, ratio));
   const pt = (f: number) => {
@@ -74,7 +76,7 @@ export function HttpGauge({ label, ratio, tone, text }: { label: string; ratio: 
   const R2 = r + 8;
   const at = (f: number, rr: number) => { const a = Math.PI * (1 - f); return `${cx + rr * Math.cos(a)},${cy - rr * Math.sin(a)}`; };
   const band = (a: number, b: number) => `M ${at(a, R2)} A ${R2} ${R2} 0 0 1 ${at(b, R2)}`;
-  const color = TONE_VAR[tone ?? 'ok'];
+  const color = quiet && (tone ?? 'ok') === 'ok' ? 'var(--text3)' : TONE_VAR[tone ?? 'ok'];
   return (
     <div style={{ borderRadius: 6, border: '1px solid var(--border)', padding: '8px 10px', background: 'var(--bg1)', minHeight: 104, minWidth: 0 }}>
       <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text2)' }}>{label}</div>
@@ -98,9 +100,11 @@ export function HttpGauge({ label, ratio, tone, text }: { label: string; ratio: 
  * yüzde yazar; `onSelect` verilirse tık (ve Enter) seçer. Klavye: satırlar
  * odaklanabilir (lejant satırı ui Button atomu).
  */
-export function HttpDonut({ slices, fmt, colorOf, onSelect }: {
+export function HttpDonut({ slices, fmt, colorOf, onSelect, namePrefix }: {
   slices: DonutSlice[]; fmt: (v: number) => string; colorOf?: (label: string, i: number) => string | undefined;
   onSelect?: (label: string) => void;
+  /** Lejantta atılan ortak ad başı; tam ad ipucunda. */
+  namePrefix?: string;
 }) {
   const lang = useLang();
   const [hover, setHover] = useState<number | null>(null);
@@ -150,7 +154,7 @@ export function HttpDonut({ slices, fmt, colorOf, onSelect }: {
             <span style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto auto', columnGap: 10, alignItems: 'center', width: '100%' }}>
               <span className="mono" title={s.label} style={{ display: 'flex', gap: 6, alignItems: 'center', minWidth: 0 }}>
                 <span aria-hidden="true" style={{ flex: '0 0 auto', width: 10, height: 3, borderRadius: 1, background: color(s.label, i) }} />
-                <span className="dt-trunc">{s.label}</span>
+                <span className="dt-trunc">{shortSeriesName(s.label, namePrefix)}</span>
               </span>
               <span style={{ fontVariantNumeric: 'tabular-nums', textAlign: 'right' }}>{fmt(s.value)}</span>
               <span style={{ fontVariantNumeric: 'tabular-nums', textAlign: 'right', color: 'var(--text2)' }}>{fmtShare(s.pct, lang)}</span>
@@ -199,8 +203,16 @@ export function NoSeries({ failed }: { failed?: boolean }) {
  * altında tek satır soluk açıklama (field-hint).
  */
 export function HttpChartPanel({
-  title, series, unit, stepSec, loading, failed, syncKey, xRange, legendKey, right, note, regions, onZoom, onZoomReset, legendOpen = true, seriesColors, onExpandClick, thresholds,
+  title, series, unit, stepSec, loading, failed, syncKey, xRange, legendKey, right, note, regions, onZoom, onZoomReset, legendOpen = true, seriesColors, onExpandClick, thresholds, flat, namePrefix, dashedNames, zeroBase,
 }: {
+  /** Kart içinde düz panel: başlık ve ⋯ aynı satırda, kısa tıklanır lejant, seri tablosu kapalı (servis sekmeleri). */
+  flat?: boolean;
+  /** `flat` lejantında atılan ortak ad başı. */
+  namePrefix?: string;
+  /** Kesikli çizilecek seriler. */
+  dashedNames?: ReadonlySet<string>;
+  /** y tabanı 0 (verilmezse birimden). */
+  zeroBase?: boolean;
   /** v0.10.2512 — yatay çizgiler (Problem detayı: saklı normal değer). */
   thresholds?: Threshold[];
   /** v0.10.2055 — seri renkleri (ad → çözülmüş renk); verilirse panelin kod paletinin yerine (anomali detayı: sapan pod). */
@@ -225,13 +237,15 @@ export function HttpChartPanel({
 }) {
   const lang = useLang();
   const drawn = fillStepGaps(series, stepSec);
+  const ready = !loading && series.length > 0;
   return (
-    <Card header={<PanelTitle right={right}>{title}</PanelTitle>}>
+    <Card header={flat ? undefined : <PanelTitle right={right}>{title}</PanelTitle>}>
+      {flat && !ready && <FlatTitle>{title}</FlatTitle>}
       {loading ? <Spinner /> : series.length === 0
         ? <NoSeries failed={failed} />
-        : <MultiLineChart series={drawn} unit={unit} height={220} syncKey={syncKey} xRange={xRange} legendStorageKey={legendKey}
-            maxSeries={60} legendDefaultOpen={legendOpen} regions={regions} thresholds={thresholds} onZoom={onZoom} onZoomReset={onZoomReset}
-            zeroBase={httpPanelZeroBase(unit)} onExpandClick={onExpandClick}
+        : <MultiLineChart title={flat ? title : undefined} quickLegend={flat} namePrefix={namePrefix} dashedNames={dashedNames} series={drawn} unit={flat && unit === '%' ? 'percent' : unit} height={220} syncKey={syncKey} xRange={xRange} legendStorageKey={legendKey}
+            maxSeries={60} legendDefaultOpen={legendOpen && !flat} regions={regions} thresholds={thresholds} onZoom={onZoom} onZoomReset={onZoomReset}
+            zeroBase={zeroBase ?? httpPanelZeroBase(unit)} onExpandClick={onExpandClick}
             seriesColors={seriesColors?.size ? seriesColors : httpSeriesColors(series.map(x => x.groupKey[0] ?? ''), cssToken)} />}
       {note && <div className="field-hint">{note}</div>}
     </Card>
@@ -239,15 +253,17 @@ export function HttpChartPanel({
 }
 
 /** v0.10.1352 — donut paneli (sekmenin `donut()` gövdesi, paylaşılan). */
-export function HttpDonutPanel({ title, rows, loading, failed, fmt, colorOf, onSelect }: {
+export function HttpDonutPanel({ title, rows, loading, failed, fmt, colorOf, onSelect, flat, namePrefix }: {
+  flat?: boolean; namePrefix?: string;
   title: string; rows: BarRow[]; loading?: boolean; failed?: boolean; fmt: (v: number) => string;
   colorOf?: (label: string) => string | undefined; onSelect?: (label: string) => void;
 }) {
   const lang = useLang();
   return (
-    <Card header={<PanelTitle>{title}</PanelTitle>}>
+    <Card header={flat ? undefined : <PanelTitle>{title}</PanelTitle>}>
+      {flat && <FlatTitle>{title}</FlatTitle>}
       {loading ? <Spinner /> : rows.length === 0 ? <NoSeries failed={failed} />
-        : <HttpDonut slices={donutSlices(rows)} fmt={fmt} colorOf={colorOf} onSelect={onSelect} />}
+        : <HttpDonut slices={donutSlices(rows)} fmt={fmt} colorOf={colorOf} onSelect={onSelect} namePrefix={namePrefix} />}
     </Card>
   );
 }
