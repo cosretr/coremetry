@@ -11,6 +11,8 @@ package api
 //     adımlı ikinci sorgudan geliyorsa o noktalar).
 //   - değişim noktaları: ardışık farkların ortalamasından ≥2σ sapan en büyük ≤3
 //     sıçrama (saat + önce → sonra).
+//   - en büyük değişimler (metricPanelTopChangesOf; yalnız istem): bütün
+//     serilerin sıçramaları tek sıralı listede, satır başına tek seri + saat.
 //   - seçili seri ↔ geri kalanlar: seçili serinin ortalaması diğerlerinin
 //     ortalamalarının ortalamasına göre Δ%.
 //   - önceki pencere (cmp): bölme anından önceki noktalar önceki pencere.
@@ -33,6 +35,8 @@ const (
 	metricPanelChangeSigma = 2.0
 	// metricPanelChangeMax — seri başına en çok değişim noktası.
 	metricPanelChangeMax = 3
+	// metricPanelTopMax — "EN BÜYÜK DEĞİŞİMLER" listesinin satır tavanı.
+	metricPanelTopMax = 5
 )
 
 // metricPanelStatsInput — ölçüm bloğunun girdisi (hepsi sunucu verisi).
@@ -88,6 +92,69 @@ func metricPanelChanges(pts [][2]float64) []metricPanelChange {
 	}
 	sort.SliceStable(out, func(a, b int) bool { return out[a].AtMs < out[b].AtMs })
 	return out
+}
+
+// metricPanelSeriesChange — bir serinin tek değişimi (sıralama girdisi).
+type metricPanelSeriesChange struct {
+	Series string
+	metricPanelChange
+}
+
+// metricPanelTopChangesOf — SAF: girdinin BÜTÜN serilerinin değişimleri (seri
+// satırı tavanından bağımsız; kıyasta yalnız güncel pencere) → sıralı blok.
+// Yalnız modelin istemine girer, kartın ölçüm satırlarına değil.
+func metricPanelTopChangesOf(in metricPanelStatsInput) string {
+	loc := in.Loc
+	if loc == nil {
+		loc = time.UTC
+	}
+	var all []metricPanelSeriesChange
+	for _, s := range in.Series {
+		pts := s.Points
+		if in.CmpSplitMs > 0 {
+			pts = metricPanelPointsFrom(s.Points, in.CmpSplitMs)
+		}
+		for _, c := range metricPanelChanges(pts) {
+			all = append(all, metricPanelSeriesChange{Series: s.Name, metricPanelChange: c})
+		}
+	}
+	return metricPanelTopChangesTR(all,
+		func(ms int64) string { return time.UnixMilli(ms).In(loc).Format("15:04") },
+		func(v float64) string { return fmtMetricChartValue(v, in.Unit) })
+}
+
+// metricPanelTopChangesTR — SAF: panelin bütün serilerindeki en büyük
+// değişimler, değişim büyüklüğüne göre (eşitse σ, sonra saat). Her satır TEK
+// serinin TEK anıdır: seri satırlarındaki yan yana saatleri model birbirine
+// karıştırıyordu. Değişim yoksa "".
+func metricPanelTopChangesTR(all []metricPanelSeriesChange, hm func(int64) string, f func(float64) string) string {
+	if len(all) == 0 {
+		return ""
+	}
+	cs := append([]metricPanelSeriesChange(nil), all...)
+	sort.SliceStable(cs, func(a, b int) bool {
+		da, db := math.Abs(cs[a].After-cs[a].Before), math.Abs(cs[b].After-cs[b].Before)
+		if da != db {
+			return da > db
+		}
+		if cs[a].Sigma != cs[b].Sigma {
+			return cs[a].Sigma > cs[b].Sigma
+		}
+		return cs[a].AtMs < cs[b].AtMs
+	})
+	var b strings.Builder
+	b.WriteString("EN BÜYÜK DEĞİŞİMLER (sunucu sıraladı; her satır tek serinin tek anı):\n")
+	for i, c := range cs {
+		if i == metricPanelTopMax {
+			break
+		}
+		dir := "yükseldi"
+		if c.After < c.Before {
+			dir = "düştü"
+		}
+		fmt.Fprintf(&b, "%d. saat %s, %s: %s → %s (%s)\n", i+1, hm(c.AtMs), c.Series, f(c.Before), f(c.After), dir)
+	}
+	return b.String()
 }
 
 // metricPanelMean — SAF: [lo, hi] ms aralığındaki (inside=true) ya da dışındaki

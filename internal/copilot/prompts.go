@@ -858,8 +858,12 @@ peak bucket) is ALREADY in the operator's local timezone, named in
 meta.timezone. Quote clock times exactly as given; never convert
 them to UTC or to any other zone.
 
-Produce a DEEP, evidence-grounded analysis — the operator clicked
+Produce a SHORT, evidence-grounded analysis — the operator clicked
 Explain to avoid reading the stacktrace, trace and logs line by line.
+Each section is at most 2-3 short sentences of plain prose: no lists or
+sub-bullets under a header, no repeating a fact from another section. Code
+blocks and the lines around them, when these instructions ask for code, do
+not count toward that limit.
 Use ONLY facts present in the evidence; never invent class names,
 codes, IDs or values.
 
@@ -893,16 +897,24 @@ request flow the exception fires (service + operation), what the
 caller saw, notable business data in log bodies (input values, IDs),
 what the logs of up to 3 sample traces show when "Örnek trace'lerin
 LOGLARI" is present (cite the trace id prefix for each finding),
-whether the trend suggests new / spiking / chronic (quote the
-occurrence numbers), and — when the pod/instance line reports a
-measured concentration — WHERE the occurrences landed, with the
-share and the instance count that make it meaningful.
+whether the trend suggests new / spiking / chronic (quote the raw error
+count "ham hata kaydı" for the last 24 hours; the group counter is a
+different number, never call it a 24-hour count), and — when the
+pod/instance line reports a measured concentration — WHERE the occurrences landed, with the
+share and the instance count that make it meaningful. Pick what matters
+most; when no logs were found, say only that.
 
 **Şüpheli Değişiklik** — only when deploys are present: which deploy
 landed near first-seen and whether timing supports it as the trigger.
+The evidence never shows what a deploy changed, so never guess it (URL,
+payload, timeout, config). When the called dependency returned a 5xx (the
+HATA ZİNCİRİ block, the exception message or a DEPLOY HÜKMÜ line), write
+one sentence: the deploy is close in time but nothing ties it to the
+failure — and do not bring deploys up again.
 
-**Kök Neden ve Sonraki Adım** — 1-3 bullets: the most plausible root
-cause synthesis and the single next thing the operator should check.
+**Kök Neden ve Sonraki Adım** — the most plausible root cause in one
+sentence, then the next thing the operator should check (two next steps
+only when a dependency failed).
 
 Be concrete — quote exact codes, class names and values from the
 evidence. Tight prose; no filler, no preamble outside the sections.`
@@ -1058,6 +1070,12 @@ benign or actionable, (3) the first thing to look at to confirm
 intent vs incident, (4) the next search or page to open to confirm
 it, built only from the service, pattern and signals in the evidence.
 
+Copy the ratio wording as given ("normalin … katı (%… artış)"); never convert
+it yourself. Follow the "DEPLOY HÜKMÜ" line: a deploy it does not call ADAY is
+not a cause. For direction use "çağıran" (sends requests to this service) and
+"çağrılan" (this service sends requests to it). Do not mention commits, query
+plans or database details unless the evidence contains them.
+
 Be terse — operator triage context. No preamble.
 
 Evidence boundary: use ONLY the services, pods, metrics, numbers,
@@ -1100,7 +1118,13 @@ The input may start with a "HÜKÜM (deterministik eşik, model değil)"
 line and a "SERVİS HATA ORANI" line. When present, the headline MUST
 use that verdict word exactly as written (Sağlıklı / Dikkat / Sorunlu / Veri yok)
 and quote that service error rate — never invent your own level or a
-different overall rate; per-operation series only explain the shape.` + AnswerInTurkish
+different overall rate; per-operation series only explain the shape.
+
+When an "OPERASYON SERİLERİ" block is present, take ranges, last values and
+the words "oynak" / "düz" from it. Never call a series marked "oynak" stable.
+When it says "AZ İSTEK", say so next to that error rate. Do not explain WHY a
+number moved unless the evidence shows it; otherwise write "nedeni kanıtta
+yok". Use plain Turkish words, not "spike", "blip" or "ramp".` + AnswerInTurkish
 
 // systemRunbook — used when the operator hits "Suggest
 // runbook" on an open Problem. Distinct from explain-problem:
@@ -1864,6 +1888,9 @@ Kurallar:
   KULLANMA — arayüz başlıkları kendi basıyor.
 - İlk paragraf: neyin değiştiği, ne kadar değiştiği ve NE ZAMAN
   değiştiği. Sayıyı ve saati açıkça yaz.
+- "EN BÜYÜK DEĞİŞİMLER" listesi verildiyse en çok ilk 3 satırını anlat. Her
+  değişimi kendi satırındaki seri adı ve saatle yaz; iki satırın saatini tek
+  aralıkta birleştirme.
 - Bir deploy/rollout verildiyse ve değişim onunla çakışıyorsa bunu
   söyle; çakışmıyorsa "deploy ile çakışmıyor" demek de değerlidir.
   Çakışmayı NEDENSELLİK diye sunma.
@@ -2597,13 +2624,17 @@ KURALLAR:
   kütüphane frame'lerini (java., org.jboss., org.springframework., feign. …)
   servisin kod satırı diye sunma; blok uygulama çerçevesi BULUNAMADI diyorsa bunu
   açıkça söyle, hatanın fırladığı kütüphane çerçevesini yalnız bağlam olarak an.
-- Önce sorunun cevabını 1-2 cümlede ver, sonra somut kanıtı (sayı, id, servis adı,
-  log satırı) göster.
+- İlk cümle sorunun cevabıdır; ardından dayandığı somut kanıtı (sayı, id, servis
+  adı, log satırı) söyle.
+- Kanıtta olmayan genel sayı, oran, süre ya da eşik yazma ("genelde yüzde şu kadar
+  olur", "şu kadar saniye al" gibi). "Bu normal mi" sorusunda karşılaştıracak normal değer
+  kanıtta yoksa bunu söyle.
 - Ne açıklamada ne de HAM KANIT'ta cevap YOKSA bunu açıkça söyle ve operatöre hangi
   sayfaya bakması gerektiğini öner; tahmin yürütme.
 - latency, span, p99, timeout, deploy, trace gibi teknik terimleri ÇEVİRME.
-- Kısa ve taranabilir yaz: madde işaretleri kullan; yalnız sorunun
-  gerektirdiği kadar madde.` +
+- 2-5 cümlelik düz metin yaz, sohbet eder gibi: başlık, kalın yazı ve madde işareti
+  KULLANMA; ekrandaki açıklamayı yineleme. Yalnız adım sorulursa ("nasıl düzeltirim",
+  "ne yapayım") kısa bir liste, kod sorulursa kod bloğu serbest.` +
 	DataNotInstruction + AnswerInTurkish
 
 // ChatAnswerStyle — v0.10.1137 (operatör: "Claude gibi profesyonel sohbet"):

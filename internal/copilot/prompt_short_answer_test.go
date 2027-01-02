@@ -1,0 +1,45 @@
+package copilot
+
+// prompt_short_answer_test.go — gerçek küçük model denemesi (2027-01-02):
+// exception cevabı 1242 token iç içe listeydi, açıklama sonrası serbest soru
+// başlıklı rapor ve kaynaksız "%90+" aldı. Uzunluk / biçim kuralları pinli.
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestShortAnswerRules(t *testing.T) {
+	flat := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+	for _, c := range []struct {
+		name, prompt string
+		want, gone   []string
+	}{
+		{"exception", SystemPromptException(),
+			[]string{"at most 2-3 short sentences", "no lists or sub-bullets under a header", "never call it a 24-hour count", "never guess it (URL, payload, timeout, config)"},
+			[]string{"Produce a DEEP", "1-3 bullets"}},
+		{"exception kodlu", SystemPromptExceptionWithCode(),
+			[]string{"do not count toward that limit", "KOD ALINTISI ZORUNLU", "ÖNERİLEN DÜZELTME ZORUNLU"}, nil},
+		{"çekmece", SystemPromptDrawerChat(),
+			[]string{"2-5 cümlelik düz metin", "madde işareti KULLANMA", "Kanıtta olmayan genel sayı", "Yalnız adım sorulursa", "kısa bir liste"},
+			[]string{"madde işaretleri kullan;"}},
+		{"anomali", SystemPromptAnomaly(),
+			[]string{"DEPLOY HÜKMÜ", "çağıran", "çağrılan", "never convert it yourself", "Do not mention commits, query plans"}, nil},
+		{"grafik", SystemPromptServiceCharts(),
+			[]string{"EN BÜYÜK DEĞİŞİMLER", "iki satırın saatini tek aralıkta birleştirme"}, nil},
+		{"servis", SystemPromptServiceHealth(),
+			[]string{`Never call a series marked "oynak" stable`, "AZ İSTEK"}, nil},
+	} {
+		p := flat(c.prompt)
+		for _, w := range c.want {
+			if !strings.Contains(p, w) {
+				t.Errorf("%s: %q yok", c.name, w)
+			}
+		}
+		for _, w := range c.gone {
+			if strings.Contains(p, w) {
+				t.Errorf("%s: eski %q duruyor", c.name, w)
+			}
+		}
+	}
+}

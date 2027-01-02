@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -294,13 +295,15 @@ func SummarizeExceptionOccurrences(occ []chstore.OccurrencePoint, nowNs int64) E
 // "tepe 22:30" dedi, ekran 01:30 gösteriyordu — damga UTC'ydi ve
 // dilimsizdi; model onu yerel saat sanıp aktardı). nil → UTC, ama o da
 // artık etiketli: arka plan açıklayıcının tarayıcısı yok, en azından
-// "UTC" der. Şekil bunun dışında v0.9.1129 ile aynı.
+// "UTC" der. Sayılar "ham hata kaydı" adıyla yazılır: grup kaydının
+// occurrences sayacıyla aynı cümlede karışıyordu (gerçek model denemesi:
+// "son 24 saatte 28" dedi, 28 grup sayacı, 24 saatlik sayı 208'di).
 func (t ExceptionTrend) PromptLine(loc *time.Location) string {
 	if loc == nil {
 		loc = time.UTC
 	}
-	return fmt.Sprintf("toplam=%d son24h=%d tepe=%d@%s (%s) bucket=%d",
-		t.Total, t.Last24, t.Peak,
+	return fmt.Sprintf("ham hata kaydı son 24 saatte %d, grubun ömründe toplam %d; en yoğun dilim %d kayıt @%s (%s); %d dilim okundu",
+		t.Last24, t.Total, t.Peak,
 		time.Unix(0, t.PeakAtNs).In(loc).Format("2006-01-02 15:04"), loc.String(), t.Buckets)
 }
 
@@ -368,7 +371,7 @@ func BuildExceptionExplainInputScaled(ctx context.Context, store *chstore.Store,
 
 	// Deploy penceresi — FirstSeen'e YAKINLIĞA göre seçim + önce/sonra
 	// açık etiket (v0.9.414 verify bulguları).
-	deployBlock := ""
+	var deployParts []string
 	var nearby []NearbyDeploy
 	if g.Service != "" {
 		dFrom := time.Unix(0, g.FirstSeen).Add(-6 * time.Hour)
@@ -377,10 +380,7 @@ func BuildExceptionExplainInputScaled(ctx context.Context, store *chstore.Store,
 			// TEK seçim, iki gösterim: prompt satırları ve kartın yapısal
 			// adayları AYNI listeden türer (v0.9.1129).
 			nearby = PickDeploysAroundStartRefs(deps, g.FirstSeen)
-			if parts := renderNearbyDeploys(nearby); len(parts) > 0 {
-				deployBlock = "\n\nAynı servisin yakın DEPLOY'ları: " + fmt.Sprintf("%v", parts) +
-					"\nGrubun başlangıcı bir deploy'un hemen SONRASINA denk geliyorsa o deploy'u kök neden adayı olarak öne al."
-			}
+			deployParts = renderNearbyDeploys(nearby)
 		}
 	}
 
@@ -402,6 +402,7 @@ func BuildExceptionExplainInputScaled(ctx context.Context, store *chstore.Store,
 	// bağımlı çağrının HTTP kodu + hedefi). Trace yüklenmediyse / hatasızsa ""
 	// → User bayt bayt eski.
 	chain, chainOrigin := exceptionChainBlock(st.Trace.Spans, spanGroupChainException(g))
+	deployBlock := exceptionDeployBlock(deployParts, dependencyFailed(tracechain.Of(st.Trace.Spans), g.Message))
 	evSpans := tracechain.PrependUnique(chainOrigin, st.Trace.EvSpans) // kaynak önce kutulanır
 
 	// v0.10.1401 (operatör-bildirimli) — UYGULAMA KODU bloğu HAM stack'ten
@@ -574,6 +575,45 @@ func renderNearbyDeploys(nd []NearbyDeploy) []string {
 	return parts
 }
 
+// groupCounterNoteTR — SAF: grup sayacı ile ham hata kaydını ayıran cümle.
+// İki sayı farklı şeyi sayar: occurrences bu grubun kendi sayacı, trend aynı
+// servis + exception tipinin ham kayıtları (GetExceptionOccurrences).
+func groupCounterNoteTR(occurrences uint64) string {
+	return fmt.Sprintf("(Ham hata kaydı aynı servis ve exception tipinin bütün kayıtlarıdır; cevapta hata sayısı olarak BUNU yaz. occurrences=%d ise yalnız bu grup kaydının kendi sayacıdır, 24 saatlik sayı DEĞİLDİR; anarsan \"grup sayacı\" de. firstSeen de grup kaydınındır, ilk ham kayıttan geç olabilir.)", occurrences)
+}
+
+// dependencyStatusRe — istemci kütüphanelerinin "çağırdığım uç 5xx döndü"
+// mesajları (requests, Spring RestTemplate / WebClient, Feign).
+var dependencyStatusRe = regexp.MustCompile(`(?i)\b5\d\d\b.{0,80}?(\bfor url\b|\bfrom (GET|POST|PUT|PATCH|DELETE|HEAD)\b|\bon (GET|POST|PUT|PATCH|DELETE|HEAD) request\b|\bduring \[(GET|POST|PUT|PATCH|DELETE|HEAD)\])`)
+
+// dependencyFailed — SAF: hata çağrılan bağımlılıktan mı döndü. Zincirin
+// kaynağı HTTP 5xx dönen bir CLIENT / PRODUCER çağrısıysa ya da exception
+// mesajı karşı ucun 5xx'ini taşıyorsa evet. Kodsuz istemci hatası (DB'de SQL
+// hatası, timeout) ve 4xx dışarıda: onları bizim deploy'umuz bozmuş olabilir.
+func dependencyFailed(c tracechain.Chain, message string) bool {
+	if c.OK && c.Origin.Fail.HTTPCode >= 500 {
+		switch strings.ToLower(c.Origin.Span.Kind) {
+		case "client", "producer":
+			return true
+		}
+	}
+	return dependencyStatusRe.MatchString(message)
+}
+
+// exceptionDeployBlock — SAF: deploy satırları + nasıl okunacağı. Hata
+// bağımlılıktan döndüyse deploy "kök neden adayı" diye öne itilmez; satırlar
+// (kanıt) iki durumda da aynen durur.
+func exceptionDeployBlock(parts []string, dependency bool) string {
+	if len(parts) == 0 {
+		return ""
+	}
+	head := "\n\nAynı servisin yakın DEPLOY'ları: " + fmt.Sprintf("%v", parts)
+	if dependency {
+		return head + "\nDEPLOY HÜKMÜ (sunucu): hata çağrılan bağımlılıktan dönüyor; bu deploy'lar ise hatayı alan servisindir. Zaman yakınlığı neden göstermez. Deploy'un neyi değiştirdiği kanıtta YOK: URL, istek gövdesi, timeout ya da ayar değişti diye yazma."
+	}
+	return head + "\nGrubun başlangıcı bir deploy'un hemen SONRASINA denk geliyorsa o deploy'u kök neden adayı olarak öne al."
+}
+
 // assembleExceptionPrompt — saf montaj; boş bloklar atlanır. Damgalar
 // loc'ta (RFC3339 ofsetli: "…T01:30:00+03:00") ve meta.timezone konumun
 // adı — sistem prompt'u modele "dilim çevirme, olduğu gibi aktar" der.
@@ -611,7 +651,7 @@ func assembleExceptionPromptChainN(g *chstore.ExceptionGroup, loc *time.Location
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "Exception GRUBU:\n```json\n%s\n```", promptfmt.FenceSafe(string(mp))) // v0.10.404 — çit kaçışı
 	if trend != "" {
-		sb.WriteString("\n\nOccurrence trendi: " + trend + "\n(trend ham hata kaydını sayar; yukarıdaki occurrences ve firstSeen grup kaydınındır ve daha az / daha geç olabilir. Sayıyı yazarken hangisi olduğunu söyle.)")
+		sb.WriteString("\n\nOccurrence trendi: " + trend + "\n" + groupCounterNoteTR(g.Occurrences))
 	}
 	sb.WriteString(chain) // v0.10.1379 — "" → bayt bayt eski
 	if stack != "" {

@@ -809,7 +809,7 @@ func (s *Server) buildMetricPanelExplain(ctx context.Context, subj aiSubject) (e
 		b.Unexplained = "Bu pencerede panelin sorgusu SERİ döndürmedi — anlatılacak ölçüm yok. Pencereyi genişletip yeniden sorun."
 		return b, nil
 	}
-	b.User = metricPanelUserTR(r, loc, ex, subj, tz, notes, stats)
+	b.User = metricPanelUserTR(r, loc, ex, subj, tz, notes, stats+metricPanelTopChangesOf(in))
 	b.CacheKey = explainCacheKey(b.System, b.User, "")
 	return b, nil
 }

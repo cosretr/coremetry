@@ -158,7 +158,7 @@ func TestMetricPanelDashboardTrustAndCache(t *testing.T) {
 		t.Fatalf("künye %+v", meta)
 	}
 	_, user := p.lastMessages(t)
-	for _, want := range []string{"Checkout RPS", resolved, "Operatörün seçtiği aralık", "pod-a [SEÇİLİ]", "seçili aralıkta ort", "değişim noktaları"} {
+	for _, want := range []string{"Checkout RPS", resolved, "Operatörün seçtiği aralık", "pod-a [SEÇİLİ]", "seçili aralıkta ort", "değişim noktaları", "EN BÜYÜK DEĞİŞİMLER (sunucu sıraladı"} {
 		if !strings.Contains(user, want) {
 			t.Errorf("istemde %q yok:\n%s", want, user)
 		}

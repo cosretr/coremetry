@@ -62,7 +62,7 @@ func TestSummarizeExceptionOccurrences(t *testing.T) {
 // TestExceptionTrendPromptLineZone — v0.10.745 (operatör bildirimi:
 // CoSRE "tepe 22:30" dedi, ekran 01:30 gösteriyordu). Tepe damgası
 // verilen konumda VE konum adıyla yazılır; nil → UTC ama etiketli.
-// Sayısal şekil (toplam/son24h/tepe/bucket) v0.9.1129 ile aynı.
+// Sayılar "ham hata kaydı" adını taşır (grup sayacıyla karışmasın).
 func TestExceptionTrendPromptLineZone(t *testing.T) {
 	// 22:30 UTC = 01:30 ertesi gün İstanbul (+03, DST yok).
 	peak := time.Date(2026, 9, 15, 22, 30, 0, 0, time.UTC)
@@ -76,10 +76,10 @@ func TestExceptionTrendPromptLineZone(t *testing.T) {
 		loc  *time.Location
 		want string
 	}{
-		{"nil → UTC etiketli", nil, "toplam=1240 son24h=380 tepe=91@2026-09-15 22:30 (UTC) bucket=48"},
-		{"UTC", time.UTC, "toplam=1240 son24h=380 tepe=91@2026-09-15 22:30 (UTC) bucket=48"},
-		{"Europe/Istanbul — gün de kayar", ist, "toplam=1240 son24h=380 tepe=91@2026-09-16 01:30 (Europe/Istanbul) bucket=48"},
-		{"sabit ofset adı (chatLocation)", time.FixedZone("UTC+3", 3*3600), "toplam=1240 son24h=380 tepe=91@2026-09-16 01:30 (UTC+3) bucket=48"},
+		{"nil → UTC etiketli", nil, "ham hata kaydı son 24 saatte 380, grubun ömründe toplam 1240; en yoğun dilim 91 kayıt @2026-09-15 22:30 (UTC); 48 dilim okundu"},
+		{"UTC", time.UTC, "ham hata kaydı son 24 saatte 380, grubun ömründe toplam 1240; en yoğun dilim 91 kayıt @2026-09-15 22:30 (UTC); 48 dilim okundu"},
+		{"Europe/Istanbul — gün de kayar", ist, "ham hata kaydı son 24 saatte 380, grubun ömründe toplam 1240; en yoğun dilim 91 kayıt @2026-09-16 01:30 (Europe/Istanbul); 48 dilim okundu"},
+		{"sabit ofset adı (chatLocation)", time.FixedZone("UTC+3", 3*3600), "ham hata kaydı son 24 saatte 380, grubun ömründe toplam 1240; en yoğun dilim 91 kayıt @2026-09-16 01:30 (UTC+3); 48 dilim okundu"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

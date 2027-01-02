@@ -24,6 +24,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/url"
 	"strings"
 	"time"
@@ -43,7 +44,7 @@ func (s *Server) buildServiceHealthExplain(ctx context.Context, service string, 
 	svcFilter := []chstore.FilterExpr{{Key: "service.name", Op: "=", Values: []string{service}}}
 	// v0.9.392 (Faz B-2) — üç ayrı sorgu tek Multi'ye indi: aynı WHERE,
 	// tek CH taraması (SPA'nın batch yolu ile aynı şekil). Soft-fail aynı.
-	redM, _, redErr := st.QuerySpanMetricMulti(ctx, chstore.SpanMetricBatchFilter{
+	redM, step, redErr := st.QuerySpanMetricMulti(ctx, chstore.SpanMetricBatchFilter{
 		Filters: svcFilter, From: from, To: to, GroupBy: []string{"name"},
 		Aggs: []chstore.SpanMetricAggSpec{
 			{Name: "rate", Aggregation: "rate"},
@@ -81,8 +82,10 @@ func (s *Server) buildServiceHealthExplain(ctx context.Context, service string, 
 		snap["openProblemsUnread"] = true
 	}
 	payload, _ := json.Marshal(snap)
-	user := fmt.Sprintf("%sService health snapshot:\n%s\n%s",
+	words := healthSeriesWordsTR(rps, errs, p99, step)
+	user := fmt.Sprintf("%s%sService health snapshot:\n%s\n%s",
 		s.serviceHealthExplainVerdict(ctx, st, service, from, to, openN),
+		words,
 		string(payload),
 		func() string {
 			if probLines == "" {
@@ -180,6 +183,76 @@ func summarizeHealthSeries(rows []chstore.SpanMetricSeries, topN int) []healthSe
 		})
 	}
 	return out
+}
+
+const (
+	// healthSeriesVolatileSpread — serinin en düşük–en yüksek farkı
+	// ortalamasının yarısını geçerse "oynak", altında "düz". Hüküm eşiği
+	// DEĞİL (o healthverdict'te): yalnız modelin 153–1765 ms için "stabil"
+	// demesini önleyen söz.
+	healthSeriesVolatileSpread = 0.5
+	// healthErrFlatPoints — hata oranı bu kadar puandan az oynadıysa "düz"
+	// (%0,1 → %0,3 oransal olarak büyük, pratikte düz).
+	healthErrFlatPoints = 1.0
+)
+
+// healthSeriesShapeTR — SAF: serinin hazır sözü.
+func healthSeriesShapeTR(mn, mx, avg, flatFloor float64) string {
+	if spread := mx - mn; spread > flatFloor && spread > healthSeriesVolatileSpread*math.Abs(avg) {
+		return "oynak"
+	}
+	return "düz"
+}
+
+// healthErrSampleTR — SAF: hata oranının dayandığı istek sayısı azsa
+// (serviceReportOpMinCalls altı) bunu söyleyen cümle; yeterliyse "".
+// Sayı aynı operasyonun istek hızı × dilim süresidir.
+func healthErrSampleTR(avgRPS, lastRPS float64, stepSec int) string {
+	avg, last := math.Round(avgRPS*float64(stepSec)), math.Round(lastRPS*float64(stepSec))
+	if stepSec <= 0 || avg <= 0 || last <= 0 || (avg >= serviceReportOpMinCalls && last >= serviceReportOpMinCalls) {
+		return ""
+	}
+	return fmt.Sprintf(" AZ İSTEK: %d saniyelik dilimde ortalama %.0f, son dilimde %.0f istek var; tek bir hatalı istek son oranı yaklaşık %.0f puan değiştirir, son değer tek başına bozulma göstermez.",
+		stepSec, avg, last, 100/last)
+}
+
+// healthSeriesWordsTR — SAF: JSON'daki serilerin (aynı ilk-3 seçim) düz sözü:
+// aralık, son değer, oynak / düz ve az istekle hesaplanan hata oranı. Küçük
+// model ham min / max sayılarını yorumlamasın; sayıların kendisi JSON'da durur.
+func healthSeriesWordsTR(rps, errs, p99 []chstore.SpanMetricSeries, stepSec int) string {
+	num := func(v float64) string {
+		if math.Abs(v) >= 10 {
+			return fmt.Sprintf("%.0f", v)
+		}
+		return trNum(v)
+	}
+	var b strings.Builder
+	for _, x := range summarizeHealthSeries(p99, 3) {
+		fmt.Fprintf(&b, "- %s p99: %s ile %s ms arasında, ortalama %s ms, son %s ms; %s.\n",
+			x.Name, num(x.Min), num(x.Max), num(x.Avg), num(x.Current), healthSeriesShapeTR(x.Min, x.Max, x.Avg, 0))
+	}
+	calls := map[string]healthSeriesSummary{}
+	for _, x := range summarizeHealthSeries(rps, len(rps)) {
+		calls[x.Name] = x
+	}
+	for _, x := range summarizeHealthSeries(errs, 3) {
+		if x.Max == 0 {
+			fmt.Fprintf(&b, "- %s hata oranı: pencere boyunca %%0.\n", x.Name)
+			continue
+		}
+		c := calls[x.Name] // yoksa 0 → istek sayısı bilinmiyor, cümle yazılmaz
+		fmt.Fprintf(&b, "- %s hata oranı: %%%s ile %%%s arasında, dilimlerin ortalaması %%%s, son %%%s; %s.%s\n",
+			x.Name, num(x.Min), num(x.Max), num(x.Avg), num(x.Current), healthSeriesShapeTR(x.Min, x.Max, x.Avg, healthErrFlatPoints),
+			healthErrSampleTR(c.Avg, c.Current, stepSec))
+	}
+	for _, x := range summarizeHealthSeries(rps, 3) {
+		fmt.Fprintf(&b, "- %s istek: dakikada %s ile %s arasında, ortalama %s, son %s; %s.\n",
+			x.Name, num(x.Min*60), num(x.Max*60), num(x.Avg*60), num(x.Current*60), healthSeriesShapeTR(x.Min, x.Max, x.Avg, 0))
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return "OPERASYON SERİLERİ (sunucu hesabı; sayıyı ve oynak / düz sözünü aynen kullan):\n" + b.String() + "\n"
 }
 
 // explainOpenProblems — arama ✨ HÜKÜM'ü için açık problem kırılımı (P1/P2 =
