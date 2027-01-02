@@ -191,6 +191,10 @@ type RED struct {
 	Spans     uint64
 	ErrorRate float64 // yüzde
 	P99Ms     float64
+	// Missing — yalnız taban penceresinde: neden kıyas yok ("önceki dönemde veri
+	// yok"). Doluysa taban değeri yazılmaz; seviye aynı eşiklerden çıkar. Boş =
+	// bugünkü metin (v1).
+	Missing string
 }
 
 // OpenProblems — servisin açık problem sayısı ve öncelik dağılımı.
@@ -276,7 +280,9 @@ func Service(cur, base RED, curErr error, open OpenProblems, errTraces int) (lab
 		label = LabelWarn
 	default:
 		label = LabelHealthy
-		if latNote != "" {
+		if base.Missing != "" {
+			reasons = append(reasons, fmt.Sprintf("hata oranı %%%s, p99 %.0f ms; %s, kıyas yapılmadı", DecTR(cur.ErrorRate, 2), cur.P99Ms, base.Missing))
+		} else if latNote != "" {
 			// v0.10.1299 — eski kural burada uyarırdı: "baseline içinde" yalan
 			// olurdu; hata oranı + p99'un NEDEN puanlanmadığı.
 			reasons = append(reasons, fmt.Sprintf("hata oranı %%%s — baseline içinde", DecTR(cur.ErrorRate, 2)), latNote)
@@ -307,6 +313,16 @@ func Service(cur, base RED, curErr error, open OpenProblems, errTraces int) (lab
 // değil. Dönen level LevelOK ise gerekçe "".
 func errorArm(cur, base RED) (level, reason string) {
 	errUp := cur.ErrorRate - base.ErrorRate
+	if base.Missing != "" { // taban 0 değil, yok: seviye kalır, taban ve artış yazılmaz
+		why := fmt.Sprintf("hata oranı %%%s (%s, artış ya da azalış söylenemez)", DecTR(cur.ErrorRate, 2), base.Missing)
+		switch {
+		case cur.ErrorRate >= min(ErrCritPt, ErrCritAbs):
+			return LevelCrit, why
+		case cur.ErrorRate >= ErrWarnPt:
+			return LevelWarn, why
+		}
+		return LevelOK, ""
+	}
 	switch {
 	case errUp >= ErrCritPt || (cur.ErrorRate >= ErrCritAbs && errUp >= 0):
 		return LevelCrit, fmt.Sprintf("hata oranı %%%s (baseline %%%s)", DecTR(cur.ErrorRate, 2), DecTR(base.ErrorRate, 2))

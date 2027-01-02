@@ -242,6 +242,20 @@ func partialWindowNoteTR(n int, covered, asked float64, first time.Time, loc *ti
 		n, strings.TrimPrefix(fmtRangeTR(int64(covered)), "son "), first.In(loc).Format("02.01 15:04"))
 }
 
+// emptyWindowNoteTR — SAF: servisin verisi olmayan pencerenin nedeni. covered:
+// filonun o penceredeki telemetri süresi (sn). Üç hal ayrıdır: toplama boşluğu,
+// yalnız servis sessiz, filo durumu okunamadı.
+func emptyWindowNoteTR(label, service string, covered float64, err error) string {
+	why := "o aralıkta başka servislerden veri var, " + service + " veri göndermemiş"
+	switch {
+	case err != nil:
+		why = "servisin mi yoksa bütün filonun mu sessiz olduğu okunamadı; nedenini yazma"
+	case covered <= 0:
+		why = "o aralıkta hiçbir servisten veri yok; bu toplama boşluğudur, " + service + " durmuş ya da çağrı almamış denemez"
+	}
+	return "NOT: " + label + ": " + service + " için veri yok; " + why + ". Boş pencere \"hata yoktu\" demek değildir: başka bir okumada sayısı olan hataya \"yeni\" ya da \"yoktu\" deme, o sayıyı yaz.\n"
+}
+
 // compareSummaryTR — SAF: iki pencerenin yönü sunucunun cümlesiyle. Küçük
 // model farkın yönünü ters anlatıyordu.
 func compareSummaryTR(service string, wins []absWindow, reds []aiRED, loc *time.Location) string {
@@ -258,8 +272,14 @@ func compareSummaryTR(service string, wins []absWindow, reds []aiRED, loc *time.
 		}
 		return "hemen hemen aynı"
 	}
+	clean := ""
+	for i, r := range reds {
+		if r.ErrorRate == 0 {
+			clean += " " + absWindowLabel(wins[i], loc) + " penceresinde veri var, hata yok."
+		}
+	}
 	return "KISACA: " + service + ", " + absWindowLabel(wins[0], loc) + " ile karşılaştırıldığında " + absWindowLabel(wins[1], loc) + " penceresinde: " +
 		"hatalı span payı %" + trDec(a.ErrorRate, 2) + " → %" + trDec(c.ErrorRate, 2) + " (" + dir(a.ErrorRate, c.ErrorRate, 0.05) + "); " +
 		"p99 " + slowMsTR(a.P99Ms) + " → " + slowMsTR(c.P99Ms) + " (" + dir(a.P99Ms, c.P99Ms, 0.05) + "); " +
-		"yük " + trDec(a.Rate, 2) + " → " + trDec(c.Rate, 2) + " span/sn (" + dir(a.Rate, c.Rate, 0.05) + "). İlk değer eski, ikinci değer yeni pencere.\n"
+		"yük " + trDec(a.Rate, 2) + " → " + trDec(c.Rate, 2) + " span/sn (" + dir(a.Rate, c.Rate, 0.05) + "). İlk değer eski, ikinci değer yeni pencere." + clean + "\n"
 }

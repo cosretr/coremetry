@@ -38,3 +38,31 @@ func TestComparePeriodsSplitsByEnvInChat(t *testing.T) {
 		t.Error("v1 ve dış istemci reddi almalı")
 	}
 }
+
+type cpGapReader struct {
+	cpFakeReader
+	cov float64
+	err error
+}
+
+func (g *cpGapReader) FleetDataCoverage(context.Context, time.Time, time.Time) (float64, time.Time, error) {
+	return g.cov, time.Time{}, g.err
+}
+
+func TestComparePeriodsNamesFleetGap(t *testing.T) {
+	for want, g := range map[string]*cpGapReader{
+		"toplama boşluğu":               {},
+		"öbür servislerden veri var":    {cov: 3600},
+		"filonun verisi var mı okunama": {err: errors.New("zaman aşımı")},
+	} {
+		g.names = []string{"checkout"}
+		g.raw.RED[0] = chstore.PeriodRED{Requests: 900, Buckets: 12}
+		out, err := runComparePeriods(WithChatReads(cpAnchoredCtx()), Deps{}, g, cpArgs(), cpWall)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := strings.Join(out.(cpEnvelope)["notes"].([]string), "\n"); !strings.Contains(n, "referans penceresinde") || !strings.Contains(n, want) || strings.Contains(n, "sorun penceresinde HİÇBİR") {
+			t.Errorf("%q yok:\n%s", want, n)
+		}
+	}
+}

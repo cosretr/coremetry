@@ -3352,6 +3352,9 @@ func (s *Server) guidedServiceHealthBundle(ctx context.Context, emit func(string
 		openN.Unread = true
 	}
 	vl, vr, vn := serviceHealthVerdict(cx.Current, cx.Baseline, cx.curErr, openN, errTraces)
+	if cosreV2Marked(ctx) {
+		vl, vr, vn = serviceHealthVerdictV2(cx.Current, cx.Baseline, cx.curErr, cx.baseErr, openN, errTraces)
+	}
 	// v0.10.1276 — tarama birleşimi (en geç sweepBudget; ctx biterse boş geçer).
 	argsSw, _ := json.Marshal(map[string]any{"service": service, "env": env, "deep": deep})
 	nSw := emitGuidedStep(emit, mcptools.ServiceHealthSweepName, string(argsSw))
@@ -5243,6 +5246,10 @@ func (s *Server) guidedWindowCompareBundle(ctx context.Context, emit func(string
 					partial, sec = partial+note, cov
 				}
 			}
+		}
+		if v2 && wr.Spans == 0 { // servis mi sessiz, toplama mı durmuş
+			cov, _, cerr := s.store.FleetDataCoverage(ctx, w.From, w.To)
+			partial += emptyWindowNoteTR(absWindowLabel(w, loc), route.Service, cov, cerr)
 		}
 		red := windowRED(wr, sec)
 		reds = append(reds, red)

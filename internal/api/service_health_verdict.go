@@ -31,6 +31,28 @@ func serviceHealthVerdict(cur, base aiRED, curErr error, open healthverdict.Open
 	return healthverdict.Service(hvRED(cur), hvRED(base), curErr, open, errTraces)
 }
 
+// verdictBaseMissing — SAF: HÜKÜM'de taban değeri neden yazılamaz ("" = taban
+// var). Boş ve okunamayan taban %0 değildir.
+func verdictBaseMissing(base aiRED, baseErr error) string {
+	switch {
+	case baseErr != nil:
+		return "önceki dönem okunamadı"
+	case base.Spans == 0:
+		return "önceki dönemde veri yok"
+	}
+	return ""
+}
+
+// serviceHealthVerdictV2 — v2 sohbetinin hükmü: eşikler aynı, tabanı olmayan
+// kıyas sayı diye yazılmaz.
+func serviceHealthVerdictV2(cur, base aiRED, curErr, baseErr error, open healthverdict.OpenProblems, errTraces int) (label string, reasons []string, next string) {
+	b := hvRED(base)
+	if b.Missing = verdictBaseMissing(base, baseErr); b.Missing != "" {
+		b.Spans, b.ErrorRate, b.P99Ms = 0, 0, 0
+	}
+	return healthverdict.Service(hvRED(cur), b, curErr, open, errTraces)
+}
+
 // openProblemsOf — SAF (2026-12-19): okunan açık problem satırları → hükmün
 // sayısı + P1/P2 dağılımı. Öncelik okuma-anı alanı (enrichProblemsForRead
 // doldurur); boş öncelik P1/P2 sayılmaz. Total = len(probs).

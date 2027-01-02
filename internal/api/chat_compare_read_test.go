@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/healthverdict"
 	"github.com/cilcenk/coremetry/internal/mcptools"
 )
 
@@ -220,5 +221,42 @@ func TestRevisionTokenIsNotAnOperation(t *testing.T) {
 		if len(withoutRevisionTokens([]string{keep})) != 1 {
 			t.Errorf("%q sürüm sayıldı", keep)
 		}
+	}
+}
+
+func TestEmptyWindowNoteStates(t *testing.T) {
+	wantAll(t, emptyWindowNoteTR("01/01 14:29–17:29", "checkout", 0, nil), []string{"hiçbir servisten veri yok", "toplama boşluğu"}, []string{"göndermemiş"})
+	wantAll(t, emptyWindowNoteTR("x", "checkout", 3600, nil), []string{"başka servislerden veri var"}, []string{"toplama boşluğu"})
+	wantAll(t, emptyWindowNoteTR("x", "checkout", 0, errors.New("zaman aşımı")), []string{"okunamadı"}, []string{"toplama boşluğu", "göndermemiş"})
+	w := absWindow{From: r4At("2027-01-02 09:00"), To: r4At("2027-01-02 10:00")}
+	got := compareSummaryTR("checkout", []absWindow{w, w}, []aiRED{{Spans: 10, P99Ms: 5}, {Spans: 10, ErrorRate: 2, P99Ms: 5}}, r4Loc)
+	if strings.Count(got, "veri var, hata yok") != 1 {
+		t.Error(got)
+	}
+}
+
+func TestVerdictWithoutBaseline(t *testing.T) {
+	cur := aiRED{Spans: 5000, ErrorRate: 5.44, P99Ms: 800}
+	for _, c := range []struct {
+		err  error
+		want string
+	}{{nil, "önceki dönemde veri yok"}, {errors.New("x"), "önceki dönem okunamadı"}} {
+		for _, rate := range []float64{5.44, 2, 0.1} {
+			cur.ErrorRate = rate
+			l, r, _ := serviceHealthVerdictV2(cur, aiRED{}, nil, c.err, healthverdict.OpenProblems{}, 0)
+			wantAll(t, strings.Join(r, "; "), []string{c.want}, []string{"%0,00", "baseline", "puan"})
+			if old, _, _ := serviceHealthVerdict(cur, aiRED{}, nil, healthverdict.OpenProblems{}, 0); old != l {
+				t.Errorf("seviye değişti: %s → %s", old, l)
+			}
+		}
+	}
+	cur.ErrorRate = 5.44
+	_, old, _ := serviceHealthVerdict(cur, aiRED{}, nil, healthverdict.OpenProblems{}, 0)
+	wantAll(t, strings.Join(old, "; "), []string{"(baseline %0,00)"}, nil) // v1 aynen
+	base := aiRED{Spans: 4000, ErrorRate: 1, P99Ms: 700}
+	_, a, _ := serviceHealthVerdictV2(cur, base, nil, nil, healthverdict.OpenProblems{}, 0)
+	_, b, _ := serviceHealthVerdict(cur, base, nil, healthverdict.OpenProblems{}, 0)
+	if strings.Join(a, "") != strings.Join(b, "") {
+		t.Errorf("tabanı olan hüküm değişti: %v / %v", a, b)
 	}
 }

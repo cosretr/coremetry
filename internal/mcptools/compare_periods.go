@@ -637,12 +637,49 @@ func runComparePeriods(ctx context.Context, d Deps, r comparePeriodsReader, a co
 		Source: raw.Source, SourceReason: raw.SourceReason, VersionsSource: raw.VersionsSource, WindowNotes: winNotes,
 		SecondaryErrs: cpSecondaryErrs(raw),
 	})
+	if ChatReadsOn(ctx) {
+		out["notes"] = append(out["notes"].([]string), cpFleetGapNotes(ctx, r, cmp, cur, ref)...)
+	}
 	rcur, rref := cur, ref
 	if !raw.Windows[0].To.IsZero() && !raw.Windows[1].To.IsZero() {
 		rcur, rref = raw.Windows[0], raw.Windows[1]
 	}
 	out["sources"] = cpSources(cmp, raw, rcur, rref, cpSourceOpts{OpSet: opSet, Delayed: delayed, ProblemNote: problemNotes})
 	return out, nil
+}
+
+// cpFleetCoverage — filonun penceredeki telemetri süresi (*chstore.Store).
+type cpFleetCoverage interface {
+	FleetDataCoverage(ctx context.Context, from, to time.Time) (float64, time.Time, error)
+}
+
+// cpFleetGapNotes — sohbet: servisin hiç verisi olmayan dönemde filonun da
+// verisi yoksa bu servisin değil toplamanın boşluğudur.
+func cpFleetGapNotes(ctx context.Context, r comparePeriodsReader, c chstore.PeriodComparison, cur, ref chstore.PeriodWindow) []string {
+	fc, ok := r.(cpFleetCoverage)
+	if !ok {
+		return nil
+	}
+	var out []string
+	for _, p := range []struct {
+		label string
+		st    chstore.PeriodStats
+		w     chstore.PeriodWindow
+	}{{"sorun", c.Problem, cur}, {"referans", c.Reference, ref}} {
+		if p.st.Requests > 0 || len(p.st.Dependencies) > 0 {
+			continue
+		}
+		cov, _, err := fc.FleetDataCoverage(ctx, p.w.From, p.w.To)
+		switch {
+		case err != nil:
+			out = append(out, p.label+" penceresinde filonun verisi var mı okunamadı; servisin durduğu söylenemez.")
+		case cov <= 0:
+			out = append(out, p.label+" penceresinde HİÇBİR servisten veri yok: toplama boşluğu. Servis kapalıydı, çağrı almadı ya da hatasızdı deme.")
+		default:
+			out = append(out, p.label+" penceresinde öbür servislerden veri var, bu servisten yok.")
+		}
+	}
+	return out
 }
 
 // cpSplitEnvMax — tek çağrıda ayrı kıyaslanan en çok ortam.
