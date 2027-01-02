@@ -1,3 +1,4 @@
+import '@/styles/cosreChat.css';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 
 // stickToBottom — v0.10.650 (ai-ui-patterns bulgusu #4). İki sohbet yüzeyi
