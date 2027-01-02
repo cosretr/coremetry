@@ -1538,7 +1538,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		s.loopFirstSelfMetaLine(ctx, lf) + // v0.10.2497 — self_meta: sunucunun yazdığı kimlik satırı (kip kapalıyken "")
 		stt.promptLine() // v0.10.2324 — konuşma durumu SONDA (değişken blok; kapalıyken "")
 	if lf.promptV2() || codeLF.promptV2() { // v0.10.2497 — dilim 4: döngü-önce istem varyantı (statik kısım önde, değişken bloklar sonda; chat_loop_first.go)
-		loopPrompt = loopFirstPromptV2(addressee, chatTodayPromptTR(ctx), screenContextPreambleTR(screenCtx), agentctx.PreambleTRIn(pageCtx, pinnedCtx, screenCtx.Loc), chatContextPreambleFor(ctx, promptState), cosreRulesLoopPromptTR(rulesBlock),
+		loopPrompt = loopFirstPromptV2(addressee, chatTodayPromptTR(ctx), screenContextPreambleTR(screenCtx)+chatListPageTR(pageCtx, pinnedCtx), agentctx.PreambleTRIn(pageCtx, pinnedCtx, screenCtx.Loc), chatContextPreambleFor(ctx, promptState), cosreRulesLoopPromptTR(rulesBlock),
 			traceFollowUpPromptTR(traceFU, req.Context.Explain), chatSourceCodePromptTR(tools), codeTurnPrompt, codeTurnExtraPromptTR(ctx, tools, codeTgt, cext), loopFirstWikiPromptTR(tools), // v0.10.2600 — trace takibi: AKTİF BAĞLAM + önceki açıklama, kaynak kod kuralı (takip değilse / araç yoksa "")
 			opPre.loopFirstAddenda(), explainLoopPromptIf(exLoop, req.Context.Explain, req.Context.Subject, req.Messages), pastedLink, planBlockTR(loopCx.Subs), s.loopFirstSelfMetaLine(ctx, lf), stt.promptLine())
 	}

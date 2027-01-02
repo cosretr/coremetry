@@ -176,8 +176,13 @@ func (s *Server) lfMetricChart(ctx context.Context, cp *lfRecorder, route *guide
 		notes = append(notes, "kırılım ("+route.ChartGroupBy+") bu ölçüde yok; servis toplamı çizildi")
 	}
 	s.emitLFChart(ctx, cp, n, title, services, series, notes, from, to, rangeS, loc)
+	cp.text += "\n" + chartSpanSourceTR
 	return true, nil
 }
+
+// chartSpanSourceTR — kaynak yazılmayınca "emin misin" sorusunda model aynı
+// span sayısını "VictoriaMetrics doğruluyor" diye ikinci kanıt sayıyordu.
+const chartSpanSourceTR = "Kaynak: trace span'leri; metrik deposu okunmadı. Öteki araçların span sayılarıyla AYNI kaynaktır, onları bağımsız doğrulamaz. Kullanıcı doğrulama istemediyse kaynağı yazma."
 
 // emitLFChart — tek grafik + modelin okuduğu sayılar.
 func (s *Server) emitLFChart(ctx context.Context, cp *lfRecorder, step int, title string, services []string, series []mcptools.EvChartSeries, notes []string, from, to time.Time, rangeS int64, loc *time.Location) {

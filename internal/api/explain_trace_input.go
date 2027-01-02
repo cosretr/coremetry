@@ -480,7 +480,7 @@ func (s *Server) buildTraceExplainInputNear(ctx context.Context, id string, hint
 	identity := buildTraceIdentity(traceIdentitySrc{Spans: allSpans, Chain: chain, MainOp: mainOp, OtherOps: otherOps,
 		RootVersion: rootVersion, Oracle: oracleRowsRead, Logs: logsRead, Names: bizCodesSvc.Name})
 	critHead, critTop := traceCriticalHead(crit)
-	if narrative {
+	if narrative && !chain.OK { // hatada konu hatadır; tekrar yalnız yavaşlığı açıklar
 		critHead += traceRepeatsBlock(allSpans)
 	}
 	// v0.10.2519 — NE OLDU satırları kanıttan ÖNCE: alt çağrı başarılı / üst
