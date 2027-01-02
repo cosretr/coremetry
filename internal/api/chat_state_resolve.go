@@ -187,8 +187,9 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 		out.Follow = true
 		if in.ArgFill && acc.RangeS > 0 { // dilim 8 — önerinin penceresi ("son 24 saate bakayım mı")
 			out.Next.RangeS, out.Next.WinToMs, out.Next.WinLabel, out.Next.RangeExplicit = acc.RangeS, acc.ToMs, fmtRangeTR(acc.RangeS), true
-			if acc.Label != "" {
-				out.Next.WinLabel = acc.Label
+			if acc.ToMs > 0 {
+				to := time.UnixMilli(acc.ToMs)
+				out.Next.WinLabel = clockLabel(to.Add(-time.Duration(acc.RangeS)*time.Second), to, in.Loc)
 			}
 			out.WindowSet, out.InheritWindow = true, false
 		}
@@ -239,6 +240,9 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 		w, ok = relativeDayWindow(wToks, in.Now, in.Loc)
 	}
 	if !known && !ok && out.CompareBaseline == "" {
+		if in.ArgFill {
+			wNorm = withoutCountPairs(wNorm) // "en yavaş 10-15 servis" saat değildir
+		}
 		w, ok = resolveTurnWindow(wNorm, wToks, prev, in.Now, in.Loc)
 	}
 	if ok {
@@ -249,7 +253,11 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 		out.Next.Env = ms[0].Values[0]
 		out.EnvSet = true
 	}
-	if svcs := explicitStateServices(in.Question, in.Services); len(svcs) > 0 {
+	svcs := explicitStateServices(in.Question, in.Services)
+	if len(svcs) == 0 && in.ArgFill {
+		svcs = spacedServices(norm, in.Services) // "card servis" → card-service
+	}
+	if len(svcs) > 0 {
 		if svcs[0] != prev.Service {
 			out.Next.Operation, out.Next.Trace = "", "" // eski servisin öznesi yeni servise taşınmaz
 		}
@@ -564,6 +572,33 @@ func explicitStateServices(question string, services []string) []string {
 	for _, c := range mcptools.ResolveEntities(question, mcptools.EntityCatalogIndex{Services: services}, 5) {
 		if c.Kind == "service" && c.Score >= 100 && c.Match == "exact" {
 			out = append(out, c.Name)
+		}
+	}
+	return out
+}
+
+// spacedServices — SAF: tiresiz yazılmış tam servis adları ("card servis",
+// "mobile bff", "fraud scoring servisi"); katalogda birebir karşılığı olan.
+func spacedServices(norm string, services []string) []string {
+	toks := guidedTokens(norm)
+	byKey := make(map[string]string, len(services))
+	for _, s := range services {
+		byKey[strings.ToLower(s)] = s
+	}
+	var out []string
+	for i := 0; i < len(toks); i++ {
+		for n := min(5, len(toks)-i); n >= 2; n-- { // uzun ad önce
+			parts := append([]string(nil), toks[i:i+n]...)
+			if l := parts[n-1]; strings.HasPrefix(l, "servis") && !strings.HasPrefix(l, "servisler") {
+				parts[n-1] = "service"
+			}
+			if s := byKey[strings.Join(parts, "-")]; s != "" {
+				if !containsString(out, s) {
+					out = append(out, s)
+				}
+				i += n - 1
+				break
+			}
 		}
 	}
 	return out

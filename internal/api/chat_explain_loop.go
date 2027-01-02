@@ -120,3 +120,15 @@ func (st *chatContextState) checkBridge(mark string) {
 	}
 	st.ctx.Mark = mark
 }
+
+// checkEcho — v2: köprüdeki durumun damgası istemcinin elindekiyle tutmuyorsa
+// köprü aynı cümleyle başlamış başka bir konuşmanındır; istemcinin durumu geçer
+// (beginChatStateTurn). Kimlikli konuşmanın kendi kaydına dokunmaz.
+func (st *chatContextState) checkEcho(echo *chatStateWire) {
+	if st == nil || echo == nil || echo.UpdatedAt <= 0 || !(st.bridged || st.conv == "") {
+		return
+	}
+	if c := st.ctx; c.EchoAt != 0 && c.EchoAt != echo.UpdatedAt {
+		st.ctx, st.bridged, st.dirty = ChatContext{Address: c.Address, Mark: c.Mark}, false, false
+	}
+}

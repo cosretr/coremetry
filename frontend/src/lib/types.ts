@@ -10474,7 +10474,7 @@ export interface CosreConvState {
   /** v0.10.2356 (investigation-design S2, karar 12) — aramanın istemci IP'si (tam adres ya da IPv4 öneki). */
   clientIp?: string;
   address?: 'sen' | 'siz';
-  offer?: { kind: string; label?: string; at?: number };
+  offer?: { kind: string; label?: string; at?: number; rangeS?: number; toMs?: number };
   updatedAt: number;
 }
 

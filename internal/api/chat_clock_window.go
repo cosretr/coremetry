@@ -48,9 +48,9 @@ var (
 	clockSingleRe = regexp.MustCompile(`(?:^|\s)(saat\s+)?` + clockHourPat + `\s*(?:([dt][ae](?:ki)?|civar\p{L}*|gibi|sular\p{L}*|sıralar\p{L}*)(?:\s|[.,?!]|$)|$)`)
 	// clockPairRe — "15:00 i 14:00 le", "saat 15 ile 14 ü" (kıyas fiiliyle).
 	clockPairRe = regexp.MustCompile(`(?:^|\s)(?:saat\s+)?` + clockHourPat + `\s*(?:y?[ıiuü]\s|ile\s|y?l[ae]\s)\s*(?:saat\s+)?` + clockHourPat + `(?:\s|[.,?!]|$)`)
-	clockAgoRe  = regexp.MustCompile(`(?:^|\s)(?:(\d{1,3}|\p{L}+)\s*(?:-|–|ile|veya|ya da)\s*)?(\d{1,3}|\p{L}+)\s+(dakika|dk|saat|gün|gun|hafta|ay)\s+önce(\p{L}*)`)
-	clockLastRe = regexp.MustCompile(`(?:^|\s)son\s+(\p{L}+)\s+(dakika|dk|saat|gün|gun|hafta)`)
-	clockForRe  = regexp.MustCompile(`(?:^|\s)(\p{L}+)\s+(dakika|saat|gün|gun|hafta)(?:t[ıi]r|d[ıi]r|d[uü]r)(?:\s|[.,?!]|$)`)
+	clockAgoRe  = regexp.MustCompile(`(?:^|\s)(?:(\d{1,3}|\p{L}+)\s*(?:-|–|ile|veya|ya da)\s*)?(\d{1,3}(?:[.,]\d)?|\p{L}+)\s+(dakika|dk|saat|gün|gun|hafta|ay)\s+önce(\p{L}*)`)
+	clockLastRe = regexp.MustCompile(`(?:^|\s)son\s+(\p{L}+|\d{1,2}[.,]\d)\s+(dakika|dk|saat|gün|gun|hafta)`)
+	clockForRe  = regexp.MustCompile(`(?:^|\s)(\p{L}+|\d{1,2}[.,]\d)\s+(dakika|saat|gün|gun|hafta)(?:t[ıi]r|d[ıi]r|d[uü]r)(?:\s|[.,?!]|$)`)
 	clockNowRe  = regexp.MustCompile(`(?:^|\s)(şimdi|şimdiki|şimdilik|şu\s*an(da|daki|ki)?|su\s*an(da|daki|ki)?|hala|hâlâ|halen)(?:\s|[.,?!]|$)`)
 	// clockAdviceRe — "şimdi ne yapayım": zaman değil, tavsiye sorusu.
 	clockAdviceRe = regexp.MustCompile(`(?:^|\s)ne\s+(?:yap|de[mrys]|di[yr]|öner)`)
@@ -60,6 +60,12 @@ var (
 	// clockRankRe — çiftten önce "en yavaş", "ilk": sıralanan adet.
 	clockCountRe = regexp.MustCompile(`^\s*(?:(?:en|yavaş|hatalı|açık|kritik|aktif|büyük|yeni|farklı|problemli|sorunlu|yoğun|çok|hızlı|ayrı)\s+)*(?:servis|endpoint|uç\s+nokta|operasyon|trace|sorgu|log|pod|node|problem|alarm|exception|istisna|deploy|sürüm|satır|kayıt|kuyruk|topic|konu|host|sunucu|cluster|veritaban|tablo|metrik|kişi|takım|ekip|mesaj|olay|örnek|sonuç|instance)`)
 	clockRankRe  = regexp.MustCompile(`(?:^|\s)(?:ilk|toplam|yaklaşık|en\s+(?:az|fazla|çok|\p{L}+))$`)
+
+	// clockCountPairRe — adet olabilecek "10-15"; withoutCountPairs.
+	clockCountPairRe = regexp.MustCompile(`(?:^|\s)\d{1,3}\s*(?:-|–|—|ile|ila)\s*\d{1,3}(?:\s|$)`)
+	// clockHalfRe / clockHalfHourRe — "bir buçuk saat", "9 buçukta".
+	clockHalfRe     = regexp.MustCompile(`(\d{1,2}|\p{L}+)\s+bu[çc]uk\s+(dakika|dk|saat|gün|gun|hafta)`)
+	clockHalfHourRe = regexp.MustCompile(`(?:^|\s)(\d{1,2})\s+bu[çc]u(?:k|ğ)(\p{L}*)`)
 
 	clockMonthPat = `(ocak|şubat|subat|mart|nisan|mayıs|mayis|haziran|temmuz|ağustos|agustos|eylül|eylul|ekim|kasım|kasim|aralık|aralik)(?:\s?(?:[dt][ae]n?|[dt][ae]ki|[ıiuü]n?|y?[ae]))?`
 	clockDateRe   = regexp.MustCompile(`(?:^|\s)(\d{1,2})\s+` + clockMonthPat + `(?:\s+(20\d{2}))?(?:\s|[.,?!]|$)`)
@@ -85,7 +91,35 @@ func clockText(norm string) string {
 		}
 		out = append(out, f)
 	}
-	return strings.Join(out, " ")
+	return clockHalves(strings.Join(out, " "))
+}
+
+// clockHalves — SAF: "bir buçuk saat" → "1.5 saat", "9 buçukta" → "9:30 ta".
+func clockHalves(s string) string {
+	s = clockHalfRe.ReplaceAllStringFunc(s, func(m string) string {
+		g := clockHalfRe.FindStringSubmatch(m)
+		n, ok := clockNumber(g[1])
+		if !ok || n != float64(int(n)) {
+			return m
+		}
+		return strconv.Itoa(int(n)) + ".5 " + g[2]
+	})
+	return clockHalfHourRe.ReplaceAllString(s, " $1:30 $2")
+}
+
+// withoutCountPairs — SAF: adet olan sayı çifti ("en yavaş 10-15 servis")
+// metinden düşer; yoksa ortak saat ayrıştırıcısı onu 10:00–15:00 okuyordu.
+func withoutCountPairs(norm string) string {
+	for _, m := range clockCountPairRe.FindAllStringIndex(norm, -1) {
+		after := " " + norm[m[1]:]
+		if strings.HasPrefix(strings.TrimSpace(after), "ara") {
+			continue
+		}
+		if clockRankRe.MatchString(strings.TrimSpace(norm[:m[0]])) || clockCountRe.MatchString(after) {
+			norm = blankSpan(norm, m[0], m[1])
+		}
+	}
+	return norm
 }
 
 // clockDay — metindeki bir gün anması.
@@ -350,8 +384,8 @@ func clockNumber(t string) (float64, bool) {
 	if n, ok := trNumberWords[t]; ok {
 		return float64(n), true
 	}
-	n, err := strconv.Atoi(t)
-	return float64(n), err == nil && n > 0
+	n, err := strconv.ParseFloat(strings.Replace(t, ",", ".", 1), 64)
+	return n, err == nil && n > 0
 }
 
 var clockUnits = map[string]time.Duration{"dakika": time.Minute, "dk": time.Minute, "saat": time.Hour, "gün": 24 * time.Hour, "gun": 24 * time.Hour, "hafta": 7 * 24 * time.Hour, "ay": 30 * 24 * time.Hour}
@@ -598,10 +632,41 @@ func resolveTurnClock(norm string, prev ChatContext, follow, pinned bool, now ti
 			return turnClock{Win: win(d, d.AddDate(0, 0, 1), false, ""), Set: true, Rest: rest(0, 0)}
 		}
 	}
+	if w, ok := clockDayPart(s, days, part, now, loc); ok {
+		return turnClock{Win: w, Set: true}
+	}
 	if pinned && len(days) == 0 && part == "" && clockNowRe.MatchString(s) && !clockAdviceRe.MatchString(s) && !guidedRangeRe.MatchString(s) {
 		return turnClock{Win: stateWindow{RangeS: 3600, Label: fmtRangeTR(3600)}, Set: true}
 	}
 	return turnClock{}
+}
+
+// clockDayPart — SAF: saatsiz "pazartesi sabahı", "20 kasım akşamı". Göreli
+// günler ("dün sabah", "2 gün önce akşam", "geçen salı gecesi") eski yoldadır.
+func clockDayPart(s string, days []clockDay, part string, now time.Time, loc *time.Location) (stateWindow, bool) {
+	p, ok := dayParts[part]
+	if !ok || len(days) != 1 || days[0].end > len(s) {
+		return stateWindow{}, false
+	}
+	said := strings.TrimSpace(s[days[0].at:days[0].end])
+	for _, w := range []string{"dün", "bugün", "yar", "geçen", "gecen"} {
+		if strings.HasPrefix(said, w) {
+			return stateWindow{}, false
+		}
+	}
+	if strings.Contains(said, "gün") {
+		return stateWindow{}, false
+	}
+	hour := func(d time.Time, h int) time.Time { return time.Date(d.Year(), d.Month(), d.Day(), h, 0, 0, 0, loc) }
+	a, b := p.from, p.to
+	if part == "gece" { // "salı gecesi" = salı 22:00 → ertesi 06:00
+		a, b = 22, 30
+	}
+	d := days[0].day
+	if _, weekday := weekdayOf(strings.Trim(said, ".,;!?")); weekday && hour(d, a).After(now) {
+		d = d.AddDate(0, 0, -7)
+	}
+	return windowFrom(hour(d, a), hour(d, b), now, clockLabel(hour(d, a), hour(d, b), loc), false)
 }
 
 func clockSinceLabel(from time.Time, loc *time.Location) string {

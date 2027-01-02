@@ -151,8 +151,12 @@ func comparePartBase(part string, yesterday bool, now time.Time, loc *time.Locat
 // compareTurnWindow — SAF: kıyas sorusunun ŞİMDİKİ penceresi; tabanı
 // adlandıran sözcükler ("dün", "geçen hafta") pencere sayılmaz.
 func compareTurnWindow(base, norm string, prev ChatContext, now time.Time, loc *time.Location) (stateWindow, bool) {
-	if base == "deploy" {
-		return stateWindow{}, false
+	if base == "deploy" { // "deploydan sonra hata artan var mı dün": taban deploy, pencere yazılan gün
+		toks := guidedTokens(norm)
+		if w, ok := relativeDayWindow(toks, now, loc); ok {
+			return w, true
+		}
+		return resolveTurnWindow(norm, toks, prev, now, loc)
 	}
 	rest := compareAgoRe.ReplaceAllString(norm, " ")
 	rest = comparePartRe.ReplaceAllString(rest, " ")

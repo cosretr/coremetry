@@ -35,7 +35,7 @@ func unreadFallbackCall(in subjectPrefetchIn, st ChatContext) (string, json.RawM
 	if tool, args, ok := subjectPrefetchPlan(in); ok {
 		return tool, args, true
 	}
-	if in.Blocked || in.Offered == nil || pastedErrorAsk(in.Question) || namesIdentifier(in.Question) && in.Service == "" {
+	if in.Blocked || in.Offered == nil || pastedErrorAsk(in.Question) || smallTalkAsk(in.Question) || namesIdentifier(in.Question) && in.Service == "" {
 		return "", nil, false
 	}
 	service := in.Service

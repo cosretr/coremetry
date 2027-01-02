@@ -248,7 +248,7 @@ type subjectPrefetchIn struct {
 // subjectPrefetchPlan — SAF: koşulacak tek çağrı (ok=false → koşmaz).
 // Yapıştırılan hatanın planı katalog okuması ister (pastedErrorCall).
 func subjectPrefetchPlan(in subjectPrefetchIn) (tool string, args json.RawMessage, ok bool) {
-	if in.Blocked || in.Offered == nil || strings.TrimSpace(in.Question) == "" || pastedErrorAsk(in.Question) {
+	if in.Blocked || in.Offered == nil || strings.TrimSpace(in.Question) == "" || pastedErrorAsk(in.Question) || smallTalkAsk(in.Question) {
 		return "", nil, false
 	}
 	rangeS := in.RangeS
@@ -316,6 +316,9 @@ func subjectPrefetchPlan(in subjectPrefetchIn) (tool string, args json.RawMessag
 	args, _ = json.Marshal(v)
 	return tool, args, true
 }
+
+// smallTalkAsk — SAF: "teşekkürler", "tamam sağ ol": veri sorusu değildir.
+func smallTalkAsk(q string) bool { return classIsChat(guidedTokens(normalizeGuidedMsg(q))) }
 
 // ongoingAsk — SAF: "hala oluyor mu", "ne zaman başladı", "kaç kere oldu".
 func ongoingAsk(q string) bool {

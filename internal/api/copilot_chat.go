@@ -438,10 +438,13 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	// v0.10.478 (Faz 4, F4-1) — SUNUCU BAĞLAM STATE'İ: konuşma başına Redis;
 	// guided varsayılanı + serbest döngü önsözü + tool'lar (set/get/clear_context)
 	// aynı state'i okur; alışveriş sonunda kirliyse yazılır.
-	cst := s.loadChatContext(ctx, req.Context.Conversation, len(req.Messages) <= 1) // v0.10.487 — ilk tur köprüyü okumaz
+	bridgeMark := ""
 	if evm == nil && cosreV2Marked(ctx) {
-		cst.checkBridge(conversationMark(req.Messages)) // 2027-01-02 — başka konuşmanın köprüsü devralınmaz (chat_explain_loop.go)
+		bridgeMark = conversationMark(req.Messages) // 2027-01-02 — köprü konuşmanındır (chat_explain_loop.go)
 	}
+	cst := s.loadChatContextFor(ctx, req.Context.Conversation, len(req.Messages) <= 1, bridgeMark) // v0.10.487 — ilk tur köprüyü okumaz
+	cst.checkBridge(bridgeMark)
+	cst.checkEcho(req.Context.State)
 	if evm != nil {
 		// v0.10.1316 — değerlendirme vakası konuşmasız: koşuyu başlatanın Redis
 		// sohbet bağlamı ne okunur ne yazılır (kullanıcısız durum = flush no-op).

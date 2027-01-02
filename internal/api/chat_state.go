@@ -42,7 +42,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cilcenk/coremetry/internal/cache"
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/copilot"
 	"github.com/cilcenk/coremetry/internal/mcptools"
@@ -167,10 +166,6 @@ func chatStateOn(ctx context.Context) bool {
 // chatStateNow — test dikişi (üretimde time.Now).
 var chatStateNow = time.Now
 
-// chatStateRedisless — sohbet durumu Redis'siz mi (no-op önbellek). Test
-// dikişi: store'suz test sunucusu guided kataloğunu önbellekten okur.
-var chatStateRedisless = func(s *Server) bool { return cache.IsNoop(s.cache) }
-
 // chatStateTurn — bir turun durum işlemi. nil = kapalı (her metot nil-güvenli).
 type chatStateTurn struct {
 	st       *chatContextState
@@ -232,6 +227,15 @@ type chatStateTurn struct {
 	question string
 }
 
+// nowWindowS — "şu an" sorusunun penceresi.
+const nowWindowS = 3600
+
+// nowAsked — SAF: soru şimdiyi soruyor; süre ya da tavsiye değil.
+func nowAsked(q string) bool {
+	low := normalizeGuidedMsg(q)
+	return clockNowRe.MatchString(low) && !clockAdviceRe.MatchString(low) && !guidedRangeRe.MatchString(low)
+}
+
 // setMsgTopic / topicAsked — nil-güvenli.
 func (t *chatStateTurn) setMsgTopic(topic string) {
 	if t != nil {
@@ -289,7 +293,9 @@ func (s *Server) beginChatStateTurn(ctx context.Context, req *chatRequest, st *c
 	now := chatClockNow(ctx, chatStateNow) // v0.10.2582 — değerlendirmede vakanın sabit saati
 	loc := chatLocationNamed(req.Context.Tz, req.Context.TzOffsetMin)
 	svcs, envs := s.guidedServiceNames(ctx), s.guidedEnvNames(ctx)
-	if req.Context.State != nil && chatStateRedisless(s) && st.ctx.UpdatedAt == 0 && st.ctx.Service == "" && st.ctx.RangeS == 0 {
+	// 2027-01-02 — konuşmanın sunucuda kaydı yoksa (Redis yok, süresi doldu ya da
+	// köprü başka sekmenindi) istemcinin geri yolladığı durum geçer.
+	if req.Context.State != nil && st.ctx.UpdatedAt == 0 && st.ctx.Service == "" && st.ctx.RangeS == 0 {
 		if echo, ok := validateStateEcho(*req.Context.State, svcs, envs, now); ok {
 			st.ctx, st.fromClient = mergeStateEcho(st.ctx, echo), true
 		}
@@ -360,7 +366,9 @@ func (s *Server) beginChatStateTurn(ctx context.Context, req *chatRequest, st *c
 	if res.InheritService && !screenDeixis(req.Messages[last].Text) && req.Context.Service != c.Service {
 		req.Context.Service = c.Service
 		inherited = append(inherited, c.Service)
-		stt.assumedSvc = c.Service // v0.10.2332
+		if !stt.argFill || !serviceTraced(c.Service, lastAssistantText(req.Messages)) { // konu aynıysa önek yok
+			stt.assumedSvc = c.Service // v0.10.2332
+		}
 	}
 	if res.EnvSet || (res.InheritEnv && concreteEnv(req.Context.Env) != c.Env) {
 		req.Context.Env = c.Env
@@ -373,6 +381,11 @@ func (s *Server) beginChatStateTurn(ctx context.Context, req *chatRequest, st *c
 	// > turun kendi penceresi > seçici > önceki turdan devralma > ekran.
 	if pickerKeepsWindow(res.WindowSet, res.InheritWindow, req.Context.RangePicked, req.Context.RangeS) {
 		res.InheritWindow, stt.res.InheritWindow = false, false
+	}
+	// 2027-01-02 — "şu an" diyen soru ekranın saatler süren varsayılanını okumaz.
+	if rc := &req.Context; stt.argFill && !res.WindowSet && !res.InheritWindow && !rc.RangePicked && rc.ToMs == 0 && rc.RangeS > nowWindowS && nowAsked(rin.Question) {
+		rc.RangeS = nowWindowS
+		emit("step", map[string]string{"label": "pencere: " + fmtRangeTR(nowWindowS)})
 	}
 	if res.WindowSet || res.InheritWindow {
 		req.Context.RangeS, req.Context.ToMs = c.RangeS, c.WinToMs
@@ -396,6 +409,16 @@ func (s *Server) beginChatStateTurn(ctx context.Context, req *chatRequest, st *c
 		emit("step", map[string]string{"label": "pencere: " + stateWindowLabel(c, loc)})
 	}
 	return stt
+}
+
+// lastAssistantText — SAF: kullanıcının gördüğü son cevap ("" = ilk tur).
+func lastAssistantText(msgs []copilot.ChatMessage) string {
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if msgs[i].Role == "assistant" && strings.TrimSpace(msgs[i].Text) != "" {
+			return msgs[i].Text
+		}
+	}
+	return ""
 }
 
 // screenDeixis — soru ekrandakini işaret ediyor ("bu servis", "bu sayfa",
@@ -523,6 +546,13 @@ func noteSearchTool(c ChatContext, name string, m map[string]any, content string
 	return c
 }
 
+// topicMoved — aracın okuduğu servis konuşmanın yeni konusu mu: soruda çözücünün
+// tanımadığı bir yazımla anıldı ("card servis") ve konuşmanınki anılmadı.
+func (t *chatStateTurn) topicMoved(cur, read string) bool {
+	return cur != "" && read != "" && !t.res.ServiceSet && !strings.EqualFold(cur, read) && !strings.EqualFold(read, t.avoid) &&
+		containsFold(t.svcNames, read) && serviceTraced(read, t.question) && !serviceTraced(cur, t.question)
+}
+
 // noteTool — döngünün başarılı araç çağrısı: argümandan kapsam (boş alana),
 // sonuçtan defter olguları.
 func (t *chatStateTurn) noteTool(name string, args json.RawMessage, content string, isErr bool) {
@@ -537,6 +567,10 @@ func (t *chatStateTurn) noteTool(name string, args json.RawMessage, content stri
 	c := t.st.ctx
 	if v := argStr(m, "service"); v != "" && c.Service == "" && containsFold(t.svcNames, v) && !strings.EqualFold(v, t.avoid) {
 		c.Service = v
+	}
+	if v := argStr(m, "service"); t.topicMoved(c.Service, v) {
+		c = withoutFocus(c)
+		c.Service, c.Services, c.Operation, c.Trace, c.Filters, c.FleetScope = v, nil, "", "", nil, false
 	}
 	if v := concreteEnv(argStr(m, "env")); v != "" && c.Env == "" {
 		c.Env = v
@@ -700,7 +734,9 @@ func (t *chatStateTurn) wrapEmit(emit func(string, any)) func(string, any) {
 			t.answered = true
 			if text := stripEnforceNote(stateAnswerText(payload)); text != "" { // v0.10.2439 — sunucu notu modelin önerisini örtmez
 				text = t.modelText(text) // v0.10.2550 — sunucu eki öneri sanılmaz
-				t.offer = detectOffer(text, t.offerService(), chatStateNow(), t.argFill)
+				if t.offer = detectOffer(text, t.offerService(), chatStateNow(), t.argFill); t.argFill {
+					t.offer = detectOfferIn(text, t.offerService(), chatStateNow(), t.st.ctx, chatLocOr(t.loc))
+				}
 				if t.offer != nil { // v0.10.2550 — öneri cümlesindeki tek servis adı özne; 2027-01-02 — durumdaki servisi de yener
 					if svc := offerNamedService(text, t.svcNames); svc != "" && svc != t.offer.Service {
 						t.offer.Label = svc + " " + strings.TrimPrefix(t.offer.Label, t.offer.Service+" ")
@@ -718,6 +754,7 @@ func (t *chatStateTurn) wrapEmit(emit func(string, any)) func(string, any) {
 			t.finalize()
 			// v0.10.2325 — data-state: turun çözülmüş kapsamı (defter değerleri yok), "done"dan hemen önce.
 			if w := chatStateWireOf(t.st.ctx, chatStateNow(), t.loc); !stateWireEmpty(w) {
+				t.st.ctx.EchoAt, t.st.dirty = w.UpdatedAt, true
 				emit(chatStateEventKind, w)
 			}
 			emit(kind, payload)
@@ -967,6 +1004,9 @@ type chatStateWireOff struct {
 	Kind  string `json:"kind"`
 	Label string `json:"label,omitempty"`
 	At    int64  `json:"at,omitempty"`
+	// RangeS / ToMs — önerilen pencere (yoksa öneri yalnız türdür).
+	RangeS int64 `json:"rangeS,omitempty"`
+	ToMs   int64 `json:"toMs,omitempty"`
 }
 
 var stateCodeRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,16}$`)
@@ -1014,8 +1054,14 @@ func validateStateEcho(in chatStateWire, svcs, envs []string, now time.Time) (ch
 	if v, _, ok := mcptools.ParseClientIP(in.ClientIP, true); ok { // v0.10.2356
 		out.ClientIP = v
 	}
-	if o := in.Offer; o != nil && offerKinds[o.Kind] != "" && out.Service != "" {
-		out.Offer = &chatStateWireOff{Kind: o.Kind, At: o.At}
+	if o := in.Offer; o != nil {
+		v := chatStateWireOff{Kind: o.Kind, At: o.At}
+		if _, anchored := chatAnchorTime(o.ToMs, now); o.RangeS >= 60 && o.RangeS <= 30*86400 && (o.ToMs == 0 || anchored) {
+			v.RangeS, v.ToMs = o.RangeS, o.ToMs
+		}
+		if offerKinds[o.Kind] != "" && out.Service != "" || o.Kind == offerKindWindow && v.RangeS > 0 {
+			out.Offer = &v
+		}
 	}
 	return out, true
 }
@@ -1042,7 +1088,10 @@ func mergeStateEcho(c ChatContext, e chatStateWire) ChatContext {
 	c.ChannelCode, c.FunctionCode, c.Problem, c.Trace, c.Address = e.ChannelCode, e.FunctionCode, e.Problem, e.Trace, e.Address
 	c.ClientIP = e.ClientIP // v0.10.2356
 	if o := e.Offer; o != nil {
-		c.Offer = &chatOffer{Kind: o.Kind, Service: e.Service, Label: e.Service + " " + offerKinds[o.Kind], At: o.At}
+		c.Offer = &chatOffer{Kind: o.Kind, Service: e.Service, Label: e.Service + " " + offerKinds[o.Kind], At: o.At, RangeS: o.RangeS, ToMs: o.ToMs}
+		if o.Kind == offerKindWindow {
+			c.Offer.Label = fmtRangeTR(o.RangeS)
+		}
 	}
 	c.UpdatedAt = e.UpdatedAt * int64(time.Millisecond)
 	c.Ledger = nil
@@ -1058,7 +1107,7 @@ func chatStateWireOf(c ChatContext, now time.Time, loc *time.Location) chatState
 		w.Window = &chatStateWireWin{RangeS: c.RangeS, ToMs: c.WinToMs, Label: stateWindowLabel(c, loc), Explicit: c.RangeExplicit}
 	}
 	if o := c.Offer; o != nil {
-		w.Offer = &chatStateWireOff{Kind: o.Kind, Label: o.Label, At: o.At}
+		w.Offer = &chatStateWireOff{Kind: o.Kind, Label: o.Label, At: o.At, RangeS: o.RangeS, ToMs: o.ToMs}
 	}
 	return w
 }

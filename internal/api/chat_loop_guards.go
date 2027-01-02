@@ -115,7 +115,8 @@ func ensureAnswerNamesService(answer, svc string) string {
 }
 
 // known — SAF: kullanıcı servisi zaten biliyor: o servisin sayfasında ya da
-// adını bu konuşmada kendisi yazdı. Ad o zaman cevabın başına konmaz.
+// ad bu konuşmada geçti (kendisi yazdı ya da önceki cevap söyledi). Ad o
+// zaman cevabın başına konmaz.
 func (a *answerSubject) known(pageService string, msgs []copilot.ChatMessage) bool {
 	if a == nil || len(a.svcs) != 1 {
 		return false
@@ -125,7 +126,7 @@ func (a *answerSubject) known(pageService string, msgs []copilot.ChatMessage) bo
 		return true
 	}
 	for _, m := range msgs {
-		if m.Role == "user" && nameInText(strings.ToLower(m.Text), svc) {
+		if nameInText(strings.ToLower(m.Text), svc) {
 			return true
 		}
 	}
