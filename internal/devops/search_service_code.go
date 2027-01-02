@@ -21,6 +21,8 @@ type ServiceCodeHit struct {
 	Branch  string `json:"branch,omitempty"`
 	Line    int    `json:"line,omitempty"`
 	Snippet string `json:"snippet,omitempty"`
+	// Lines — birden çok satır eşleştiyse hepsi; sunucu satır vermediğinde dosyadan (FillHitLines).
+	Lines []CodeHitLine `json:"lines,omitempty"`
 }
 
 // CodeSearchEnabled — ayar + yapılandırma birlikte.
@@ -58,8 +60,10 @@ func serviceSearchTop(project string, top int) int {
 // RepoSearch — SearchRepo sonucu.
 type RepoSearch struct {
 	Repo string // aranan depo; sunucudan düzeltildiyse kanonik ad
-	Hits []ServiceCodeHit
-	Note string // düzeltme izi ("" = düzeltme yok)
+	// Project — deponun çözülen projesi ("" = çözülemedi).
+	Project string
+	Hits    []ServiceCodeHit
+	Note    string // düzeltme izi ("" = düzeltme yok)
 	// Near — depo sunucuda YOK; en yakın adlar. Boşsa: depo var ya da
 	// listeden doğrulanamadı (liste okunamadı, proje çözülemedi).
 	Near []string
@@ -86,6 +90,7 @@ func (s *Service) SearchRepo(ctx context.Context, hint ProjectHint, repo, text s
 	cli := s.clientFor(cfg.InsecureSkipVerify)
 	var dead string
 	cfg.Project, _, dead = s.resolveProject(ctx, cli, cfg, hint, out.Repo)
+	out.Project = cfg.Project
 	hits, err := s.SearchServiceCode(ctx, cfg.Project, out.Repo, text, top)
 	out.Hits = hits
 	if len(hits) == 0 && err == nil && cfg.Project == "" {

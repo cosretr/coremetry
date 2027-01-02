@@ -36,9 +36,19 @@ type CodeSearchResult struct {
 	RepoSource string                  `json:"repo_source,omitempty"`
 	Hits       []devops.ServiceCodeHit `json:"hits"`
 	Hint       string                  `json:"hint,omitempty"`
-	// Elsewhere — servisin deposunda isabet yokken aynı metnin bütün
-	// koleksiyondaki isabetleri (2026-12-29); servisin kodu DEĞİL.
+	// Elsewhere — servisin deposunda isabet yokken (ya da kullanım yeri
+	// sorulunca) aynı metnin öteki depolardaki isabetleri; servisin kodu DEĞİL.
 	Elsewhere []devops.CollectionCodeHit `json:"elsewhere,omitempty"`
+	// CallerServices — kullanım yeri sorusunda servisi telemetride çağıranlar
+	// (kodda adı geçmeyen HTTP / mesaj çağıranı da burada görünür).
+	CallerServices []CodeCallerService `json:"caller_services,omitempty"`
+	CallersNote    string              `json:"caller_services_note,omitempty"`
+}
+
+// CodeCallerService — servisi çağıran servis ve penceredeki çağrı sayısı.
+type CodeCallerService struct {
+	Service string `json:"service"`
+	Calls   uint64 `json:"calls"`
 }
 
 // CodeSearcher — api/chat_code_search.go; nil = araç sunulmaz.
