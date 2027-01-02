@@ -411,6 +411,20 @@ export function httpSeriesColors(names: readonly string[], resolve: (token: stri
   return out;
 }
 
+/** Seriler toplam değerine göre büyükten küçüğe: lejant, pasta ve tabloyla aynı sırada okunur. */
+export function largestFirst<T extends { points: readonly { value: number | null }[] }>(series: readonly T[]): T[] {
+  const total = new Map(series.map(s => [s, s.points.reduce((a, p) => a + (p.value ?? 0), 0)]));
+  return [...series].sort((a, b) => total.get(b)! - total.get(a)!);
+}
+
+/** "503 GET /x" ya da "host · timeout" serisi, kök serinin ("GET /x", "host") rengini alır. Bir kök iki kez
+ *  geçiyorsa ya da rengi yoksa boş döner: panel kendi çakışmasız paletini kullanır. */
+export function inheritedColors(names: readonly string[], base: ReadonlyMap<string, string>, rootOf: (name: string) => string): Map<string, string> {
+  const roots = names.map(rootOf);
+  if (new Set(roots).size !== roots.length || roots.some(r => !base.get(r))) return new Map();
+  return new Map(names.map((n, i) => [n, base.get(roots[i])!]));
+}
+
 // v0.10.1247 — Grafana birebir: donut / stat sparkline yardımcıları (heatmap v0.10.1258'de kaldırıldı).
 
 export interface DonutSlice { label: string; value: number; pct: number }

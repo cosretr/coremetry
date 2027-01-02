@@ -1,7 +1,7 @@
 import { shortSeriesName } from '@/lib/chart/shortSeriesName';
 import { describe, it, expect } from 'vitest';
 import uPlot from 'uplot';
-import { httpPanelZeroBase, fillStepGaps, dataStepNs, commonRoutePrefix, stepSeconds, HTTP_QUANTILE_NOTE } from './httpMetrics';
+import { httpPanelZeroBase, fillStepGaps, dataStepNs, commonRoutePrefix, stepSeconds, HTTP_QUANTILE_NOTE, largestFirst, inheritedColors } from './httpMetrics';
 import { yScaleSoftMin } from './chart/overlays';
 import { isolatedPointIdxs } from './chart/gapPolicy';
 import type { SpanMetricSeries } from './types';
@@ -146,5 +146,23 @@ describe('yüzdelik notu (v0.10.1355)', () => {
   it('tek satır, kova hassasiyetini söyler', () => {
     expect(HTTP_QUANTILE_NOTE).toBe('Yüzdelikler histogram kovalarından hesaplanır; kova içi değerler yaklaşıktır (OTel varsayılan sınırları 0/5/10/25… ms).');
     expect(HTTP_QUANTILE_NOTE).not.toContain('\n');
+  });
+});
+
+describe('lejant sırası ve aynı route, aynı renk (2027-01-02 onaylı örnek)', () => {
+  it('toplamı büyük olan önce; boş nokta 0 sayılır, girdi değişmez', () => {
+    const s = (n: string, ...v: (number | null)[]) => ({ n, points: v.map(value => ({ value })) });
+    const inp = [s('a', 1, null), s('b', 5, 5), s('c', 2, 2)];
+    expect(largestFirst(inp).map(x => x.n)).toEqual(['b', 'c', 'a']);
+    expect(inp.map(x => x.n)).toEqual(['a', 'b', 'c']);
+  });
+  const base = new Map([['GET /x', 'mavi'], ['POST /y', 'mor']]);
+  const root = (n: string) => n.replace(/^\d+ /, '');
+  it('hata serisi route rengini alır', () => {
+    expect([...inheritedColors(['503 GET /x', '500 POST /y'], base, root)]).toEqual([['503 GET /x', 'mavi'], ['500 POST /y', 'mor']]);
+  });
+  it('aynı route iki kodla gelirse ya da route bilinmiyorsa panel paleti kalır (iki çizgi aynı renk olmaz)', () => {
+    expect(inheritedColors(['503 GET /x', '500 GET /x'], base, root).size).toBe(0);
+    expect(inheritedColors(['503 GET /x', '503 GET /z'], base, root).size).toBe(0);
   });
 });

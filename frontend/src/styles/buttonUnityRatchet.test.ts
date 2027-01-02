@@ -83,7 +83,7 @@ describe('buton bütünlüğü mandalı', () => {
     // Koşullu rol de sayılır (`role={x ? 'button' : undefined}`) — ESLint
     // kuralıyla aynı küme.
     const n = count(/(?<=\s)role=(?:"button"|\{[^}]*['"`]button['"`][^}]*\})/g);
-    expect(n, 'tıklanabilir span/div yerine Button/IconButton ya da btn-bare kullan').toBeLessThanOrEqual(MAX_ROLE_BUTTON);
+    expect(n, 'tıklanabilir span/div yerine Button/IconButton kullan').toBeLessThanOrEqual(MAX_ROLE_BUTTON);
   });
   it('gerekçeli istisna sayısı tavanı aşmaz', () => {
     const n = files.reduce((a, p) => a + readFileSync(p, 'utf8').split('\n').filter(l => REASONED.test(l)).length, 0);

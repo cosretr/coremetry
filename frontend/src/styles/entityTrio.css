@@ -55,8 +55,6 @@
 }
 .trio-hd { display: inline-flex; align-items: center; gap: 6px; color: var(--text2); white-space: nowrap; font-size: var(--fs-sm); }
 .trio-hd i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--text3); }
-.trio-hd--bad { color: var(--err); font-weight: 600; }
-.trio-hd--bad i { background: var(--err); border-color: var(--err); }
 .trio-menu-wide { min-width: 320px; padding: 8px 10px; }
 
 /* kapsam çipleri */

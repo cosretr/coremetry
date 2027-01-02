@@ -39,7 +39,7 @@ import { useUrlParams, strParam } from '@/lib/urlParams';
 import {
   commonRoutePrefix, httpQueries, relabel, scalarOf, barsOf, mergeTable, filterOptions,
   HTTP_INSTANT_IDS, httpQuantileNote, stepSeconds, fmtCount, fmtRatio, fmtSeconds, fmtCompact, type BarRow, type LegendTpl,
-  latencyTone, errorRatioTone, clientErrorTone, sliTone, sparkValues, statusCodeColorVar, methodRouteLegend, seriesLabels,
+  latencyTone, errorRatioTone, clientErrorTone, sliTone, sparkValues, statusCodeColorVar, methodRouteLegend, seriesLabels, largestFirst, inheritedColors,
 } from '@/lib/httpMetrics';
 import { statusClassOf, statusClassToken } from '@/lib/redFamily';
 import type { TimeRange, SpanMetricSeries } from '@/lib/types';
@@ -243,12 +243,17 @@ function FamilySection({ service, win, range, family, envScope, head, tried, onZ
   const fixedColors = new Map(Object.entries(ROLE_COLORS).map(([n, c]) => [n, resolveVar(c)]));
   const inboundName = `Inbound (${service})`;
   const chart = (title: string, id: string, tpl: LegendTpl, unit: string, scale = 1, extra?: { id: string; tpl: LegendTpl }[], note?: string, ref?: string) => {
+    // Rol grafikleri (2xx…, p50…) ve karşılaştırma çizgisi kendi sırasında; route / downstream serileri büyükten küçüğe.
+    const own = relabel(data[id], tpl, scale);
     const series = [
-      ...relabel(data[id], tpl, scale),
-      ...(extra ?? []).flatMap(e => relabel(data[e.id], e.tpl, scale)),
+      ...(/By|^dErr/.test(id) ? largestFirst(own) : own),
+      ...(extra ?? []).flatMap(e => largestFirst(relabel(data[e.id], e.tpl, scale))),
     ];
+    const names = series.map(x => x.groupKey[0]);
+    const inherited = /^err[45]/.test(id) ? inheritedColors(names, rateColors, n => n.replace(/^\d+ /, ''))
+      : id === 'dErrTypes' ? inheritedColors(names, downColors, n => n.split(' · ')[0]) : null;
     return <HttpChartPanel title={title} series={series} unit={unit} stepSec={step} loading={pending(id)} failed={!!res.error(id)} syncKey="svc-http" xRange={xRange} onZoom={onZoom} onZoomReset={onZoomReset} legendKey={`svc-http:${family.kind}:${id}`} note={note} onExpandClick={expandOf(id)}
-      flat namePrefix={namePrefix} dashedNames={ref ? new Set([ref]) : undefined} seriesColors={ref ? new Map([[ref, resolveVar('var(--text)')]]) : fixedColors} />;
+      flat namePrefix={namePrefix} dashedNames={ref ? new Set([ref]) : undefined} seriesColors={ref ? new Map([[ref, resolveVar('var(--text)')]]) : inherited?.size ? inherited : fixedColors} />;
   };
   const bars = (title: string, rows: BarRow[], fmt: (v: number) => string, loading: boolean, failed: boolean) => (
     <div>

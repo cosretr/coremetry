@@ -1348,23 +1348,6 @@ button.xs { padding: 1px 6px; font-size: 10.5px; border-radius: var(--radius-xs)
    masaüstü ikizi. */
 button.xs.copy-btn { min-height: 0; }
 
-/* `.btn-bare` (v0.9.888) — the honest replacement for `all: unset` on a
-   button that wraps NON-square content: a sparkline, a label fragment.
-   IconButton is the answer for glyphs; this is the answer for
-   "clickable thing that must not look like a button at all".
-
-   The difference from `all: unset` is the whole point: `all: unset`
-   also resets `outline-style` to none, so the global :focus-visible
-   ring never paints and the control is invisible to keyboard users.
-   This class touches only the chrome and leaves focus alone. */
-.btn-bare {
-  background: transparent; border: 0; padding: 0; margin: 0;
-  color: inherit; font: inherit; text-align: inherit;
-  display: inline-flex; align-items: center; cursor: pointer;
-}
-.btn-bare:hover:not(:disabled) { background: transparent; }
-.btn-bare:disabled { opacity: .4; cursor: not-allowed; }
-
 /* ── MenuItem (v0.9.890) — the dropdown row ─────────────────────────
    Four hand-rolled copies, two of them hovering via JS. A JS hover
    handler only ever watches the POINTER, so keyboard focus was never
@@ -2893,11 +2876,6 @@ a.dep-prob-mark:hover { text-decoration: none; }
 
 /* Sanal satır kabı (v0.10.278) — mutlak konumlu satırlar için referans. */
 .wf-rows { position: relative; }
-/* Trace haritası (v0.10.278) — canvas, başlığın altında, yapışkan değil. */
-.tm-wrap { position: relative; margin: 4px 0 6px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg2); overflow: hidden; cursor: pointer; }
-.tm-wrap canvas { display: block; width: 100%; height: 100%; }
-/* Zaman fırçası (dalga 3) — seçili dilim accent çerçeve; dışı box-shadow ile soluk (.tm-wrap overflow:hidden kırpar). */
-.tm-brush { position: absolute; top: 0; bottom: 0; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--bg1) 55%, transparent); pointer-events: none; }
 .wf-zoombar { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text3); margin: 2px 0 4px; }
 
 /* Span link badge (v0.10.274) — .wf-cat geometry, accent2 tokens. */
@@ -3120,23 +3098,6 @@ body.cm-col-resizing { cursor: col-resize; user-select: none; }
    past its container, pre-wrap so multi-line values (SQL, stack frames,
    process command args) keep their structure, overflow-wrap: anywhere
    so a long unbreakable token still wraps instead of overflowing. */
-/* kv-table — key/value attribute table used by trace logs +
-   span detail. v0.5.188 swapped table-layout: fixed for auto
-   so long OTel keys (kubernetes.container.name,
-   k8s.pod.uid, db.connection_string.length) render in full
-   instead of being clipped at the prior fixed 180px column.
-   min-width keeps short keys aligned in a consistent rail;
-   max-width caps pathological cases (entire URI as an attribute
-   key) at half the row so the value column doesn't disappear. */
-.kv-table { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: auto; }
-.kv-table td { padding: 3px 8px; border-bottom: 1px solid var(--divider); vertical-align: top; }
-.kv-table td:first-child {
-  color: var(--text2); white-space: nowrap;
-  min-width: 180px; max-width: 50%;
-  overflow: hidden; text-overflow: ellipsis;
-}
-.kv-table td:last-child { font-family: var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; }
-
 /* Kibana-style click-to-filter affordance (v0.5.229). Buttons
    hidden by default to keep the row tidy; reveal on hover so
    the operator can scan without visual noise + still click
@@ -3677,9 +3638,6 @@ tr:hover .cellf-btn.cellf-btn, .cellf-btn.cellf-btn:focus-visible, .cellf-btn.ce
 @media (hover: none) { .cellf-btn.cellf-btn { opacity: 1; } }
 .fb-quick-end { flex: none; margin-left: auto; display: flex; align-items: center; gap: 6px; }
 
-/* Enter ipucu (EnterHint). */
-.fq-hint { margin-left: auto; color: var(--text3); font-size: 11px; white-space: nowrap; display: inline-flex; gap: 4px; align-items: center; }
-.fq-hint kbd { display: inline-block; padding: 0 5px; border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: var(--radius-xs); background: var(--bg2); font-size: 10px; line-height: 15px; color: var(--text2); font-family: var(--font-mono); }
 /* `.btn-chip-x` is the same affordance under the Chip atom's namespace
    (v0.9.894, MB6). One rule, two selectors — an alias rather than a copy,
    so the two can never drift the way the four hand-rolled `×` buttons did.
@@ -4506,9 +4464,6 @@ a.svc-flow__box:hover { border-color: var(--border-strong); background: var(--bg
 /* v0.8.383 — node env chip ("int"/"uat"/"prep" next to the service
    name). Token-level only; renders solely when the MV path carries
    ServiceMapNode.env (v0.8.380 derive). */
-/* v0.8.437 — namespace hull etiketi (flow-graph d, Varyant A). Dekoratif;
-   viewport transform'uyla birlikte ölçeklenir. */
-.topo-hull-label { position: absolute; font-size: 12px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; opacity: .75; pointer-events: none; }
 /* v0.8.447 — Varyant C: tıklanabilir namespace kutu başlığı (katlar) +
    katlı grubun süper-düğüm pill'i. Başlık pan istisnasında (.topo-nshdr). */
 .topo-nshdr { position: absolute; z-index: var(--z-sticky-head); font-size: 12px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; padding: 1px 8px; background: var(--bg1); border: 1px solid var(--border); border-radius: 5px; cursor: pointer; user-select: none; white-space: nowrap; }
@@ -4675,15 +4630,6 @@ td > .cell-actions.end { justify-content: flex-end; }
 
 /* Metrics explorer (v0.7.115) — left catalog + focused chart + sparkline grid */
 .metrics-explorer { display: grid; grid-template-columns: 300px 1fr; gap: 16px; align-items: start; }
-.metric-catalog { padding: 0; overflow: hidden; position: sticky; top: 8px; }
-.metric-list { max-height: calc(100vh - 250px); overflow-y: auto; border-top: 1px solid var(--divider); }
-.metric-row { display: block; width: 100%; text-align: left; padding: 8px 12px; border: none; border-bottom: 1px solid var(--divider); background: transparent; cursor: pointer; }
-.metric-row:hover:not(:disabled) { background: var(--bg2); }
-.metric-row.active { background: var(--accent-soft); }
-.metric-row-name { font-size: 12px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.metric-row.active .metric-row-name { color: var(--accent2); }
-.metric-row-meta { font-size: 10px; color: var(--text3); margin-top: 2px; }
-
 /* Service identity header (design handoff app.jsx .svc-head) */
 /* v0.10.1320 (mockup "Öneri A") — tek satır: kırıntı üstte tam genişlik,
    kimlik solda, drill grupları sağda (margin-left:auto); dar ekranda
@@ -4835,15 +4781,6 @@ thead th:hover .th-remove, .th-remove:focus-visible { opacity: 1; }
 /* ── Problems redesign (Variant B, Dynatrace feed) ──────────────────────────
    Helper classes only — every color is an existing token (no new tokens,
    no literal hex), so the dark / light / redhat palettes drive them. */
-/* 4-tile summary strip: left rail carries the status color. */
-.pb-tile { background: var(--bg1); border: 1px solid var(--border); border-left: 3px solid var(--text3); border-radius: var(--radius-sm); padding: 10px 12px; min-width: 0; }
-.pb-tile.err { border-left-color: var(--err); }
-.pb-tile.warn { border-left-color: var(--warn-solid); }
-.pb-tile.accent { border-left-color: var(--accent); }
-/* v0.10.929 (K5) — ölü .pb-tile.ok (yeşil ray) silindi: .pb-tile tüketicisi yok;
-   sağlıklı karo tabandaki nötr --text3 rayını alır. */
-.pb-tile .n { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
-.pb-tile .k { font-size: 10.5px; color: var(--text3); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
 .pb-headline { font-size: 15px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; } /* v0.10.922 — önceliği rozet söyler; değer kırmızıyla tekrarlanmaz */
 /* Blast-radius pill: dot + service name. */
 .pb-pill { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg2); font-size: 11px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -5753,9 +5690,6 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
 /* Clusters S10 (plan §0 D8) — KPI şeridinin yerine meta satırı (dt/dd çiftleri)
    + "CoSRE'ye sor"; kapalı bölümlerin alt başlığı ve JMX ızgarası. */
 .pod-status { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-3) var(--sp-5); margin: 0 0 var(--sp-4); font-size: var(--fs-md); color: var(--text2); }
-.pod-status__word { font-weight: 600; color: var(--text); }
-.pod-status__word--warn { color: var(--warn); }
-.pod-status__word--err { color: var(--err); }
 .pod-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-4) var(--sp-6); }
 .pod-meta__list { display: flex; flex-wrap: wrap; gap: var(--sp-2) 28px; margin: 0; font-size: var(--fs-sm); }
 .pod-meta__list > div { display: flex; gap: var(--sp-3); }
@@ -6943,8 +6877,6 @@ a.idchip__val:hover { color: var(--accent2); text-decoration: underline; }
 
 /* v0.10.1536 — Service → Messaging sekmesi (pages/service/ServiceMessagingTab.tsx). */
 .svc-kafka-filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-bottom: 12px; }
-.svc-kafka-h { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
-
 /* v0.10.1539 — topic sayfası: metrik önce (KafkaTopicMetrics, VM). */
 .mtp-kafka { margin: 12px 0 18px; }
 .mtp-kafka-stats { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-bottom: 14px; }
