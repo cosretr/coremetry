@@ -579,6 +579,7 @@ func hasHealthSignal(tokens []string) bool {
 
 // howToVerbStems — bir şeyi kurma / ekleme eylemi; olayı anlatan "oluştu",
 // "eklendi", "kuruldu" girmez.
+// Yalnız v2 açık kurulumda okunur (cosre_v2_flag.go syncChatMatching).
 var howToVerbStems = []string{"ayarlanır", "ayarlanıyo", "ayarlarım", "ayarlayab", "tanımlan", "tanımlay", "eklenir", "ekleniyo", "eklerim", "ekleyeb", "kurar", "kurcam", "kuraca", "kurab", "kurulur", "kuruluyo", "yapılıyo", "oluşturur", "oluşturulur", "oluşturab"}
 
 // hasHowToShape — v0.10.1225, SAF: nasıl-yapılır sorusu ("nasıl kurabilirim",
@@ -589,9 +590,9 @@ func hasHowToShape(tokens []string) bool {
 	}
 	if !tokenHasPrefix(tokens, "nasıl", "how") {
 		// "nereden ayarlanır", "nerden eklerim": yer soran yol tarifi.
-		return tokenHasPrefix(tokens, "nereden", "nerden", "nereye") && tokenHasPrefix(tokens, howToVerbStems...)
+		return trword.Enabled() && tokenHasPrefix(tokens, "nereden", "nerden", "nereye") && tokenHasPrefix(tokens, howToVerbStems...)
 	}
-	if tokenHasPrefix(tokens, howToVerbStems...) {
+	if trword.Enabled() && tokenHasPrefix(tokens, howToVerbStems...) {
 		return true
 	}
 	for _, t := range tokens {
@@ -3019,7 +3020,7 @@ func (s *Server) guidedRootCauseBundle(ctx context.Context, emit func(string, an
 		// sıradaki çip aynı listeyi hipotezle gösteriyor, yani
 		// zenginleştirmenin NE KATTIĞI operatörde görünür oluyor.
 		emitGuidedStepResult(emit, nProb, "list_problems",
-			renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(to), probTotal), nil)
+			renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(to), probTotal, problemClockNotes(ctx, probs, evidenceAsOf(to))), nil)
 		nRC := emitGuidedStep(emit, "root_cause_hypotheses", "")
 		probs = s.store.EnrichProblemsWithRootCause(ctx, probs)
 		blk := renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(to), probTotal, s.problemNotes(ctx, probs, evidenceAsOf(to)))
@@ -3185,14 +3186,10 @@ func (s *Server) guidedProblemsRead(ctx context.Context, emit func(string, any),
 	probs = s.enrichProblemsForRead(ctx, probs) // v0.9.553 — deploy+öncelik, sırası sabit
 	// v0.9.1229 — çipin kanıtı: hipotez eklenmeden ÖNCEKİ liste.
 	emitGuidedStepResult(emit, nProb, "list_problems",
-		renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(asOf), probTotal), nil)
+		renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(asOf), probTotal, problemClockNotes(ctx, probs, evidenceAsOf(asOf))), nil)
 	nRC := emitGuidedStep(emit, "root_cause_hypotheses", "")
 	probs = s.store.EnrichProblemsWithRootCause(ctx, probs)
-	starts := map[string]string{}
-	if cosreV2Marked(ctx) {
-		starts = problemStartNotesTR(probs, asOf, viewerLocFrom(ctx))
-	}
-	evidence := renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(asOf), probTotal, starts, s.problemNotes(ctx, probs, evidenceAsOf(asOf)))
+	evidence := renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(asOf), probTotal, s.problemNotes(ctx, probs, evidenceAsOf(asOf)))
 	emitGuidedStepResult(emit, nRC, "root_cause_hypotheses", evidence, nil)
 	src := "açık problemler + triage önceliği + kök-neden hipotezleri (canlı)"
 	if env != "" {
@@ -3247,7 +3244,7 @@ func (s *Server) guidedServiceHealthBundle(ctx context.Context, emit func(string
 	defer cancelSweep()
 	go func() {
 		res, err := mcptools.ReadServiceSweep(sweepCtx, s.mcpDeps(), mcptools.SweepRequest{
-			Service: service, Env: env, From: from, To: to, Window: fmt.Sprintf("%ds", rangeS), Deep: deep, SkipPatterns: true})
+			Service: service, Env: env, From: from, To: to, Window: fmt.Sprintf("%ds", rangeS), Deep: deep, SkipPatterns: true, ExceptionsApart: cosreV2Marked(ctx)})
 		sweepCh <- sweepOut{res, err}
 	}()
 	// v0.10.2454 — operatörün sağlık raporu (get_service_health ile AYNI okuma
@@ -3306,7 +3303,7 @@ func (s *Server) guidedServiceHealthBundle(ctx context.Context, emit func(string
 		if len(probs) == 0 {
 			b.WriteString("Açık problem yok.\n")
 		} else {
-			parts.ProbsText = renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(to), probTotal)
+			parts.ProbsText = renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(to), probTotal, problemClockNotes(ctx, probs, evidenceAsOf(to)))
 			b.WriteString(parts.ProbsText)
 		}
 		emitGuidedStepResult(emit, nProb, "list_problems", guidedStepSegment(&b, atProb), nil)
@@ -3602,7 +3599,7 @@ func (s *Server) guidedMyTeamBundle(ctx context.Context, emit func(string, any),
 		}
 		probs = s.enrichProblemsForRead(ctx, probs) // v0.9.553 — deploy+öncelik, sırası sabit
 		emitGuidedStepResult(emit, nProb, "list_problems",
-			renderProblemsEvidenceTR(probs, "", env, evidenceAsOf(to), probTotal), nil)
+			renderProblemsEvidenceTR(probs, "", env, evidenceAsOf(to), probTotal, problemClockNotes(ctx, probs, evidenceAsOf(to))), nil)
 		nRC := emitGuidedStep(emit, "root_cause_hypotheses", "")
 		probs = s.store.EnrichProblemsWithRootCause(ctx, probs)
 		var b strings.Builder
@@ -3611,7 +3608,7 @@ func (s *Server) guidedMyTeamBundle(ctx context.Context, emit func(string, any),
 		if len(probs) == 0 {
 			fmt.Fprintf(&b, "Takımın servislerinde açık problem yok.\n")
 		} else {
-			b.WriteString(renderProblemsEvidenceTR(probs, "", env, evidenceAsOf(to), probTotal))
+			b.WriteString(renderProblemsEvidenceTR(probs, "", env, evidenceAsOf(to), probTotal, problemClockNotes(ctx, probs, evidenceAsOf(to))))
 		}
 		emitGuidedStepResult(emit, nRC, "root_cause_hypotheses", guidedStepSegment(&b, atProb), nil)
 		src := fmt.Sprintf("takım: %s (%d servis) — açık problemler + triage önceliği + kök-neden hipotezleri", u.Team, len(svcs)+trimmed)
@@ -4699,7 +4696,13 @@ func renderProblemsEvidenceTR(probs []chstore.Problem, service, env string, now 
 	fmt.Fprintf(&b, "Açık problemler%s: %s (kritik %d, uyarı %d, bilgi %d%s)\n",
 		scope, problemsCountPhraseTR(total, len(probs)), crit, warn, info,
 		problemsBreakdownCaveatTR(total, len(probs)))
-	b.WriteString(problemRecordNoteTR)
+	v2 := false // not haritası yalnız v2'de dolu gelir (chat_problem_notes.go); v1 metni değişmez
+	for _, n := range notes {
+		v2 = v2 || n != nil
+	}
+	if v2 {
+		b.WriteString(problemRecordNoteTR)
+	}
 	shown := len(probs)
 	if shown > guidedMaxLines {
 		shown = guidedMaxLines
@@ -4708,7 +4711,10 @@ func renderProblemsEvidenceTR(probs []chstore.Problem, service, env string, now 
 		if i >= guidedMaxLines {
 			break
 		}
-		name := problemRuleNameTR(p.RuleName)
+		name := p.RuleName
+		if v2 {
+			name = problemRuleNameTR(name)
+		}
 		if name == "" {
 			name = p.Metric
 		} else if p.Metric != "" && p.Metric != p.RuleName {

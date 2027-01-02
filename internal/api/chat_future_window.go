@@ -10,30 +10,43 @@ package api
 import (
 	"regexp"
 	"strings"
+	"time"
 )
 
-var futureTodayRe = regexp.MustCompile(`(?i)\b(bug[uü]n(?:k[uü])?|bu ak[sş]am|bu sabah)`)
+var futureTodayRe = regexp.MustCompile(`(?i)\b(bug[uü]n(?:k[uü])?|bu ak[sş]am|bu sabah|yar[ıi]n(?:ki)?)`)
 
 // futureWindowAnswerTR — SAF.
 func futureWindowAnswerTR(future, back string) string {
 	out := future + " henüz gelmedi, o saatler için veri yok."
 	if back != "" {
-		out += " Bir gün öncesine, " + back + " arasına bakayım mı?"
+		out += " En son geçen aynı saatlere, " + back + " arasına bakayım mı?"
 	}
 	return out
 }
 
-// pastQuestion — SAF: kabul edilen önerinin yürüteceği soru; "bugün" öne
-// alınan pencereyle çelişmesin.
-func pastQuestion(q string) string {
+// pastQuestion — SAF: kabul edilen önerinin yürüteceği soru; "bugün" ya da
+// "yarın" öne alınan pencereyle çelişmesin. toMs: önerilen pencerenin sonu.
+func pastQuestion(q string, toMs int64, now time.Time, loc *time.Location) string {
+	if loc == nil {
+		loc = time.UTC
+	}
+	at, today := time.UnixMilli(toMs).Add(-time.Millisecond).In(loc), dayStart(now, loc)
+	day := at.Format("02/01/2006")
+	switch {
+	case !at.Before(today):
+		day = "bugün"
+	case !at.Before(today.AddDate(0, 0, -1)):
+		day = "dün"
+	}
 	return futureTodayRe.ReplaceAllStringFunc(q, func(m string) string {
+		l := strings.ToLower(m)
 		switch {
-		case strings.HasSuffix(strings.ToLower(m), "sabah"):
-			return "dün sabah"
-		case strings.HasPrefix(strings.ToLower(m), "bu "):
-			return "dün akşam"
+		case strings.HasSuffix(l, "sabah"):
+			return day + " sabah"
+		case strings.HasPrefix(l, "bu "):
+			return day + " akşam"
 		}
-		return "dün"
+		return day
 	})
 }
 

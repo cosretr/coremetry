@@ -60,9 +60,6 @@ type answerVerifyTurn struct {
 	loc     *time.Location
 	catalog []string
 	texts   []string
-	// said — önceki cevaplar ve konuşulan açıklama: kanıt değil, yalnız
-	// "yeniden oku" kapısında sayılır (ungroundedValues).
-	said []string
 	// quoteTexts — v0.10.2542: okunan kodun satırları (yalnız alıntı denetimi).
 	quoteTexts []string
 	size       int
@@ -193,25 +190,17 @@ func (v *answerVerifyTurn) addFacts(facts []chatFact) {
 	}
 }
 
-// noteSaid — kullanıcının kendi yazdığı değerler kanıt sayılır (onun sözüdür);
-// önceki cevaplar ve açıklama yalnız yinelenen değeri yeniden okutmaz.
-func (v *answerVerifyTurn) noteSaid(msgs []copilot.ChatMessage, explain string) {
+// noteAsked — kullanıcının kendi yazdığı değerler kanıt sayılır (onun sözüdür).
+// Modelin önceki cevabı ve kart açıklaması kanıt DEĞİLDİR: bir kez uydurulan
+// sayı yinelendikçe doğrulanmış sayılırdı. Önceki turdan yalnız araçların
+// okuduğu değerler taşınır (ChatContext.Read, Grounded; noteState).
+func (v *answerVerifyTurn) noteAsked(msgs []copilot.ChatMessage) {
 	if v == nil {
 		return
 	}
 	for _, m := range msgs {
 		if m.Role == "user" {
 			v.addText(m.Text)
-		}
-	}
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	if explain != "" {
-		v.said = append(v.said, explain)
-	}
-	for _, m := range msgs {
-		if m.Role == "assistant" {
-			v.said = append(v.said, m.Text)
 		}
 	}
 }

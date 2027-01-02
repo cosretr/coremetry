@@ -197,11 +197,24 @@ func slowDBLineTR(rows []chstore.SlowQueryRow, err error, service string) string
 
 const slowRuleTR = "KURAL: \"neden yavaş\" sorusunun cevabı bu satırlardır: önce sürenin nerede geçtiğini düz cümleyle söyle. Bunlar en yavaş örneklerdir, bütün isteklerin ortalaması değil. Hataların bir pod ya da sürümde yoğunlaşması yavaşlığın nedeni diye sunulmaz.\n"
 
-// slowServiceTextTR — SAF: okumanın tam metni.
-func slowServiceTextTR(service string, windowS int64, traces []slowTrace, listErr error, db []chstore.SlowQueryRow, dbErr error) string {
+// slowWindowTR — SAF: okunan pencere; geçmişte bittiyse saatleriyle.
+func slowWindowTR(from, to, now time.Time, loc *time.Location) string {
+	if now.Sub(to) <= pastWindowSlack {
+		return "son " + fmtAgoTR(int64(to.Sub(from)/time.Second))
+	}
+	if loc == nil {
+		loc = time.UTC
+	}
+	return clockLabel(from, to, loc)
+}
+
+// slowServiceTextTR — SAF: okumanın tam metni. window: slowWindowTR.
+func slowServiceTextTR(service, window string, traces []slowTrace, listErr error, db []chstore.SlowQueryRow, dbErr error) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "SÜRE NEREDE GEÇTİ — %s, son %s\n", service, fmtAgoTR(windowS))
+	fmt.Fprintf(&b, "SÜRE NEREDE GEÇTİ — %s, %s\n", service, window)
 	switch {
+	case listErr != nil && len(traces) > 0:
+		b.WriteString("- Kanıt EKSİK: en yavaş istekler listesi okunamadı (" + string(sourcestate.Classify(listErr)) + "). Aşağıdaki tek örnek servisin kendi en yavaş isteğidir; daha yavaş ya da başka örnek olup olmadığı bilinmiyor, bunu söyle.\n")
 	case listErr != nil:
 		b.WriteString("- En yavaş istekler okunamadı (" + string(sourcestate.Classify(listErr)) + "); nerede beklediği bilinmiyor.\n")
 	case len(traces) == 0:
@@ -308,7 +321,6 @@ func (s *Server) slowServiceEvidence(ctx context.Context, emit func(string, any)
 	}
 	rows, listErr = rd.list(ctx, guidedTraceFilter(service, env, from, to))
 	if listErr == nil || own != "" {
-		listErr = nil
 		picked = pickSlowTraces(own, rows)
 		traces = make([]slowTrace, len(picked))
 		for i, r := range picked {
@@ -326,8 +338,12 @@ func (s *Server) slowServiceEvidence(ctx context.Context, emit func(string, any)
 		readers.Wait()
 	}
 	dbDone.Wait()
-	text := slowServiceTextTR(service, int64(to.Sub(from)/time.Second), traces, listErr, db, dbErr)
-	emitGuidedStepResult(emit, n, "slow_traces", text, listErr)
+	text := slowServiceTextTR(service, slowWindowTR(from, to, time.Now(), viewerLocFrom(ctx)), traces, listErr, db, dbErr)
+	stepErr := listErr
+	if len(traces) > 0 { // kısmi okuma: eksik olduğu metinde yazılı
+		stepErr = nil
+	}
+	emitGuidedStepResult(emit, n, "slow_traces", text, stepErr)
 	shown := picked[:0:0]
 	for _, t := range traces {
 		if t.Row.DurationMs > 0 { // okunamayan örnek karta boş satır olarak girmez

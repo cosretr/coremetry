@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/auth"
+	"github.com/cilcenk/coremetry/internal/trword"
 )
 
 func init() { registerRoutesExtra("cosre-v2-flag", (*Server).registerCosreV2FlagRoutes) }
@@ -130,6 +131,15 @@ func (s *Server) loadCosreV2Flag(ctx context.Context) (bool, error) {
 // cosreV2Enabled — v2 sohbeti açık mı (memo'lu; varsayılan açık, store'suz kapalı).
 func (s *Server) cosreV2Enabled(ctx context.Context) bool {
 	return s.cosreV2Memo().get(ctx)
+}
+
+// syncChatMatching — aksansız yazımın düzeltilmesi ve "nereden ayarlanır"
+// biçimi v2 ile gelir; sözcük eşleyicileri ctx taşımadığından kapı kurulum
+// bayrağıdır: v2 kapalıysa v1 yönlendirmesi eskisiyle aynıdır.
+func (s *Server) syncChatMatching(ctx context.Context) {
+	if s.store != nil {
+		trword.SetEnabled(s.cosreV2Enabled(ctx))
+	}
 }
 
 func (s *Server) getCosreV2Flag(w http.ResponseWriter, r *http.Request) {

@@ -60,7 +60,7 @@ type rankRow struct {
 	Name   string
 	Errors uint64
 	Spans  uint64
-	Rate   float64 // yüzde (hata / istek)
+	Rate   float64 // yüzde (hata / span)
 	P99    float64
 	HasP99 bool
 }
@@ -166,7 +166,7 @@ func renderRankTailTR(v rankTailView) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "\n\n**En çok hata veren servisler** — %s, %s; hata sayısına göre ilk %d servis içinde hata oranına göre:\n\n",
 		mdCell(rankScopeTR(v)), v.windowTR(), len(v.Rows))
-	b.WriteString("| Servis | Hata oranı | Hata | İstek | p99 |\n| --- | ---: | ---: | ---: | ---: |\n")
+	b.WriteString("| Servis | Hata oranı | Hata | Span | p99 |\n| --- | ---: | ---: | ---: | ---: |\n")
 	row := func(r rankRow) {
 		rate := teamOverviewEmph(r.Rate >= teamErrTonePct, "%"+trDec(r.Rate, 2))
 		errs := teamOverviewEmph(maxErr > 0 && r.Errors == maxErr, trThousands(r.Errors))
@@ -206,7 +206,7 @@ func renderRankTailTR(v rankTailView) string {
 // rankTailNoteTR — SAF: kanıttaki KURAL (guided v2'de kanıtta; döngü-önce turda TailBrief'e taşınır).
 func rankTailNoteTR(v rankTailView) string {
 	return fmt.Sprintf("SUNUCU EKİ (cevabın ALTINA deterministik eklenir, sen YAZMA): %s için sıralama tablosu "+
-		"(servis · hata oranı · hata · istek · p99). Tabloyu ve satırlarını TEKRAR YAZMA; yalnız 1–2 cümle yorum yaz "+
+		"(servis · hata oranı · hata · span · p99). Tabloyu ve satırlarını TEKRAR YAZMA; yalnız 1–2 cümle yorum yaz "+
 		"ve kapsamı (%s) söyle.\n", rankScopeTR(v), rankScopeTR(v))
 }
 
@@ -216,7 +216,7 @@ func rankTailBriefTR(v rankTailView) string {
 	parts := []string{"kapsam: " + rankScopeTR(v), "pencere: " + withZoneTR(v.windowTR(), v.loc)}
 	if len(byRate) == 1 {
 		r := byRate[0]
-		parts = append(parts, fmt.Sprintf("oranca en kötü: %s %%%s (%s hata / %s istek)", r.Name, trDec(r.Rate, 2), trThousands(r.Errors), trThousands(r.Spans)))
+		parts = append(parts, fmt.Sprintf("oranca en kötü: %s %%%s (%s hata / %s span)", r.Name, trDec(r.Rate, 2), trThousands(r.Errors), trThousands(r.Spans)))
 	}
 	if len(v.Rows) > 0 {
 		r := v.Rows[0]

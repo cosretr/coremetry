@@ -99,8 +99,21 @@ func Protect(names []string) {
 	protected.Store(&protectedWords{sum: sum, words: words})
 }
 
+// off — v2 sohbeti kapalı kurulumda düzeltme yapılmaz: v1 yönlendirmesi ve
+// öbür yüzeyler eski eşleşmeyi aynen sürdürür. Sıfır değer açıktır.
+var off atomic.Bool
+
+// SetEnabled — kurulumun v2 bayrağı okunduğunda çağrılır.
+func SetEnabled(on bool) { off.Store(!on) }
+
+// Enabled — düzeltme açık mı.
+func Enabled() bool { return !off.Load() }
+
 // Restore — küçük harfli metinde aksansız Türkçe sözcükleri düzeltir.
 func Restore(s string) string {
+	if off.Load() {
+		return s
+	}
 	var b strings.Builder
 	changed := false
 	rs := []rune(s)

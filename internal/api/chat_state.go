@@ -346,7 +346,7 @@ func (s *Server) beginChatStateTurn(ctx context.Context, req *chatRequest, st *c
 			if q := prevUserText(req.Messages); q != "" && !isOfferAccept(normalizeGuidedMsg(q)) && !isOfferAcceptExt(normalizeGuidedMsg(q)) {
 				req.Messages[last].Text = q
 				if res.Offer.ToMs > 0 {
-					req.Messages[last].Text = pastQuestion(q)
+					req.Messages[last].Text = pastQuestion(q, res.Offer.ToMs, now, loc)
 				}
 			}
 			emit("step", map[string]string{"label": "öneri yürütülüyor: " + res.Offer.Label})

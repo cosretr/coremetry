@@ -132,9 +132,14 @@ func (a *answerSubject) known(pageService string, msgs []copilot.ChatMessage) bo
 	return false
 }
 
+// howToAsk — SAF: soru ürünün nasıl kullanılacağını soruyor.
+func howToAsk(question string) bool {
+	return hasHowToShape(guidedTokens(normalizeGuidedMsg(question)))
+}
+
 // ensureNamed — döngünün cevap kapısı: yalnız v2 turunda (v1 bayt aynı).
 func (a *answerSubject) ensureNamed(on bool, question, answer string) string {
-	if !on || a == nil {
+	if !on || a == nil || howToAsk(question) { // yol tarifi bir servise ait değildir
 		return answer
 	}
 	return ensureAnswerNamesService(answer, answerSubjectService(question, a.svcs))

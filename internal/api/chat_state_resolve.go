@@ -145,7 +145,22 @@ func freshChatState(c ChatContext, now time.Time) (ChatContext, bool) {
 	if c.UpdatedAt <= 0 || now.Sub(time.Unix(0, c.UpdatedAt)) <= chatStateTTL {
 		return c, false
 	}
-	return ChatContext{CodeSticky: c.CodeSticky, Pending: c.Pending, Address: c.Address, CodeOffer: c.CodeOffer, CodeTargets: c.CodeTargets}, true
+	return unscopedState(c), true
+}
+
+// unscopedState — SAF: kapsamı (servis, pencere, özne, okunanlar) düşmüş durum;
+// kalıcı işaretler kalır.
+func unscopedState(c ChatContext) ChatContext {
+	return ChatContext{CodeSticky: c.CodeSticky, Pending: c.Pending, Address: c.Address, CodeOffer: c.CodeOffer, CodeTargets: c.CodeTargets}
+}
+
+// dropsSubjectRe — konuşulanı bırakma sözü.
+var dropsSubjectRe = regexp.MustCompile(`(?:^|\s)(?:boş\s?ver\p{L}*|bos\s?ver\p{L}*|vazge[çc]\p{L}*|neyse)(?:\s|[.,!;:]|$)`)
+
+// dropsSubject — SAF: konu bırakıldı VE yeni soru ürünün nasıl kullanılacağı.
+// "boşver, loglara bak" aynı servistedir: özne kalır.
+func dropsSubject(norm string, toks []string) bool {
+	return dropsSubjectRe.MatchString(norm) && hasHowToShape(toks)
 }
 
 // resolveChatState — SAF çözücü.
@@ -180,6 +195,11 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 		return out
 	}
 	out.Next.Offer = nil
+	if in.ArgFill && in.HasPrior && dropsSubject(norm, toks) { // "neyse boşver, alarm nasıl kurulur": eski özne bırakıldı
+		prev = unscopedState(prev)
+		out.Next = prev
+		out.Next.Address = resolveAddress(toks, prev.Address)
+	}
 
 	wNorm, wToks := norm, toks
 	if in.ArgFill { // dilim 8 — tırnak içi metin pencere değildir; göreli gün ifadeleri önce

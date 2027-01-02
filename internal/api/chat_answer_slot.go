@@ -106,7 +106,7 @@ func (t *answerStyleTurn) assumeService(svc string) {
 // assumeClause — turun varsayım cümlesi ("" = varsayım yok / anahtar kapalı /
 // sınıf veri anlatmıyor).
 func (t *answerStyleTurn) assumeClause() string {
-	if t == nil || !t.on || !t.stt.readData() {
+	if t == nil || !t.on || !t.stt.readData() || howToAsk(t.questionText()) {
 		return ""
 	}
 	t.mu.Lock()

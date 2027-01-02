@@ -28,7 +28,7 @@ func TestEvidenceWritesClockForPastWindow(t *testing.T) {
 	}
 	// Çözülme ve açılış saatle yazılır; "N önce" kalmaz.
 	blk := renderShiftProblemsTR(mcptools.ProblemWindowData{Opened: 1, StillOpen: 1, Rows: []mcptools.ProblemWindowRow{
-		{Priority: "P1", Severity: "critical", Service: "orders-api", RuleName: "r", Status: "open", StartedAtNs: from.Add(12 * time.Minute).UnixNano()}}}, ist)
+		{Priority: "P1", Severity: "critical", Service: "orders-api", RuleName: "r", Status: "open", StartedAtNs: from.Add(12 * time.Minute).UnixNano()}}}, to, ist)
 	if !strings.Contains(blk, "açılış: 01.01 20:12") || strings.Contains(blk, "önce") || !strings.Contains(blk, "şu an açık") {
 		t.Errorf("problem bloğu: %s", blk)
 	}

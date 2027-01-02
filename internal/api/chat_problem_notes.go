@@ -49,17 +49,32 @@ func problemOwnerTR(p chstore.Problem) string {
 	return "takım: " + p.OwnerTeam
 }
 
-// problemNotes — problem kimliği → satır eki. Okuma düşerse ek yazılmaz.
-func (s *Server) problemNotes(ctx context.Context, probs []chstore.Problem, now time.Time) map[string]string {
-	if !cosreV2Marked(ctx) || s.store == nil || len(probs) == 0 {
+// problemClockNotes — v2'de satırın başlangıç saati; sorulan pencereden sonra
+// açılan problem öyle yazılır. Okuma yapmaz. v2 dışında nil: kanıt metni
+// (renderProblemsEvidenceTR) nil haritada eski hâlinde kalır.
+func problemClockNotes(ctx context.Context, probs []chstore.Problem, asOf time.Time) map[string]string {
+	if !cosreV2Marked(ctx) {
 		return nil
+	}
+	return problemStartNotesTR(probs, asOf, viewerLocFrom(ctx))
+}
+
+// problemNotes — problem kimliği → satır eki: başlangıç saati, takım, monitörün
+// son sonucu. Okuma düşerse o ek yazılmaz.
+func (s *Server) problemNotes(ctx context.Context, probs []chstore.Problem, now time.Time) map[string]string {
+	out := problemClockNotes(ctx, probs, now)
+	if out == nil || s.store == nil || len(probs) == 0 {
+		return out
 	}
 	rctx, cancel := context.WithTimeout(ctx, problemNotesTimeout)
 	defer cancel()
 	probs = s.store.EnrichProblemsWithTeams(rctx, append([]chstore.Problem(nil), probs...))
-	out, read := map[string]string{}, 0
+	read := 0
 	for _, p := range probs {
 		var parts []string
+		if out[p.ID] != "" {
+			parts = append(parts, out[p.ID])
+		}
 		if o := problemOwnerTR(p); o != "" {
 			parts = append(parts, o)
 		}

@@ -784,7 +784,7 @@ func (s *Server) chatOperationPrefetch(ctx context.Context, emit func(string, an
 	// 2027-01-01 — yapıştırılan hata / stack trace operasyon sorusu değildir:
 	// içindeki SQL ya da sınıf adı operasyona bulanık eşleşip yanlış servisi özne
 	// yapıyordu (exception grubunu chat_subject_prefetch.go arar).
-	if pastedErrorAsk(raw) {
+	if cosreV2Marked(ctx) && pastedErrorAsk(raw) {
 		return nil, false
 	}
 	// v0.10.1416 — yapıştırılan PromQL guided metric_chart'ındır (http_route="/api/x"
@@ -824,15 +824,18 @@ func (s *Server) chatOperationPrefetch(ctx context.Context, emit func(string, an
 		if err != nil || len(cands) == 0 {
 			return nil, false
 		}
-		m := dropNavigationOps(raw, matchOperationsIn(raw, toks, cands))
-		if topic := messagingTopicOf(raw, m); topic != "" { // eşleşmeler tek topic'in yayın / tüketim adları
+		m := matchOperationsIn(raw, toks, cands)
+		if cosreV2Marked(ctx) {
+			m = dropNavigationOps(raw, m)
+		}
+		if topic := messagingTopicOf(raw, m); topic != "" && cosreV2Marked(ctx) { // eşleşmeler tek topic'in yayın / tüketim adları
 			stateTurnFrom(ctx).setMsgTopic(topic)
 			return nil, false
 		}
 		switch {
 		case len(m.Ops) == 0, subjectVetoesFuzzyOp(raw, m): // DB / kuyruk sorusu bulanık eşleşmeye kapılmaz (chat_op_subject_veto.go)
 			return nil, false
-		case m.Kind == "fuzzy" && len(m.Ops) > 1 && depTargetInText(raw, s.depTargetNames(pctx, guidedDBHealth, time.Time{})) != "":
+		case cosreV2Marked(ctx) && m.Kind == "fuzzy" && len(m.Ops) > 1 && depTargetInText(raw, s.depTargetNames(pctx, guidedDBHealth, time.Time{})) != "":
 			// Mesaj katalogdaki bir veritabanını adıyla anıyor ("corebank"); adı
 			// taşıyan operasyonları seçtirmek soruyu saptırır.
 			return nil, false

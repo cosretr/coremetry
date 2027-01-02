@@ -443,6 +443,7 @@ type serviceReportData struct {
 	LogsPage     *logstore.Page
 	Problems     []chstore.Problem
 	ProbTotal    problemsTotal
+	ProbNotes    map[string]string // v2: satır eki (problemClockNotes)
 	ProbErr      error
 	HTTP         string // v0.10.1415 — renderReportHTTPTR (VM HTTP grafik özetleri ya da dürüst not)
 	Verdict      string
@@ -665,7 +666,7 @@ func renderReportProblemsTR(d serviceReportData) string {
 	if len(probs) > serviceReportProblemsMax {
 		probs = probs[:serviceReportProblemsMax]
 	}
-	blk := renderProblemsEvidenceTR(probs, d.Service, d.Env, d.Now, d.ProbTotal)
+	blk := renderProblemsEvidenceTR(probs, d.Service, d.Env, d.Now, d.ProbTotal, d.ProbNotes)
 	for _, ln := range strings.Split(strings.TrimRight(blk, "\n"), "\n") {
 		if strings.HasPrefix(ln, "- ") {
 			ln = "KANIT: " + strings.TrimPrefix(ln, "- ")
@@ -1102,7 +1103,7 @@ func (s *Server) guidedServiceReportBundle(ctx context.Context, emit func(string
 	if probErr != nil {
 		rec.done(kProb, "", probErr)
 	} else {
-		rec.done(kProb, renderProblemsEvidenceTR(probs, svc, env, evidenceAsOf(to), probTotal), nil)
+		rec.done(kProb, renderProblemsEvidenceTR(probs, svc, env, evidenceAsOf(to), probTotal, problemClockNotes(ctx, probs, evidenceAsOf(to))), nil)
 	}
 	view := reportOpsView{Err: opsErr, Read: len(ops)}
 	if opsErr == nil {
@@ -1155,7 +1156,7 @@ func (s *Server) guidedServiceReportBundle(ctx context.Context, emit func(string
 	data := serviceReportData{
 		Service: svc, Env: env, RangeS: rangeS, Snapshot: snapshot, SnapshotErr: cx.curErr, NoSpans: noSpans,
 		Ops: view, Ex: ex, Cands: cands, Drills: drills, TracesErr: trErr, LogBackend: s.logBackendName(),
-		LogsNoStore: s.logs == nil, Problems: probs, ProbTotal: probTotal, ProbErr: probErr, Now: evidenceAsOf(to),
+		LogsNoStore: s.logs == nil, Problems: probs, ProbTotal: probTotal, ProbNotes: problemClockNotes(ctx, probs, evidenceAsOf(to)), ProbErr: probErr, Now: evidenceAsOf(to),
 	}
 	if len(drills) > 0 {
 		ids := reportTraceIDs(drills)

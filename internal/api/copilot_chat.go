@@ -263,6 +263,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		http.Error(w, `{"error":"messages required"}`, http.StatusBadRequest)
 		return
 	}
+	s.syncChatMatching(r.Context()) // v2 kapalı kurulumda sözcük eşleşmesi eskisi gibi (cosre_v2_flag.go)
 	// v0.10.1138 — açık profil seçimi: var mı + rolün seçebilir mi (400/403,
 	// SSE başlıklarından ÖNCE; chat_profile_gate.go).
 	if !s.chatProfileGate(w, r, req.Context.Profile) {
@@ -500,7 +501,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	// v0.10.2364 — I3 data-suggestions (chat_suggestions.go); kapalıyken emit/ctx aynen.
 	emit, ctx = s.beginChatSuggestTurn(ctx, emit, exchangeID, req.Context.Conversation, cst)
 	if cosreV2Marked(ctx) {
-		xch.verify.noteSaid(req.Messages, req.Context.Explain)
+		xch.verify.noteAsked(req.Messages)
 	}
 	xch.verify.noteState(cst) // v0.10.2327 — durum adları + önceki defter (istemci yankısı hariç)
 	// v0.10.1465 — yapışkan kod konuşması (chat_code_sticky.go): kod okunmuş

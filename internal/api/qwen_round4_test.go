@@ -102,7 +102,7 @@ func TestTurnClockFuture(t *testing.T) {
 	if r.FutureWindow == "" || r.WindowSet || r.FutureBack.ToMs != r4At("2027-01-01 16:00").UnixMilli() || r.FutureBack.RangeS != 3600 {
 		t.Fatalf("gelecek pencere: %+v", r)
 	}
-	if got := pastQuestion("Bugün 15-16 arası nasıldı"); got != "dün 15-16 arası nasıldı" {
+	if got := pastQuestion("Bugün 15-16 arası nasıldı", r.FutureBack.ToMs, now, r4Loc); got != "dün 15-16 arası nasıldı" {
 		t.Errorf("%q", got)
 	}
 	o := chatOffer{Kind: offerKindWindow, RangeS: 3600, ToMs: r.FutureBack.ToMs, Label: r.FutureBack.Label, At: now.UnixMilli()}

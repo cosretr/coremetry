@@ -57,6 +57,9 @@ func (s *Server) guidedPodHealthBundle(ctx context.Context, emit func(string, an
 		emitGuidedStepResult(emit, nInst, "service_instances", "", err)
 		return "", "", err
 	}
+	if !cosreV2Marked(ctx) { // pod başına trafik bloğu yalnız v2 kanıtında
+		data.Traffic, data.TrafficUnavailable = nil, false
+	}
 	ev, src, rerr := renderPodHealthEvidenceTR(data)
 	// v0.9.1229 — envanter ve heap TEK ortak katman çağrısından geliyor ve
 	// tek bloğa render ediliyor; blok iki çipe de veriliyor (servis modunda

@@ -56,6 +56,11 @@ var (
 	clockAdviceRe = regexp.MustCompile(`(?:^|\s)ne\s+(?:yap|de[mrys]|di[yr]|öner)`)
 	clockUnitRe   = regexp.MustCompile(`^\s*(saat|sa|dakika|dk|gün|gun|min|hour|day|sn|saniye|sec|ms|%|hata|istek|span|kez|kere|tane|adet)(\p{L}*)`)
 
+	// clockCountRe — "10-15 servis", "10-15 yavaş endpoint": adettir, saat değil.
+	// clockRankRe — çiftten önce "en yavaş", "ilk": sıralanan adet.
+	clockCountRe = regexp.MustCompile(`^\s*(?:(?:en|yavaş|hatalı|açık|kritik|aktif|büyük|yeni|farklı|problemli|sorunlu|yoğun|çok|hızlı|ayrı)\s+)*(?:servis|endpoint|uç\s+nokta|operasyon|trace|sorgu|log|pod|node|problem|alarm|exception|istisna|deploy|sürüm|satır|kayıt|kuyruk|topic|konu|host|sunucu|cluster|veritaban|tablo|metrik|kişi|takım|ekip|mesaj|olay|örnek|sonuç|instance)`)
+	clockRankRe  = regexp.MustCompile(`(?:^|\s)(?:ilk|toplam|yaklaşık|en\s+(?:az|fazla|çok|\p{L}+))$`)
+
 	clockMonthPat = `(ocak|şubat|subat|mart|nisan|mayıs|mayis|haziran|temmuz|ağustos|agustos|eylül|eylul|ekim|kasım|kasim|aralık|aralik)(?:\s?(?:[dt][ae]n?|[dt][ae]ki|[ıiuü]n?|y?[ae]))?`
 	clockDateRe   = regexp.MustCompile(`(?:^|\s)(\d{1,2})\s+` + clockMonthPat + `(?:\s+(20\d{2}))?(?:\s|[.,?!]|$)`)
 	clockYearRe   = regexp.MustCompile(`(?:^|\s)(20\d{2})\s+` + clockMonthPat + `\s+(\d{1,2})(?:\s|[.,?!]|$)`)
@@ -87,7 +92,6 @@ func clockText(norm string) string {
 type clockDay struct {
 	at, end int // bayt aralığı
 	day     time.Time
-	today   bool // açıkça "bugün" / "bu akşam"
 }
 
 func blankSpan(s string, a, b int) string { return s[:a] + strings.Repeat(" ", b-a) + s[b:] }
@@ -111,8 +115,8 @@ func clockYearDay(d, y int, mon string, now time.Time, loc *time.Location) (time
 // (bayt konumları korunur).
 func clockDays(s string, now time.Time, loc *time.Location) ([]clockDay, string) {
 	var out []clockDay
-	add := func(a, b int, t time.Time, today bool) {
-		out = append(out, clockDay{at: a, end: b, day: t, today: today})
+	add := func(a, b int, t time.Time) {
+		out = append(out, clockDay{at: a, end: b, day: t})
 		s = blankSpan(s, a, b)
 	}
 	for _, re := range []*regexp.Regexp{absDateSlashRe, absDateISORe} {
@@ -122,13 +126,13 @@ func clockDays(s string, now time.Time, loc *time.Location) ([]clockDay, string)
 				n[0], n[2] = n[2], n[0]
 			}
 			if n[0] >= 1 && n[0] <= 31 && n[1] >= 1 && n[1] <= 12 {
-				add(m[0], m[1], time.Date(n[2], time.Month(n[1]), n[0], 0, 0, 0, 0, loc), false)
+				add(m[0], m[1], time.Date(n[2], time.Month(n[1]), n[0], 0, 0, 0, 0, loc))
 			}
 		}
 	}
 	for _, m := range clockYearRe.FindAllStringSubmatchIndex(s, -1) {
 		if t, ok := clockYearDay(atoiOr(s[m[6]:m[7]], 0), atoiOr(s[m[2]:m[3]], 0), s[m[4]:m[5]], now, loc); ok {
-			add(m[2], m[7], t, false)
+			add(m[2], m[7], t)
 		}
 	}
 	for _, m := range clockDateRe.FindAllStringSubmatchIndex(s, -1) {
@@ -140,7 +144,7 @@ func clockDays(s string, now time.Time, loc *time.Location) ([]clockDay, string)
 			y, end = atoiOr(s[m[6]:m[7]], 0), m[7]
 		}
 		if t, ok := clockYearDay(atoiOr(s[m[2]:m[3]], 0), y, s[m[4]:m[5]], now, loc); ok {
-			add(m[2], end, t, false)
+			add(m[2], end, t)
 		}
 	}
 	today := dayStart(now, loc)
@@ -168,15 +172,17 @@ func clockDays(s string, now time.Time, loc *time.Location) ([]clockDay, string)
 		}
 		switch {
 		case t.t == "dün" || t.t == "dünkü":
-			add(t.a, t.b, today.AddDate(0, 0, -1), false)
+			add(t.a, t.b, today.AddDate(0, 0, -1))
 		case strings.HasPrefix(t.t, "bugün"):
-			add(t.a, t.b, today, true)
+			add(t.a, t.b, today)
+		case t.t == "yarın" || t.t == "yarınki" || t.t == "yarin" || t.t == "yarinki":
+			add(t.a, t.b, today.AddDate(0, 0, 1))
 		case strings.HasPrefix(next, "gün") && i+2 < len(toks) && strings.HasPrefix(toks[i+2].t, "önce") && !compareAgoRe.MatchString(s):
 			if n, ok := clockNumber(t.t); ok && n >= 1 {
-				add(t.a, toks[i+2].b, today.AddDate(0, 0, -int(n)), false)
+				add(t.a, toks[i+2].b, today.AddDate(0, 0, -int(n)))
 			}
 		case (t.t == "önceki" || t.t == "evvelki" || t.t == "evvelsi") && strings.HasPrefix(next, "gün") && (i == 0 || toks[i-1].t != "bir"):
-			add(t.a, toks[i+1].b, today.AddDate(0, 0, -2), false)
+			add(t.a, toks[i+1].b, today.AddDate(0, 0, -2))
 		default:
 			wd, ok := weekdayOf(t.t)
 			if !ok {
@@ -189,7 +195,7 @@ func clockDays(s string, now time.Time, loc *time.Location) ([]clockDay, string)
 					n = 7
 				}
 			}
-			add(a, t.b, today.AddDate(0, 0, -n), false)
+			add(a, t.b, today.AddDate(0, 0, -n))
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].at < out[j].at })
@@ -270,6 +276,15 @@ func clockRanges(s string, dated, pairOnly bool) []clockRange {
 		cue, saat, mins := m[14] >= 0, m[2] >= 0, m[6] >= 0 || m[12] >= 0
 		colon := m[6] >= 0 && s[m[5]] == ':' || m[12] >= 0 && s[m[11]] == ':'
 		ok := ok1 && ok2 && (cue || !clockUnitRe.MatchString(s[m[1]:]))
+		if ok && !saat && !mins { // "en yavaş 10-15 servis" adettir; "dün 10-11 servis nasıldı" bir saattir
+			rank, count := clockRankRe.MatchString(strings.TrimSpace(s[:m[0]])), clockCountRe.MatchString(s[m[1]:])
+			switch {
+			case rank && (count || !cue):
+				ok = false
+			case count && !cue && !(dated && h2 == h1+1):
+				ok = false
+			}
+		}
 		if mins && !colon && !cue && !saat && !dated {
 			ok = false // "3.17 ile 3.59" ölçüdür
 		}
@@ -364,6 +379,7 @@ func resolveTurnClock(norm string, prev ChatContext, follow, pinned bool, now ti
 	days, bare := clockDays(s, now, loc)
 	part := clockPartOf(bare)
 	today := dayStart(now, loc)
+	tonight := now.In(loc).Hour() < 6 // gece yarısından sonra "bu akşam" biten akşamdır
 	thisPart := strings.Contains(s, "bu akşam") || strings.Contains(s, "bu sabah") || strings.Contains(s, "bu aksam")
 	prevDay := time.Time{}
 	if follow && prev.WinToMs > 0 && prev.RangeExplicit && prev.RangeS > 0 {
@@ -373,22 +389,20 @@ func resolveTurnClock(norm string, prev ChatContext, follow, pinned bool, now ti
 
 	// build — gün + saat → pencere. future: açıkça yazılan gün henüz gelmedi.
 	build := func(at, h1, m1, h2, m2 int) (from, to time.Time, future bool) {
-		base, explicit, isToday := prevDay, false, thisPart
+		base, explicit := prevDay, false
 		if thisPart {
 			base, explicit = today, true
+			if tonight && strings.HasPrefix(part, "akşam") {
+				base = today.AddDate(0, 0, -1)
+			}
 		}
 		for i, d := range days { // saatten önceki son gün; yoksa ilk anma
 			if i == 0 || d.at <= at {
-				base, explicit, isToday = d.day, true, d.today
+				base, explicit = d.day, true
 			}
 		}
 		if base.IsZero() {
 			base = today
-			if part == "gece" { // içinde bulunulan ya da son gece
-				base = today.AddDate(0, 0, -1)
-			}
-		} else if part == "gece" && isToday {
-			base = base.AddDate(0, 0, -1)
 		}
 		a, b := clockTo24(h1, part), clockTo24(h2, part)
 		if b*60+m2 <= a*60+m1 {
@@ -401,10 +415,14 @@ func resolveTurnClock(norm string, prev ChatContext, follow, pinned bool, now ti
 		from = time.Date(base.Year(), base.Month(), base.Day(), a, m1, 0, 0, loc)
 		to = time.Date(base.Year(), base.Month(), base.Day(), b, m2, 0, 0, loc)
 		if from.After(now.Add(-time.Minute)) {
-			if explicit && part != "gece" {
+			// "gece" günü yazılmadıysa ya da "bu gece" ise en son geçendir; yarının gecesi gelmedi.
+			if explicit && part != "gece" || base.After(today) {
 				return from, to, true
 			}
 			from, to = from.AddDate(0, 0, -1), to.AddDate(0, 0, -1)
+			if from.After(now.Add(-time.Minute)) { // 00:30'da "gece 2-3": bu gecenin o saati de gelmedi
+				from, to = from.AddDate(0, 0, -1), to.AddDate(0, 0, -1)
+			}
 		}
 		return from, to, false
 	}
@@ -429,8 +447,11 @@ func resolveTurnClock(norm string, prev ChatContext, follow, pinned bool, now ti
 	}
 	notYet := func(from, to time.Time) turnClock {
 		c := turnClock{Future: clockLabel(from, to, loc)}
-		if bf, bt := from.AddDate(0, 0, -1), to.AddDate(0, 0, -1); bf.Before(now) {
-			c.Back = win(bf, bt, false, "")
+		for n := 1; n <= 2; n++ { // en son geçen aynı saatler ("yarın" için bugünkü de gelmemiş olabilir)
+			if bf, bt := from.AddDate(0, 0, -n), to.AddDate(0, 0, -n); bf.Before(now.Add(-time.Minute)) {
+				c.Back = win(bf, bt, false, "")
+				break
+			}
 		}
 		return c
 	}
@@ -511,6 +532,9 @@ func resolveTurnClock(norm string, prev ChatContext, follow, pinned bool, now ti
 			return notYet(from, to)
 		}
 		return turnClock{Win: win(from, to, false, ""), Set: true, Rest: rest(r.at, r.end)}
+	}
+	if len(days) == 1 && days[0].day.After(today) && len(rs) == 0 {
+		return turnClock{} // "yarın 10'da deploy var, durum nasıl": sorulan pencere değil
 	}
 	if m := clockSinceRe.FindStringSubmatchIndex(bare); m != nil {
 		if h, mi, ok := clockHM(bare, m, 4); ok {
