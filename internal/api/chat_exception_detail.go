@@ -293,6 +293,10 @@ func renderExceptionDetailTR(d excDetail, rangeS int64) string {
 	return out
 }
 
+// excShareSlack — exception sayısı hatalı span toplamını bu kattan çok aşarsa iki
+// sayı aynı hataları saymıyordur.
+const excShareSlack = 1.1
+
 // excErrShareTR — SAF: grubun servisin BÜTÜN hatalarındaki payı. "Exception'ların
 // %100'ü" cümlesi "hataların nedeni bu" diye anlatılıyordu; hataların çoğu
 // exception kaydı taşımıyordu.
@@ -305,7 +309,11 @@ func excErrShareTR(d excDetail) string {
 	case d.ErrSpans == 0:
 		return ""
 	}
-	// Sayaç 5 dk kovalı, exception sayısı kesin pencere: pay taşarsa tamamıdır.
+	if float64(d.Count) > excShareSlack*float64(d.ErrSpans) {
+		return fmt.Sprintf("Servisin hatalı span toplamı %s, bu grubun exception sayısı %s: exception'ların bir kısmı hatalı sayılmayan span'lerde ya da aynı span'de birden çok kez kayıtlı. Toplam hatadaki payı hesaplanamaz; tek neden diye sunma.\n",
+			fmtCountTR(d.ErrSpans), fmtCountTR(d.Count))
+	}
+	// Küçük taşma sayaçların farkıdır (5 dk kova / kesin pencere): tamamıdır.
 	pct := min(100*float64(d.Count)/float64(d.ErrSpans), 100)
 	out := fmt.Sprintf("Servisin hatalı span toplamı %s; bu grup toplam hatanın yaklaşık %%%s'i", fmtCountTR(d.ErrSpans), evalLFNum(pct))
 	if pct < 50 {

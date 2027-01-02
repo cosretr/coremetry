@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/healthverdict"
 )
 
 const (
@@ -174,6 +175,9 @@ func dbLatencyTrend(s *chstore.DBErrorSummary, b *chstore.DBWindowStat) (int, bo
 	if b == nil || b.Calls < dbTargetMinBaseCalls || s.Calls < dbTargetMinBaseCalls || b.P95Ms <= 0 || s.P95Ms <= 0 {
 		return 0, false
 	}
+	if math.Abs(s.P95Ms-b.P95Ms) < healthverdict.LatWarnDeltaMs { // 0,5 → 0,9 ms iki kat değil gürültüdür
+		return 0, true
+	}
 	switch {
 	case s.P95Ms >= dbTargetRatio*b.P95Ms:
 		return 1, true
@@ -192,15 +196,18 @@ func dbLatencyVerdict(s *chstore.DBErrorSummary) (string, string) {
 	if !okP && !okD {
 		return DBLatNoCompare, "p95 kıyaslanamadı (kıyas dönemi okunamadı ya da çağrı az); yavaşladı ya da hızlandı denemez."
 	}
-	word := func(t int) string {
+	word := func(t int, base float64) string {
+		if t == 0 && (s.P95Ms >= dbTargetRatio*base || s.P95Ms*dbTargetRatio <= base) {
+			return "farkı " + dbMsTR(healthverdict.LatWarnDeltaMs) + " ms'den az, belirgin sayılmaz"
+		}
 		return map[int]string{1: "belirgin yüksek", -1: "belirgin düşük", 0: "benzer düzeyde"}[t]
 	}
 	var parts []string
 	if okP {
-		parts = append(parts, "önceki eşit pencereye göre "+word(prior)+" ("+dbMsTR(s.Prior.P95Ms)+" → "+dbMsTR(s.P95Ms)+" ms)")
+		parts = append(parts, "önceki eşit pencereye göre "+word(prior, s.Prior.P95Ms)+" ("+dbMsTR(s.Prior.P95Ms)+" → "+dbMsTR(s.P95Ms)+" ms)")
 	}
 	if okD {
-		parts = append(parts, "dün aynı saate göre "+word(day)+" ("+dbMsTR(s.DayAgo.P95Ms)+" → "+dbMsTR(s.P95Ms)+" ms)")
+		parts = append(parts, "dün aynı saate göre "+word(day, s.DayAgo.P95Ms)+" ("+dbMsTR(s.DayAgo.P95Ms)+" → "+dbMsTR(s.P95Ms)+" ms)")
 	}
 	line := "p95 " + strings.Join(parts, ", ")
 	switch {

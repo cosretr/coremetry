@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -48,9 +49,12 @@ type HostFact struct {
 
 // HostsRead — sayfanın listesi ve okunamayan bölümleri.
 type HostsRead struct {
-	Hosts       []HostFact
-	Unread      []string
-	DiskWarnPct float64
+	Hosts  []HostFact
+	Unread []string
+	// UnreadMetrics — okuması eksik kalan ölçüler (disk, memory, cpu) ve os:
+	// değeri olmayan sunucu için "göndermiyor" denemez.
+	UnreadMetrics []string
+	DiskWarnPct   float64
 }
 
 type listHostsArgs struct {
@@ -135,7 +139,10 @@ func hostsPayload(r HostsRead, a listHostsArgs, windowS, limit int) map[string]a
 		})
 		name := hostMetricTR[a.Metric]
 		out["sorted_by"], out["measured"] = name+" (yüksekten düşüğe)", read
+		unread := slices.Contains(r.UnreadMetrics, a.Metric)
 		switch {
+		case read == 0 && unread:
+			out["summary"] = fmt.Sprintf("%d %s görünüyor ama %s ölçüsü şu an OKUNAMADI: dolu ya da boş denemez, ölçü gönderilmiyor da denemez. Biraz sonra yeniden sorulabilir; Host'lar sayfasında aynı liste var.", len(rows), kind, name)
 		case read == 0:
 			out["empty"] = true
 			out["summary"] = fmt.Sprintf("%d %s görünüyor ama hiçbiri %s ölçüsü göndermiyor: dolu ya da boş denemez. Host'lar sayfasında aynı liste var.", len(rows), kind, name)
@@ -146,9 +153,14 @@ func hostsPayload(r HostsRead, a listHostsArgs, windowS, limit int) map[string]a
 		default:
 			out["summary"] = fmt.Sprintf("%d %s içinden %d tanesinin %s değeri ölçülüyor. En yükseği %%%s.", len(rows), kind, read, name, healthverdict.DecTR(top, 1))
 		}
-		if read > 0 && read < len(rows) {
+		if read > 0 && read < len(rows) && unread {
+			out["summary"] = out["summary"].(string) + fmt.Sprintf(" %s okuması eksik: %d tanesinin değeri okunamadı, onlar için dolu, boş ya da ölçülmüyor deme.", name, len(rows)-read)
+		} else if read > 0 && read < len(rows) {
 			out["summary"] = out["summary"].(string) + fmt.Sprintf(" %d tanesi bu ölçüyü göndermiyor; onlar için dolu ya da boş deme.", len(rows)-read)
 		}
+	}
+	if s, ok := out["summary"].(string); ok && a.OS != "" && slices.Contains(r.UnreadMetrics, "os") {
+		out["summary"] = s + " İşletim sistemi bilgisinin bir kısmı okunamadı; " + kind + " sayısı daha fazla olabilir."
 	}
 	out["truncated"] = len(rows) > limit
 	if len(rows) > limit {

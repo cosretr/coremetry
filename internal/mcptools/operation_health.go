@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/mcp"
@@ -190,7 +191,9 @@ func getOperationHealthTool(d Deps) mcp.Tool {
 				}
 			}
 			if a.Service == "" || a.Sort == opSortWorsened {
-				return readFleetEndpoints(ctx, d.Store.GetEndpoints, a)
+				return readFleetEndpoints(ctx, d.Store.GetEndpoints, func(ctx context.Context, service string, from, to time.Time) ([]chstore.OperationSummary, error) {
+					return d.Store.GetOperationSummaryCompared(ctx, service, 0, from, to, true, "")
+				}, a)
 			}
 			windowS := opHealthWindowS(a.RangeS)
 			from, to := rangeWindow(ctx, windowS)

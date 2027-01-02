@@ -572,7 +572,9 @@ func (t *chatStateTurn) topicMoved(cur, read string) bool {
 // fleetAsk — soru servis adı vermeden filo sıralaması ya da kötüleşeni soruyor:
 // modelin baktığı servis konuşmanın servisi değildir.
 func (t *chatStateTurn) fleetAsk() bool {
-	if chatLoopCue(t.question) != loopCueRank && fleetEndpointSort(t.question) == "" && !fleetSlowedAsk(t.question) {
+	toks := guidedTokens(normalizeGuidedMsg(t.question))
+	least := leastAsk(toks) && tokenHasPrefix(toks, "endpoint", "servisler")
+	if chatLoopCue(t.question) != loopCueRank && fleetEndpointSort(t.question) == "" && !fleetSlowedAsk(t.question) && !least {
 		return false
 	}
 	low := normalizeGuidedMsg(t.question)
@@ -1052,6 +1054,7 @@ type chatStateWire struct {
 	Team     string `json:"team,omitempty"`
 	TeamOwn  bool   `json:"teamOwn,omitempty"`
 	TeamPick string `json:"teamPick,omitempty"`
+	MyTeam   string `json:"myTeam,omitempty"`
 }
 
 type chatStateWireWin struct {
@@ -1080,7 +1083,7 @@ func validateStateEcho(in chatStateWire, svcs, envs []string, now time.Time) (ch
 	if in.UpdatedAt <= 0 || now.Sub(time.UnixMilli(in.UpdatedAt)) > chatStateTTL || time.UnixMilli(in.UpdatedAt).After(now.Add(time.Minute)) {
 		return chatStateWire{}, false
 	}
-	out := chatStateWire{UpdatedAt: in.UpdatedAt, Team: requestUserTeam(in.Team), TeamOwn: in.TeamOwn, TeamPick: requestUserTeam(in.TeamPick)}
+	out := chatStateWire{UpdatedAt: in.UpdatedAt, Team: requestUserTeam(in.Team), TeamOwn: in.TeamOwn, TeamPick: requestUserTeam(in.TeamPick), MyTeam: requestUserTeam(in.MyTeam)}
 	if v := canonicalIn(svcs, in.Service); v != "" {
 		out.Service = v
 	}
@@ -1148,7 +1151,7 @@ func mergeStateEcho(c ChatContext, e chatStateWire) ChatContext {
 	}
 	c.ChannelCode, c.FunctionCode, c.Problem, c.Trace, c.Address = e.ChannelCode, e.FunctionCode, e.Problem, e.Trace, e.Address
 	c.ClientIP = e.ClientIP // v0.10.2356
-	c.Team, c.TeamOwn, c.TeamPick = e.Team, e.TeamOwn, e.TeamPick
+	c.Team, c.TeamOwn, c.TeamPick, c.MyTeam = e.Team, e.TeamOwn, e.TeamPick, e.MyTeam
 	if o := e.Offer; o != nil {
 		c.Offer = &chatOffer{Kind: o.Kind, Service: e.Service, Label: e.Service + " " + offerKinds[o.Kind], At: o.At, RangeS: o.RangeS, ToMs: o.ToMs}
 		if o.Kind == offerKindWindow {
@@ -1165,7 +1168,7 @@ func chatStateWireOf(c ChatContext, now time.Time, loc *time.Location) chatState
 	w := chatStateWire{Service: c.Service, Services: c.Services, Env: c.Env, Cluster: c.Cluster,
 		ChannelCode: c.ChannelCode, FunctionCode: c.FunctionCode, Problem: c.Problem, Trace: c.Trace,
 		Operation: c.Operation, Address: c.Address, UpdatedAt: now.UnixMilli(), ClientIP: c.ClientIP,
-		Team: c.Team, TeamOwn: c.TeamOwn, TeamPick: c.TeamPick}
+		Team: c.Team, TeamOwn: c.TeamOwn, TeamPick: c.TeamPick, MyTeam: c.MyTeam}
 	if c.RangeS > 0 {
 		w.Window = &chatStateWireWin{RangeS: c.RangeS, ToMs: c.WinToMs, Label: stateWindowLabel(c, loc), Explicit: c.RangeExplicit}
 	}

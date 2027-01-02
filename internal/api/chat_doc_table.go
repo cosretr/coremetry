@@ -77,266 +77,6 @@ func docCell(r docRowMatch, col string) string {
 	return ""
 }
 
-// ── sorudaki sınırlar ───────────────────────────────────────────────────────
-
-type docBoundKind int
-
-const (
-	docBoundDate docBoundKind = iota
-	docBoundNumber
-)
-
-// docBound — [Lo, Hi) tarih ya da sayı aralığı. Sayıda LoIn / HiIn uçların dahil
-// olup olmadığı; nil uç = sınırsız.
-type docBound struct {
-	Kind       docBoundKind
-	Lo, Hi     *float64
-	LoIn, HiIn bool
-}
-
-func dayNum(t time.Time) float64 { return float64(t.Unix()) }
-
-func (b docBound) has(v float64) bool {
-	if b.Lo != nil && (v < *b.Lo || (v == *b.Lo && !b.LoIn)) {
-		return false
-	}
-	return b.Hi == nil || v < *b.Hi || (v == *b.Hi && b.HiIn)
-}
-
-func (b docBound) text(col string) string {
-	f := func(v float64) string {
-		if b.Kind == docBoundDate {
-			return time.Unix(int64(v), 0).UTC().Format("2006-01-02")
-		}
-		return strconv.FormatFloat(v, 'f', -1, 64)
-	}
-	op := func(in bool, s string) string {
-		if in {
-			return s + "="
-		}
-		return s
-	}
-	switch {
-	case b.Lo != nil && b.Hi != nil && *b.Lo == *b.Hi:
-		return col + " = " + f(*b.Lo)
-	case b.Lo != nil && b.Hi != nil:
-		return fmt.Sprintf("%s %s %s ve %s %s", col, op(b.LoIn, ">"), f(*b.Lo), op(b.HiIn, "<"), f(*b.Hi))
-	case b.Lo != nil:
-		return fmt.Sprintf("%s %s %s", col, op(b.LoIn, ">"), f(*b.Lo))
-	case b.Hi != nil:
-		return fmt.Sprintf("%s %s %s", col, op(b.HiIn, "<"), f(*b.Hi))
-	}
-	return col
-}
-
-const docMonthPat = `(ocak|subat|mart|nisan|mayis|haziran|temmuz|agustos|eylul|ekim|kasim|aralik)`
-
-// docSuf — tarih ya da sayıdan sonra gelen ek ("2027den", "marttan", "16 dan").
-const docSuf = `\s?(?:[dt][ae]n|[dt][ae]|n?[iu]n|y?[aeiu])?`
-
-var (
-	docISORe      = regexp.MustCompile(`\b(20\d\d)-(\d{1,2})(?:-(\d{1,2}))?` + docSuf + `\b`)
-	docDMYRe      = regexp.MustCompile(`\b(\d{1,2})[./](\d{1,2})[./](20\d\d)` + docSuf + `\b`)
-	docMonthRe    = regexp.MustCompile(`\b(?:(\d{1,2}) )?` + docMonthPat + `(?: (20\d\d))?` + docSuf + `\b`)
-	docYearMonRe  = regexp.MustCompile(`\b(20\d\d)(?: yili)? ` + docMonthPat + docSuf + `\b`)
-	docYearRe     = regexp.MustCompile(`\b(20\d\d)` + docSuf + `\b`)
-	docRelRe      = regexp.MustCompile(`\b(?:onumuzdeki|gelecek|sonraki) (\d{1,3}) (gun|hafta|ay|yil)\w*`)
-	docThisRe     = regexp.MustCompile(`\b(bu|gelecek|onumuzdeki) (ay|yil)\b(?: ic\w+)?`)
-	docDateRelRe  = regexp.MustCompile(`^ ?(?:tarihi\w* |ayi\w* |yili\w* )?(sonu\w* kadar|once\w*|evvel\w*|kadar|sonra\w*|itibaren)\b`)
-	docBetweenRe  = regexp.MustCompile(`^ ?(?:ile|ve|-) ?$`)
-	docBetweenEnd = regexp.MustCompile(`^ ?aras\w+`)
-
-	docNum       = `(\d+(?:[.,]\d+)?)`
-	docNumUnitRe = regexp.MustCompile(`\d(?: ?)(?:ms|sn|saniye|dakika|dk|saat|gun|hafta|%)|%|yuzde`)
-	docNumRes    = []struct {
-		re   *regexp.Regexp
-		lo   bool
-		in   bool
-		both bool
-	}{
-		{re: regexp.MustCompile(`\b` + docNum + `(?: ?(?:ile|ve|-) ?)` + docNum + `(?: \w+)? aras\w+`), both: true, in: true},
-		{re: regexp.MustCompile(`(?:\ben az|>=) ?` + docNum), lo: true, in: true},
-		{re: regexp.MustCompile(`(?:\ben (?:fazla|cok)|<=) ?` + docNum), in: true},
-		{re: regexp.MustCompile(`\b` + docNum + ` (?:ve|veya|ya da) (?:uzeri\w*|ustu\w*|daha fazla\w*)`), lo: true, in: true},
-		{re: regexp.MustCompile(`\b` + docNum + ` (?:ve|veya|ya da) (?:alti\w*|daha az\w*)`), in: true},
-		{re: regexp.MustCompile(`\b` + docNum + docSuf + `(?: daha)? (?:fazla|buyuk|yuksek|cok|uzeri|ustu)\w*`), lo: true},
-		{re: regexp.MustCompile(`\b` + docNum + docSuf + `(?: daha)? (?:az|kucuk|dusuk|alti)\w*`)},
-		{re: regexp.MustCompile(`> ?` + docNum), lo: true},
-		{re: regexp.MustCompile(`< ?` + docNum)},
-	}
-)
-
-// docAskText — SAF: katlanmış, kesme işareti boşluk olmuş soru.
-func docAskText(q string) string {
-	f := strings.NewReplacer("'", " ", "’", " ", "–", "-").Replace(wiki.Fold(q))
-	return strings.Join(strings.Fields(f), " ")
-}
-
-type docDateSpan struct {
-	at, end int
-	lo, hi  time.Time
-}
-
-// docDateSpans — SAF: metindeki gün / ay / yıl ifadeleri, sırayla.
-func docDateSpans(text string, now time.Time) []docDateSpan {
-	var out []docDateSpan
-	add := func(m []int, y, mo, d int) {
-		for _, s := range out {
-			if m[0] < s.end && s.at < m[1] {
-				return
-			}
-		}
-		if mo < 0 || mo > 12 || d > 31 {
-			return
-		}
-		lo := time.Date(y, time.Month(max(mo, 1)), max(d, 1), 0, 0, 0, 0, time.UTC)
-		hi := lo.AddDate(1, 0, 0)
-		if d > 0 {
-			hi = lo.AddDate(0, 0, 1)
-		} else if mo > 0 {
-			hi = lo.AddDate(0, 1, 0)
-		}
-		out = append(out, docDateSpan{m[0], m[1], lo, hi})
-	}
-	g := func(m []int, i int) string {
-		if m[2*i] < 0 {
-			return ""
-		}
-		return text[m[2*i]:m[2*i+1]]
-	}
-	n := func(s string) int { v, _ := strconv.Atoi(s); return v }
-	for _, m := range docISORe.FindAllStringSubmatchIndex(text, -1) {
-		add(m, n(g(m, 1)), n(g(m, 2)), n(g(m, 3)))
-	}
-	for _, m := range docDMYRe.FindAllStringSubmatchIndex(text, -1) {
-		add(m, n(g(m, 3)), n(g(m, 2)), n(g(m, 1)))
-	}
-	for _, m := range docYearMonRe.FindAllStringSubmatchIndex(text, -1) {
-		add(m, n(g(m, 1)), int(absMonthsTR[g(m, 2)]), 0)
-	}
-	for _, m := range docMonthRe.FindAllStringSubmatchIndex(text, -1) {
-		mon, y := g(m, 2), n(g(m, 3))
-		if mon == "aralik" && g(m, 1) == "" && y == 0 {
-			continue // "o aralıkta" ay değildir
-		}
-		if y == 0 {
-			y = now.Year()
-		}
-		add(m, y, int(absMonthsTR[mon]), n(g(m, 1)))
-	}
-	for _, m := range docYearRe.FindAllStringSubmatchIndex(text, -1) {
-		add(m, n(g(m, 1)), 0, 0)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].at < out[j].at })
-	return out
-}
-
-// docBounds — SAF: sorudaki tarih ve sayı aralıkları; rest = aralık metni çıkmış
-// soru (sütun adı buradan aranır).
-func docBounds(question string, now time.Time) (bounds []docBound, rest string) {
-	text := docAskText(question)
-	now = now.UTC()
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
-	p := func(t time.Time) *float64 { v := dayNum(t); return &v }
-	date := func(lo, hi *float64) {
-		bounds = append(bounds, docBound{Kind: docBoundDate, Lo: lo, Hi: hi, LoIn: true})
-	}
-	type cut struct{ a, b int }
-	var cuts []cut
-	for _, m := range docRelRe.FindAllStringSubmatchIndex(text, -1) {
-		n, _ := strconv.Atoi(text[m[2]:m[3]])
-		hi := today
-		switch text[m[4]:m[5]] {
-		case "gun":
-			hi = today.AddDate(0, 0, n)
-		case "hafta":
-			hi = today.AddDate(0, 0, 7*n)
-		case "ay":
-			hi = today.AddDate(0, n, 0)
-		default:
-			hi = today.AddDate(n, 0, 0)
-		}
-		date(p(today), p(hi.AddDate(0, 0, 1)))
-		cuts = append(cuts, cut{m[0], m[1]})
-	}
-	for _, m := range docThisRe.FindAllStringSubmatchIndex(text, -1) {
-		next := text[m[2]:m[3]] != "bu"
-		lo := time.Date(now.Year(), 1, 1, 0, 0, 0, 0, time.UTC)
-		dy, dm := 1, 0
-		if text[m[4]:m[5]] == "ay" {
-			lo, dy, dm = time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC), 0, 1
-		}
-		if next {
-			lo = lo.AddDate(dy, dm, 0)
-		}
-		date(p(lo), p(lo.AddDate(dy, dm, 0)))
-		cuts = append(cuts, cut{m[0], m[1]})
-	}
-	spans := docDateSpans(text, now)
-	for i := 0; i < len(spans); i++ {
-		s := spans[i]
-		if i+1 < len(spans) && docBetweenRe.MatchString(text[s.end:spans[i+1].at]) {
-			if m := docBetweenEnd.FindStringIndex(text[spans[i+1].end:]); m != nil {
-				date(p(s.lo), p(spans[i+1].hi))
-				cuts = append(cuts, cut{s.at, spans[i+1].end + m[1]})
-				i++
-				continue
-			}
-		}
-		m := docDateRelRe.FindStringSubmatchIndex(text[s.end:])
-		if m == nil {
-			date(p(s.lo), p(s.hi))
-			cuts = append(cuts, cut{s.at, s.end})
-			continue
-		}
-		switch rel := text[s.end+m[2] : s.end+m[3]]; {
-		case strings.HasPrefix(rel, "sonu"), rel == "kadar" && s.hi.Sub(s.lo) <= 24*time.Hour:
-			date(nil, p(s.hi))
-		case strings.HasPrefix(rel, "sonra"):
-			date(p(s.hi), nil)
-		case rel == "itibaren":
-			date(p(s.lo), nil)
-		default: // önce, evvel, kadar
-			date(nil, p(s.lo))
-		}
-		cuts = append(cuts, cut{s.at, s.end + m[1]})
-	}
-	strip := func(t string, cs []cut) string {
-		sort.Slice(cs, func(i, j int) bool { return cs[i].a > cs[j].a })
-		for _, c := range cs {
-			if c.b <= len(t) && c.a <= c.b {
-				t = t[:c.a] + " " + t[c.b:]
-			}
-		}
-		return strings.Join(strings.Fields(t), " ")
-	}
-	text = strip(text, cuts)
-	if docNumUnitRe.MatchString(text) {
-		return bounds, text // birimli eşik ("500 ms'den yavaş", "%5") tablo sayısı değil
-	}
-	for _, c := range docNumRes {
-		m := c.re.FindStringSubmatchIndex(text)
-		if m == nil {
-			continue
-		}
-		v, _ := strconv.ParseFloat(strings.ReplaceAll(text[m[2]:m[3]], ",", "."), 64)
-		b := docBound{Kind: docBoundNumber}
-		switch {
-		case c.both:
-			w, _ := strconv.ParseFloat(strings.ReplaceAll(text[m[4]:m[5]], ",", "."), 64)
-			b.Lo, b.Hi, b.LoIn, b.HiIn = &v, &w, true, true
-		case c.lo:
-			b.Lo, b.LoIn = &v, c.in
-		default:
-			b.Hi, b.HiIn = &v, c.in
-		}
-		bounds = append(bounds, b)
-		text = strip(text, []cut{{m[0], m[1]}})
-		break
-	}
-	return bounds, text
-}
-
 // ── hücre değeri ────────────────────────────────────────────────────────────
 
 var docSerialCue = []string{"tarih", "date", "bitis", "baslangic", "destek", "son", "eol", "garanti"}
@@ -427,15 +167,40 @@ func docNamed(words []string, name string) int {
 	return n
 }
 
+// docDateVerbs — tarih sütununu adı geçmeden söyleyen fiiller ("biten",
+// "dolan", "başlayan") ve karşılık geldiği başlık sözcükleri.
+var docDateVerbs = []struct {
+	ask   *regexp.Regexp
+	heads []string
+}{
+	{regexp.MustCompile(`^(?:bit(?:en|ec|iy|ti|mi|me|er)|dol(?:an|ac|uy|du|mu|ma|ar)|sona$)`), []string{"bitis", "son", "eol", "end", "expiry", "garanti"}},
+	{regexp.MustCompile(`^(?:basla(?:y|d|m|r)|basliy)`), []string{"baslangic", "start"}},
+}
+
+func docVerbNames(words []string, col string) bool {
+	for _, v := range docDateVerbs {
+		for _, w := range words {
+			if v.ask.MatchString(w) && docAnyPrefix(docWords(col), v.heads) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // docBoundColumn — SAF: aralığın sütunu. Adı geçen sütun; tarihte ad geçmiyorsa
-// tablo konusu anılmış ve tek tarih sütunu varsa o. tie: belirsiz adaylar.
+// tablo konusu anılmış ve soru o sütunun fiilini taşıyorsa ("biten" → Destek
+// Bitiş) o. Tek tarih sütunu olması yetmez: "bu ay hangi sunucular yeniden
+// başladı" destek bitişini sormaz. tie: belirsiz adaylar.
 func docBoundColumn(t *docTable, b docBound, words []string, subject bool) (col string, score int, tie []string) {
-	var typed []string
+	var verb []string
 	for _, c := range t.Cols {
 		if !docColumnIs(t, c, b.Kind) {
 			continue
 		}
-		typed = append(typed, c)
+		if b.Kind == docBoundDate && subject && docVerbNames(words, c) {
+			verb = append(verb, c)
+		}
 		switch s := docNamed(words, c); {
 		case s == 0:
 		case s > score:
@@ -444,11 +209,11 @@ func docBoundColumn(t *docTable, b docBound, words []string, subject bool) (col 
 			tie = append(tie, c)
 		}
 	}
-	if score == 0 && b.Kind == docBoundDate && subject {
-		if len(typed) == 1 {
-			return typed[0], 1, nil
+	if score == 0 && len(verb) > 0 {
+		if len(verb) == 1 {
+			return verb[0], 1, nil
 		}
-		return "", 0, typed
+		return "", 0, verb
 	}
 	if len(tie) > 1 {
 		return "", score, tie
@@ -456,13 +221,30 @@ func docBoundColumn(t *docTable, b docBound, words []string, subject bool) (col 
 	return col, score, nil
 }
 
-// docEqual — SAF: sorudaki ifadeye birebir eşit hücre değerleri (sütun → değerler).
-// Başlık ya da tablo adıyla aynı sözcük değer sayılmaz.
-func docEqual(t *docTable, rest string) map[string][]string {
+// docValues — sorudaki değer koşulları (sütun → değerler); ne: "olmayan",
+// "hariç" ile dışlananlar.
+type docValues struct{ eq, ne map[string][]string }
+
+func (v docValues) empty() bool { return len(v.eq) == 0 && len(v.ne) == 0 }
+
+var (
+	// docNegAfterRe — değerden ya da sınırdan hemen sonra gelen olumsuzluk.
+	docNegAfterRe = regexp.MustCompile(`^ ?(?:(?:[dt][ae]n?|n?[iu]n|y?[iu]|ol(?:an|up)\w*|(?:ortam|sunucu|uygulama|sistem|ekib|ekip)\w*) )*(?:olmayan|haric|disin|degil)\w*`)
+	// docNegWordRe — değere bağlanması gereken olumsuzluk; bitiş / başlangıç
+	// fiilininki (docVerbNegRe) tarih sınırına aittir.
+	docNegWordRe = regexp.MustCompile(`\b(?:olmayan\w*|haric\w*|disin\w*|degil\w*|\w{2,}m[ae]y[ae][nc]\w*)`)
+	docAndRe     = regexp.MustCompile(`^ ?(?:ve |veya |ya da |ile )?`)
+)
+
+// docEqual — SAF: sorudaki ifadeye birebir eşit hücre değerleri. Başlık ya da
+// tablo adıyla aynı sözcük değer sayılmaz. "prod olmayan" dışlamadır; "prod ve
+// test hariç" aynı sütunun iki değerini de dışlar.
+func docEqual(t *docTable, rest string) docValues {
 	fq := foldWords(rest)
-	out := map[string][]string{}
+	out := docValues{eq: map[string][]string{}, ne: map[string][]string{}}
 	for _, c := range t.Cols {
 		seen := map[string]bool{}
+		var raws, folds []string
 		for _, r := range t.Rows {
 			raw := docCell(r, c)
 			fv := foldWords(raw)
@@ -474,25 +256,70 @@ func docEqual(t *docTable, rest string) map[string][]string {
 			if ws := strings.Fields(v); len(ws) == 1 && (docNamed(ws, t.title()) > 0 || docNamed(ws, strings.Join(t.Cols, " ")) > 0) {
 				continue
 			}
-			out[c] = append(out[c], raw)
+			raws, folds = append(raws, raw), append(folds, fv)
+		}
+		for i, fv := range folds {
+			if docValueNegated(fq[strings.Index(fq, fv)+len(fv)-1:], folds) {
+				out.ne[c] = append(out.ne[c], raws[i])
+			} else {
+				out.eq[c] = append(out.eq[c], raws[i])
+			}
 		}
 	}
 	return out
 }
 
-func docKeep(rows []docRowMatch, eq map[string][]string) []docRowMatch {
-	if len(eq) == 0 {
+// docValueNegated — SAF: after, değerden sonraki metin (baştaki boşlukla).
+func docValueNegated(after string, same []string) bool {
+	for range same {
+		if docNegAfterRe.MatchString(after) {
+			return true
+		}
+		next := " " + strings.TrimPrefix(after[len(docAndRe.FindString(after)):], " ")
+		found := false
+		for _, v := range same {
+			if strings.HasPrefix(next, v) {
+				after, found = next[len(v)-1:], true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return false
+}
+
+// docOpenNegation — SAF: hiçbir koşula bağlanmamış olumsuz söz ("" = yok).
+func docOpenNegation(rest string) string {
+	for _, w := range docNegWordRe.FindAllString(rest, -1) {
+		if !docVerbNegRe.MatchString(w) {
+			return w
+		}
+	}
+	return ""
+}
+
+func docKeep(rows []docRowMatch, v docValues) []docRowMatch {
+	if v.empty() {
 		return rows
+	}
+	hit := func(r docRowMatch, c string, vals []string) bool {
+		for _, x := range vals {
+			if foldWords(x) == foldWords(docCell(r, c)) {
+				return true
+			}
+		}
+		return false
 	}
 	var out []docRowMatch
 	for _, r := range rows {
 		ok := true
-		for c, vals := range eq {
-			hit := false
-			for _, v := range vals {
-				hit = hit || foldWords(v) == foldWords(docCell(r, c))
-			}
-			ok = ok && hit
+		for c, vals := range v.eq {
+			ok = ok && hit(r, c, vals)
+		}
+		for c, vals := range v.ne {
+			ok = ok && !hit(r, c, vals)
 		}
 		if ok {
 			out = append(out, r)
@@ -501,11 +328,14 @@ func docKeep(rows []docRowMatch, eq map[string][]string) []docRowMatch {
 	return out
 }
 
-func docEqualText(t *docTable, eq map[string][]string) []string {
+func docEqualText(t *docTable, v docValues) []string {
 	var out []string
 	for _, c := range t.Cols {
-		if v := eq[c]; len(v) > 0 {
-			out = append(out, c+" = "+strings.Join(v, " ya da "))
+		if x := v.eq[c]; len(x) > 0 {
+			out = append(out, c+" = "+strings.Join(x, " ya da "))
+		}
+		if x := v.ne[c]; len(x) > 0 {
+			out = append(out, c+" ≠ "+strings.Join(x, ", "))
 		}
 	}
 	return out
@@ -638,11 +468,20 @@ type docTableResult struct {
 // değer aramasının bulduğu satırlar. Sonuç sıfır değerse soru tablo süzmesi
 // değildir, çağıran bugünkü yolunda kalır.
 func docTableAsk(tables []*docTable, question string, base []docRowMatch, baseVals []string, now time.Time) docTableResult {
-	bounds, rest := docBounds(question, now)
+	bounds, rest := docBounds(question, now, tables...)
 	words := docWords(rest)
 	if len(bounds) > 0 {
 		if res, ok := docFilterAsk(tables, bounds, rest, words); ok {
 			return res
+		}
+	}
+	if t := docTableOf(tables, base); t != nil && docNegWordRe.MatchString(rest) { // "prod olmayan sunucular": değer araması tersini bulur
+		if v := docEqual(t, rest); len(v.ne) > 0 {
+			rows, conds := docKeep(t.Rows, v), docEqualText(t, v)
+			if len(rows) == 0 {
+				return docTableResult{Text: fmt.Sprintf("%s tablosunda bu koşula uyan satır yok (%s; %d satıra bakıldı).", t.title(), strings.Join(conds, ", "), len(t.Rows)), Docs: base[:1]}
+			}
+			return docTableResult{Rows: docCapRows(rows, fmt.Sprintf("Süzme: %s. %d satırın %d tanesi uyuyor.", strings.Join(conds, ", "), len(t.Rows), len(rows))), Vals: conds}
 		}
 	}
 	return docJoinAsk(tables, words, base, baseVals)
@@ -700,6 +539,9 @@ func docFilterAsk(tables []*docTable, bounds []docBound, rest string, words []st
 	if len(p.tie) > 1 {
 		return docTableResult{Text: fmt.Sprintf("%s tablosunda bu sınırın hangi sütun için olduğu belirsiz: %s. Hangisine göre süzeyim?", p.t.title(), strings.Join(p.tie, ", ")), Docs: docs}, true
 	}
+	if why := docBoundsWhy(bounds, p.cols); why != "" {
+		return docTableResult{Text: why, Docs: docs}, true
+	}
 	rows, unread := []docRowMatch{}, 0
 	for _, r := range p.t.Rows {
 		ok := true
@@ -721,25 +563,32 @@ func docFilterAsk(tables []*docTable, bounds []docBound, rest string, words []st
 		conds = append(conds, b.text(p.cols[i]))
 	}
 	conds = append(conds, docEqualText(p.t, eq)...)
-	note := ""
+	note, negated := "", len(eq.ne) > 0
 	// Değer yalnız öteki tabloda geçiyorsa (uygulama adı, servis) o tablodan eşle.
 	for _, o := range tables {
 		if o == p.t {
 			continue
 		}
 		oeq := docEqual(o, rest)
-		for c, vs := range oeq {
-			for _, mine := range eq {
-				for _, v := range mine {
-					if containsStr(vs, v) {
-						delete(oeq, c)
+		drop := func(theirs map[string][]string, mine ...map[string][]string) {
+			for c, vs := range theirs {
+				for _, m := range mine {
+					for _, vals := range m {
+						for _, v := range vals {
+							if containsStr(vs, v) {
+								delete(theirs, c)
+							}
+						}
 					}
 				}
 			}
 		}
-		if len(oeq) == 0 {
+		drop(oeq.eq, eq.eq, eq.ne)
+		drop(oeq.ne, eq.eq, eq.ne)
+		if oeq.empty() {
 			continue
 		}
+		negated = negated || len(oeq.ne) > 0
 		src := docKeep(o.Rows, oeq)
 		if len(src) == 0 || len(src) == len(o.Rows) {
 			continue
@@ -762,6 +611,9 @@ func docFilterAsk(tables []*docTable, bounds []docBound, rest string, words []st
 		conds = append(conds, docEqualText(o, oeq)...)
 		note = docJoinNote(o, p.t, j)
 		docs = append(docs, o.Rows[0])
+	}
+	if w := docOpenNegation(rest); w != "" && !negated {
+		return docTableResult{Text: fmt.Sprintf("%s tablosunda \"%s\" sözünü hangi sütuna uygulayacağımı çıkaramadım. Dışlanacak değeri tablodaki yazımıyla yazar mısın?", p.t.title(), w), Docs: docs}, true
 	}
 	cond := strings.Join(conds, ", ")
 	if unread > 0 {

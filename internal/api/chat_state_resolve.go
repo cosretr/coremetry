@@ -152,7 +152,7 @@ func freshChatState(c ChatContext, now time.Time) (ChatContext, bool) {
 // kalıcı işaretler kalır.
 func unscopedState(c ChatContext) ChatContext {
 	return ChatContext{CodeSticky: c.CodeSticky, Pending: c.Pending, Address: c.Address, CodeOffer: c.CodeOffer, CodeTargets: c.CodeTargets,
-		Team: c.Team, TeamOwn: c.TeamOwn, TeamPick: c.TeamPick}
+		Team: c.Team, TeamOwn: c.TeamOwn, TeamPick: c.TeamPick, MyTeam: c.MyTeam}
 }
 
 // dropsSubjectRe — konuşulanı bırakma sözü.

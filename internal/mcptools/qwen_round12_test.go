@@ -107,6 +107,7 @@ func TestDBLatencyVerdict(t *testing.T) {
 		"artış ama dün de böyle":       {600, st(300, 5000), st(590, 5000), DBLatHigher, []string{"belirgin yüksek", "ters düşüyor"}},
 		"iki döneme göre de yüksek":    {900, st(300, 5000), st(310, 5000), DBLatHigher, []string{"belirgin yüksek"}},
 		"hızlandı":                     {100, st(300, 5000), st(310, 5000), DBLatLower, []string{"belirgin düşük"}},
+		"milisaniyenin altında":        {0.9, st(0.5, 5000), st(0.5, 5000), DBLatNormal, []string{"0,5 → 0,9", "belirgin sayılmaz"}},
 		"çağrı az":                     {900, st(300, 20), nil, DBLatNoCompare, []string{"kıyaslanamadı"}},
 	} {
 		code, line := dbLatencyVerdict(&chstore.DBErrorSummary{Calls: 5000, P95Ms: c.cur, Prior: c.prior, DayAgo: c.day})

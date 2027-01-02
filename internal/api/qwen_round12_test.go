@@ -104,6 +104,12 @@ func TestExceptionShareOfAllErrors(t *testing.T) {
 	if got := run(chstore.ServiceWindowRED{Errors: 130}, nil); strings.Contains(got, "ÇOĞU") || !strings.Contains(got, "hatalı span toplamı 130") {
 		t.Errorf("%s", got)
 	}
+	if got := run(chstore.ServiceWindowRED{Errors: 20}, nil); strings.Contains(got, "%100") || !strings.Contains(got, "payı hesaplanamaz") {
+		t.Errorf("exception hatalı span'den çok: %s", got)
+	}
+	if got := run(chstore.ServiceWindowRED{Errors: 118}, nil); !strings.Contains(got, "yaklaşık %100") {
+		t.Errorf("kova farkı: %s", got)
+	}
 	if got := run(chstore.ServiceWindowRED{}, errors.New("boom")); !strings.Contains(got, "payı ölçülemedi") {
 		t.Errorf("%s", got)
 	}

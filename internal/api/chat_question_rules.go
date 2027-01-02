@@ -76,6 +76,8 @@ func fleetEndpointSort(q string) string {
 		return ""
 	}
 	switch {
+	case leastAsk(toks): // okuma yalnız azalan sıralar
+		return ""
 	case tokenHasPrefix(toks, worseStems...):
 		return "worsened"
 	case !hasTok(toks, "en"):

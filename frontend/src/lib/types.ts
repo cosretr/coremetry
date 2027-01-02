@@ -10511,6 +10511,7 @@ export interface CosreConvState {
   team?: string;
   teamOwn?: boolean;
   teamPick?: string;
+  myTeam?: string;
   address?: 'sen' | 'siz';
   offer?: { kind: string; label?: string; at?: number; rangeS?: number; toMs?: number };
   updatedAt: number;

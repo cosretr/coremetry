@@ -109,10 +109,12 @@ type ChatContext struct {
 	Problem      string   `json:"problem,omitempty"`
 	Address      string   `json:"address,omitempty"` // sen | siz
 	// Team — konuşmanın takımı (chat_team_state.go); TeamOwn: kullanıcının kendi
-	// takımı; TeamPick: kartta son görülen seçim (aynı seçim yazılanı ezmez).
+	// takımı; TeamPick: kartta son görülen seçim (aynı seçim yazılanı ezmez);
+	// MyTeam: konuşma başka bir takıma geçtiyse kullanıcının kendi takımı.
 	Team     string     `json:"team,omitempty"`
 	TeamOwn  bool       `json:"teamOwn,omitempty"`
 	TeamPick string     `json:"teamPick,omitempty"`
+	MyTeam   string     `json:"myTeam,omitempty"`
 	Offer    *chatOffer `json:"offer,omitempty"`  // sunucunun/asistanın önerdiği sonraki adım
 	Ledger   []chatFact `json:"ledger,omitempty"` // son turun ≤5 olgusu (kanıt defteri)
 	// Grounded — QA 2026-12-19 (answer_verify_carry.go): önceki turların

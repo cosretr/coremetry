@@ -57,22 +57,23 @@ func fixedQuestionPlan(in subjectPrefetchIn, service string, rangeS int64) (fixe
 	if f, ok := tracesPagePlan(in.Page, in.Question, rangeS); ok {
 		return f, true
 	}
+	toks := guidedTokens(normalizeGuidedMsg(in.Question))
 	if service == "" || !dbNameInText(in.Question, service) {
 		if by := fleetEndpointSort(in.Question); by != "" {
 			a := map[string]any{"range_s": rangeS, "sort": by, "limit": fleetEndpointShown}
 			if service != "" && !scopeWiderThanPage(in.Question) { // servis sayfasında soru o servisin endpoint'leridir
 				a["service"] = service
 			}
-			return fixedQuestion{opHealthToolName, a, true}, true
+			return fixedQuestion{opHealthToolName, a, narrateWords(in, toks, endpointAskWords, false)}, true
 		}
 		if a, ok := hostAskArgs(in.Question); ok {
 			a["range_s"] = rangeS
-			return fixedQuestion{mcptools.ListHostsName, a, true}, true
+			return fixedQuestion{mcptools.ListHostsName, a, narrateWords(in, toks, hostAskWords, false)}, true
 		}
 	}
 	rest, named := withoutTeamName(in.Question, in.Team)
 	low := normalizeGuidedMsg(rest)
-	toks := guidedTokens(low)
+	toks = guidedTokens(low)
 	named = named && tokenHasPrefix(toks, "takım", "takim", "ekip", "ekib", "team", "servisler")
 	if len(toks) == 0 || len(toks) > fixedMaxWords || hasHowToShape(toks) || hasLogSignal(toks) || extractTraceID(low) != "" ||
 		scopeExtraWord(toks) || externalHostsAsk(rest) {
@@ -105,7 +106,7 @@ func fixedQuestionPlan(in subjectPrefetchIn, service string, rangeS int64) (fixe
 	}
 	if in.Team != "" && (named || hasTeamSelfSignal(toks)) {
 		if v := teamViewAsk(low, toks, in.WindowStated); v != "" {
-			return fixedQuestion{mcptools.LFTeamOverviewName, args("team", in.Team, "view", v), true}, true
+			return fixedQuestion{mcptools.LFTeamOverviewName, args("team", in.Team, "view", v), narrateWords(in, toks, teamAskWords, true)}, true
 		}
 		return none, false
 	}
@@ -119,19 +120,74 @@ func fixedQuestionPlan(in subjectPrefetchIn, service string, rangeS int64) (fixe
 		if service != "" && !scopeWiderThanPage(rest) {
 			a["service"] = service
 		}
-		return fixedQuestion{mcptools.LFProblemsName, a, true}, true
+		return fixedQuestion{mcptools.LFProblemsName, a, narrateWords(in, toks, problemAskWords, true)}, true
 	case why:
 		return none, false
 	case plural && hasTok(toks, "en") && worstErrorWord(toks) && !hasLatencyAsk(low): // "Şu an en sorunlu servisler hangileri?"
-		return fixedQuestion{mcptools.LFTopErrorsName, args("breakdown", "services"), true}, true
-	case plural && hasTok(toks, "en") && serviceSortAsk(rest) == "p99_ms" && !hasErrorSignal(toks) && !fleetSlowedAsk(rest): // "En yavaş servisler?"
-		return fixedQuestion{"list_services", map[string]any{"range_s": rangeS, "limit": fleetSlowShown}, true}, true
+		return fixedQuestion{mcptools.LFTopErrorsName, args("breakdown", "services"), narrateWords(in, toks, serviceAskWords, true)}, true
+	case plural && hasTok(toks, "en") && !leastAsk(toks) && serviceSortAsk(rest) == "p99_ms" && !hasErrorSignal(toks) && !fleetSlowedAsk(rest): // "En yavaş servisler?"
+		return fixedQuestion{"list_services", args("limit", fleetSlowShown), narrateWords(in, toks, serviceAskWords, true)}, true
 	}
 	return none, false
 }
 
+// Okumanın tamamını karşıladığı soruların sözcükleri. Soruda bunların dışında
+// bir söz varsa (neden, grafik, kim çağırıyor, kafka, çözülen, başka ortam)
+// okuma yine yapılır ama araçlar kapanmaz: daraltmayı ya da ikinci işi okuma
+// taşımıyor.
+var (
+	askFillers = []string{"en", "çok", "hangi", "hangisi", "hangileri", "ne", "neler", "neleri", "nedir", "var", "mı", "mi", "mu", "mü", "şu", "an", "anda", "bu", "son",
+		"saat", "saatte", "saatteki", "saatin", "dakika", "dakikada", "gün", "günde", "listele", "göster", "getir", "söyle", "sırala", "bana", "bir", "olan", "olanlar", "ilk", "top", "tane", "açık", "aktif", "pencerede", "penceredeki",
+		"ler", "lar", "leri", "ları", "lerin", "ların", "i", "ı", "u", "ü", "si", "sı", "su", "in", "ın", "un", "ün", "nin", "nın", "nun", "nün", "deki", "daki", "de", "da"}
+	errorAskStems    = []string{"hata", "error", "sorunlu", "oran", "yüzde"}
+	errorAskVerbs    = []string{"veren", "verenler", "alan", "alanlar", "üreten", "üretenler", "yüksek"}
+	slowAskStems     = []string{"yavaş", "gecik", "latency", "p99"}
+	endpointAskWords = askWords{append([]string{"endpoint", "http", "çağrı", "çağrıl", "istek", "trafik", "kullanıl", "yoğun", "kötüleş", "bozul"}, append(errorAskStems, slowAskStems...)...), errorAskVerbs}
+	serviceAskWords  = askWords{append([]string{"servis", "service"}, append(errorAskStems, slowAskStems...)...), errorAskVerbs}
+	hostAskWords     = askWords{[]string{"sunucu", "host", "makine", "server", "windows", "linux", "disk", "bellek", "belleğ", "memory", "cpu", "işlemci", "dolu", "dolmu", "dolan", "dolmak", "kullanım", "yüksek", "yoğun", "doluyor"}, []string{"ram", "rami", "ramleri", "nasıl", "durumu", "yer", "yeri", "az", "kalan", "kaldı", "kalmış"}}
+	problemAskWords  = askWords{[]string{"problem", "sorunlar", "alarmlar", "neden", "sebep", "sebeb"}, []string{"kök", "niye"}}
+	teamAskWords     = askWords{append([]string{"takım", "takim", "ekip", "ekib", "team", "servis", "service", "problem", "sorun", "alarm", "exception", "istisna", "sağlı"}, errorAskStems...), append([]string{"benim", "bizim", "teknik", "nasıl", "durumu", "durumda", "iyi"}, errorAskVerbs...)}
+)
+
+// askWords — konu sözcükleri: kök (ek alır) ve aynen.
+type askWords struct{ stems, exact []string }
+
+// narrateWords — SAF: sorunun bütün sözcükleri tanınıyor mu. envCarried: okuma
+// turun ortamını taşıyor, adının geçmesi daraltma eksiği değildir.
+func narrateWords(in subjectPrefetchIn, toks []string, w askWords, envCarried bool) bool {
+	env := ""
+	if envCarried {
+		env = strings.ToLower(in.Env)
+	}
+	for _, t := range toks {
+		t = strings.Trim(t, ".-_")
+		switch {
+		case t == "", isDigitsOnly(t), hasTok([]string{t}, askFillers...), hasTok([]string{t}, w.exact...), tokenHasPrefix([]string{t}, w.stems...):
+		case in.WindowStated && hasTok([]string{t}, "dün", "dünkü", "bugün", "bugünkü"):
+		case env != "" && (t == env || strings.HasPrefix(t, "ortam")):
+		default:
+			return false
+		}
+	}
+	return !leastAsk(toks) && !repeatAskRe.MatchString(normalizeGuidedMsg(in.Question))
+}
+
+// leastAsk — SAF: "en az hata veren", "en sorunsuz": sıra tersinedir.
+func leastAsk(toks []string) bool {
+	for i, t := range toks {
+		if t == "en" && i+1 < len(toks) && hasTok(toks[i+1:i+2], "az", "düşük", "iyi", "sağlıklı", "hızlı", "temiz") {
+			return true
+		}
+	}
+	return tokenHasPrefix(toks, "sorunsuz", "hatasız")
+}
+
 // worstErrorWord — SAF: "en sorunlu", "en hatalı", "en çok hata veren".
 func worstErrorWord(toks []string) bool {
+	return !leastAsk(toks) && worstErrorStem(toks)
+}
+
+func worstErrorStem(toks []string) bool {
 	return tokenHasPrefix(toks, "sorunlu", "hatalı") || hasErrorSignal(toks) && tokenHasPrefix(toks, "veren", "alan", "üreten", "çok")
 }
 
@@ -166,7 +222,7 @@ func teamViewAsk(low string, toks []string, windowStated bool) string {
 // tracesPagePlan — SAF: Traces sayfasındaki trace listesi sorusu sayfanın
 // süzgeciyle okunur. Taşınamayan süzgeç sonuca yazılır, sessizce düşmez.
 func tracesPagePlan(p *agentctx.PageContext, q string, rangeS int64) (fixedQuestion, bool) {
-	if !tracesPageAsk(p, q) {
+	if !tracesPageAsk(p, q) || traceConceptAsk(q) {
 		return fixedQuestion{}, false
 	}
 	low := normalizeGuidedMsg(q)
@@ -200,6 +256,15 @@ func tracesPagePlan(p *agentctx.PageContext, q string, rangeS int64) (fixedQuest
 		a["filters"] = filters
 	}
 	return fixedQuestion{Tool: mcptools.FindTracesName, Args: a}, true
+}
+
+// traceConceptAsk — SAF: trace'in kendisini ya da toplanmasını soran soru
+// ("trace nedir", "örnekleme oranı kaç", "neden gecikmeli geliyor"): cevabı
+// sayfadaki liste değildir.
+func traceConceptAsk(q string) bool {
+	toks := guidedTokens(normalizeGuidedMsg(q))
+	return hasTok(toks, "nedir") && len(toks) <= 3 && !hasTok(toks, "en", "bu") || hasTok(toks, "demek") ||
+		tokenHasPrefix(toks, "örnekle", "sampling", "sakla", "retention", "yarar", "gecikmeli", "geliyor", "gelmiyor", "gelmedi", "kaybol")
 }
 
 // pageFiltersLeft — SAF: tracesPagePlan'ın taşıyamadığı süzgeçler.

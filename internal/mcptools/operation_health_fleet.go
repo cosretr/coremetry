@@ -12,7 +12,9 @@ package mcptools
 
 import (
 	"context"
+	"fmt"
 	"sort"
+	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/healthverdict"
@@ -25,12 +27,14 @@ const (
 	fleetEndpointRows = 10
 	opSortWorsened    = "worsened"
 
-	fleetEndpointScopeTR    = "bütün servisler, bütün ortamlar; yalnız HTTP endpoint'leri (gRPC ve kuyruk tüketicileri bu listede yok)"
-	fleetEndpointDupTR      = "same_as taşıyan satırların çağrı ve hata sayısı birebir aynı: büyük olasılıkla aynı istek önce geçit serviste, sonra altındaki serviste sayıldı. Bunu söyle, iki satırı toplama."
-	fleetEndpointWorseTR    = "rows yalnız kötüleşenlerdir: hata oranı en az 1 puan artan ya da p99'u belirgin uzayan. Yüksek ama değişmeyen hata oranı kötüleşme değildir."
-	fleetEndpointNoWorseTR  = "Önceki eşit pencereye göre kötüleşen endpoint yok. Bunu söyle; yüksek ama değişmeyen hata oranını kötüleşme diye sunma."
-	fleetEndpointNoPriorTR  = "Önceki pencere okunamadı; kötüleşme hesaplanamadı. Bunu söyle, sıralamayı kötüleşme diye sunma."
-	fleetEndpointPoolNoteTR = "Kıyas en çok çağrılan 500 endpoint arasında yapıldı; daha az çağrılanlar dışarıda."
+	fleetEndpointScopeTR      = "bütün servisler, bütün ortamlar; yalnız HTTP endpoint'leri (gRPC ve kuyruk tüketicileri bu listede yok)"
+	fleetEndpointDupTR        = "same_as taşıyan satırların çağrı ve hata sayısı birebir aynı: büyük olasılıkla aynı istek önce geçit serviste, sonra altındaki serviste sayıldı. Bunu söyle, iki satırı toplama."
+	fleetEndpointWorseTR      = "rows yalnız kötüleşenlerdir: hata oranı en az 1 puan artan ya da p99'u belirgin uzayan. Yüksek ama değişmeyen hata oranı kötüleşme değildir."
+	fleetEndpointNoWorseTR    = "Önceki eşit pencereye göre kötüleşen endpoint yok. Bunu söyle; yüksek ama değişmeyen hata oranını kötüleşme diye sunma."
+	fleetEndpointNoPriorTR    = "Önceki pencere okunamadı; kötüleşme hesaplanamadı. Bunu söyle, sıralamayı kötüleşme diye sunma."
+	fleetEndpointEmptyPriorTR = "Önceki eşit pencerede bu endpoint'lerin verisi yok (veri yeni başlamış ya da saklama süresi dolmuş olabilir): kıyas YAPILAMADI. Kötüleşen var ya da yok deme; bunu söyle."
+	fleetOperationWorseTR     = "Serviste HTTP endpoint'i yok; satırlar span operasyonlarıdır (gRPC / tüketici metotları ve servisin kendi çağrıları), path operasyon adıdır."
+	fleetEndpointPoolNoteTR   = "Kıyas en çok çağrılan 500 endpoint arasında yapıldı; daha az çağrılanlar dışarıda."
 )
 
 // FleetEndpointRow — bir (servis, yol) satırı.
@@ -129,9 +133,40 @@ func worsenedEndpoints(cur, prior []chstore.EndpointRow) []FleetEndpointRow {
 	return out
 }
 
+// comparedEndpoints — SAF: önceki penceresi de olan satır sayısı.
+func comparedEndpoints(cur, prior []chstore.EndpointRow) int {
+	type key struct{ svc, path string }
+	before := make(map[key]bool, len(prior))
+	for _, p := range prior {
+		before[key{p.Service, p.Path}] = p.Calls > 0
+	}
+	n := 0
+	for _, r := range cur {
+		if before[key{r.Service, r.Path}] {
+			n++
+		}
+	}
+	return n
+}
+
+// operationPair — SAF: kıyaslı operasyon özetleri → şimdiki ve önceki satırlar.
+func operationPair(service string, ops []chstore.OperationSummary) (cur, prior []chstore.EndpointRow) {
+	for _, o := range ops {
+		cur = append(cur, chstore.EndpointRow{Service: service, Path: o.Name, Calls: o.SpanCount, Errors: o.ErrorCount, ErrorRate: o.ErrorRate,
+			AvgMs: o.AvgMs, P50Ms: o.P50Ms, P95Ms: o.P95Ms, P99Ms: o.P99Ms})
+		if o.HasPrior {
+			prior = append(prior, chstore.EndpointRow{Service: service, Path: o.Name, Calls: o.PriorSpanCount, ErrorRate: o.PriorErrorRate, P99Ms: o.PriorP99Ms})
+		}
+	}
+	return cur, prior
+}
+
+// operationsReader — bir servisin operasyonları ve önceki eşit penceresi.
+type operationsReader func(ctx context.Context, service string, from, to time.Time) ([]chstore.OperationSummary, error)
+
 // readFleetEndpoints — servissiz get_operation_health: bir okuma; kötüleşme
 // sorusunda bir de aynı satırların önceki penceresi.
-func readFleetEndpoints(ctx context.Context, read endpointReader, a getOperationHealthArgs) (map[string]any, error) {
+func readFleetEndpoints(ctx context.Context, read endpointReader, readOps operationsReader, a getOperationHealthArgs) (map[string]any, error) {
 	windowS := opHealthWindowS(a.RangeS)
 	from, to := rangeWindow(ctx, windowS)
 	limit := clampLimit(a.Limit, fleetEndpointRows, opHealthMaxRows)
@@ -149,20 +184,49 @@ func readFleetEndpoints(ctx context.Context, read endpointReader, a getOperation
 		delete(out, "scope")
 		out["service"] = a.Service
 	}
-	var rows []FleetEndpointRow
+	var (
+		rows   []FleetEndpointRow
+		prior  []chstore.EndpointRow
+		opsErr error
+		isOps  bool
+	)
+	if worse {
+		out["sort"] = opSortWorsened
+	}
+	if worse && len(cur) == 0 && a.Service != "" && readOps != nil { // öbür sıralamaların operasyon yedeği
+		var ops []chstore.OperationSummary
+		if ops, opsErr = readOps(ctx, a.Service, from, to); opsErr == nil && len(ops) > 0 {
+			cur, prior = operationPair(a.Service, ops)
+			isOps = true
+			out["source"], out["source_note"] = "operation_summary_5m", fleetOperationWorseTR
+		}
+	}
 	switch {
 	case worse && len(cur) > 0:
-		out["sort"], out["compared_to"] = opSortWorsened, "previous_equal_window"
-		prior, perr := read(ctx, chstore.EndpointsPriorQuery(q, cur))
+		out["compared_to"] = "previous_equal_window"
+		var perr error
+		if !isOps {
+			prior, perr = read(ctx, chstore.EndpointsPriorQuery(q, cur))
+		}
 		if perr != nil {
 			out["note"] = fleetEndpointNoPriorTR
 			out["rows"], out["count"] = []FleetEndpointRow{}, 0
 			return out, nil
 		}
+		compared := comparedEndpoints(cur, prior)
 		rows = worsenedEndpoints(cur, prior)
-		out["note"] = fleetEndpointWorseTR
-		if len(rows) == 0 {
+		switch {
+		case compared == 0:
+			out["note"] = fleetEndpointEmptyPriorTR
+		case len(rows) == 0:
 			out["note"] = fleetEndpointNoWorseTR
+		default:
+			out["note"] = fleetEndpointWorseTR
+		}
+		out["compared"] = compared
+		if n := len(cur) - compared; n > 0 && compared > 0 {
+			out["not_compared"] = n
+			out["not_compared_note"] = fmt.Sprintf("%d endpoint'in önceki penceresinde verisi yok; kıyasa girmedi, onlar için kötüleşti ya da kötüleşmedi denemez.", n)
 		}
 		if len(cur) >= fleetEndpointPool {
 			out["pool_note"] = fleetEndpointPoolNoteTR
@@ -185,7 +249,14 @@ func readFleetEndpoints(ctx context.Context, read endpointReader, a getOperation
 		out["same_as_note"] = fleetEndpointDupTR
 	}
 	if len(cur) == 0 {
-		out["reasons"] = []string{"bu pencerede hiçbir serviste HTTP endpoint çağrısı yok"}
+		switch {
+		case a.Service == "":
+			out["reasons"] = []string{"bu pencerede hiçbir serviste HTTP endpoint çağrısı yok"}
+		case opsErr != nil:
+			out["reasons"] = []string{"bu serviste HTTP endpoint çağrısı yok; operasyonları okunamadı, kötüleşme hesaplanamadı"}
+		default:
+			out["reasons"] = []string{"bu pencerede bu servisin HTTP endpoint ya da operasyon çağrısı yok; servis adı yanlış olabilir"}
+		}
 	}
 	return out, nil
 }

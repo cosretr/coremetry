@@ -20,6 +20,9 @@ var hostGapTR = map[string]string{
 	hostsGapLimit: "bellek yüzdesi", hostsGapSystem: "sunucuların kendi değerleri", hostsGapSeen: "son ölçüm zamanı", hostsGapPartial: "listenin bir kısmı",
 }
 
+// hostGapMetrics — okunamayan bölümün eksik bıraktığı ölçüler.
+var hostGapMetrics = map[string][]string{hostsGapCPU: {"cpu"}, hostsGapMemory: {"memory"}, hostsGapLimit: {"memory"}, hostsGapSystem: {"cpu", "memory"}, hostsGapPartial: {"cpu", "memory"}}
+
 func (s *Server) chatHosts(ctx context.Context, from, to time.Time) (mcptools.HostsRead, error) {
 	src := s.metricSource()
 	read := func(key string, ttl time.Duration, fn func(context.Context) (any, error), dst any) error {
@@ -51,13 +54,16 @@ func (s *Server) chatHosts(ctx context.Context, from, to time.Time) (mcptools.Ho
 	}()
 	wg.Wait()
 	var unread []string
+	var missing []string
 	if attErr != nil {
-		unread = append(unread, "diskler ve dikkat isteyenler")
+		unread, missing = append(unread, "diskler ve dikkat isteyenler"), append(missing, "disk")
 	}
 	if knErr != nil || kinds.transientGap() {
-		unread = append(unread, "işletim sistemi bilgisinin bir kısmı")
+		unread, missing = append(unread, "işletim sistemi bilgisinin bir kısmı"), append(missing, "os")
 	}
-	return hostFacts(list, att, kinds, unread), nil
+	out := hostFacts(list, att, kinds, unread)
+	out.UnreadMetrics = append(out.UnreadMetrics, missing...)
+	return out, nil
 }
 
 // hostFacts — SAF: üç okuma tek satıra katlanır. Sayfadaki gibi yalnız
@@ -65,6 +71,7 @@ func (s *Server) chatHosts(ctx context.Context, from, to time.Time) (mcptools.Ho
 func hostFacts(list HostList, att []HostAttention, kinds HostKinds, unread []string) mcptools.HostsRead {
 	out := mcptools.HostsRead{DiskWarnPct: hostDiskWarnPct, Unread: unread}
 	for _, g := range list.Gaps {
+		out.UnreadMetrics = append(out.UnreadMetrics, hostGapMetrics[g]...)
 		if t := hostGapTR[g]; t != "" && !containsFold(out.Unread, t) {
 			out.Unread = append(out.Unread, t)
 		}

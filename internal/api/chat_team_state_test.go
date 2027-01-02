@@ -83,6 +83,25 @@ func TestResolveTeamTurn(t *testing.T) {
 	}
 }
 
+// Araya giren başka takım sorusu kullanıcının kendi takımını unutturmaz.
+func TestOwnTeamSurvivesOtherTeamsQuestion(t *testing.T) {
+	now := time.Now()
+	for _, pick := range []string{"", "SY-XYZ"} {
+		c, team := ChatContext{TeamPick: pick}, ""
+		for _, x := range []struct{ q, team string }{{"team-orion takımındayım", "team-orion"}, {"payments takımının hataları?", "payments"},
+			{"peki exception'lar?", "payments"}, {"takımımın servisleri?", "team-orion"}, {"peki hatalar?", "team-orion"}} {
+			var fb string
+			if c, team, fb = resolveTeamTurn(c, teamTurn{Question: x.q, Pick: pick, Teams: tsTeams}); team != x.team || fb != "" {
+				t.Errorf("kart %q, %q: takım %q yedek %q, beklenen %q", pick, x.q, team, fb, x.team)
+			}
+			w, ok := validateStateEcho(chatStateWireOf(unscopedState(c), now, time.UTC), nil, nil, now) // Redis'siz kurulum
+			if c = mergeStateEcho(ChatContext{}, w); !ok {
+				t.Fatal("yankı düştü")
+			}
+		}
+	}
+}
+
 func TestTeamStateSurvivesEchoAndExpiry(t *testing.T) {
 	now := time.Now()
 	c := ChatContext{Team: "team-orion", TeamOwn: true, TeamPick: "payments", Service: "svc-01"}

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	agentctx "github.com/cilcenk/coremetry/internal/ai/agent/context"
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/copilot"
 	"github.com/cilcenk/coremetry/internal/mcptools"
@@ -115,6 +116,9 @@ func TestHostFacts(t *testing.T) {
 		[]HostAttention{{Host: "w1", Kind: "windows", DiskRead: true, TopDisk: "D:", TopDiskPct: 91, Items: []HostAttentionItem{{Kind: "disk_full", Name: "D:", Pct: 91}}}},
 		HostKinds{Hosts: []HostKind{{Host: "p1", PodMatches: 1}}}, nil)
 	w := r.Hosts[0]
+	if len(r.UnreadMetrics) != 1 || r.UnreadMetrics[0] != "memory" {
+		t.Errorf("eksik ölçü %v", r.UnreadMetrics)
+	}
 	if w.OS != "windows" || *w.DiskPct != 91 || w.MemPct != nil || *w.CPUPct != 12 || w.Attention[0] != "disk D: %91 dolu" || !r.Hosts[1].Pod || r.Unread[0] != "bellek" || r.DiskWarnPct != hostDiskWarnPct {
 		t.Fatalf("%+v", r)
 	}
@@ -159,6 +163,9 @@ func TestRankTableIsResorted(t *testing.T) {
 	if got := resortRankTables("en çok hata veren servisler hangileri?", in); got != want {
 		t.Fatalf("%s", got)
 	}
+	if got := resortRankTables("en az hata veren servisler hangileri?", in); got != in {
+		t.Fatalf("en az sorusu ters çevrildi: %s", got)
+	}
 	if got := resortRankTables("servisleri listele", in); got != in {
 		t.Fatal("sıralama sorulmadıysa aynen")
 	}
@@ -196,5 +203,52 @@ func TestQuestionRules(t *testing.T) {
 	}
 	if has("hatalar neden arttı", "gecikme", copilot.RuleSlowTrace) {
 		t.Error("hata sorusunda yavaş trace kuralı")
+	}
+}
+
+// Araçlar yalnız okuma sorunun tamamını karşılıyorsa kapanır.
+func TestNarrateOnlyWhenTheReadCoversTheQuestion(t *testing.T) {
+	plan := func(q string) (fixedQuestion, bool) {
+		return fixedQuestionPlan(subjectPrefetchIn{Question: q, Team: "team-orion", Env: "prod"}, "", 3600)
+	}
+	for _, q := range []string{
+		// sunucu
+		"sunuculardaki cpu artışı neden oldu", "cpu'su yüksek sunucularda hangi uygulamalar çalışıyor", "host bazında cpu grafiği çiz", "sunucu başına kaç cpu var",
+		"oracle veritabanı sunucusunun cpu'su dolu olduğu için mi sorgular yavaş", "sunucuların cpu'su dün aynı saatte de yüksek miydi, tekrar eder mi",
+		// endpoint
+		"en yavaş endpointi kim çağırıyor", "en yavaş endpointlerin veritabanı sorguları neler", "en yavaş endpointin kodunu incele", "kötüleşen endpointlerin pod'larında bellek yüksek mi",
+		"dün en çok hata veren endpointlerle bugünküleri karşılaştır", "gRPC servislerinde en yavaş endpointler", "prod'da en çok hata veren endpointler hangileri",
+		// daraltan söz
+		"test ortamındaki en yavaş servisler", "çözülen problemlerin kök nedeni ne", "kritik problemlerin nedeni", "dünkü problemlerin nedeni", "takımımın çözülen problemleri",
+		"en yavaş kafka servisleri", "en yavaş batch servisler", "ödeme alanındaki en sorunlu servisler hangileri",
+	} {
+		if f, _ := plan(q); f.Narrate {
+			t.Errorf("%q: araçlar kapandı: %+v", q, f)
+		}
+	}
+	for _, q := range []string{"Açık problemlerin kök nedeni?", "Takımımın servisleri nasıl?", "Takımımın açık problemleri?", "Takımımın exception'ları?", "Takımımın en hatalı servisleri?",
+		"team-orion takımının en çok hata veren servisleri hangileri?", "Şu an en sorunlu servisler hangileri?", "en çok hata veren servisler hangileri?", "En yavaş servisler?",
+		"prod ortamındaki en yavaş servisler", "Hangi endpoint'ler kötüleşti?", "son 3 saatte en yavaş endpoint'ler", "windows sunucuların diski dolmuş mu", "belleği yüksek sunucular hangileri"} {
+		if f, ok := plan(q); !ok || !f.Narrate {
+			t.Errorf("%q: hazır soru önden okunup anlatılmalı: %+v", q, f)
+		}
+	}
+	if f, _ := plan("en yavaş servisler"); f.Args["env"] != "prod" {
+		t.Errorf("ortam okumaya geçmeli: %+v", f.Args)
+	}
+	for _, q := range []string{"en az hata veren servisler hangileri?", "en az hata veren 5 endpoint hangisi?", "en az yavaş endpoint", "takımımın en az hata veren servisleri"} {
+		if f, ok := plan(q); ok {
+			t.Errorf("%q: azalan sıra okundu: %+v", q, f)
+		}
+	}
+}
+
+func TestTraceConceptQuestionIsNotAList(t *testing.T) {
+	p := &agentctx.PageContext{Page: "traces"}
+	for q, want := range map[string]bool{"trace nedir": false, "trace örnekleme oranı kaç": false, "trace'ler neden gecikmeli geliyor": false,
+		"en yavaş trace'ler": true, "bu penceredeki yavaş trace'lerin ortak noktası ne?": true, "en yavaş trace nedir": true} {
+		if _, ok := tracesPagePlan(p, q, 3600); ok != want {
+			t.Errorf("%q: okuma %v", q, ok)
+		}
 	}
 }

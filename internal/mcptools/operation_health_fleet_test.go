@@ -21,7 +21,7 @@ func TestFleetEndpointsRankInOneRead(t *testing.T) {
 		qs = append(qs, q)
 		return []chstore.EndpointRow{epRow("gateway", "/pay", 5000, 400, 900), epRow("payments", "/pay", 5000, 400, 880), epRow("orders", "/o", 9000, 30, 100)}, nil
 	}
-	out, err := readFleetEndpoints(context.Background(), read, getOperationHealthArgs{Sort: "errors", Limit: 5})
+	out, err := readFleetEndpoints(context.Background(), read, nil, getOperationHealthArgs{Sort: "errors", Limit: 5})
 	if err != nil || len(qs) != 1 || qs[0].Service != "" || qs[0].Sort != "errors" || qs[0].Limit != 6 || !qs[0].SkipStatus {
 		t.Fatalf("err %v, okumalar %+v", err, qs)
 	}
@@ -48,7 +48,7 @@ func TestFleetEndpointsWorsened(t *testing.T) {
 		}
 		return prior, nil
 	}
-	out, err := readFleetEndpoints(context.Background(), read, getOperationHealthArgs{Sort: "worsened"})
+	out, err := readFleetEndpoints(context.Background(), read, nil, getOperationHealthArgs{Sort: "worsened"})
 	if err != nil || n != 2 {
 		t.Fatalf("err %v, %d okuma", err, n)
 	}
@@ -63,7 +63,7 @@ func TestFleetEndpointsWorsened(t *testing.T) {
 		t.Fatalf("kötüleşenler %v", got)
 	}
 	n, cur = 0, prior
-	out, _ = readFleetEndpoints(context.Background(), read, getOperationHealthArgs{Sort: "worsened"})
+	out, _ = readFleetEndpoints(context.Background(), read, nil, getOperationHealthArgs{Sort: "worsened"})
 	if out["note"] != fleetEndpointNoWorseTR || out["count"] != 0 {
 		t.Fatalf("kötüleşen yokken: %v", out)
 	}
@@ -127,5 +127,75 @@ func TestListHosts(t *testing.T) {
 	}
 	if unread := call([]HostFact{{Host: "win-3", OS: "windows"}}, `{"os":"windows","metric":"disk"}`); !strings.Contains(unread["summary"].(string), "dolu ya da boş denemez") {
 		t.Fatalf("ölçü yokken %v", unread)
+	}
+}
+
+// Önceki pencere boşsa kıyas yoktur: "kötüleşen yok" denmez.
+func TestWorsenedNeedsAPriorWindow(t *testing.T) {
+	cur := []chstore.EndpointRow{epRow("a", "/x", 9000, 4500, 300), epRow("b", "/y", 9000, 9, 300)}
+	run := func(prior []chstore.EndpointRow) map[string]any {
+		n := 0
+		out, err := readFleetEndpoints(context.Background(), func(context.Context, chstore.EndpointsQuery) ([]chstore.EndpointRow, error) {
+			if n++; n == 1 {
+				return cur, nil
+			}
+			return prior, nil
+		}, nil, getOperationHealthArgs{Sort: "worsened"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if out := run(nil); out["note"] != fleetEndpointEmptyPriorTR || out["count"] != 0 {
+		t.Errorf("boş önceki pencere: %v", out)
+	}
+	out := run([]chstore.EndpointRow{epRow("b", "/y", 9000, 9, 300)})
+	if out["note"] != fleetEndpointNoWorseTR || out["not_compared"] != 1 || !strings.Contains(out["not_compared_note"].(string), "1 endpoint") {
+		t.Errorf("kıyasa girmeyen sayılmalı: %v", out)
+	}
+}
+
+// HTTP endpoint'i olmayan servis operasyonlarından kıyaslanır; cevap filoyu anlatmaz.
+func TestWorsenedServiceWithoutHTTP(t *testing.T) {
+	none := func(context.Context, chstore.EndpointsQuery) ([]chstore.EndpointRow, error) { return nil, nil }
+	ops := func(rows ...chstore.OperationSummary) operationsReader {
+		return func(_ context.Context, service string, _, _ time.Time) ([]chstore.OperationSummary, error) {
+			if service != "grpc-svc" {
+				t.Errorf("servis %q", service)
+			}
+			return rows, nil
+		}
+	}
+	args := getOperationHealthArgs{Service: "grpc-svc", Sort: "worsened"}
+	out, _ := readFleetEndpoints(context.Background(), none, ops(), args)
+	if r := strings.Join(out["reasons"].([]string), " "); strings.Contains(r, "hiçbir serviste") || out["sort"] != "worsened" {
+		t.Errorf("boş servis: %v", out)
+	}
+	out, _ = readFleetEndpoints(context.Background(), none, ops(
+		chstore.OperationSummary{Name: "Hold", SpanCount: 9000, ErrorCount: 900, ErrorRate: 10, P99Ms: 200, HasPrior: true, PriorSpanCount: 9000, PriorErrorRate: 1, PriorP99Ms: 200},
+		chstore.OperationSummary{Name: "Get", SpanCount: 9000, P99Ms: 200, HasPrior: true, PriorSpanCount: 9000, PriorP99Ms: 200}), args)
+	rows := out["rows"].([]FleetEndpointRow)
+	if len(rows) != 1 || rows[0].Path != "Hold" || out["source"] != "operation_summary_5m" || out["sort"] != "worsened" {
+		t.Errorf("operasyon kıyası: %v", out)
+	}
+}
+
+// Okunamayan ölçü "gönderilmiyor" diye anlatılmaz.
+func TestHostsUnreadMetricIsNotUnsent(t *testing.T) {
+	v := 40.0
+	two := []HostFact{{Host: "h1"}, {Host: "h2"}}
+	sum := func(r HostsRead, a listHostsArgs) string {
+		return hostsPayload(r, a, 3600, 10)["summary"].(string)
+	}
+	got := sum(HostsRead{Hosts: two, Unread: []string{"diskler ve dikkat isteyenler"}, UnreadMetrics: []string{"disk"}}, listHostsArgs{Metric: "disk"})
+	if !strings.Contains(got, "OKUNAMADI") || strings.Contains(got, "göndermiyor") {
+		t.Errorf("%s", got)
+	}
+	got = sum(HostsRead{Hosts: []HostFact{{Host: "h1", CPUPct: &v}, {Host: "h2"}}, UnreadMetrics: []string{"cpu"}}, listHostsArgs{Metric: "cpu"})
+	if !strings.Contains(got, "1 tanesinin değeri okunamadı") || strings.Contains(got, "göndermiyor") {
+		t.Errorf("%s", got)
+	}
+	if got = sum(HostsRead{Hosts: two, UnreadMetrics: []string{"disk"}}, listHostsArgs{Metric: "memory"}); !strings.Contains(got, "göndermiyor") {
+		t.Errorf("başka ölçünün eksiği: %s", got)
 	}
 }

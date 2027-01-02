@@ -77,7 +77,8 @@ type teamTurn struct {
 // resolveTeamTurn — SAF. Kart her istekte aynı adı yollar: yazıyla söylenen
 // takımı ancak DEĞİŞEN seçim ezer. Başka bir takımı soran kullanıcı o takımın
 // üyesi olmaz: "takımımın …" derken konuşmanın takımı onun kendi sözü değilse
-// seçime / hesaba dönülür (fallback konuşmanın takımıdır).
+// daha önce kendi takımı dediğine (MyTeam), o da yoksa seçime / hesaba dönülür
+// (fallback konuşmanın takımıdır).
 func resolveTeamTurn(c ChatContext, in teamTurn) (next ChatContext, team, fallback string) {
 	if len(in.Teams) == 0 { // katalog okunamadı: seçim aynen kullanılır, saklanmaz
 		return c, in.Pick, ""
@@ -87,18 +88,35 @@ func resolveTeamTurn(c ChatContext, in teamTurn) (next ChatContext, team, fallba
 			c.TeamOwn = false
 		}
 	}
+	mine := canonicalTeam(in.Teams, c.MyTeam)
+	if c.TeamOwn {
+		mine = c.Team
+	}
 	pick := canonicalTeam(in.Teams, in.Pick)
 	typed, own := typedTeam(in.Question, in.Teams, in.Services, in.Asked)
 	switch {
 	case typed != "":
-		c.Team, c.TeamOwn = typed, own || (c.TeamOwn && chstore.NormTeamName(typed) == chstore.NormTeamName(c.Team))
+		c.Team, c.TeamOwn = typed, own || typed == mine
 	case pick != "" && pick != c.TeamPick:
 		c.Team, c.TeamOwn = pick, true
 	case pick == "" && c.TeamPick != "" && c.Team == c.TeamPick: // seçim kaldırıldı
 		c.Team, c.TeamOwn = "", false
 	}
+	switch {
+	case pick != "" && pick != c.TeamPick: // başka takım sorulurken kart değişti
+		mine = pick
+	case pick == "" && c.TeamPick != "" && mine == c.TeamPick:
+		mine = ""
+	}
+	if c.MyTeam = mine; c.TeamOwn || mine == c.Team { // yalnız konuşmanın takımından farklıysa ayrıca saklanır
+		c.MyTeam = ""
+	}
 	c.TeamPick = pick
 	if typed == "" && !c.TeamOwn && c.Team != "" && hasTeamSelfSignal(guidedTokens(normalizeGuidedMsg(in.Question))) {
+		if c.MyTeam != "" {
+			c.Team, c.TeamOwn, c.MyTeam = c.MyTeam, true, ""
+			return c, c.Team, ""
+		}
 		return c, pick, c.Team
 	}
 	if c.Team == "" {

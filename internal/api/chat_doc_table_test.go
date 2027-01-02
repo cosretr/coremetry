@@ -227,3 +227,87 @@ func TestDocTableTier(t *testing.T) {
 		t.Error("v1: süzme yok")
 	}
 }
+
+// versionCSV — ürün sürümü yıl taşıyan, destek bitişi 2027–2028 olan envanter.
+const versionCSV = "Sunucu;Ortam;İşletim Sistemi;CPU;Destek Bitiş\n" +
+	"app1;PROD;Windows Server 2019;8;2027-01-15\napp2;TEST;Windows Server 2022;16;2027-03-15\n" +
+	"app3;PROD;Red Hat 8;32;2027-04-15\napp4;UAT;Windows Server 2019;16;2028-02-15\napp5;PROD;Red Hat 8;12;2029-02-15\n"
+
+func TestDocTableFilterMeansWhatWasAsked(t *testing.T) {
+	tb := buildDocTables([]docRowChunk{tableChunk(t, "Sunucu Envanteri.csv", versionCSV)})
+	for q, want := range map[string]string{
+		// olumsuzluk
+		"prod olmayan, desteği mayıs 2027'den önce bitecek sunucular":     "app2",
+		"desteği mayıs 2027'den önce bitecek sunucular, prod hariç":       "app2",
+		"prod ve test hariç, desteği 2028'de bitecek sunucular":           "app4",
+		"desteği mart 2027'den önce bitmeyecek sunucular":                 "app2,app3,app4,app5",
+		"desteği 2027'de bitmeyecek sunucular":                            "app4,app5",
+		"desteği 2027 dışında bitecek sunucular":                          "app4,app5",
+		"desteği mart 2027'den önce bitmiş sunucular":                     "app1",
+		"CPU'su 12'den fazla olmayan sunucular":                           "app1,app5",
+		"desteği mayıs 2027'den önce bitecek Windows Server 2019 olanlar": "app1",
+		// sayılan dönemler
+		"2027 ve 2028'de desteği bitecek sunucular":                         "app1,app2,app3,app4",
+		"desteği mart veya nisan 2027'de bitecek sunucular":                 "app2,app3",
+		"desteği ocak, mart ve nisan 2027'de bitecek sunucular":             "app1,app2,app3",
+		"desteği şubat 2027'den önce veya 2028'den sonra bitecek sunucular": "app1,app5",
+		// aralıklar
+		"desteği ocak ile mart 2028 arasında bitecek sunucular":     "app4",
+		"desteği kasım ile mart arasında bitecek sunucular":         "app4",
+		"desteği kasım 2027 ile mart arasında bitecek sunucular":    "app4",
+		"desteği mart 2027'den mart 2028'e kadar bitecek sunucular": "app2,app3,app4",
+		"desteği mart 2027 sonundan önce bitecek sunucular":         "app1,app2",
+		"desteği nisan 2027 başından önce bitecek sunucular":        "app1,app2",
+		"desteği 2027 sonundan sonra bitecek sunucular":             "app4,app5",
+		"desteği 2027'nin ilk çeyreğinde bitecek sunucular":         "app1,app2",
+		"desteği 2027'nin ikinci çeyreğinde bitecek sunucular":      "app3",
+		"desteği 2028'in ilk yarısında bitecek sunucular":           "app4",
+		"desteği gelecek yıl şubat ayında bitecek sunucular":        "app4",
+		// birden çok sayı sınırı
+		"CPU'su 8'den fazla ve 32'den az olan sunucular":    "app2,app4,app5",
+		"CPU'su 12'den az veya 16'dan fazla olan sunucular": "app1,app3",
+	} {
+		r := docTableAsk(tb, q, nil, nil, docTableNow)
+		if got := firstCells(r.Rows); got != want {
+			t.Errorf("%q: %q, beklenen %q (metin %q)", q, got, want, r.Text)
+		}
+	}
+	for q, want := range map[string]string{
+		"desteği 2027'nin ilk 3 ayında bitecek sunucular":                "çeviremedim",
+		"desteği 2027 sonunda bitecek sunucular":                         "çeviremedim",
+		"desteği mart 2027'den önce ve 2028'den sonra bitecek sunucular": "birlikte sağlanamıyor",
+		"desteği mayıs 2027'den önce bitecek, yedeklenmeyen sunucular":   "çıkaramadım",
+	} {
+		if r := docTableAsk(tb, q, nil, nil, docTableNow); len(r.Rows) > 0 || !strings.Contains(r.Text, want) {
+			t.Errorf("%q: satır %q metin %q", q, firstCells(r.Rows), r.Text)
+		}
+	}
+}
+
+// Ürün sürümü tarih değildir; destek bitişini sormayan tarih destek sütununu
+// süzmez ve değer aramasının satırları kalır.
+func TestDocTableDatesNeedTheirColumn(t *testing.T) {
+	ch := []docRowChunk{tableChunk(t, "Sunucu Envanteri.csv", versionCSV)}
+	tb := buildDocTables(ch)
+	for _, q := range []string{"Windows Server 2019 sunucuları listele", "Windows Server 2022 yüklü kaç sunucu var?", "Windows Server 2019 desteği bitecek sunucular",
+		"bu ay hangi sunucular yeniden başladı", "bu ay sunucu maliyeti ne kadar", "gelecek ay sunucu bakımı ne zaman", "2027 yılında sunucuları kim taşıyacak"} {
+		base, vals := matchDocRows(ch, q, true)
+		if r := docTableAsk(tb, q, base, vals, docTableNow); r.Text != "" || len(r.Rows) > 0 {
+			t.Errorf("%q: süzüldü: %q %q", q, firstCells(r.Rows), r.Text)
+		}
+	}
+	if b, _ := docBounds("Windows Server 2019 sunucuları listele", docTableNow); len(b) != 0 {
+		t.Errorf("sürüm yılı sınır sayıldı: %+v", b)
+	}
+	base, vals := matchDocRows(ch, "PROD olmayan sunucular", false)
+	if len(base) == 0 {
+		t.Fatal("değer araması boş")
+	}
+	if r := docTableAsk(tb, "PROD olmayan sunucular", base, vals, docTableNow); firstCells(r.Rows) != "app2,app4" {
+		t.Errorf("sınırsız olumsuzluk: %q %q", firstCells(r.Rows), r.Text)
+	}
+	other := buildDocTables([]docRowChunk{tableChunk(t, "Uygulama.csv", "Uygulama;Ürün;Destek Bitiş\na;Forms 2026;2027-02-01\n")})
+	if r := docTableAsk(other, "Forms 2026 desteği mart 2027'den önce bitecek uygulamalar", nil, nil, docTableNow); firstCells(r.Rows) != "a" {
+		t.Errorf("hücredeki sürüm: %+v", r)
+	}
+}
