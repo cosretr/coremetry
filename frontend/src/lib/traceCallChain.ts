@@ -9,6 +9,8 @@
 // Çağrılanı boş ya da çağıranla aynı olan satır servisin kendi adımıdır: yeni durak açmaz. Sunucu, üst span'i aynı
 // serviste olan SERVER / CONSUMER satırında çağıranı boş bırakır; o da servisin kendi adımıdır.
 // Zincirde olmayan en yavaş adım sona eklenir; yeri yalnız kesinse çizilir (place), değilse "apart".
+// Hatalı kollar (Go flowArms) ondan sonra gelir; ayrıldıkları durağı sunucu söyler, tahmin edilmez. Aynı duraktan
+// ayrılan kollar yan çizgiyi paylaşır; başka duraktan ayrılanın yerini yalnız başlığı söyler.
 import type { TraceEvidenceFlow } from './types';
 
 export interface ChainSeg { bad: boolean; dash?: boolean }
@@ -17,20 +19,30 @@ export interface ChainRail { in?: ChainSeg; out?: ChainSeg; fork?: ChainSeg; joi
 export interface ChainStop { t: 'stop'; name: string; row?: number; bad: boolean; gap: boolean; rail: ChainRail }
 export interface ChainCall { t: 'call'; row: number; inner: boolean; bad: boolean; rail: ChainRail }
 export interface ChainSkip { t: 'skip'; n: number; rail: ChainRail }
-export type ChainLeaf = ChainStop | ChainCall | ChainSkip;
+/** `row` satırının çıktığı durağın öteki çağrıları; durak adının hemen altında. */
+export interface ChainOthers { t: 'others'; row: number; rail: ChainRail }
+export type ChainLeaf = ChainStop | ChainCall | ChainSkip | ChainOthers;
+/** Hatalı kol; `at` = ayrıldığı duraktan çıkan satırın indeksi, -1 = durak çizgide yok. */
+export interface ChainArmIn { row: TraceEvidenceFlow; at: number }
 /** branch = ayrı kol (linked: çizgisi çekilir) · inside = `inside` numaralı adımın içi · apart = yeri veriden kesin değil. */
 export interface ChainArm { t: 'arm'; kind: 'branch' | 'inside' | 'apart'; inside?: number; from: string; linked: boolean; bad: boolean; items: ChainLeaf[]; rail: ChainRail }
 export type ChainItem = ChainLeaf | ChainArm;
 
 const isBad = (r: TraceEvidenceFlow) => r.failed || !!r.errOrigin;
 
-/** `client` = adı olmayan çağıranın yazısı ("istemci"); `slowLast` = son satır zincirde olmayan en yavaş adım. */
-export function traceCallChain(rows: readonly TraceEvidenceFlow[], client: string, slowLast = false): ChainItem[] {
+/**
+ * `client` = adı olmayan çağıranın yazısı ("istemci"); `slowLast` = son satır zincirde olmayan en yavaş adım.
+ * Kolların satır indeksi rows.length'ten sürer.
+ */
+export function traceCallChain(rows: readonly TraceEvidenceFlow[], client: string, slowLast = false, arms: readonly ChainArmIn[] = []): ChainItem[] {
   const trunk: ChainItem[] = [];
   let group: ChainItem[] = trunk; // ana hat ya da süren kol
   let tail: ChainLeaf | null = null; // çizginin süreceği son öğe
   let at: string | null = null; // son durağın servisi ("" = adı bilinmeyen çağıran)
-  let drawn: (() => void) | undefined; // kol çizgisi, bütün satırlar yerleşince
+  let atStop: ChainStop | null = null; // `at`ın kendisi
+  let spine: ChainStop | undefined; // yan çizginin indiği durak
+  const linked: ChainArm[] = []; // yan çizgiye bağlanan kollar
+  const exits: (ChainStop | null)[] = []; // satır → çıktığı durak
   const seen = new Map<string, ChainStop[]>();
 
   const stop = (svc: string, row?: number, bad = false, gap = false): ChainStop => {
@@ -39,6 +51,7 @@ export function traceCallChain(rows: readonly TraceEvidenceFlow[], client: strin
     group.push(s);
     tail = s;
     at = svc;
+    atStop = s;
     return s;
   };
   const skip = (n: number, joined: boolean) => {
@@ -85,7 +98,10 @@ export function traceCallChain(rows: readonly TraceEvidenceFlow[], client: strin
       const origin = past![0];
       joined = past!.length === 1 && trunk.includes(origin);
       const arm = openArm({ kind: 'branch', from, linked: joined, bad });
-      if (joined) drawn = () => drawSide(trunk, origin, arm);
+      if (joined) {
+        spine = origin;
+        linked.push(arm);
+      }
     } else if (from && from === at) {
       if (r.skip) skip(r.skip, true);
     } else if (past) {
@@ -98,6 +114,7 @@ export function traceCallChain(rows: readonly TraceEvidenceFlow[], client: strin
       stop(from, undefined, false, !r.skip).rail.in = { bad: false, dash: true };
     }
 
+    exits.push(from === at ? atStop : null);
     const inner = !to || to === from;
     const call: ChainCall = { t: 'call', row: i, inner, bad, rail: {} };
     const before = tail as ChainLeaf | null;
@@ -107,6 +124,7 @@ export function traceCallChain(rows: readonly TraceEvidenceFlow[], client: strin
     group.push(call);
     tail = call;
     if (inner) {
+      if (from !== at) atStop = null; // önceki adımın içi: çizgide kendi durağı yok
       at = from;
     } else {
       if (!joined) call.rail.out = { bad };
@@ -114,17 +132,48 @@ export function traceCallChain(rows: readonly TraceEvidenceFlow[], client: strin
     }
   });
 
-  drawn?.();
+  arms.forEach(({ row: r, at: k }, i) => {
+    const origin = exits[k] ?? null;
+    const arm = openArm({ kind: origin ? 'branch' : 'apart', from: r.from || client, linked: false, bad: true });
+    if (origin && trunk.includes(origin) && (!spine || spine === origin)) {
+      spine = origin;
+      arm.linked = true;
+      linked.push(arm);
+    }
+    const bad: ChainSeg = { bad: true };
+    const inner = !r.to || r.to === r.from;
+    const call: ChainCall = { t: 'call', row: rows.length + i, inner, bad: true, rail: {} };
+    group.push(call);
+    if (inner) call.rail[arm.linked ? 'join' : 'in'] = bad;
+    else {
+      if (!arm.linked) call.rail = { in: bad, out: bad };
+      stop(r.to!, rows.length + i, true).rail[arm.linked ? 'join' : 'in'] = bad;
+    }
+  });
+
+  rows.forEach((r, i) => {
+    const s = r.others && exits[i];
+    if (!s) return;
+    const box = trunk.includes(s) ? trunk : trunk.flatMap(x => (x.t === 'arm' && x.items.includes(s) ? [x.items as ChainItem[]] : []))[0];
+    box.splice(box.indexOf(s) + 1, 0, { t: 'others', row: i, rail: { in: s.rail.out, out: s.rail.out } });
+  });
+  if (spine) drawSide(trunk, spine, linked);
   return trunk;
 }
 
-/** Kol çizgisi: ayrılan duraktan kolun ilk durağına dek kesintisiz iner. */
-function drawSide(trunk: ChainItem[], spine: ChainStop, arm: ChainArm) {
-  const side: ChainSeg = { bad: arm.bad };
-  spine.rail.fork = side;
+/** Kol çizgisi: ayrılan duraktan son bağlı kolun ilk durağına dek kesintisiz iner; aşağıda hatalı kol varsa kırmızı. */
+function drawSide(trunk: ChainItem[], spine: ChainStop, linked: readonly ChainArm[]) {
+  const left = [...linked];
+  const side = (): ChainSeg | undefined => (left.length ? { bad: left.some(a => a.bad) } : undefined);
+  spine.rail.fork = side();
   for (const it of trunk.slice(trunk.indexOf(spine) + 1)) {
-    it.rail.side = side;
+    if (!left.length) return;
+    it.rail.side = side();
     if (it.t !== 'arm') continue;
-    for (const leaf of it.items) if (!leaf.rail.join) leaf.rail.side = side;
+    for (const leaf of it.items) {
+      if (it === left[0] && leaf.rail.join) left.shift();
+      const s = side();
+      if (s) leaf.rail.side = s;
+    }
   }
 }

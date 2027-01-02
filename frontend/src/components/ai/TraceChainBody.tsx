@@ -181,7 +181,9 @@ export function TraceChainBody({ text, busy, view, traceId, code, sade, waitLabe
   const decisive = useMemo(() => resolveTraceLogRefs(view, c.logRefs), [view, c.logRefs]);
   const slow = traceShowSlowest(view, c.label);
   const slowTag = slow ? fill(tr('ai.tc.flow.slowest'), shareVars(slow.step.sharePct ?? 0)) : undefined;
-  const slowest = slow && slow.row < 0 ? slow.step : null; // zincirde değilse ek satır
+  const arms = view?.flowArms ?? [];
+  const slowArm = slow && slow.row < 0 ? arms.findIndex(a => a.row.spanId === slow.step.spanId) : -1; // hatalı kolun kendisi
+  const slowest = slow && slow.row < 0 && slowArm < 0 ? slow.step : null; // zincirde değilse ek satır
   const fallback = !busy && !c.paras.length && !!view?.fallback;
   const logsHref = traceHref(traceId, { tab: 'logs' });
   const logsNote = view ? traceLogsNote(view) : null;
@@ -245,7 +247,9 @@ export function TraceChainBody({ text, busy, view, traceId, code, sade, waitLabe
       {(!!flow.length || !!slowest) && (
         <div className="cx-evidence" data-tc-flow="" style={SECTION}>
           {head('ai.tc.flow')}
-          <TraceCallChain rows={slowest ? [...flow, slowest] : flow} slowestRow={slowest ? flow.length : slow?.row ?? -1}
+          {view?.partial && <div className="field-hint" data-tc-partial="">{tr('ai.tc.flow.partial')}</div>}
+          <TraceCallChain rows={slowest ? [...flow, slowest] : flow} arms={arms} armsMore={view?.flowArmsMore} partial={view?.partial}
+            slow={ok && !!slow} slowestRow={slowest ? flow.length : slowArm >= 0 ? flow.length + slowArm : slow?.row ?? -1}
             slowTag={slowTag} separateSlowest={!!slowest} tr={tr} originTag={sade && ok ? tr('ai.tc.flow.sideError') : undefined} />
         </div>
       )}

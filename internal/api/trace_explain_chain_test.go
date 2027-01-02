@@ -120,7 +120,7 @@ func TestTraceIdentityPartialAbsentAndSources(t *testing.T) {
 func TestTraceFlowRows(t *testing.T) {
 	// hata zinciri: kök satırı + birleşik CLIENT→SERVER satırı (kaynak).
 	spans := czBusinessTrace()
-	rows, _ := buildTraceFlow(spans, tracechain.Of(spans), traceCriticalPathOf(spans))
+	rows, _, _ := buildTraceFlow(spans, tracechain.Of(spans), traceCriticalPathOf(spans))
 	if len(rows) != 2 || rows[0].To != "orders-bff" || rows[0].From != "" || rows[0].Result != "HTTP 400" {
 		t.Fatalf("%+v", rows)
 	}
@@ -134,7 +134,7 @@ func TestTraceFlowRows(t *testing.T) {
 	cli := czFail(czSpan("d3", "d1", "transfer-api", "POST notify-api", "client", 80, 95, nil), 503, "")
 	srv := czFail(czSpan("d4", "d3", "notify-api", "POST /messages", "server", 82, 90, nil), 503, "queue unavailable")
 	ok := []chstore.SpanRow{root, db, cli, srv}
-	rows, _ = buildTraceFlow(ok, tracechain.Of(ok), traceCriticalPathOf(ok))
+	rows, _, _ = buildTraceFlow(ok, tracechain.Of(ok), traceCriticalPathOf(ok))
 	if len(rows) != 2 || rows[0].Failed || rows[0].Result != "HTTP 200" || !rows[1].ErrOrigin || rows[1].Result != "HTTP 503" || rows[1].To != "notify-api" {
 		t.Fatalf("kök OK: %+v", rows)
 	}
@@ -142,7 +142,7 @@ func TestTraceFlowRows(t *testing.T) {
 	sroot := czSpan("e1", "", "orders-api", "POST /score", "server", 0, 1000, nil)
 	sext := czSpan("e2", "e1", "orders-api", "POST", "client", 10, 950, map[string]string{"url.full": "https://score.ext.example/v1"})
 	slow := []chstore.SpanRow{sroot, sext}
-	rows, top := buildTraceFlow(slow, tracechain.Of(slow), traceCriticalPathOf(slow))
+	rows, top, _ := buildTraceFlow(slow, tracechain.Of(slow), traceCriticalPathOf(slow))
 	if len(rows) != 2 || rows[1].ErrOrigin || rows[1].To == "" || top == nil || top.SharePct < 50 || top.SpanID != "e2" {
 		t.Fatalf("yavaş: %+v / %+v", rows, top)
 	}
@@ -154,7 +154,7 @@ func TestTraceFlowRows(t *testing.T) {
 	if c := traceFlowCap(many); len(c) != traceFlowMax || c[0].SpanID != "a" || c[1].Skip != 2 || c[4].SpanID != "g" {
 		t.Fatalf("tavan %+v", c)
 	}
-	if r, s := buildTraceFlow(nil, tracechain.Chain{}, tracechain.CriticalPath{}); r != nil || s != nil {
+	if r, s, _ := buildTraceFlow(nil, tracechain.Chain{}, tracechain.CriticalPath{}); r != nil || s != nil {
 		t.Fatal("boş")
 	}
 }
