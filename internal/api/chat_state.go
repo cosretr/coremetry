@@ -614,13 +614,16 @@ func (t *chatStateTurn) noteTool(name string, args json.RawMessage, content stri
 
 // toolFoundNothing — SAF: araç verilen kimlikte kayıt bulamadı ("found": false).
 // Uydurma kimlik konuşmanın Problem'i olarak saklanınca sonraki tur "Çözülen:
-// Problem P-00001" diye onu gerçek sanıyordu.
+// Problem P-00001" diye onu gerçek sanıyordu. get_runbook'ta "found" runbook'u
+// anlatır: sonuç kuralı ya da servisi adıyla taşıyorsa Problem bulunmuştur.
 func toolFoundNothing(content string) bool {
 	var r struct {
-		Found *bool `json:"found"`
+		Found   *bool  `json:"found"`
+		RuleID  string `json:"ruleId"`
+		Service string `json:"service"`
 	}
 	if json.Unmarshal([]byte(content), &r) == nil {
-		return r.Found != nil && !*r.Found
+		return r.Found != nil && !*r.Found && r.RuleID == "" && r.Service == ""
 	}
 	// Kırpılmış sonuç çözülmez; alan yine baştadır.
 	return strings.Contains(content, `"found":false`) || strings.Contains(content, `"found": false`)

@@ -111,26 +111,40 @@ type toolWindowFields struct {
 // pencere etiketi ("22:14–23:14 (Europe/Istanbul)"). Etiket yoksa "":
 // nesne değil / çözülmedi / window_s yok / zaten from_iso ya da window_local var.
 func toolWindowLocalLabel(raw string, window func(rangeS int) (time.Time, time.Time), now time.Time, loc *time.Location) string {
-	if loc == nil || !strings.HasPrefix(strings.TrimSpace(raw), "{") {
+	if loc == nil {
 		return ""
+	}
+	from, to := toolResultWindow(raw, window, now)
+	if from.IsZero() || to.IsZero() {
+		return ""
+	}
+	return toolWindowLabelTR(from, to, now, loc)
+}
+
+// toolResultWindow — SAF: sonucun GERÇEKTEN okuduğu pencere; at_iso taşıyan
+// araç turun penceresini değil onu okur. Sıfır = bilinmiyor.
+func toolResultWindow(raw string, window func(rangeS int) (time.Time, time.Time), now time.Time) (from, to time.Time) {
+	if !strings.HasPrefix(strings.TrimSpace(raw), "{") {
+		return
 	}
 	var f toolWindowFields
 	if json.Unmarshal([]byte(raw), &f) != nil || f.WindowS == nil || *f.WindowS <= 0 {
-		return ""
+		return
 	}
 	if len(f.WindowLocal) > 0 || len(f.FromISO) > 0 {
-		return ""
+		return
 	}
-	from, to := window(int(*f.WindowS))
+	from, to = window(int(*f.WindowS))
 	if at, err := time.Parse(time.RFC3339, f.AtISO); err == nil {
 		from, to = at, at.Add(time.Duration(*f.WindowS)*time.Second)
 		if to.After(now) {
 			to = now
 		}
 	}
-	if from.IsZero() || to.IsZero() {
-		return ""
-	}
+	return from, to
+}
+
+func toolWindowLabelTR(from, to, now time.Time, loc *time.Location) string {
 	// Gün sınırını geçen pencerede İKİ uç da tarihli: "19.12 23:14–00:14" ve
 	// "19.12 00:14–00:14" modele günü tahmin ettiriyordu (QA 2026-12-20 tur 5d:
 	// "son 1 gün" 18.12–19.12 diye yazıldı, doğrusu 19.12–20.12).
@@ -187,12 +201,10 @@ func localizeToolResultForModel(ctx context.Context, raw, content string, isErr 
 		return content
 	}
 	if !isErr {
-		var from, to time.Time
-		label := toolWindowLocalLabel(raw, func(rangeS int) (time.Time, time.Time) {
-			from, to = mcptools.LoopFirstWindow(ctx, rangeS)
-			return from, to
-		}, time.Now(), loc)
+		window, now := func(rangeS int) (time.Time, time.Time) { return mcptools.LoopFirstWindow(ctx, rangeS) }, time.Now()
+		label := toolWindowLocalLabel(raw, window, now, loc)
 		if p := v2LoopPlanFrom(ctx); p != nil && label != "" {
+			from, to := toolResultWindow(raw, window, now)
 			label += unreadPeriodTR(p.Periods, from, to)
 		}
 		content = prependWindowLocal(content, label)

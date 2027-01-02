@@ -52,20 +52,68 @@ type nlWindow struct {
 	Label    string
 }
 
-// nlPromptWindow — SAF: sorudaki gün / gün dilimi / saat aralığı. Sohbetin
-// çözücüsü (resolveTurnWindow); kayan pencere ("son 1 saat") hazır pencere
-// olarak modelde kalır, kıyas deyişi ("düne göre") aralık değildir.
+var (
+	// nlLastRe — yazılı kayan pencere ("son 7 günde", "son bir saat").
+	nlLastRe = regexp.MustCompile(`(?:^|\s)son\s+(?:(?:\d+(?:[.,]\d+)?|yarım|çeyrek|bir|iki|üç|dört|beş|altı|yedi|sekiz|dokuz|on)\s*(?:bu[çc]uk\s+)?)?(?:dakika|dk|saat|gün|gun|hafta|ay)`)
+	// nlClockMarkRe — sayı çiftini saat yapan işaret; "süresi 10-20 arası" ölçüdür.
+	nlClockMarkRe = regexp.MustCompile(`\d:\d|(?:^|\s)(?:saat|dakika|önce|beri|yana|itibaren)`)
+	// nlAfterPartRe — "akşamdan sonra": başı belli, sonu belirsiz.
+	nlAfterPartRe = regexp.MustCompile(`(?:sabah|akşam|gece)[dt][ae]n\s+sonra`)
+	nlDigitsRe    = regexp.MustCompile(`\d+`)
+)
+
+// nlPromptWindow — SAF: sorudaki gün / gün dilimi / saat aralığı; sıra sohbetin
+// sırasıdır (saat, göreli gün, resolveTurnWindow). Sonuç kesin söz olarak
+// modele ve ekrana gittiğinden emin olunmayan her biçim boş döner ve modelin
+// hazır penceresi kalır: kayan pencere ("son 1 saat"), kıyas ("düne göre"),
+// tekrar ("her gece"), birden çok gün dilimi.
 func nlPromptWindow(prompt string, now time.Time, loc *time.Location) nlWindow {
-	norm := normalizeGuidedMsg(prompt)
-	toks := guidedTokens(norm)
-	if compareCueBaseline(norm, toks) != "" {
+	loc = chatLocOr(loc)
+	norm := quotedTextRe.ReplaceAllString(normalizeGuidedMsg(prompt), " ")
+	s := clockText(norm) // servis adı ("sabah-batch") gün dilimi sayılmaz
+	toks := guidedTokens(s)
+	if compareCueBaseline(norm, guidedTokens(norm)) != "" || nlLastRe.MatchString(s) || recurringPeriod(toks) {
 		return nlWindow{}
 	}
-	w, ok := resolveTurnWindow(norm, toks, ChatContext{}, now, loc)
-	if !ok || w.ToMs <= 0 || w.RangeS <= 0 {
+	days, bare := clockDays(s, now, loc)
+	part := clockPartOf(bare)
+	since := hasTok(toks, "beri", "itibaren", "yana")
+	if !since || part == "" || clockSinceRe.MatchString(bare) {
+		if len(days) > 0 || part != "" || nlClockMarkRe.MatchString(s) || clockSinceRe.MatchString(bare) {
+			c := resolveTurnClock(norm, ChatContext{}, false, false, now, loc)
+			if c.Set && c.Base == "" {
+				return nlWindowOf(c.Win, now)
+			}
+			if c.Set || c.Future != "" {
+				return nlWindow{}
+			}
+		}
+		if since {
+			return nlWindow{}
+		}
+	}
+	if dayPartCount(toks) > 1 || hasTok(toks, "karşı") || nlAfterPartRe.MatchString(s) {
 		return nlWindow{}
 	}
-	to := time.UnixMilli(w.ToMs)
+	w, ok := periodWindow(toks, now, loc)
+	if !ok || w.ToMs <= 0 {
+		return nlWindow{}
+	}
+	out := nlWindowOf(w, now)
+	if since { // "dün akşamdan beri": dilimin başından şimdiye
+		out.To, out.Label = now, clockSinceLabel(out.From, loc)
+	}
+	return out
+}
+
+func nlWindowOf(w stateWindow, now time.Time) nlWindow {
+	if w.RangeS <= 0 {
+		return nlWindow{}
+	}
+	to := now
+	if w.ToMs > 0 {
+		to = time.UnixMilli(w.ToMs)
+	}
 	return nlWindow{From: to.Add(-time.Duration(w.RangeS) * time.Second), To: to, Label: w.Label}
 }
 

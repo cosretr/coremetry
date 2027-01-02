@@ -1079,7 +1079,7 @@ func explainTracePayloadScaled(id string, an traceToolAnalysis, scope []string, 
 	if o := an.ErrorOrigin; o != nil && an.ErrorSpanCount > 1 {
 		out["error_origin"] = map[string]any{"service": o.Service, "name": truncateRunes(o.Name, 80),
 			"message": truncateRunes(firstNonEmpty(o.ExceptionMessage, o.StatusMessage), msgRunes),
-			"meaning": "hata zincirinin dibi: bu span'in altında hatalı çağrı yok, hata buradan yukarı taşındı. Bu trace için hatanın nereden geldiği budur."}
+			"meaning": ttErrorOriginMeaningTR(o, an.StoreCapped)}
 	}
 	out["critical_path"] = steps
 	return v2FitWithin(out, len(errs), maxBytes, func(n int) {

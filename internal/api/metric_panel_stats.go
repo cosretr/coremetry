@@ -68,7 +68,14 @@ type metricPanelChange struct {
 // metricPanelMinute — SAF: değişimin dakikası (saat "15:04" yazılır).
 func metricPanelMinute(ms int64) int64 { return ms / 60_000 }
 
-// metricPanelFoldReturns — SAF: aynı dakikaya düşen art arda iki ters değişim
+// metricPanelCameBack — SAF: ikinci adım değeri başlangıca geri getirdi mi:
+// kalan fark ilk adımın healthSeriesTrendShare payını aşmaz. Aşıyorsa
+// kalıcı bir sıçramadır ("10 → 100 → 99"), geçici diye anlatılamaz.
+func metricPanelCameBack(before, after, back float64) bool {
+	return (after > before) != (back > after) && math.Abs(back-before) <= healthSeriesTrendShare*math.Abs(after-before)
+}
+
+// metricPanelFoldReturns — SAF: aynı dakikada çıkıp geri dönen iki değişim
 // tek kayıt olur. Ayrı satırlarken saatleri aynı görünüyor, model onları ters
 // sırada anlatıyordu ("önce düştü, sonra çıktı"). cs zaman sıralı.
 func metricPanelFoldReturns(cs []metricPanelChange) []metricPanelChange {
@@ -77,7 +84,7 @@ func metricPanelFoldReturns(cs []metricPanelChange) []metricPanelChange {
 		c := cs[i]
 		if i+1 < len(cs) {
 			n := cs[i+1]
-			if metricPanelMinute(c.AtMs) == metricPanelMinute(n.AtMs) && c.After == n.Before && (c.After > c.Before) != (n.After > n.Before) {
+			if metricPanelMinute(c.AtMs) == metricPanelMinute(n.AtMs) && c.After == n.Before && metricPanelCameBack(c.Before, c.After, n.After) {
 				c.Returned, c.Back = true, n.After
 				c.Sigma = math.Max(c.Sigma, n.Sigma)
 				i++
@@ -177,13 +184,22 @@ func metricPanelSteps(name string, pts [][2]float64, keep func(ms int64) bool) [
 	return out
 }
 
+// size — değişimin en büyük adımı.
+func (c metricPanelChange) size() float64 {
+	d := math.Abs(c.After - c.Before)
+	if c.Returned {
+		d = math.Max(d, math.Abs(c.Back-c.After))
+	}
+	return d
+}
+
 // metricPanelChangeLess — SAF: seçimin içindeki önce; sonra büyük fark; eşitse
 // kendi serisinde daha sıra dışı olan (σ), sonra erken olan.
 func metricPanelChangeLess(a, b metricPanelSeriesChange) bool {
 	if a.Picked != b.Picked {
 		return a.Picked
 	}
-	if da, db := math.Abs(a.After-a.Before), math.Abs(b.After-b.Before); da != db {
+	if da, db := a.size(), b.size(); da != db {
 		return da > db
 	}
 	if a.Sigma != b.Sigma {

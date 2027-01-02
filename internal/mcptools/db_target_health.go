@@ -164,6 +164,7 @@ func dbErrorVerdict(s *chstore.DBErrorSummary) (string, string) {
 // DBTargetHealth — aracın tek veritabanı gövdesi. Evidence modele giden hazır
 // kanıttır; sayı alanları adım satırı ve ekran için ayrıca durur.
 type DBTargetHealth struct {
+	AboutNetwork string  `json:"about_network"` // filo listesiyle aynı not; "veritabanı mı ağ mı" sorusu buraya gelir
 	Database     string  `json:"database"`
 	WindowS      int     `json:"window_s"`
 	FromISO      string  `json:"from_iso"`
@@ -181,7 +182,8 @@ func DBTargetHealthPayload(s *chstore.DBErrorSummary, windowS int) DBTargetHealt
 	t := DBTarget{System: s.System, Instance: s.Instance, DBName: s.DBName}
 	verdict, _ := dbErrorVerdict(s)
 	return DBTargetHealth{
-		Database: t.String(), WindowS: windowS, FromISO: dbISO(s.From), ToISO: dbISO(s.To),
+		AboutNetwork: networkNotMeasuredNote,
+		Database:     t.String(), WindowS: windowS, FromISO: dbISO(s.From), ToISO: dbISO(s.To),
 		Calls: s.Calls, Errors: s.Errors, ErrorRatePct: mcpFloat(s.ErrorRatePct), P95Ms: mcpFloat(s.P95Ms),
 		Verdict: verdict, Evidence: RenderDBTargetHealthTR(s),
 	}
@@ -514,7 +516,8 @@ func dbTargetCandidates(rows []DBHealthRow, matches []DBTarget, raw string) map[
 		out = append(out, map[string]any{"name": t.String(), "calls": r.Calls, "errors": r.Errors, "error_rate_pct": mcpFloat(r.ErrorRatePct)})
 	}
 	return map[string]any{
-		"database": raw, "candidates": out,
+		"about_network": networkNotMeasuredNote,
+		"database":      raw, "candidates": out,
 		"note": "Bu ad birden çok veritabanına uyuyor. Sayıları adaylara göre ayrı söyle ya da hangisi olduğunu sor; ayrıntı için name değerini `database` olarak ver.",
 	}
 }

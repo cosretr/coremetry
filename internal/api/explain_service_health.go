@@ -422,7 +422,9 @@ func healthSeriesWordsTR(rps, errs, p99 []chstore.SpanMetricSeries, f healthFram
 }
 
 // healthLeadSeries — SAF: öne çıkan seri; model dokuz satırın dokuzunu da
-// tekrar ediyordu. Önce yükselen, sonra oynak; eşitlikte tepesi yüksek olan.
+// tekrar ediyordu. Yükselen ve oynak serilerden tepesi en yüksek olan; eşitlikte
+// yükselen. Söz büyüklükten önce gelince 14 ms'lik artış 9 saniyelik oynak
+// seriyi bağlama indiriyordu.
 // Düz, düşen ve (hata oranında) hep %0 olan seri öne çıkmaz.
 func healthLeadSeries(xs []healthShape, points bool) string {
 	name, rank, peak := "", 0, 0.0
@@ -431,7 +433,7 @@ func healthLeadSeries(xs []healthShape, points bool) string {
 		if points && r == 0 && x.Min > 0 {
 			r = 1 // düz ama sürekli hata
 		}
-		if r > rank || r == rank && r > 0 && x.Max > peak {
+		if r > 0 && (name == "" || x.Max > peak || x.Max == peak && r > rank) {
 			name, rank, peak = x.Name, r, x.Max
 		}
 	}

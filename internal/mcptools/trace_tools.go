@@ -123,8 +123,29 @@ func ttErrorOrigin(spans []chstore.SpanRow, errIdx []int, statusRunes int) *trac
 		return nil
 	}
 	exType, exMsg := ttSpanException(dip.Events)
-	return &traceToolErrorSpan{SpanID: dip.SpanID, Service: dip.ServiceName, Name: dip.Name, StatusMessage: ttCapRunes(dip.StatusMessage, statusRunes),
+	peer := ""
+	if dip.Kind == "client" || dip.Kind == "producer" {
+		peer = firstNonEmpty(ttCapRunes(tracechain.TargetOf(*dip).Value, 80), "adı yazılmamış hedef")
+		for i := range spans {
+			if spans[i].ParentSpanID == dip.SpanID { // karşı taraf bu trace'te izleniyor
+				peer = ""
+				break
+			}
+		}
+	}
+	return &traceToolErrorSpan{UnseenPeer: peer, SpanID: dip.SpanID, Service: dip.ServiceName, Name: dip.Name, StatusMessage: ttCapRunes(dip.StatusMessage, statusRunes),
 		ExceptionType: ttCapRunes(exType, statusRunes), ExceptionMessage: ttCapRunes(exMsg, statusRunes)}
+}
+
+// ttErrorOriginMeaningTR — SAF: dibin ne kadar kesin olduğu.
+func ttErrorOriginMeaningTR(o *traceToolErrorSpan, storeCapped bool) string {
+	switch {
+	case storeCapped:
+		return "okunan span'ler içindeki en alt hata; trace'in tamamı okunamadı, altında okunmamış hatalı çağrı olabilir. Hatanın kaynağı diye kesin söyleme."
+	case o.UnseenPeer != "":
+		return "hata bu dış çağrıda görüldü: " + o.Service + " → " + o.UnseenPeer + ". Karşı taraf bu trace'te izlenmiyor; hatanın onda mı, arada mı yoksa çağıranda mı doğduğu görülmedi. " + o.Service + " hatanın kaynağıdır deme."
+	}
+	return "hata zincirinin dibi: bu span'in altında hatalı çağrı yok, hata buradan yukarı taşındı. Bu trace için hatanın nereden geldiği budur."
 }
 
 type traceToolErrorSpan struct {
@@ -140,6 +161,9 @@ type traceToolErrorSpan struct {
 	StartISO         string  `json:"start_iso"`
 	StartUnixNs      int64   `json:"start_unix_ns"`
 	DurationMs       float64 `json:"duration_ms"`
+	// UnseenPeer — yalnız ErrorOrigin'de: dip, karşı tarafı bu trace'te
+	// görünmeyen bir çağrıysa o hedefin adı.
+	UnseenPeer string `json:"-"`
 }
 
 // traceToolPathStep — v0.10.1627: kind / duration_ms / self_ms / share_pct /
@@ -195,6 +219,7 @@ type traceToolAnalysis struct {
 	// ErrorOrigin — hata zincirinin tek dibi (ttErrorOrigin); yalnız
 	// explain_trace yazar, get_trace gövdesi değişmez.
 	ErrorOrigin       *traceToolErrorSpan `json:"-"`
+	StoreCapped       bool                `json:"-"` // okuma tavana takıldı: zincirin dibi okunmamış olabilir
 	CriticalPath      []traceToolPathStep `json:"critical_path"`
 	CriticalPathSteps int                 `json:"critical_path_steps"`
 	// CriticalPathTopExternalWait — v0.10.1627: en büyük paylı adım
@@ -382,7 +407,7 @@ func buildTraceToolAnalysisScaled(spans []chstore.SpanRow, storeCapped bool, sca
 		}
 	}
 	out.ErrorSpanCount = len(errIdx)
-	out.ErrorOrigin = ttErrorOrigin(spans, errIdx, statusRunes)
+	out.ErrorOrigin, out.StoreCapped = ttErrorOrigin(spans, errIdx, statusRunes), storeCapped
 	sort.SliceStable(errIdx, func(a, b int) bool { return spans[errIdx[a]].StartTime < spans[errIdx[b]].StartTime })
 	for _, i := range errIdx {
 		if len(out.ErrorSpans) >= maxErrSpans {

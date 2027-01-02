@@ -96,7 +96,10 @@ func anomalyTaskTR(neighbours bool) string {
 // ("kullanıcı deneyimini bozar", "hata oranını artırma riski") kesin söylüyordu.
 func anomalyUnmeasuredTR(kind string) string {
 	what := "kullanıcı etkisi, CPU, bellek"
-	if strings.Contains(kind, "latency") {
+	switch {
+	case kind == elasticMLKind: // iş CPU ya da belleği ölçmüş olabilir; değer Sample satırındadır
+		what = "kullanıcı etkisi"
+	case strings.Contains(kind, "latency"):
 		what = "hata oranı, " + what
 	}
 	return "\n\nÖLÇÜLMEYENLER (sunucu): " + what + ". Bunlar için sonuç ya da risk yazma; bakılacak yer olarak anarsan \"ölçülmedi\" de."

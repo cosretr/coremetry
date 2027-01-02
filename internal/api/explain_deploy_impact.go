@@ -5,7 +5,7 @@ package api
 //
 // Önceki pencere boşken girdi "Before: 0 spans … p99 NaNms" diyordu; model
 // bunu "temiz deploy, deploy'u koru" diye okudu. Kıyas yapılamıyorsa girdi
-// bunu söyler, fark ve "yeni operasyon" listesi yazılmaz.
+// bunu söyler, modele fark ve "yeni operasyon" listesi yazılmaz.
 
 import (
 	"fmt"
@@ -80,7 +80,8 @@ func deployImpactPromptTR(service, version string, deployT time.Time, windowSec 
 	}
 	side("Before:", before)
 	side("After: ", after)
-	if why := deployNoVerdictTR(before, after); why != "" {
+	why := deployNoVerdictTR(before, after)
+	if why != "" {
 		fmt.Fprintf(&sb, "KIYAS YAPILAMAZ: %s. Deploy'un etkisi ölçülemedi; iyi, kötü ya da etkisiz deme.\n", why)
 	} else {
 		if before.P99Ms > 0 {
@@ -91,7 +92,7 @@ func deployImpactPromptTR(service, version string, deployT time.Time, windowSec 
 			fmt.Fprintf(&sb, "Error-rate delta: %+.2f pp\n", after.ErrorRate-before.ErrorRate)
 		}
 	}
-	if len(newOps) > 0 {
+	if why == "" && len(newOps) > 0 { // küçük örnekte görülmemiş operasyon "yeni" değildir; ekrandaki liste kalır
 		sb.WriteString("New operations (after only):\n")
 		for _, op := range newOps {
 			fmt.Fprintf(&sb, "  • %s\n", op)
