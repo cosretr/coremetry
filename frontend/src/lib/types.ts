@@ -9752,7 +9752,19 @@ export interface TraceEvidenceFlow {
   errOrigin?: boolean; skip?: number; sharePct?: number;
   /** v0.10.2519 — bu çağrı başarılı döndü ama onu yapan istek (errOrigin satırı) hata döndü. */
   okUnderFail?: boolean;
+  /** çağıranın ana yolda olmayan çağrıları */
+  others?: TraceEvidenceOthers;
+  /** kaçıncı deneme; yalnız başka hatalı denemesi varsa */
+  attempt?: number;
 }
+/** Aynı hedefe ve işleme giden çağrılar (Go traceEvTarget). */
+export interface TraceEvidenceTarget { to: string; op?: string; result: string; count: number; maxMs: number; ok: boolean }
+/** Go traceEvOthers: calls başarılı, client 4xx (ve sunucu hatası olmayan gRPC kodu), failed kollarda çizilen; more = targets'a sığmayan. */
+export interface TraceEvidenceOthers {
+  calls: number; maxMs?: number; client?: number; failed?: number; failedTo?: string; targets?: TraceEvidenceTarget[]; more?: number;
+}
+/** Hatalı kol (Go traceEvArm). fromSpanId = kolun ayrıldığı duraktan çıkan flow satırı; yoksa durak çizgide görünmüyor. */
+export interface TraceEvidenceArm { fromSpanId?: string; row: TraceEvidenceFlow; count: number; maxMs: number }
 /** v0.10.2483 — kritik yol satırı (en büyük paylı adım önce, kök son). */
 export interface TraceEvidenceStep {
   spanId: string; service: string; kind?: string; call: string; status?: number; durMs: number;
@@ -9785,6 +9797,10 @@ export interface TraceEvidenceView {
   identity?: TraceEvidenceIdentity;
   flow?: TraceEvidenceFlow[];
   slowest?: TraceEvidenceFlow & { sharePct: number };
+  flowArms?: TraceEvidenceArm[];
+  flowArmsMore?: { calls: number; targets: TraceEvidenceTarget[] };
+  /** trace'in bir kısmı okundu */
+  partial?: boolean;
   // Kod İÇERİĞİ alanı yok (v0.9.1254): kod turunun künyesi ChatExplainMeta.code (dosya/satır/link).
 }
 

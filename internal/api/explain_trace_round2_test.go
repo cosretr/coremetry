@@ -42,7 +42,7 @@ func TestTraceSlowestStepSelection(t *testing.T) {
 	if si := traceSlowestIdx(crit, "g1"); si < 0 || crit.Steps[si].SpanID != "g2" {
 		t.Fatalf("kök seçilmemeli: %d %+v", si, crit.Steps)
 	}
-	rows, slow := buildTraceFlow(spans, tracechain.Of(spans), crit)
+	rows, slow, _ := buildTraceFlow(spans, tracechain.Of(spans), crit)
 	if rows[0].SpanID != "g1" || slow == nil || slow.SpanID != "g2" || !rowHas(rows, "g2") {
 		t.Fatalf("giriş satırı 1., en yavaş adım zincir satırı: %+v / %+v", rows, slow)
 	}
@@ -56,13 +56,13 @@ func TestTraceSlowestStepSelection(t *testing.T) {
 	if si < 0 || crit2.Steps[si].SpanID != "h2" {
 		t.Fatalf("SERVER seçilmemeli: %d", si)
 	}
-	rows, slow = buildTraceFlow(sp2, tracechain.Of(sp2), crit2)
+	rows, slow, _ = buildTraceFlow(sp2, tracechain.Of(sp2), crit2)
 	if len(rows) != 2 || rows[1].SpanID != "h2" || rows[1].To != "service-b" || slow == nil || slow.SpanID != "h2" {
 		t.Fatalf("birleşik satır etiketi: %+v / %+v", rows, slow)
 	}
 	// yalnız giriş span'leri: aday yok → en yavaş adım yok.
 	only := []chstore.SpanRow{czSpan("k1", "", "a", "GET /", "server", 0, 50, nil), czSpan("k2", "k1", "b", "GET /b", "server", 1, 45, nil)}
-	if _, s := buildTraceFlow(only, tracechain.Of(only), traceCriticalPathOf(only)); s != nil {
+	if _, s, _ := buildTraceFlow(only, tracechain.Of(only), traceCriticalPathOf(only)); s != nil {
 		t.Fatalf("aday yok: %+v", s)
 	}
 	// iç adım: çocuklu olan aday değil, yaprak olan aday.
@@ -92,7 +92,7 @@ func TestTraceFlowNamesNotCut(t *testing.T) {
 	root := czSpan("n1", "", "service-a", "POST /run", "server", 0, 100, nil)
 	cli := czSpan("n2", "n1", "service-a", "POST", "client", 1, 90, map[string]string{"peer.service": long, "url.full": "http://h.example.test/run"})
 	spans := []chstore.SpanRow{root, cli}
-	rows, _ := buildTraceFlow(spans, tracechain.Of(spans), traceCriticalPathOf(spans))
+	rows, _, _ := buildTraceFlow(spans, tracechain.Of(spans), traceCriticalPathOf(spans))
 	if r := rows[len(rows)-1]; r.To != long {
 		t.Fatalf("ad kesildi: %q", r.To)
 	}

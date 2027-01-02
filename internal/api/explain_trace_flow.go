@@ -54,6 +54,10 @@ type traceEvFlow struct {
 	// OkUnderFail — v0.10.2519: bu çağrı başarılı döndü ama onu yapan istek
 	// (ErrOrigin satırı) hata döndü; UI satıra sessiz not düşer.
 	OkUnderFail bool `json:"okUnderFail,omitempty"`
+	// Others — satırın çağıranının ana yolda olmayan çağrıları; Attempt — kaçıncı
+	// deneme (yalnız başka hatalı denemesi varsa). explain_trace_branches.go.
+	Others  *traceEvOthers `json:"others,omitempty"`
+	Attempt int            `json:"attempt,omitempty"`
 	// covers — v0.10.2523: satırın kapsadığı span'ler (birleşik CLIENT→SERVER
 	// satırında ikisi); en yavaş adım zincirdeki satırını bununla bulur.
 	covers []string
@@ -305,10 +309,11 @@ func traceOkUnderChild(path []chstore.SpanRow, fi int) int {
 	return -1
 }
 
-// buildTraceFlow — SAF: NE OLDU satırları + en büyük paylı adım.
-func buildTraceFlow(spans []chstore.SpanRow, chain tracechain.Chain, crit tracechain.CriticalPath) ([]traceEvFlow, *traceEvSlowest) {
+// buildTraceFlow — SAF: NE OLDU satırları + en büyük paylı adım + durakların
+// öteki çağrıları (satırda) ve hatalı kollar.
+func buildTraceFlow(spans []chstore.SpanRow, chain tracechain.Chain, crit tracechain.CriticalPath) ([]traceEvFlow, *traceEvSlowest, traceFlowBranches) {
 	if len(spans) == 0 {
-		return nil, nil
+		return nil, nil, traceFlowBranches{}
 	}
 	byID := make(map[string]chstore.SpanRow, len(spans))
 	for _, sp := range spans {
@@ -316,13 +321,15 @@ func buildTraceFlow(spans []chstore.SpanRow, chain tracechain.Chain, crit tracec
 	}
 	root := traceRootSpan(spans)
 	reqFailed := traceSpanReqFailed(root)
+	idx := newTraceCallIndex(spans)
 	var path []chstore.SpanRow
 	sourceID, okUnderID := "", ""
 	if chain.OK && len(chain.Hops) > 0 {
 		for i := len(chain.Hops) - 1; i >= 0; i-- { // kök → kaynak
 			path = append(path, chain.Hops[i].Span)
 		}
-		sourceID = chain.Origin.Span.SpanID
+		path = idx.lastTry(path)
+		sourceID = path[len(path)-1].SpanID
 	} else if crit.OK && len(crit.Steps) > 0 {
 		var full []chstore.SpanRow
 		for _, st := range crit.Steps {
@@ -373,6 +380,7 @@ func buildTraceFlow(spans []chstore.SpanRow, chain tracechain.Chain, crit tracec
 		}
 	}
 	rows := traceFlowCap(traceFlowRows(path, byID, sourceID, okUnderID))
+	br := idx.branches(path, rows)
 	var slow *traceEvSlowest
 	if si := traceSlowestIdx(crit, root.SpanID); si >= 0 && len(crit.Steps) >= traceCritMinSteps {
 		top := crit.Steps[si]
@@ -387,10 +395,15 @@ func buildTraceFlow(spans []chstore.SpanRow, chain tracechain.Chain, crit tracec
 						break
 					}
 				}
+				for _, a := range br.Arms {
+					if containsStr(a.Row.covers, top.SpanID) {
+						slow.SpanID = a.Row.SpanID
+					}
+				}
 			}
 		}
 	}
-	return rows, slow
+	return rows, slow, br
 }
 
 // traceSlowestIdx — SAF (v0.10.2523, operatör-bildirimli: isteğin kendi giriş

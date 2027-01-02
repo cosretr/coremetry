@@ -7,8 +7,8 @@ const row = (from: string, to: string, o: Partial<TraceEvidenceFlow> = {}): Trac
   ({ spanId: `${from}>${to}`, from, to, op: 'GET /x', result: 'HTTP 200', failed: false, durMs: 1, ...o });
 
 // Okunur özet: "ad" durak, "~ad" kesik çizgiyle gelen durak, "#n" çağrı, "#n." servisin kendi adımı, "…n" atlanan,
-// "[ad: …]" bağlı kol, "{ad: …}" çizgisiz kol, "(n ad: …)" n. adımın içi, "<ad: …>" yeri bilinmeyen ek satır.
-const leaf = (x: ChainLeaf) => x.t === 'stop' ? `${x.rail.in?.dash ? '~' : ''}${x.name}` : x.t === 'call' ? `#${x.row + 1}${x.inner ? '.' : ''}` : `…${x.n}`;
+// "[ad: …]" bağlı kol, "{ad: …}" çizgisiz kol, "(n ad: …)" n. adımın içi, "<ad: …>" yeri bilinmeyen ek satır, "+n" n. satırın çıktığı durağın öteki çağrıları.
+const leaf = (x: ChainLeaf) => x.t === 'stop' ? `${x.rail.in?.dash ? '~' : ''}${x.name}` : x.t === 'call' ? `#${x.row + 1}${x.inner ? '.' : ''}` : x.t === 'others' ? `+${x.row + 1}` : `…${x.n}`;
 const show = (items: ChainItem[]) => items.map(x => {
   if (x.t !== 'arm') return leaf(x);
   const body = `${x.from}: ${x.items.map(leaf).join(' ')}`;
@@ -80,6 +80,35 @@ describe('traceCallChain', () => {
     expect(show(c)).toBe('istemci #1 a #2 b (2 a: #3 c) [a: #4 d]');
     const inside = c[5];
     expect(inside.t === 'arm' && !!inside.rail.side && inside.items.every(x => x.rail.side)).toBe(true);
+  });
+
+  // Hatalı kollar: [satır, ayrıldığı satırın indeksi].
+  const O = { others: { calls: 1 } };
+  const BASE = [row('', 'a', { failed: true }), row('a', 'b', { failed: true, ...O }), row('b', 'c', { failed: true, ...O })];
+  const withArms = (rows: TraceEvidenceFlow[], arms: [TraceEvidenceFlow, number][], slow = false) =>
+    traceCallChain(rows, 'istemci', slow, arms.map(([r, at]) => ({ row: { ...r, failed: true }, at })));
+  it.each<[string, ChainItem[], string]>([
+    ['öteki çağrılar durak adının altında', withArms(BASE, []), 'istemci #1 a +2 #2 b +3 #3 c'],
+    ['aynı duraktan iki kol çizgiyi paylaşır', withArms(BASE, [[row('a', 'x'), 1], [row('a', 'y'), 1]]), 'istemci #1 a +2 #2 b +3 #3 c [a: #4 x] [a: #5 y]'],
+    ['farklı duraklardan: yalnız ilkinin çizgisi', withArms(BASE, [[row('b', 'x'), 2], [row('a', 'y'), 1]]), 'istemci #1 a +2 #2 b +3 #3 c [b: #4 x] {a: #5 y}'],
+    ['durak atlanan adımlarda: Ayrıca', withArms(BASE, [[row('z', 'x'), -1]]), 'istemci #1 a +2 #2 b +3 #3 c <z: #4 x>'],
+    ['aynı ad iki kez geçse de durak satırdan bilinir', withArms([row('', 'a'), row('a', 'b'), row('b', 'a'), row('a', 'c')], [[row('a', 'x'), 3]]), 'istemci #1 a #2 b #3 a #4 c [a: #5 x]'],
+    ['en yavaş ek adım önce, hatalı kol sonra, aynı çizgi', withArms([...BASE, row('a', 's', SLOW)], [[row('a', 'x'), 1]], true), 'istemci #1 a +2 #2 b +3 #3 c [a: #4 s] [a: #5 x]'],
+    ['önceki adımın içi', withArms([row('', 'a'), row('a', 's3', O), row('a', 'h')], [[row('a', 'x'), 1]]), 'istemci #1 a +2 #2 s3 (2 a: #3 h) [a: #4 x]'],
+  ])('hatalı kol: %s', (_n, got, want) => { expect(show(got)).toBe(want); });
+
+  it('paylaşılan çizgi ilk kolun durağından geçip ikincide biter', () => {
+    const c = withArms(BASE, [[row('a', 'x'), 1], [row('a', 'y'), 1]]);
+    const arms = c.filter(x => x.t === 'arm');
+    expect(arms.map(a => a.items.map(x => [!!x.rail.side, !!x.rail.join]))).toEqual([[[true, false], [true, true]], [[true, false], [false, true]]]);
+    expect(c.slice(3).every(x => x.rail.side?.bad)).toBe(true);
+    // Farklı duraktan ayrılan ikinci kolun yanından çizgi geçmez.
+    expect(withArms(BASE, [[row('a', 'x'), 1], [row('b', 'y'), 2]]).at(-1)!.rail.side).toBeUndefined();
+  });
+
+  it('başarılı en yavaş adımın çizgisi, altında hatalı kol varsa oraya dek kırmızı', () => {
+    const c = withArms([row('', 'a'), row('a', 'b'), row('a', 's', SLOW)], [[row('a', 'x'), 1]], true);
+    expect((c[2] as ChainLeaf).rail.fork).toEqual({ bad: true });
   });
 
   it('bütün satırlar başarılıysa hiçbir parça hata renginde değil', () => {

@@ -20036,3 +20036,25 @@ Operatör: "süre barların üzerinde olsun, diğer önerilerin OK". Mockup: `do
 - **Uygulanmayan süzgeç yazılır** (süre, birlikte geçen servisler, span sayarken kök); sayıya çevirmek ham span taraması isterdi.
 - **Isı haritası:** sütun = sunucunun saate hizalı kovası (önce ilk sütuna iki kova düşüyordu; bütün kullanıcılarda düzeldi). Kutu seçimi
   en alt satıra değmiyorsa en az süreyi de süzgece yazar, üst sınır asla yazılmaz.
+
+## 2027-01-02 — CoSRE: dallanan çağrılar
+
+Operatör örneği onayladı: "Dallanan çağrıları örnekteki gibi uygula". Trace kartının "Ne oldu" çizgisi yalnız hataya giden yolu
+gösteriyordu; aynı durağın öteki çağrıları hiç görünmüyordu. Hesap zaten okunmuş span'lerden (`explain_trace_branches.go`), yeni sorgu yok.
+
+- **Ana yol değişmedi.** Dallanan durağın altına tek gri satır gelir; tamamı düğmedir, açılınca hedef, işlem, sonuç, süre listesi.
+  Sıra her yerde uzundan kısaya; en çok 3 ad, daha çoksa 2 ad ve kalan çağrı sayısı.
+- **Renk kuralı kardeş çağrılarda koddan gelir:** 4xx ve öteki gRPC kodları gri, 5xx, kodsuz hata durumu ve gRPC 2, 4, 12, 13, 14, 15
+  kırmızı kol. HTTP 200 dönüp span'i hatalı kapanan çağrı ne başarılı sayılır ne kol açar: "HTTP 200 (hata)".
+- **Hatalı kollar** ana yoldan sonra, en çok iki; kalanı tek satır. Numara yok, zaman sırası iddia edilmez. Aynı duraktan ayrılanlar
+  yan çizgiyi paylaşır; başka duraktan ayrılanın yerini başlığı söyler.
+- **Yeniden deneme kol değildir:** aynı hedef, işlem ve (varsa) SQL, üst üste binmeden art arda; önceki de sonraki de. Zincir kuralı eşit
+  derinlikte ilk hatayı seçer; çizgi, aynı sonuçlarla düşen son denemeyi gösterir. Sonuç farklıysa zincirin denemesinde kalır ("1. deneme"),
+  çünkü özet ve kimlik o denemeyi anlatır.
+- **Bir çağrı bir kez sayılır:** CLIENT ile SERVER çocuk da kardeş de olsa eşlenir; iç içe istemcide yalnız dıştaki. Tüketicinin hatası
+  mesajı gönderenin çağrısını hatalı yapmaz. Kardeş SERVER'ın adı uyuşmuyorsa yol, metot ve sonuç çelişmemeli; yol bilinmiyorsa iki yönde
+  tek aday olmalı. Eşlenmeyen iki çağrı sayılır: fazla saymak, sağlam servise hata yazmaktan iyidir (`explain_trace_branch_pair.go`).
+- **Son durağa satır eklenmez** ama hatalı çağrısı yine koldur. Atlanan adımlardan aynı servise dönülmüşse ikinci geçişin çağrıları ilk
+  durağa bağlanmaz; hatalısı "Ayrıca" ile çizilir.
+- **En yavaş ek adım** hatalı kollardan önce çizilir; hatalı kolun kendisiyse ikinci kez çizilmez, kol etiketlenir.
+- **Kısmi trace:** bölümün başında tek not, sayılar "en az". "Başka çağrı yok" hiçbir durumda yazılmaz.

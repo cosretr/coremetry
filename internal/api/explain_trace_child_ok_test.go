@@ -109,7 +109,7 @@ func TestTraceIdentityCodeFallbacks(t *testing.T) {
 // 2 — satır metni: çağrılan bir kez, metot + tam yol, kesim yalnız ≥160'ta ve ortadan.
 func TestTraceFlowRowText(t *testing.T) {
 	spans := coSpans()
-	rows, slow := buildTraceFlow(spans, tracechain.Of(spans), traceCriticalPathOf(spans))
+	rows, slow, _ := buildTraceFlow(spans, tracechain.Of(spans), traceCriticalPathOf(spans))
 	if len(rows) != 2 {
 		t.Fatalf("%+v", rows)
 	}
@@ -131,7 +131,7 @@ func TestTraceFlowRowText(t *testing.T) {
 	srv := czSpan("r3", "r2", "core-api", "POST /CORE/rest/x", "server", 60, 1800, map[string]string{"url.path": "/CORE/rest/transfer/updateTransferExecute"})
 	srv.HTTPMethod, srv.HTTPStatus = "POST", 200
 	merged := append(coSpans(), srv)
-	rows, _ = buildTraceFlow(merged, tracechain.Of(merged), traceCriticalPathOf(merged))
+	rows, _, _ = buildTraceFlow(merged, tracechain.Of(merged), traceCriticalPathOf(merged))
 	if r := rows[len(rows)-1]; r.To != "core-api" || r.Op != "POST /CORE/rest/transfer/updateTransferExecute" {
 		t.Fatalf("birleşik satır %+v", r)
 	}
@@ -152,7 +152,7 @@ func TestTraceFlowRowText(t *testing.T) {
 // 3 — hatalı çocuk yokken kaynak işareti, alt çağrı notu ve kanıt satırı.
 func TestTraceFlowOriginWithoutFailedChild(t *testing.T) {
 	spans := coSpans()
-	rows, _ := buildTraceFlow(spans, tracechain.Of(spans), traceCriticalPathOf(spans))
+	rows, _, _ := buildTraceFlow(spans, tracechain.Of(spans), traceCriticalPathOf(spans))
 	if !rows[0].ErrOrigin || !rows[0].Failed || rows[0].OkUnderFail {
 		t.Fatalf("kök kaynak olmalı: %+v", rows[0])
 	}
@@ -171,14 +171,14 @@ func TestTraceFlowOriginWithoutFailedChild(t *testing.T) {
 	// hatalı çocuk varsa bugünkü davranış: zincir kaynağı, not yok.
 	bad := coSpans()
 	bad[1] = czFail(bad[1], 503, "")
-	rows, _ = buildTraceFlow(bad, tracechain.Of(bad), traceCriticalPathOf(bad))
+	rows, _, _ = buildTraceFlow(bad, tracechain.Of(bad), traceCriticalPathOf(bad))
 	if !rows[len(rows)-1].ErrOrigin || rows[0].ErrOrigin || traceOkUnderFailLine(rows) != "" {
 		t.Fatalf("hatalı çocuk: %+v", rows)
 	}
 	// istek başarılıysa işaret yok.
 	ok := coSpans()
 	ok[0].HTTPStatus = 200
-	rows, _ = buildTraceFlow(ok, tracechain.Of(ok), traceCriticalPathOf(ok))
+	rows, _, _ = buildTraceFlow(ok, tracechain.Of(ok), traceCriticalPathOf(ok))
 	for _, r := range rows {
 		if r.ErrOrigin || r.OkUnderFail {
 			t.Fatalf("başarılı istek: %+v", rows)
@@ -187,7 +187,7 @@ func TestTraceFlowOriginWithoutFailedChild(t *testing.T) {
 	// baskın değil (çocuk kökün yarısından kısa): kaynak var, not yok.
 	short := coSpans()
 	short[1].EndTime = short[1].StartTime + 300e6
-	rows, _ = buildTraceFlow(short, tracechain.Of(short), traceCriticalPathOf(short))
+	rows, _, _ = buildTraceFlow(short, tracechain.Of(short), traceCriticalPathOf(short))
 	if !rows[0].ErrOrigin || traceOkUnderFailLine(rows) != "" {
 		t.Fatalf("baskın olmayan çocuk: %+v", rows)
 	}

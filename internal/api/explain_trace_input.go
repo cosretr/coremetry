@@ -485,7 +485,7 @@ func (s *Server) buildTraceExplainInputNear(ctx context.Context, id string, hint
 	}
 	// v0.10.2519 — NE OLDU satırları kanıttan ÖNCE: alt çağrı başarılı / üst
 	// istek hatalı ise model bunu çıkarsamak zorunda kalmasın (tek satır).
-	flow, slowest := buildTraceFlow(allSpans, chain, crit)
+	flow, slowest, branches := buildTraceFlow(allSpans, chain, crit)
 	serverLines := traceOkUnderFailLine(flow)
 	if traceExplainChainOn() { // TÜR ve süre çelişkisi (trace_explain_verdict.go)
 		serverLines += traceVerdictLines(traceVerdictSrc{Spans: allSpans, Chain: chain, Logs: logsRead, Oracle: oracleRowsRead,
@@ -538,6 +538,7 @@ func (s *Server) buildTraceExplainInputNear(ctx context.Context, id string, hint
 	// v0.10.2511 — zincir kartının kod-çizimli parçaları (model metninden değil).
 	view.Identity = identity
 	view.Flow, view.Slowest = flow, slowest
+	view.FlowArms, view.FlowArmsMore, view.Partial = branches.Arms, branches.More, res.Partial != nil
 	traceIdentityCalleeMsg(view.Identity, flow, allSpans)
 	view.Fallback = traceFallbackAtSource(view.Fallback, chain, flow)
 	if traceExplainChainOn() {

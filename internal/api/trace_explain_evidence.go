@@ -83,6 +83,10 @@ type traceEvidenceView struct {
 	Identity *traceIdentity  `json:"identity,omitempty"`
 	Flow     []traceEvFlow   `json:"flow,omitempty"`
 	Slowest  *traceEvSlowest `json:"slowest,omitempty"`
+	// Hatalı kollar (explain_trace_branches.go) ve trace'in bir kısmı okundu işareti.
+	FlowArms     []traceEvArm     `json:"flowArms,omitempty"`
+	FlowArmsMore *traceEvArmsMore `json:"flowArmsMore,omitempty"`
+	Partial      bool             `json:"partial,omitempty"`
 	// Kod İÇERİĞİ alanı YOK (v0.9.1254 kuralı, v0.10.2482'de teyit): kod
 	// turunun künyesi answer.explain.code'da (dosya/satır/link, içeriksiz).
 }
