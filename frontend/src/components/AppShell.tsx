@@ -1,3 +1,5 @@
+import { AgentPromoGate } from '@/components/coremetry/host/AgentPromoGate';
+import { AGENT_INSTALL_PATH } from '@/components/coremetry/host/agentPromo';
 import { lazy, Suspense, useEffect } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 import { Sidebar } from './Sidebar';
@@ -285,6 +287,8 @@ export function AppShell() {
       {/* v0.10.1334 — rehberli tur (features/tour): yalnız bu tam-kromlu
           dalda; kiosk-/cosre-çıplak dallar ve public sayfalar çizmez. */}
       <Suspense fallback={null}><TourProvider /></Suspense>
+      {/* Windows ajanı popup'ı: girişten sonra kişi başına bir kez (coremetry/host/agentPromo.ts). */}
+      <AgentPromoGate allowed={!user?.customRolePages || isPathAllowed(AGENT_INSTALL_PATH, user.customRolePages)} />
       {/* CommandPalette (v0.5.162) — global Cmd-K / Ctrl-K
           spotlight. Self-contained: owns its hotkey binding +
           modal render; mounting here keeps it available on every

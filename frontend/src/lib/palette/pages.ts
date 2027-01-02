@@ -69,6 +69,7 @@ export const PAGES: PaletteResult[] = [
   { kind: 'page', label: 'Messaging',   navKey: 'nav.messaging', hint: 'Kafka / RabbitMQ / SQS', to: '/messaging' },
   { kind: 'page', label: 'External',    navKey: 'nav.external', get hint() { return uiT('ui.m.thirdPartyDependencies'); }, to: '/external' },
   { kind: 'page', label: 'Hosts',       navKey: 'nav.hosts', get hint() { return uiT('ui.m.infrastructureInventory'); }, to: '/hosts' },
+  { kind: 'page', label: 'Install the Windows agent', navKey: 'agentGuide.title', aliases: ['agent', 'iis', 'windows', 'ajan', 'kurulum', 'install'], to: '/hosts/install' },
   // Signals
   { kind: 'page', label: 'Traces',      navKey: 'nav.traces', get hint() { return uiT('ui.m.searchRawTraces'); }, to: '/traces' },
   { kind: 'page', label: 'Metrics',     navKey: 'nav.metrics', get hint() { return uiT('ui.m.timeSeriesExplorer'); }, to: '/metrics' },
