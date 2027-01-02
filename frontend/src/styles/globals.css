@@ -113,7 +113,7 @@
   --indigo: #a371f7;
   --orange: #d76f04;  /* v0.10.920 — yeni --err (#fe7f73) ile ΔE 7 idi; grafik yuvası 6 ile aynı (ΔE 11.7) */
   --otel-blue: #425cc7; /* v0.10.1978 — OpenTelemetry logosu mavisi (login galaksisi yörünge uyduları); tüm temalar */
-  --trend-p99: light-dark(#425cc7, #7f93ea); /* koyu temada gri çubuğun üstünde okunur */
+  --trend-p99: #f5a800; /* OpenTelemetry sarısı (operatör 2027-01-02: "çok mavi olmuş"); tüm temalar */
   --teal:   #39c5cf;
   /* v0.10.1844 — sinyal türü kimliği (öğrenme döngüsü Faz 2, mockup anomaly-detail.html):
      tür başına tek ton, her yerde ikon + metinle (lib/signalKind.ts). bg0–bg2'de ≥4.5
@@ -5187,7 +5187,7 @@ thead th:hover .th-remove, .th-remove:focus-visible { opacity: 1; }
 /* v0.10.697 — Operations tablosu tek geniş trend grafiği (TrendSpark):
    çubuk = çağrı (gri, yarı saydam), kırmızı pay = hata, çizgi = p99.
    v0.10.2153 (operatör: "süre çizgisi yeşil, OpenTelemetry mavisi olabilir") —
-   p99 çizgisi ve son nokta --otel-blue (eskiden --teal). */
+   p99 çizgisi ve son nokta. 2027-01-02: OpenTelemetry sarısı. */
 .trend-spark { position: relative; display: inline-block; vertical-align: middle; }
 .trend-spark svg { display: block; overflow: visible; }
 .trend-spark .ts-bar { fill: var(--text3); opacity: .45; }
