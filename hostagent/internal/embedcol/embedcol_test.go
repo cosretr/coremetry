@@ -163,7 +163,10 @@ func TestServiceName(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
+		b, err := io.ReadAll(r.Body)
+		if err != nil {
+			return // the agent was stopped while sending; a cut body is not bad data
+		}
 		if r.URL.Path == "/v1/logs" {
 			req := plogotlp.NewExportRequest()
 			if err := req.UnmarshalProto(b); err != nil {

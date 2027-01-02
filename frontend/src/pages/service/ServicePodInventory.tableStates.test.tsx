@@ -108,6 +108,7 @@ const podsTable = (el: HTMLElement) => el.querySelector('table') as HTMLTableEle
 const stateRow = (el: HTMLElement) => el.querySelector('tbody tr[data-dt-state]') as HTMLElement | null;
 
 beforeEach(() => {
+  Element.prototype.scrollIntoView = () => {}; // jsdom'da yok; ?jpod= 80 ms sonra kaydırır, test o ana denk gelebilir
   L.lang = 'tr';
   m.th = thStub();
   m.entityEnabled = false;

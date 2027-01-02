@@ -162,7 +162,7 @@ var productGuide = []GuideTopic{
 		Keywords: []string{"bağımlılık", "dependency", "topology", "topoloji", "service map", "servis haritası", "çağıran", "çağırıyor", "çağrılan", "upstream", "downstream", "komşu"},
 		Steps: []string{
 			"Service Map servisler arası çağrıları hata/gecikme ağırlığıyla çizer; bir düğüme tıklayınca servis sayfasına gidersin.",
-			"Servis sayfasında İlişkiler sekmesi {svc} servisinin komşularını (kimi çağırıyor, kim çağırıyor) listeler; sekmelerin altındaki Topoloji düğmesi aynı komşuları çizer, Backtrace çağıranları host ve cluster'ıyla gösterir.",
+			"Servis sayfasında İlişkiler sekmesi {svc} servisinin komşularını (kimi çağırıyor, kim çağırıyor) listeler; Topoloji sekmesi aynı komşuları çizer, Backtrace sekmesi çağıranları host ve cluster'ıyla gösterir.",
 			// v0.10.1388 — CoSRE topolojiyi sohbette çizer (LLM'siz): servis komşuluğu ya da örnek trace'in grafiği.
 			"Bana \"{svc} topolojisi\" (komşular, \"2 adım\" ile genişler) ya da \"{svc} örnek trace topolojisi\" / \"<OPERASYON> operasyonunun topolojisi\" dersen grafiği sohbette çizerim; \"{svc} ile X arasındaki istekler\" çift sorusu da olur.",
 		},
@@ -206,7 +206,7 @@ var productGuide = []GuideTopic{
 		Keywords: []string{"pod", "pods", "cluster", "kubernetes", "k8s", "restart", "cpu", "bellek", "memory", "namespace", "workload", "oom"},
 		Steps: []string{
 			"Clusters sayfası cluster → namespace → workload → pod ağacı; Pod sayfası restart, CPU ve bellek eğrilerini gösterir.",
-			"Servis sayfasının Altyapı sekmesi {svc} servisinin pod'larını ve cluster'larını gösterir; sekmelerin altındaki GitOps düğmesi Argo CD uygulamalarını ve rollout'ları açar. Runtime (heap/GC) grafikleri Metrik sekmesinde.",
+			"Servis sayfasının Altyapı sekmesi {svc} servisinin pod'larını ve cluster'larını gösterir; GitOps sekmesi Argo CD uygulamalarını ve rollout'ları açar. Runtime (heap/GC) grafikleri Metrik sekmesinde.",
 			"Bana \"{svc} pod'ları nasıl\" ya da \"shop namespace'indeki servisler\" diyebilirsin.",
 		},
 		Links: func(svc, _ string) []GuideLink {

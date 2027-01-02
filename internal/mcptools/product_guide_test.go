@@ -199,13 +199,12 @@ func TestGuideForV2Matching(t *testing.T) {
 	}
 }
 
-// 2027-01-01 — servis sayfası yedi sekme: Topoloji, Backtrace ve GitOps sekme değil görünüm. Yol tarifi
-// eski sekme adını söylerse operatör ekranda olmayan bir sekmeyi arar.
+// 2027-01-02 — servis sayfasında her görünüm kendi sekmesinde. Yol tarifi eski (İngilizce) sekme adını söylerse operatör ekranda olmayan bir sekmeyi arar.
 func TestProductGuideServiceTabNames(t *testing.T) {
 	text := map[string]string{}
 	for _, tp := range GuideTopicsV2() {
 		text[tp.ID] = strings.Join(tp.Steps, "\n")
-		for _, old := range []string{"Topology sekmesi", "Infrastructure sekmesi", "Operations sekmesi", "GitOps sekmesi", "Backtrace sekmesi", "Messaging sekmesi"} {
+		for _, old := range []string{"Topology sekmesi", "Infrastructure sekmesi", "Operations sekmesi", "Messaging sekmesi", "sekmelerin altındaki"} {
 			if strings.Contains(text[tp.ID], old) {
 				t.Errorf("%s: eski sekme adı %q", tp.ID, old)
 			}
@@ -213,8 +212,8 @@ func TestProductGuideServiceTabNames(t *testing.T) {
 	}
 	for id, want := range map[string][]string{
 		"error_traces": {"Operasyonlar sekmesi"},
-		"topology":     {"İlişkiler sekmesi", "Topoloji düğmesi", "Backtrace"},
-		"pods":         {"Altyapı sekmesi", "GitOps düğmesi"},
+		"topology":     {"İlişkiler sekmesi", "Topoloji sekmesi", "Backtrace sekmesi"},
+		"pods":         {"Altyapı sekmesi", "GitOps sekmesi"},
 	} {
 		for _, w := range want {
 			if !strings.Contains(text[id], w) {

@@ -486,3 +486,21 @@ describe('volumeTipTime — çubuğun aralığı', () => {
     expect(volumeTipTime(at - 120, 120, { startSec: at, filledSec: 40 }, 'en')).not.toContain('filling');
   });
 });
+
+// Operator-reported 2027-01-02: "sonunda neden süre yukarı zıplıyor" — dolmamış kovadaki birkaç isteğin ortalaması.
+describe('süre çizgisi dolmamış kovayı çizmez', () => {
+  const T = 1_800_000_000; // 120 sn'nin katı
+  const mk = (vals: number[]) => [{ groupKey: [], points: vals.map((value, i) => ({ time: (T + i * 120) * 1e9, value })) }];
+  const grid = { lineStepSec: 120, barStepSec: 120 };
+  const line = (rt: number[], now: number) => {
+    const cfg = buildVolumeSeries(mk([900, 900, 4]), null, mk(rt), 'requests', 'avg', grid, { from: T, to: Math.min(now, T + 360), now });
+    return [cfg.series.find(x => x.key === 'rt')!.data, cfg.series.find(x => x.key === 'total')!.data];
+  };
+  it('kova dolana kadar boş, dolunca çizilir; çubuk iki hâlde de durur', () => {
+    expect(line([15, 16, 103], T + 245)).toEqual([[15, 16, null], [900, 900, 4]]);
+    expect(line([15, 16, 103], T + 360)).toEqual([[15, 16, 103], [900, 900, 4]]);
+  });
+  it('süresi olan tek kova oysa kalır', () => {
+    expect(line([0, 0, 21], T + 245)[0]).toEqual([null, null, 21]);
+  });
+});

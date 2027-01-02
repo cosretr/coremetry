@@ -18,23 +18,13 @@ export interface Crumb extends Ref { scope: Ref[] }
 export type TrioTab = 'genel' | 'problem' | 'trace' | 'log' | 'metrik' | 'iliski' | 'degisiklik' | 'olay' | 'operasyon' | 'zaman' | 'topoloji' | 'backtrace' | 'altyapi' | 'gitops' | 'http' | 'mesaj' | 'sunucu';
 export const TABS_BY_KIND: Record<Kind, readonly TrioTab[]> = {
   // Servis: Trace sekmesi yok (operatör 2026-11-28) — operasyon / Traces bağlantıları klasik /traces'e.
+  // Her görünüm kendi sekmesinde (operatör 2027-01-02: "ayrı hâli daha iyiydi"); Operasyonlar, Metrik, Log yan yana,
+  // Problemler en sonda (Sunucu yalnız sunucu servisinde görünür).
   service: ['genel', 'operasyon', 'metrik', 'log', 'iliski', 'topoloji', 'backtrace', 'altyapi', 'gitops', 'http', 'mesaj', 'problem', 'sunucu'],
   endpoint: ['genel', 'zaman', 'trace', 'metrik', 'log', 'iliski', 'degisiklik', 'problem'],
   pod: ['genel', 'olay', 'trace', 'metrik', 'log', 'iliski', 'degisiklik', 'problem'],
 };
 export const ALL_TABS: readonly TrioTab[] = ['genel', 'problem', 'trace', 'log', 'metrik', 'iliski', 'degisiklik', 'olay', 'operasyon', 'zaman', 'topoloji', 'backtrace', 'altyapi', 'gitops', 'http', 'mesaj', 'sunucu'];
-
-/** Servis sayfasının ana sekmeleri: her biri aynı satırda alt görünümlerini taşır (ilki
- *  varsayılan). Sıra operatörün (2027-01-01): Operasyonlar, Metrik, Log yan yana, Problemler ardından.
- *  Alt görünümün adresi değişmez (?tab=topology …); eski bağlantılar aynı gövdeyi açar. */
-export const SERVICE_GROUPS: readonly (readonly TrioTab[])[] = [
-  ['genel'], ['operasyon'], ['metrik', 'http', 'mesaj'], ['log'], ['problem'], ['iliski', 'topoloji', 'backtrace'], ['altyapi', 'gitops', 'sunucu'],
-];
-/** SAF: türün ana sekme grupları (endpoint / pod: sekme = grup); gizli görünüm düşer, boş grup kalmaz. */
-export function tabGroups(kind: Kind, hidden: readonly TrioTab[] = []): TrioTab[][] {
-  const all: readonly (readonly TrioTab[])[] = kind === 'service' ? SERVICE_GROUPS : TABS_BY_KIND[kind].map(t => [t]);
-  return all.map(g => g.filter(t => !hidden.includes(t))).filter(g => g.length > 0);
-}
 
 /** Sayfa adresinin prototip parçası (yol + sorgu). range/env çağıranın `keep`i. */
 export interface TrioState {

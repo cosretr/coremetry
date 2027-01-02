@@ -29,7 +29,7 @@ describe('rolloutRow', () => {
   });
   it('durum tonu + süre + kısa revizyon + imaj diff', () => {
     expect(statusTone('completed')).toBe('neutral'); // S20 — renk yalnız geri alma / takılmada
-    expect(statusTone('in_progress')).toBe('neutral');
+    expect(statusTone('in_progress')).toBe('info'); // 2027-01-02 — süren deploy listede seçilir
     expect(statusTone('rolled_back')).toBe('danger');
     expect(statusTone('stalled')).toBe('warning');
     expect(statusTone('x')).toBe('neutral');
@@ -97,19 +97,35 @@ describe('rolloutTracesFilters', () => {
 
 // v0.10.234 — Operator-reported: çekmecede "hangi sürümden hangisine" görünmüyordu,
 // "devralındı" olayın türünü söylemiyordu. Değişiklik türü imaj kimliğinden.
-import { rolloutChangeKind, changeKindLabel, statusTitle, imageRef } from './rolloutRow';
+import { rolloutChangeKind, changeKindLabel, changeKindHint, notablyWorse, statusTitle, imageRef } from './rolloutRow';
 describe('rolloutChangeKind', () => {
   const base = { prevRevision: 'w-aaa', image: 'reg/app', imageTag: '2.0', prevImage: 'reg/app', prevImageTag: '1.0' };
   it('imaj tag değişti → deployment', () => {
     expect(rolloutChangeKind(base)).toBe('deployment');
-    expect(changeKindLabel('deployment')).toBe('Deployment');
+    expect([changeKindLabel('deployment'), changeKindLabel('deployment', 'en')]).toEqual(['Yeni sürüm', 'New version']);
   });
   it('imaj repo değişti, tag aynı → deployment', () => {
     expect(rolloutChangeKind({ ...base, prevImage: 'reg/other', imageTag: '1.0' })).toBe('deployment');
   });
   it('imaj aynı, revizyon farklı → config rollout', () => {
     expect(rolloutChangeKind({ ...base, imageTag: '1.0' })).toBe('config');
-    expect(changeKindLabel('config')).toBe('Rollout (config)');
+    expect([changeKindLabel('config'), changeKindLabel('config', 'en')]).toEqual(['Aynı sürüm', 'Same version']);
+    // neden okunmuyor: rozet restart ya da ayar değişikliği iddia etmez; sunucunun bildiği dönüş yazılır
+    const same = { ...base, imageTag: '1.0' };
+    expect(changeKindHint(same, 'en')).toBe('reason unknown');
+    expect(changeKindHint({ ...same, note: 'x; önceki şablona dönüş: imaj aynı' }, 'en')).toBe('back to earlier settings');
+    expect(changeKindHint({ ...same, origin: { kind: 'redeploy_older' } as WorkloadRollout['origin'] }, 'en')).toBe('');
+    expect(changeKindHint(base, 'en')).toBe('');
+  });
+  it('v2: imaj okunamadıysa "yeni sürüm" denmez; yalnız yan konteyner değiştiyse söylenir', () => {
+    const v2 = { ...base, changeType: 'rollout' };
+    expect(rolloutChangeKind(v2)).toBe('deployment');
+    expect(rolloutChangeKind({ ...v2, image: '', imageTag: '' })).toBe('unknown');
+    expect(rolloutChangeKind({ ...v2, prevImage: '', prevImageTag: '' })).toBe('unknown');
+    expect(changeKindHint({ ...v2, imageTag: '1.0', images: ['reg/app:1.0', 'reg/proxy:2'], prevImages: ['reg/app:1.0', 'reg/proxy:1'] }, 'en')).toBe('another container’s image');
+  });
+  it('notablyWorse: oynama değil, gerçek kötüleşme', () => {
+    expect([notablyWorse(0.4, 0.5, 0.5), notablyWorse(0, 0.9, 0.5), notablyWorse(20, 21, 0.5), notablyWorse(50, 5000, 20), notablyWorse(10, 15, 20), notablyWorse(310, 295, 20)]).toEqual([false, true, false, true, false, false]);
   });
   it('önceki revizyon yok → ilk gözlem (imaj olsa da)', () => {
     expect(rolloutChangeKind({ ...base, prevRevision: '' })).toBe('initial');
@@ -146,7 +162,7 @@ describe('v2 satırı (v0.10.984)', () => {
   });
   it("tür change_type'tan (imaj kıyası yapılmaz)", () => {
     expect(rolloutChangeKind(v2row)).toBe('rollback');
-    expect(changeKindLabel('rollback')).toBe('Rollback');
+    expect([changeKindLabel('rollback'), changeKindLabel('rollback', 'en')]).toEqual(['Geri dönüş', 'Rollback']);
     expect(changeKindTone('rollback')).toBe('warning');
     expect(changeKindTone('deployment')).toBe('neutral');
     expect(rolloutChangeKind({ ...v2row, changeType: 'rollout' })).toBe('deployment');

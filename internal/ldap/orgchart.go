@@ -6,7 +6,7 @@ package ldap
 // en çok 4 üst + doğrudan bağlılar ≤50).
 //
 // Maliyet: denetim/dizin = 1 arama; organizasyon = 1 (kullanıcı) + ≤4
-// (base-scope yönetici okuması) + 1 (manager=<dn> araması, boyut sınırı 50).
+// (base-scope yönetici okuması) + 1 (manager=<dn> araması, en çok 200 hesap → 50 kişi).
 // Hepsi tek bağlantı, admin bind. Çağıran (api) sonucu önbelleğe alır.
 
 import (
@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"regexp"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -25,8 +26,10 @@ import (
 const (
 	// OrgMaxManagers — yönetici zinciri tavanı (operatör Q2: 4 üst yeter).
 	OrgMaxManagers = 4
-	// OrgMaxReports — doğrudan bağlı tavanı.
+	// OrgMaxReports — doğrudan bağlı tavanı (kişi, hesap değil).
 	OrgMaxReports = 50
+	// orgMaxEntries — dizinden okunan hesap tavanı: bir kişinin birkaç hesabı olabilir.
+	orgMaxEntries = 4 * OrgMaxReports
 )
 
 // DirectoryPerson — organizasyon düğümü.
@@ -38,6 +41,67 @@ type DirectoryPerson struct {
 	Email      string `json:"email,omitempty"`
 	Username   string `json:"username,omitempty"`
 	EmployeeID string `json:"employeeId,omitempty"`
+	// OtherAccounts — aynı kişinin dizindeki öteki hesapları.
+	OtherAccounts []string `json:"otherAccounts,omitempty"`
+}
+
+// staffNoRe — sicil: en çok 3 harflik hesap türü ön eki + numara, alan adı
+// isteğe bağlı ("n12345", "mp12345@x", "12345").
+var staffNoRe = regexp.MustCompile(`^[a-zA-Z]{0,3}0*([1-9][0-9]{3,})(@.*)?$`)
+
+// staffNo — kişinin numarası; okunamıyorsa "".
+func staffNo(p DirectoryPerson) string {
+	for _, v := range []string{p.EmployeeID, p.Username} {
+		if m := staffNoRe.FindStringSubmatch(strings.TrimSpace(v)); m != nil {
+			return m[1]
+		}
+	}
+	return ""
+}
+
+// mergeAccounts — SAF: bir kişinin dizindeki birkaç hesabını tek satırda
+// toplar. Aynı ad + aynı numara aynı kişidir (ön ek yalnız hesap türüdür).
+// Numarası okunamayan hesap, adı ve bölümü aynı olan TEK kişinin altına girer;
+// aday yoksa ya da birden çoksa satır ayrı kalır. Görünen satır sicili, sonra
+// e-postası olandır.
+func mergeAccounts(in []DirectoryPerson) []DirectoryPerson {
+	rank := func(p DirectoryPerson) int {
+		n := 0
+		if staffNo(p) == "" {
+			n += 4
+		}
+		if p.EmployeeID == "" {
+			n += 2
+		}
+		if p.Email == "" {
+			n++
+		}
+		return n
+	}
+	in = append([]DirectoryPerson(nil), in...)
+	sort.SliceStable(in, func(i, j int) bool { return rank(in[i]) < rank(in[j]) })
+	out := make([]DirectoryPerson, 0, len(in))
+	for _, p := range in {
+		no, match, hits := staffNo(p), -1, 0
+		for i, o := range out {
+			if !strings.EqualFold(o.Name, p.Name) {
+				continue
+			}
+			if no != "" && no == staffNo(o) {
+				match, hits = i, 1
+				break
+			}
+			if no == "" && o.Department == p.Department && (staffNo(o) != "" || (o.Email != "" && p.Email == "")) {
+				match, hits = i, hits+1
+			}
+		}
+		if hits != 1 {
+			out = append(out, p)
+			continue
+		}
+		out[match].OtherAccounts = append(out[match].OtherAccounts, firstNonEmpty(p.Username, p.DN))
+	}
+	return out
 }
 
 // OrgChart — kullanıcı + yönetici zinciri (en yakın önce) + doğrudan bağlılar.
@@ -240,7 +304,7 @@ func (s *Service) OrgChart(ctx context.Context, username string) (*OrgChart, err
 	// Doğrudan bağlılar: eşlenen İLK yönetici özniteliği = <kullanıcı DN>.
 	// Boyut sınırı +1: tavan aşıldı mı bilinsin.
 	req := goldap.NewSearchRequest(c.BaseDN, goldap.ScopeWholeSubtree, goldap.NeverDerefAliases,
-		OrgMaxReports+1, 30, false,
+		orgMaxEntries+1, 30, false,
 		fmt.Sprintf("(%s=%s)", mgrAttrs[0], goldap.EscapeFilter(e.DN)), attrs, nil)
 	res, err := conn.Search(req)
 	if err != nil && !(goldap.IsErrorWithCode(err, goldap.LDAPResultSizeLimitExceeded) && res != nil) {
@@ -252,6 +316,7 @@ func (s *Service) OrgChart(ctx context.Context, username string) (*OrgChart, err
 			out.Reports = append(out.Reports, p)
 		}
 	}
+	out.Reports = mergeAccounts(out.Reports)
 	sort.Slice(out.Reports, func(i, j int) bool {
 		return strings.ToLower(out.Reports[i].Name) < strings.ToLower(out.Reports[j].Name)
 	})

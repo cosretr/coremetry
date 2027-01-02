@@ -1,6 +1,6 @@
 // rolloutLabels.test.ts — v0.10.1421 — Operator-reported (prod /rollouts):
-// "Türkçe 'ilk gözlem' ve 'tamamlandı' vs yerine İngilizce yazsın." Durum ve
-// değişiklik türü rozetleri İngilizce; tablo, çekmece başlığı, Servis GitOps
+// "Türkçe 'ilk gözlem' ve 'tamamlandı' vs yerine İngilizce yazsın." Durum
+// rozetleri İngilizce; değişiklik türü 2027-01-02'den beri arayüz dilinde; tablo, çekmece başlığı, Servis GitOps
 // sekmesi, kök neden paneli ve olay işaretçisi aynı sözlükten (rolloutRow)
 // okur. Açıklayıcı ipuçları (statusTitle / changeKindTitle) Türkçe kalır.
 import { describe, it, expect } from 'vitest';
@@ -24,14 +24,14 @@ describe('v0.10.1421 — rollout rozetleri İngilizce', () => {
   });
 
   it.each<[RolloutChangeKind, string]>([
-    ['deployment', 'Deployment'],
-    ['config', 'Rollout (config)'],
+    ['deployment', 'New version'],
+    ['config', 'Same version'],
     ['initial', 'First seen'],
     ['rollback', 'Rollback'],
     ['unknown', 'Unknown'],
-  ])('changeKindLabel(%j) = %j', (k, want) => {
-    expect(changeKindLabel(k)).toBe(want);
-    expect(changeKindLabel(k)).not.toMatch(TR);
+  ])('changeKindLabel(%j, en) = %j', (k, want) => {
+    expect(changeKindLabel(k, 'en')).toBe(want);
+    expect(changeKindLabel(k, 'en')).not.toMatch(TR);
   });
 
   it('açıklayıcı ipucu Türkçe kalır (yalnız rozet kelimesi değişti)', () => {

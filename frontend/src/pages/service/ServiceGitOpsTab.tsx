@@ -34,7 +34,7 @@ import { useServiceGitOps } from '@/lib/queries';
 import { fmtDateTime, fmtDurShort } from '@/lib/utils';
 import {
   rolloutKey, statusTone, statusLabel, statusTitle, rolloutDurationSec, imageDiff, isV2Rollout,
-  encodeRolloutParam, rolloutChangeKind, changeKindLabel, changeKindTitle, changeKindTone,
+  encodeRolloutParam, rolloutChangeKind, changeKindLabel, changeKindTitle, changeKindTone, changeKindHint,
   originBadge,
 } from '@/lib/rolloutRow';
 import {
@@ -196,7 +196,7 @@ function RolloutsSection({ d, pending, err, onRetry, clusterName }: {
                     <div className="dt-trunc field-hint">{r.namespace}</div>
                   </DataTableCell>
                   <DataTableCell dt={dt} col="cluster" row={r} value={cname} />
-                  <DataTableCell dt={dt} col="change" row={r}><Badge tone={changeKindTone(k)} title={changeKindTitle(k, lang)}>{changeKindLabel(k)}</Badge>{(() => { const ob = originBadge(r, lang); return ob && <> <Badge tone={ob.tone} title={ob.title}>{ob.label}</Badge></>; })() /* v0.10.1445 */}</DataTableCell>
+                  <DataTableCell dt={dt} col="change" row={r}><Badge tone={changeKindTone(k)} title={changeKindTitle(k, lang)}>{changeKindLabel(k, lang)}</Badge>{changeKindHint(r, lang) && <span className="field-hint"> {changeKindHint(r, lang)}</span>}{(() => { const ob = originBadge(r, lang); return ob && <> <Badge tone={ob.tone} title={ob.title}>{ob.label}</Badge></>; })() /* v0.10.1445 */}</DataTableCell>
                   <DataTableCell dt={dt} col="image" row={r} title={r.image || undefined} value={imageDiff(r)} />
                   <DataTableCell dt={dt} col="argo" row={r}
                     title={own.length ? own.map(a => `${a.name} · autosync ${autoSyncLabel(a.autoSync, lang)}`).join('\n') : t('gitops.noAppForWl', lang)}>

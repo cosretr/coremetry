@@ -31,7 +31,7 @@ export const ROUTE_PAGES: Record<string, PageId> = {
   '/problems': 'problems', '/anomalies': 'anomalies', '/anomalies/ml/:id': 'anomalies', '/anomalies/:id': 'anomalies', '/inbox': 'inbox', // v0.10.1770 tam sayfa
   '/exceptions': 'exceptions', '/errors': 'errors',
   '/logs': 'logs', '/explore': 'explore', '/metrics': 'metrics',
-  '/clusters': 'clusters', '/pod': 'pod', '/entity': 'entity', '/hosts': 'hosts',
+  '/clusters': 'clusters', '/pod': 'pod', '/entity': 'entity', '/hosts': 'hosts', '/hosts/install': 'hosts',
   // v0.10.984 (Rollouts v2 P2.3) — /deployment-report emekli rota /rollouts'a (Deployment/Rollouts)
   // yönlendirir: bağlam da o sayfanınki ('/deploys' gibi); ayrı 'deployment-report' kimliği (PageId'den de çıktı) ölü sayfaydı.
   '/rollouts': 'rollouts', '/events': 'events', '/deployment-report': 'rollouts', '/deploys': 'rollouts',

@@ -50,6 +50,7 @@ const External          = lazy(() => import('./pages/External'));
 const ExternalGroupPaths = lazy(() => import('./pages/ExternalGroupPaths')); // v0.10.2689 — grubun ortak yol tablosu
 const ExternalHostDetail = lazy(() => import('./pages/ExternalHostDetail')); // 2026-12-20 — dış host tam sayfası (çekmecenin yerine)
 const Hosts             = lazy(() => import('./pages/Hosts'));
+const AgentInstall      = lazy(() => import('./pages/AgentInstall'));
 const Clusters          = lazy(() => import('./pages/Clusters'));
 const Pod               = lazy(() => import('./pages/Pod'));
 const EntityDetail      = lazy(() => import('./pages/EntityDetail')); // v0.10.135 — K8s entity (node/ns/workload) detay
@@ -222,6 +223,7 @@ export default function App() {
             <Route path="/external/group" element={<ExternalGroupPaths />} />
             <Route path="/external/host"  element={<ExternalHostDetail />} />
             <Route path="/hosts"          element={<Hosts />} />
+            <Route path="/hosts/install"  element={<AgentInstall />} />
             <Route path="/clusters"       element={<Clusters />} />
             <Route path="/pod"            element={<EntityViewGate kind="pod"><Pod /></EntityViewGate>} />
             <Route path="/entity"         element={<EntityDetail />} />

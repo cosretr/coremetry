@@ -332,6 +332,11 @@ func linkOrgAccounts(chart *ldap.OrgChart, users []chstore.User) userOrgResp {
 		} else if id, ok := byName[strings.ToLower(p.Username)]; ok && p.Username != "" {
 			op.AccountID = id
 		}
+		for _, other := range p.OtherAccounts {
+			if op.AccountID == "" {
+				op.AccountID = byName[strings.ToLower(other)]
+			}
+		}
 		return op
 	}
 	out := userOrgResp{Self: link(chart.Self), Managers: []orgPerson{}, Reports: []orgPerson{},

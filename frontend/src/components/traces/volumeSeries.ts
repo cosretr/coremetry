@@ -67,7 +67,8 @@ export function buildVolumeSeries(
   // 2027-01-01 (operatör onayı) — seçili aralık (unix sn): ızgara onu BÜTÜN
   // kovalarla kaplar, satırı olmayan çubuk 0 olur. Yalnız `grid` ile.
   // `cut` = sunucu yalnız en yeni kayıtları saydı: ilk kayıttan öncesi 0 değil, BİLİNMİYOR (null).
-  win?: { from: number; to: number; cut?: boolean } | null,
+  // `now` = verinin geldiği an (unix sn): dolmamış çizgi kovası çizilmez.
+  win?: { from: number; to: number; cut?: boolean; now?: number } | null,
 ): VolumeChartConfig {
   const cPts = count?.[0]?.points ?? [];
   if (!cPts.length || (win && grid && !cPts.some(p => p.value > 0))) return { times: [], series: [], barStepSec: 0, lineStepSec: 0 };
@@ -100,6 +101,7 @@ export function buildVolumeSeries(
     // En küçük aralık: seyrek seride ilk iki nokta arası kova boyu değildir (çubuk ve eksen ondan çizilir).
     barSec = lineSec = t.length > 1 ? Math.min(...t.slice(1).map((v, i) => v - t[i])) : 0;
   }
+  if (win?.now) rtLine = dropFillingPoint(t, rtLine, lineSec, win.now);
   // v0.10.2477 (operator-reported: "süre çizgisi … bazen net göstermiyor,
   // Dynatrace daha iyi çiziyor") — v0.10.322'nin 5 kovalık hareketli
   // ortalaması KALDIRILDI: kısa sıçramaları siliyor, hiçbir kovanın değeri
@@ -123,6 +125,15 @@ export function buildVolumeSeries(
       strictGaps: true },
   ];
   return { times: t, series, barStepSec: barSec, lineStepSec: lineSec };
+}
+
+/** dropFillingPoint — SAF (operator-reported 2027-01-02: "sonunda süre yukarı zıplıyor"). Yeni başlamış
+ *  kovada birkaç istek olur; onların süresi çizgiyi ve ekseni zıplatır. Dolana kadar çizilmez;
+ *  tek örnek oysa kalır (grafik süresiz kalmasın). */
+function dropFillingPoint(times: number[], line: (number | null)[], stepSec: number, nowSec: number): (number | null)[] {
+  const filling = (i: number) => times[i] <= nowSec && times[i] + stepSec > nowSec;
+  if (!line.some((v, i) => v != null && !filling(i))) return line;
+  return line.map((v, i) => (filling(i) ? null : v));
 }
 
 /** fmtStepShort — SAF (v0.10.2480): kova genişliği (sn) → "10s" / "10 sn",

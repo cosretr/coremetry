@@ -109,6 +109,8 @@ export const STORAGE_KEYS = {
   // = sessionStorage: sekme oturumu başına en çok bir oto-başlatma.
   tourSeen:             'coremetry.tour.seen',
   tourAutoStarted:      'cm.tour.autoStarted',
+  // Windows ajanı popup'ı (coremetry/host/agentPromo.ts) — localStorage ÖNEK, tam anahtar kullanıcı başına.
+  agentPromoSeen:       'coremetry.agentPromo.seen',
   // v0.10.1820 (Log Search Faz 1 dilim 1.4) — /logs sorgu geçmişi ÖNEK (tam
   // anahtar logsQueryHistoryKey(uid)): kullanıcı + tarayıcı başına son 20
   // uygulanan arama (lib/logsQueryHistory.ts). Paylaşılan/ekip durumu DEĞİL.

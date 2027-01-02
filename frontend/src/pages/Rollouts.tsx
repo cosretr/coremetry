@@ -63,10 +63,9 @@ import { LinkButton } from '@/components/ui/LinkButton';
 import { Filter } from 'lucide-react';
 import { OrigLang } from '@/features/anomalies/OrigLang'; // v0.10.2304 — sunucu notu EN arayüzde "TR" işaretli
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
-import { SvcBadge } from '@/components/traces/shared'; // v0.10.1328 — Traces Service kolonuyla aynı hap
 import { tracesPivotHref } from '@/lib/pivotHref';
 import { entityHref } from '@/lib/entityHref';
-import { rolloutKey, statusTone, statusLabel, statusTitle, rolloutDurationSec, shortRevision, imageDiff, encodeRolloutParam, decodeRolloutParam, rolloutTracesFilters, rolloutChangeKind, changeKindLabel, changeKindTitle, changeKindTone, originBadge, replicaSummary, parseNamespacePatterns, invalidNamespacePatterns, namespaceExcluded } from '@/lib/rolloutRow';
+import { rolloutKey, statusTone, statusLabel, statusTitle, rolloutDurationSec, shortRevision, imageDiff, encodeRolloutParam, decodeRolloutParam, rolloutTracesFilters, rolloutChangeKind, changeKindLabel, changeKindTitle, changeKindTone, changeKindHint, originBadge, replicaSummary, parseNamespacePatterns, invalidNamespacePatterns, namespaceExcluded } from '@/lib/rolloutRow';
 import { ROLLOUT_SORT_DEFAULT, ROLLOUT_SORT_IDS, ROLLOUT_SORT_URL_KEY, parseRolloutSort, rolloutSortApiParams } from '@/lib/rolloutSort';
 import type { RolloutStats, WorkloadRollout } from '@/lib/types';
 import { t, tf, useLang, type Lang, uiT } from '@/lib/i18n'; // v0.10.2304 — sayfa metinleri arayüz dilinde (TR aynı)
@@ -89,33 +88,34 @@ const STATUSES = ['', 'in_progress', 'completed', 'rolled_back', 'superseded', '
 // (1464 px) 1366'lık laptopta kabı aşıyor ve tablo yatay kayıyordu. Artık
 // öncelikle gizlenir ("+N sütun"): önce Not / Kaynak / Span / Tür, sonra Süre
 // ve Revizyon; Workload esneyen kimlik kolonu.
+// Sıra (operatör 2027-01-02, örnek onaylı): ne değişti, imaj ve durum adın yanında; namespace ve cluster sağda.
 const COLS = (lang: Lang): ColumnDef<WorkloadRollout>[] => [
   // v0.10.1205 (operatör) — zaman EN BAŞTA, durum onun eski yerinde.
   { id: 'started', label: t('aed.fact.started', lang), width: 136, minWidth: 128, numeric: true, priority: 1, sortValue: r => r.startedAt, naturalDir: 'desc' }, // v0.10.1068 — yılsız damga (tsCompact), tam damga title'da
   { id: 'workload', label: 'Workload', flex: true, minWidth: 180, priority: 1, sortValue: r => r.workload, naturalDir: 'asc' },
+  { id: 'change', label: t('ro.col.change', lang), width: 230, minWidth: 204, priority: 2 }, // v0.10.234 — imaj değişti mi (Deployment) / aynı mı (config)
+  { id: 'image', label: t('ro.col.image', lang), width: 300, minWidth: 140, mono: true, priority: 2.5 }, // dar ekranda durum ve Problem'den önce gizlenir
+  { id: 'status', label: t('podpage.col.status', lang), width: 120, minWidth: 108, priority: 2 },
+  { id: 'problems', label: 'Problem', width: 90, minWidth: 80, numeric: true, priority: 2 }, // v0.10.244 — D4: başlangıçtan beri açık problemler (çekmece sayımı)
   // v0.10.1262 (operatör 2026-10-17: "workload ve namespace ayrı kolonlarda
   // yazılabilir") — namespace Workload hücresinin soluk eki değil, kendi
   // kolonu: ayrı genişletilir (genişlik storageKey'de kalıcı). v0.10.1267 —
   // sıralanabilir, ama SUNUCUDA (ORDER BY namespace, started_at DESC … LIMIT).
   // Öncelik 2: telefonda (tabanlar 428 px > 356) Workload'u sıfıra ezmek yerine "+N sütun"a geçer.
-  { id: 'namespace', label: 'Namespace', width: 190, minWidth: 120, priority: 2, sortValue: r => r.namespace, naturalDir: 'asc' },
+  { id: 'namespace', label: 'Namespace', width: 190, minWidth: 100, priority: 2, sortValue: r => r.namespace, naturalDir: 'asc' },
   // v0.10.565 (operatör-raporlu): cluster adı Workload hücresinin SONUNDA
   // soluk ek olarak duruyordu ve 300px kolonda ellipsis'e kurban gidiyordu
   // ("workload · ns · c…"). Kendi kolonu: her zaman okunur, ayrı
   // genişletilebilir, üstteki Cluster süzgeciyle aynı adı gösterir.
   // v0.10.1267 — sunucu cluster_id'ye (EffectiveID) göre sıralar; ad çoğunlukla id'dir.
-  { id: 'cluster', label: 'Cluster', width: 150, minWidth: 110, priority: 2, sortValue: r => r.clusterId, naturalDir: 'asc' },
+  { id: 'cluster', label: 'Cluster', width: 150, minWidth: 84, priority: 2, sortValue: r => r.clusterId, naturalDir: 'asc' },
   { id: 'kind', label: t('anomalyWindow.col.kind', lang), width: 100, minWidth: 64, priority: 4 },
-  { id: 'change', label: t('ro.col.change', lang), width: 130, minWidth: 100, priority: 2 }, // v0.10.234 — imaj değişti mi (Deployment) / aynı mı (config)
   { id: 'revision', label: t('ro.col.revision', lang), width: 150, minWidth: 120, mono: true, priority: 3 },
-  { id: 'image', label: t('ro.col.image', lang), width: 300, minWidth: 170, mono: true, priority: 2 },
-  { id: 'status', label: t('podpage.col.status', lang), width: 120, minWidth: 96, priority: 2 },
   { id: 'dur', label: t('podpage.col.dur', lang), width: 90, minWidth: 64, numeric: true, priority: 3 },
   { id: 'spans', label: 'Span', width: 90, minWidth: 64, numeric: true, priority: 4 },
-  { id: 'problems', label: 'Problem', width: 90, minWidth: 64, numeric: true, priority: 2 }, // v0.10.244 — D4: başlangıçtan beri açık problemler (çekmece sayımı)
   { id: 'by', label: t('aiToolsets.col.source', lang), width: 90, minWidth: 76, priority: 4 },
   { id: 'note', label: t('ro.col.note', lang), width: 260, minWidth: 120, priority: 4 },
-  { id: 'links', label: '', width: 120, minWidth: 96, priority: 2 },
+  { id: 'links', label: '', width: 90, minWidth: 84, priority: 2, hiddenAffordPx: 0 },
 ];
 
 // v0.10.984 — v2 kolon seti (rollout_events): span / Kaynak yok (karar 4 —
@@ -179,8 +179,8 @@ export default function RolloutsPage() {
   // (persistSort:false — varsayılan "en yeni önce"), varsayılan URL'de yok.
   const sortOpts = { serverSort: true, initialSort: ROLLOUT_SORT_DEFAULT, persistSort: false, sortIds: ROLLOUT_SORT_IDS,
     sortUrlKey: ROLLOUT_SORT_URL_KEY, sortUrlOmitInitial: true } as const;
-  const dtV1 = useDataTable<WorkloadRollout>({ storageKey: 'rollouts-live-t1', columns: cols, rows: v2 ? [] : rows, ...sortOpts });
-  const dtV2 = useDataTable<WorkloadRollout>({ storageKey: 'rollouts-live-v2-t1', columns: colsV2, rows: v2 ? rows : [], ...sortOpts });
+  const dtV1 = useDataTable<WorkloadRollout>({ storageKey: 'rollouts-live-t2', columns: cols, rows: v2 ? [] : rows, ...sortOpts });
+  const dtV2 = useDataTable<WorkloadRollout>({ storageKey: 'rollouts-live-v2-t2', columns: colsV2, rows: v2 ? rows : [], ...sortOpts });
   const dt = v2 ? dtV2 : dtV1;
   const [enabling, setEnabling] = useState(false);
   const [enableErr, setEnableErr] = useState('');
@@ -221,7 +221,7 @@ export default function RolloutsPage() {
       <PageShell>
         <TabStrip ariaLabel={t('ro.tabs', lang)} value={tab} onChange={k => setParam('tab', k === 'live' ? '' : k)} style={{ marginBottom: 10 }}
           tabs={[{ key: 'live', label: t('ro.tab.live', lang) }, { key: 'stats', label: t('ro.tab.stats', lang) }]} />
-        <div className="controls" style={{ marginBottom: 12, gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+        <div className="controls ro-filters">
           <label style={{ display: 'grid', gap: 4, fontSize: 11, color: 'var(--text3)' }}>
             Cluster
             <select value={cluster} onChange={e => setParam('cluster', e.target.value)}>
@@ -249,26 +249,7 @@ export default function RolloutsPage() {
               cluster={cluster || undefined} namespace={ns || undefined} />
           </div>
           {isUnread(clustersQ) && <QueryErrorInline text={tf('readErr.short', lang, { name: t('unread.clusterList', lang) })} onRetry={() => { void clustersQ.refetch(); }} />}
-          {isAdmin && (
-            <span className="field-hint" style={{ marginLeft: 'auto' }}>
-              {/* v0.10.929 (K5) — arka plan işinin 'ok' bitişi normal sonuç: nötr.
-                  'skipped' de nötr: kapanışta (ctx iptali) yarıda kesilen tik,
-                  arıza değil (internal/rollout/reconciler.go RunSkipped).
-                  Sapma yalnız partial (uyarı) ve failed/bilinmeyen (hata). */}
-              {/* v0.10.984 — v2'de koşular KSM dedektörünün (rollout_worker_runs, worker alanı dolu). */}
-              {lastRun
-                ? <>{tf('ro.lastRun', lang, { who: t(lastRun.worker ? 'ro.who.detector' : 'ro.who.reconciler', lang), t: fmtDateTime(new Date(lastRun.startedAt)) })} · <span className={`badge ${lastRun.status === 'ok' || lastRun.status === 'skipped' ? 'b-gray' : lastRun.status === 'partial' ? 'b-warn' : 'b-err'}`}>{lastRun.status}</span></>
-                : runsQ.isPending ? null : isUnread(runsQ) ? t('ro.runUnread', lang) : tf('ro.notRun', lang, { who: t(v2 ? 'ro.who.detector' : 'ro.who.reconciler', lang) })}
-            </span>
-          )}
         </div>
-        {!disabled && (
-          <PlatformNsBar
-            patterns={tab === 'live' ? listQ.data?.excludeNamespaces : statsQ.data?.excludeNamespaces}
-            applied={(tab === 'live' ? listQ.data?.excludeApplied : statsQ.data?.excludeApplied) === true}
-            explicitNs={ns} isAdmin={isAdmin}
-            onSaved={() => qc.invalidateQueries({ queryKey: keys.rollouts.all })} />
-        )}
         {disabled ? (
           <Empty icon="—" title={tf('ro.off.title', lang, { t: t('nav.rollouts', lang) })}
             action={isAdmin ? <Button variant="primary" size="sm" loading={enabling} onClick={() => void enable()}>{t('ro.enable', lang)}</Button> : undefined}>
@@ -316,6 +297,19 @@ export default function RolloutsPage() {
                               icon={<Filter size={11} aria-hidden />} />
                           </span>
                         </DataTableCell>
+                        <DataTableCell dt={dt} col="change" row={r}>{(() => { const k = rolloutChangeKind(r); const ob = originBadge(r, lang); /* v0.10.1445 — git kaynağı rozeti yalnız sapmada */ return <><Badge tone={changeKindTone(k)} title={changeKindTitle(k, lang)}>{changeKindLabel(k, lang)}</Badge>{changeKindHint(r, lang) && <span className="field-hint"> {changeKindHint(r, lang)}</span>}{ob && <> <Badge tone={ob.tone} title={ob.title}>{ob.label}</Badge></>}</>; })()}</DataTableCell>
+                        <DataTableCell dt={dt} col="image" row={r} title={r.image || undefined}>{imageDiff(r)}</DataTableCell>
+                        <DataTableCell dt={dt} col="status" row={r}>{(() => {
+                          const tip = [statusTitle(r.status, v2, lang), r.completedAt ? tf('ro.completedAt', lang, { t: fmtDateTime(new Date(r.completedAt)) }) : ''].filter(Boolean).join(' · ') || undefined;
+                          const tone = statusTone(r.status); // renk yalnız süren ve sapan deploy'da
+                          return tone === 'neutral' ? <span className="field-hint" title={tip}>{statusLabel(r.status)}</span> : <Badge tone={tone} title={tip}>{statusLabel(r.status)}</Badge>;
+                        })()}</DataTableCell>
+                        <DataTableCell dt={dt} col="problems" row={r}>{r.problemsCaused
+                          ? <Link to={`?${(() => { const p = new URLSearchParams(sp); p.set('rollout', encodeRolloutParam(r)); return p.toString(); })()}`}
+                                  title={t('ro.problemsTitle', lang)} style={{ textDecoration: 'none' }}>
+                              <Badge tone="danger">{fmtNum(r.problemsCaused)}</Badge>
+                            </Link>
+                          : <span className="field-hint">—</span>}</DataTableCell>
                         {/* v0.10.1262 — namespace kendi kolonunda. v0.10.1420 — tık = bu namespace'e süz. */}
                         <DataTableCell dt={dt} col="namespace" row={r} title={r.namespace}>
                           <LinkButton tone="muted" underline="dotted" title={tf('ro.filterNs', lang, { ns: r.namespace })}
@@ -324,22 +318,13 @@ export default function RolloutsPage() {
                         {/* v0.10.565 — cluster kendi kolonunda; ad çözülemezse ham id (clusterName). */}
                         <DataTableCell dt={dt} col="cluster" row={r} value={cname} />
                         <DataTableCell dt={dt} col="kind" row={r} className="field-hint">{r.kind || '—'}</DataTableCell>
-                        <DataTableCell dt={dt} col="change" row={r}>{(() => { const k = rolloutChangeKind(r); const ob = originBadge(r, lang); /* v0.10.1445 — git kaynağı rozeti yalnız sapmada */ return <><Badge tone={changeKindTone(k)} title={changeKindTitle(k, lang)}>{changeKindLabel(k)}</Badge>{ob && <> <Badge tone={ob.tone} title={ob.title}>{ob.label}</Badge></>}</>; })()}</DataTableCell>
                         <DataTableCell dt={dt} col="revision" row={r} title={r.revision || undefined}>{r.revision ? shortRevision(r.revision, r.workload) : '—'}{r.prevRevision ? <span className="field-hint"> ← {shortRevision(r.prevRevision, r.workload)}</span> : null}</DataTableCell>
                         {v2 && <DataTableCell dt={dt} col="gen" row={r} title={t('ro.genTitle', lang)}>{fmtNum(r.generation ?? 0)}<span className="field-hint"> · {replicaSummary(r)}</span></DataTableCell>}
-                        <DataTableCell dt={dt} col="image" row={r} title={r.image || undefined}>{imageDiff(r)}</DataTableCell>
-                        <DataTableCell dt={dt} col="status" row={r}><Badge tone={statusTone(r.status)} title={[statusTitle(r.status, v2, lang), r.completedAt ? tf('ro.completedAt', lang, { t: fmtDateTime(new Date(r.completedAt)) }) : ''].filter(Boolean).join(' · ') || undefined}>{statusLabel(r.status)}</Badge></DataTableCell>
                         <DataTableCell dt={dt} col="dur" row={r} value={fmtDurShort(rolloutDurationSec(r, Date.now()))} />
                         {!v2 && <DataTableCell dt={dt} col="spans" row={r} value={fmtNum(r.spanCount)} />}
-                        <DataTableCell dt={dt} col="problems" row={r}>{r.problemsCaused
-                          ? <Link to={`?${(() => { const p = new URLSearchParams(sp); p.set('rollout', encodeRolloutParam(r)); return p.toString(); })()}`}
-                                  title={t('ro.problemsTitle', lang)} style={{ textDecoration: 'none' }}>
-                              <Badge tone="danger">{fmtNum(r.problemsCaused)}</Badge>
-                            </Link>
-                          : <span className="field-hint">—</span>}</DataTableCell>
                         {!v2 && <DataTableCell dt={dt} col="by" row={r} className="field-hint">{r.detectedBy}</DataTableCell>}
                         <DataTableCell dt={dt} col="note" row={r} className="field-hint" title={r.note || undefined}>{r.note ? <OrigLang>{r.note}</OrigLang> : ''}</DataTableCell>
-                        <DataTableCell dt={dt} col="links" row={r}><Link to={tracesHref} className="sec">{uiT('ui.m.traces')}</Link></DataTableCell>
+                        <DataTableCell dt={dt} col="links" row={r}><Link to={tracesHref}>{uiT('ui.m.traces')}</Link></DataTableCell>
                       </tr>
                     );
                   })}
@@ -355,6 +340,28 @@ export default function RolloutsPage() {
           )
         )}
         {drawerId && <RolloutDrawer id={drawerId} onClose={() => setParam('rollout', '')} />}
+        {/* Yardımcı bilgi içeriğin altında: gizlenen namespace'ler ve dedektörün son koşusu. */}
+        <div className="ro-foot">
+          {!disabled && (
+            <PlatformNsBar
+              patterns={tab === 'live' ? listQ.data?.excludeNamespaces : statsQ.data?.excludeNamespaces}
+              applied={(tab === 'live' ? listQ.data?.excludeApplied : statsQ.data?.excludeApplied) === true}
+              explicitNs={ns} isAdmin={isAdmin}
+              onSaved={() => qc.invalidateQueries({ queryKey: keys.rollouts.all })} />
+          )}
+          {isAdmin && (
+            <span className="field-hint" data-ro-run="">
+              {/* v0.10.929 (K5) — arka plan işinin 'ok' bitişi normal sonuç: nötr.
+                  'skipped' de nötr: kapanışta (ctx iptali) yarıda kesilen tik,
+                  arıza değil (internal/rollout/reconciler.go RunSkipped).
+                  Sapma yalnız partial (uyarı) ve failed/bilinmeyen (hata). */}
+              {/* v0.10.984 — v2'de koşular KSM dedektörünün (rollout_worker_runs, worker alanı dolu). */}
+              {lastRun
+                ? <>{tf('ro.lastRun', lang, { who: t(lastRun.worker ? 'ro.who.detector' : 'ro.who.reconciler', lang), t: fmtDateTime(new Date(lastRun.startedAt)) })} · {lastRun.status === 'ok' || lastRun.status === 'skipped' ? lastRun.status : <span className={`badge ${lastRun.status === 'partial' ? 'b-warn' : 'b-err'}`}>{lastRun.status}</span>}</>
+                : runsQ.isPending ? null : isUnread(runsQ) ? t('ro.runUnread', lang) : tf('ro.notRun', lang, { who: t(v2 ? 'ro.who.detector' : 'ro.who.reconciler', lang) })}
+            </span>
+          )}
+        </div>
       </PageShell>
     </>
   );
@@ -371,6 +378,19 @@ const DAY_COLS = (lang: Lang): ColumnDef<DayRow>[] => [
     tone: d => (d.rolledBack > 0 ? 'err' : undefined) },
 ];
 
+// Ad, o iş yükünün Canlı listesini açar: bugünkü aralık ve diğer parametreler korunur.
+function TopWorkloadLink({ w, place }: { w: RolloutStats['topDeploy'][number]; place: string }) {
+  const lang = useLang();
+  const [sp] = useSearchParams();
+  const next = new URLSearchParams(sp);
+  next.delete('tab');
+  next.delete('status');
+  next.set('cluster', w.clusterId);
+  next.set('namespace', w.namespace);
+  next.set('workload', w.workload);
+  return <Link to={`?${next}`} title={`${place} / ${w.namespace} / ${w.workload}\n${t('ro.showLive', lang)}`}>{w.workload}</Link>;
+}
+
 function StatsPanel({ st, clusterName }: { st: NonNullable<ReturnType<typeof useRolloutStats>['data']>; clusterName: (id: string) => string }) {
   const lang = useLang();
   const dayCols = useMemo(() => DAY_COLS(lang), [lang]);
@@ -383,7 +403,7 @@ function StatsPanel({ st, clusterName }: { st: NonNullable<ReturnType<typeof use
   // buradaki Türkçe başlıkları (Tamamlanan / Geri alınan / …) bırakmıştı.
   return (
     <>
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
+      <div className="ro-kpi">
         <StatTile label="Rollout"><span className="mono">{fmtNum(st.total)}</span> <span className="field-hint">{tf('ro.perDay', lang, { n: fmtFixed(st.perDay, 1) })}</span></StatTile>
         <StatTile label={statusLabel('completed')}><span className="mono">{fmtNum(st.completed)}</span></StatTile>
         <StatTile label={statusLabel('rolled_back')} tone={st.rolledBack > 0 ? 'err' : undefined}><span className="mono">{fmtNum(st.rolledBack)}</span> {finished > 0 && <span className="field-hint" title={`${statusLabel('completed')} + ${statusLabel('rolled_back')}`}>{tf('ro.rate', lang, { v: lang === 'tr' ? trPossNum(rate) : rate, a: count(st.rolledBack, lang), b: count(finished, lang) })}</span>}</StatTile>
@@ -392,40 +412,7 @@ function StatsPanel({ st, clusterName }: { st: NonNullable<ReturnType<typeof use
         <StatTile label={statusLabel('stalled')} tone={st.stalled > 0 ? 'warn' : undefined}><span className="mono">{fmtNum(st.stalled)}</span></StatTile>
         <StatTile label={t('ro.meanDur', lang)}><span className="mono">{fmtDurShort(Math.round(st.meanDurationSec))}</span> <span className="field-hint">p95 {fmtDurShort(Math.round(st.p95DurationSec))}</span></StatTile>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))', gap: 14 }}>
-        <div>
-          <h3 style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>{t('ro.topRb', lang)}</h3>
-          {/* v0.10.945 — statik tablo (T1): sunucunun sıraladığı topN=10 özeti, sıralanmaz. */}
-          <div className="dt-box">
-          <table className="dt">
-            <colgroup><col /><col style={{ width: 96 }} /></colgroup>
-            <thead><tr><th>{uiT('ui.m.workload')}</th><th className="num">Rollback</th></tr></thead>
-            <tbody>
-              {/* v0.10.967 (tablo standardı dilim 5, P-2) — statik tablonun durum satırı; colSpan = thead'deki 2 <th>.
-                  Yükleniyor / hata bölümün (istatistik yanıtı KPI'ları da belirliyor) — dışarıda kalır. */}
-              {st.topRollback.length === 0
-                ? <DataTableState colSpan={2} kind="empty" message={t('ro.topRb.empty', lang)} />
-                : st.topRollback.map(w => <tr key={`${w.clusterId}/${w.namespace}/${w.workload}`}><td><SvcBadge name={w.workload} title={`${clusterName(w.clusterId)} / ${w.namespace} / ${w.workload}`} /><div className="field-hint dt-trunc" title={`${w.namespace} · ${clusterName(w.clusterId)}`}>{w.namespace} · {clusterName(w.clusterId)}</div></td><td className="num">{w.n}</td></tr>)}
-            </tbody>
-          </table>
-          </div>
-        </div>
-        <div>
-          <h3 style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>{t('ro.topDeploy', lang)}</h3>
-          {/* v0.10.945 — statik tablo (T1): sunucunun sıraladığı topN=10 özeti, sıralanmaz. */}
-          <div className="dt-box">
-          <table className="dt">
-            <colgroup><col /><col style={{ width: 96 }} /></colgroup>
-            <thead><tr><th>{uiT('ui.m.workload')}</th><th className="num">Rollout</th></tr></thead>
-            <tbody>
-              {/* v0.10.967 (P-2) — statik tablonun durum satırı; colSpan = thead'deki 2 <th>. */}
-              {st.topDeploy.length === 0
-                ? <DataTableState colSpan={2} kind="empty" message={t('ro.topDeploy.empty', lang)} />
-                : st.topDeploy.map(w => <tr key={`${w.clusterId}/${w.namespace}/${w.workload}`}><td><SvcBadge name={w.workload} title={`${clusterName(w.clusterId)} / ${w.namespace} / ${w.workload}`} /><div className="field-hint dt-trunc" title={`${w.namespace} · ${clusterName(w.clusterId)}`}>{w.namespace} · {clusterName(w.clusterId)}</div></td><td className="num">{w.n}</td></tr>)}
-            </tbody>
-          </table>
-          </div>
-        </div>
+      <div className="ro-sum">
         <div>
           <h3 style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>{t('ro.byDay', lang)}</h3>
           <div className="dt-box">
@@ -443,6 +430,39 @@ function StatsPanel({ st, clusterName }: { st: NonNullable<ReturnType<typeof use
                   <DataTableCell dt={dayDt} col="rolledBack" row={d} value={d.rolledBack} />
                 </tr>
               ))}
+            </tbody>
+          </table>
+          </div>
+        </div>
+        <div>
+          <h3 style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>{t('ro.topRb', lang)}</h3>
+          {/* v0.10.945 — statik tablo (T1): sunucunun sıraladığı topN=10 özeti, sıralanmaz. */}
+          <div className="dt-box">
+          <table className="dt">
+            <colgroup><col /><col style={{ width: 96 }} /></colgroup>
+            <thead><tr><th>{uiT('ui.m.workload')}</th><th className="num">Rollback</th></tr></thead>
+            <tbody>
+              {/* v0.10.967 (tablo standardı dilim 5, P-2) — statik tablonun durum satırı; colSpan = thead'deki 2 <th>.
+                  Yükleniyor / hata bölümün (istatistik yanıtı KPI'ları da belirliyor) — dışarıda kalır. */}
+              {st.topRollback.length === 0
+                ? <DataTableState colSpan={2} kind="empty" message={t('ro.topRb.empty', lang)} />
+                : st.topRollback.map(w => <tr key={`${w.clusterId}/${w.namespace}/${w.workload}`}><td><TopWorkloadLink w={w} place={clusterName(w.clusterId)} /><div className="field-hint dt-trunc" title={`${w.namespace} · ${clusterName(w.clusterId)}`}>{w.namespace} · {clusterName(w.clusterId)}</div></td><td className="num">{w.n}</td></tr>)}
+            </tbody>
+          </table>
+          </div>
+        </div>
+        <div>
+          <h3 style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>{t('ro.topDeploy', lang)}</h3>
+          {/* v0.10.945 — statik tablo (T1): sunucunun sıraladığı topN=10 özeti, sıralanmaz. */}
+          <div className="dt-box">
+          <table className="dt">
+            <colgroup><col /><col style={{ width: 96 }} /></colgroup>
+            <thead><tr><th>{uiT('ui.m.workload')}</th><th className="num">Rollout</th></tr></thead>
+            <tbody>
+              {/* v0.10.967 (P-2) — statik tablonun durum satırı; colSpan = thead'deki 2 <th>. */}
+              {st.topDeploy.length === 0
+                ? <DataTableState colSpan={2} kind="empty" message={t('ro.topDeploy.empty', lang)} />
+                : st.topDeploy.map(w => <tr key={`${w.clusterId}/${w.namespace}/${w.workload}`}><td><TopWorkloadLink w={w} place={clusterName(w.clusterId)} /><div className="field-hint dt-trunc" title={`${w.namespace} · ${clusterName(w.clusterId)}`}>{w.namespace} · {clusterName(w.clusterId)}</div></td><td className="num">{w.n}</td></tr>)}
             </tbody>
           </table>
           </div>
@@ -499,7 +519,7 @@ function PlatformNsBar({ patterns, applied, explicitNs, isAdmin, onSaved }: {
   }
   const overridden = !!explicitNs && !applied && namespaceExcluded(patterns, explicitNs);
   return (
-    <div className="field-hint" style={{ marginBottom: 10, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+    <div className="field-hint" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
       {patterns.length === 0
         ? <span>{t('ro.ns.off', lang)}</span>
         : <span>{t('ro.ns.on', lang)}<span className="mono">{patterns.join(', ')}</span>

@@ -3,6 +3,8 @@ package ldap
 import (
 	"errors"
 	"fmt"
+	"sort"
+	"strings"
 	"testing"
 )
 
@@ -84,5 +86,37 @@ func TestDirectoryConfigDigest(t *testing.T) {
 	alt.BindPassword = "secret"
 	if directoryConfigDigest(alt) != d0 {
 		t.Fatal("şifre özete girmemeli")
+	}
+}
+
+// Bir kişinin dizindeki her hesabı ayrı kişi gibi listeleniyordu: kişisel, test,
+// yönetici ve prod hesapları yalnız numaranın ön ekiyle ayrılır.
+func TestMergeAccounts(t *testing.T) {
+	p := func(name, dept, mail, user, emp string) DirectoryPerson {
+		return DirectoryPerson{DN: "cn=" + user, Name: name, Department: dept, Email: mail, Username: user, EmployeeID: emp}
+	}
+	got := mergeAccounts([]DirectoryPerson{
+		p("Ada Örnek", "A", "", "mp10001", ""),
+		p("Ada Örnek", "A", "", "P10001", ""),
+		p("Ada Örnek", "A", "", "mt10001", ""),
+		p("Ada Örnek", "A", "ada@x", "n10001", "N10001@dizin.x"),
+		p("Ada Örnek", "A", "", "n10002", ""),   // aynı ad, başka numara: başka kişi
+		p("Başka Kişi", "A", "", "k10001", ""),  // aynı numara, başka ad
+		p("Can Örnek", "A", "can@x", "can", ""), // numarasız dizin: e-postalı hesap kişidir
+		p("Can Örnek", "A", "", "can-adm", ""),
+		p("Can Örnek", "B", "", "can-b", ""),    // başka bölüm
+		p("Ece Örnek", "A", "e1@x", "ece1", ""), // aynı adda iki kişi, üçüncüsü belirsiz
+		p("Ece Örnek", "A", "e2@x", "ece2", ""),
+		p("Ece Örnek", "A", "", "ece3", ""),
+		p("Su Örnek", "A", "", "n10003", ""),
+		p("Su Örnek", "A", "", "servis-su", ""), // numarasız hesap tek kişinin altına
+	})
+	var s []string
+	for _, g := range got {
+		s = append(s, g.Username+"+"+strings.Join(g.OtherAccounts, ","))
+	}
+	sort.Strings(s)
+	if want := "can+can-adm can-b+ ece1+ ece2+ ece3+ k10001+ n10001+mp10001,P10001,mt10001 n10002+ n10003+servis-su"; strings.Join(s, " ") != want {
+		t.Errorf("\n got %s\nwant %s", strings.Join(s, " "), want)
 	}
 }

@@ -84,7 +84,7 @@ describe('v0.10.929 — eşikler aynı, yalnız sağlıklı dal nötr', () => {
   });
   it('Rollouts reconciler son koşu: ok + skipped nötr, partial uyarı, gerisi hata', () => {
     expect(code(read('./Rollouts.tsx'))).toContain(
-      "lastRun.status === 'ok' || lastRun.status === 'skipped' ? 'b-gray' : lastRun.status === 'partial' ? 'b-warn' : 'b-err'");
+      "lastRun.status === 'ok' || lastRun.status === 'skipped' ? lastRun.status : <span className={`badge ${lastRun.status === 'partial' ? 'b-warn' : 'b-err'}`}>");
   });
   it('SLO: Healthy / güvenli yanma / normal yanma nötr, ihlal kırmızı', () => {
     const slos = code(read('./Slos.tsx'));

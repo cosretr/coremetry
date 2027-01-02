@@ -15,6 +15,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { agentPromoSeenKey } from '@/components/coremetry/host/agentPromo';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.hoisted(() => {
@@ -115,6 +116,8 @@ async function renderAt(path: string) {
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 beforeEach(() => {
+  // Windows ajanı popup'ı bu testin konusu değil; açık pencere odağı alır.
+  localStorage.setItem(agentPromoSeenKey('u1'), '1');
   (Element.prototype as unknown as { scrollTo: () => void }).scrollTo = () => {};
   Element.prototype.scrollIntoView = function noop() {};
   class NoopResizeObserver { observe() {} unobserve() {} disconnect() {} }
