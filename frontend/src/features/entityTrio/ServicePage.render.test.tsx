@@ -119,7 +119,7 @@ describe('Sunucu sekmesi (H1)', () => {
   it('sıradan servis: sekme yok, Genel açılır', async () => {
     const el = await mount('/service?name=branch-web');
     expect(el.textContent).not.toContain('classic');
-    expect(tabs(el)).toEqual(['Genel', 'Operasyonlar', 'Metrik', 'Log', 'Problemler', 'HTTP/GRPC', 'Mesajlaşma', 'İlişkiler', 'Topoloji', 'Backtrace', 'Altyapı', 'GitOps']);
+    expect(tabs(el)).toEqual(['Genel', 'Operasyonlar', 'Metrik', 'Log', 'İlişkiler', 'Topoloji', 'Backtrace', 'Altyapı', 'GitOps', 'HTTP/GRPC', 'Mesajlaşma', 'Problemler']);
     expect(selected(el)).toBe('Genel');
     expect(el.querySelector('[data-testid="golden"]')).toBeTruthy();
   });
@@ -164,9 +164,9 @@ describe('Sunucu sekmesi (H1)', () => {
 describe('Her görünüm kendi sekmesinde (operatör 2027-01-02)', () => {
   const q = () => new URLSearchParams(window.location.search);
 
-  it('sıra: Operasyonlar, Metrik, Log yan yana; hiçbir görünüm kaybolmadı', async () => {
+  it('sıra: Operasyonlar, Metrik, Log yan yana; Problemler sonda; hiçbir görünüm kaybolmadı', async () => {
     const el = await mount('/service?name=branch-web');
-    expect(tabs(el)).toEqual(['Genel', 'Operasyonlar', 'Metrik', 'Log', 'Problemler', 'HTTP/GRPC', 'Mesajlaşma', 'İlişkiler', 'Topoloji', 'Backtrace', 'Altyapı', 'GitOps']);
+    expect(tabs(el)).toEqual(['Genel', 'Operasyonlar', 'Metrik', 'Log', 'İlişkiler', 'Topoloji', 'Backtrace', 'Altyapı', 'GitOps', 'HTTP/GRPC', 'Mesajlaşma', 'Problemler']);
   });
   it.each([
     ['', 'Genel'], ['overview', 'Genel'], ['bilinmeyen', 'Genel'], ['operations', 'Operasyonlar'], ['problems', 'Problemler'],

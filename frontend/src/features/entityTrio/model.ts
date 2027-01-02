@@ -18,8 +18,9 @@ export interface Crumb extends Ref { scope: Ref[] }
 export type TrioTab = 'genel' | 'problem' | 'trace' | 'log' | 'metrik' | 'iliski' | 'degisiklik' | 'olay' | 'operasyon' | 'zaman' | 'topoloji' | 'backtrace' | 'altyapi' | 'gitops' | 'http' | 'mesaj' | 'sunucu';
 export const TABS_BY_KIND: Record<Kind, readonly TrioTab[]> = {
   // Servis: Trace sekmesi yok (operatör 2026-11-28) — operasyon / Traces bağlantıları klasik /traces'e.
-  // Her görünüm kendi sekmesinde (operatör 2027-01-02: "ayrı hâli daha iyiydi"); Operasyonlar, Metrik, Log yan yana.
-  service: ['genel', 'operasyon', 'metrik', 'log', 'problem', 'http', 'mesaj', 'iliski', 'topoloji', 'backtrace', 'altyapi', 'gitops', 'sunucu'],
+  // Her görünüm kendi sekmesinde (operatör 2027-01-02: "ayrı hâli daha iyiydi"); Operasyonlar, Metrik, Log yan yana,
+  // Problemler en sonda (Sunucu yalnız sunucu servisinde görünür).
+  service: ['genel', 'operasyon', 'metrik', 'log', 'iliski', 'topoloji', 'backtrace', 'altyapi', 'gitops', 'http', 'mesaj', 'problem', 'sunucu'],
   endpoint: ['genel', 'zaman', 'trace', 'metrik', 'log', 'iliski', 'degisiklik', 'problem'],
   pod: ['genel', 'olay', 'trace', 'metrik', 'log', 'iliski', 'degisiklik', 'problem'],
 };
