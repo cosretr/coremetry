@@ -28,6 +28,7 @@ const (
 	traceLogRelMax  = 2 // satırda alıntılanan kayıt
 )
 
+// traceLogRel — küçük değer daha bağlı; aynı imzada en küçüğü geçerlidir.
 type traceLogRel int
 
 const (
@@ -41,6 +42,20 @@ var (
 	// "internal error" gibi genel sözler neden sayılmaz.
 	traceCauseRe = regexp.MustCompile(`time[ds]?[ -]?out|deadline exceeded|\bcics\b|\beci_|connection (?:refused|reset)|econnrefused|` +
 		`no such host|unknown ?host|deadlock|\bora-\d+|out ?of ?memory|nullpointer|handshake|certificate|zaman asimi`)
+	// traceTargetDownRe — hedef hiç cevap vermemiş: bunu üst servis bozmuş olamaz.
+	// Zaman aşımında bütçeyi, TLS hatasında sertifikayı, NPE ya da ORA'da değeri
+	// üst servis bozmuş olabilir; o nedenlerde üstteki kayıt hiç ilgisiz sayılmaz.
+	traceTargetDownRe = regexp.MustCompile(`no_cics|\bcics\b[^.;\n]{0,40}(?:unavailable|not available|\bdown\b)|connection refused|econnrefused`)
+	traceSharedRe     = regexp.MustCompile(`time[ds]?[ -]?out|deadline|handshake|certificate|zaman asimi`)
+	// traceReachRe — kaydın kendisi ulaşamama / bekleme anlatıyor: aynı arızanın
+	// başka sözle ya da başka host adıyla yazımı olabilir.
+	traceReachRe = regexp.MustCompile(`time[ds]?[ -]?out|deadline|connect|refused|\breset\b|unavailable|unreachable|no route|not respond|no response|` +
+		`\bdown\b|econn|broken pipe|\beof\b|\bcics|\beci_|circuit|breaker|no such host|unknown ?host|name resolution|` +
+		`zaman asimi|baglant|erisile|ulasila|(?:yanit|cevap|hizmet)\pL* (?:ver|al|gel|yok|disi)`)
+	// traceLogOtherRe — kayıt kendi, farklı nedenini açıkça söylüyor. "call to X
+	// failed" söylemez: trace'teki hatanın başka adla yazımı olabilir.
+	traceLogOtherRe   = regexp.MustCompile(`\btls\b|\bssl|certificate|cipher|sertifika`)
+	traceLogErrAttrRe = regexp.MustCompile(`(?i)err|exception|message|msg|cause|reason|detail|fault|stack|throw|status`)
 	// traceLogTargetRe — kayıt bir hedefi adıyla söylüyor ("with card-network",
 	// "card-network ile"). IP sayılmaz: aynı hedefin başka yazımı olabilir.
 	traceLogTargetRe = regexp.MustCompile(`\b(?:with|to|from|calling|reaching|upstream|host|peer|via)\s+[a-z][a-z0-9]*(?:[-.][a-z0-9]+)+|` +
@@ -49,8 +64,24 @@ var (
 
 	traceControlNounRe = regexp.MustCompile(`sanction|fraud|\baml(?:\b|service|check|screen)|watch ?list|black ?list|\bkyc|compliance|embargo|` +
 		`yaptirim|dolandiri|sahtecili|kara ?liste`)
-	traceControlVerbRe = regexp.MustCompile(`declin|reject|\bden(?:y|ied)\b|\bblock(?:ed)?\b|\bmatch(?:ed)?\b|reddedil|reddet|engellen|eslesme`)
-	traceNoMatchRe     = regexp.MustCompile(`\bno\b[^.;]{0,30}\bmatch|eslesme\S* (?:yok|bulunamadi)`)
+	traceControlVerbRe = regexp.MustCompile(traceControlVerb + `|` + traceControlList + `[^.;\n]{0,40}` + traceControlMatch + `|` +
+		traceControlMatch + `[^.;\n]{0,40}` + traceControlList)
+	// traceControlSubjRe — neyin reddedildiği: işlem, taraf ya da kontrolün kararı.
+	// "request rejected" bunu söylemez; kontrol çağrıyı da reddetmiş olabilir.
+	traceControlSubjRe = regexp.MustCompile(`transaction|payment|transfer|customer|account|\bcard|\border|decision|\brule|\bscor|screening|` +
+		`\b(?:fraud|sanctions?|aml|kyc|compliance) check|` + traceControlList + `|\bislem|odeme|havale|musteri|\bhesap|karar|\bkural`)
+	traceControlBareRe = regexp.MustCompile(`^\W*(?:(?:` + traceControlVerb + `)\w*\W*)+$`)
+	// Doğrulama ya da kayıt hatası: kontrol karar vermemiş.
+	traceControlTechRe = regexp.MustCompile(`missing|schema|version|duplicate|invalid|malformed|validat|pars(?:e|ing)|format|\bfield|unsupported|audit|` +
+		`updat|config|thread|blocked (?:on|waiting)|eksik|gecersiz|\balan\b|\bsema|surum|mukerrer|bicim|guncelle`)
+	traceNotRejectedRe = regexp.MustCompile(`(?:\b(?:not|never|no|without|cannot|0|zero)\b|n't\b)[^.;,:\n]{0,30}(?:` + traceControlVerb + `|match)|` +
+		`(?:reddedil|reddet|engellen|esles)m(?:e(?:di|z|mis|yen|yecek)|iyor)|eslesme\S* (?:yok|bulunamadi)|(?:below|under)\b[^.;\n]{0,20}threshold`)
+)
+
+const (
+	traceControlVerb  = `declin|reject|\bden(?:y|ied)\b|\bblock(?:ed)?\b|reddedil|reddet|engellen`
+	traceControlList  = `(?:watch ?list|black ?list|sanction|\bpep\b|yaptirim|kara ?liste)`
+	traceControlMatch = `(?:\bmatch(?:ed|es)?\b|eslesme)`
 )
 
 // traceCommonWords — ortak olması bağ göstermeyen sözler.
@@ -64,12 +95,14 @@ func init() {
 }
 
 // traceControlRejected — SAF: uyum / yaptırım / dolandırıcılık kontrolü
-// reddetti mi. name çağrının adı, msg kendi mesajı; arıza (timeout, bağlantı)
-// ret değildir.
+// reddetti mi. name çağrının adı, msg kendi mesajı; arıza (timeout, bağlantı),
+// doğrulama hatası ve olumsuz söz ("not declined") ret değildir. Kuşkuda false:
+// cümle KARAR'a zorla girer.
 func traceControlRejected(name, msg string) bool {
 	m := strings.ReplaceAll(traceFold(msg), "_", " ")
 	return traceControlNounRe.MatchString(strings.ReplaceAll(traceFold(name), "_", " ")+" "+m) &&
-		traceControlVerbRe.MatchString(m) && !traceNoMatchRe.MatchString(m) && !traceInfraText(msg)
+		traceControlVerbRe.MatchString(m) && (traceControlSubjRe.MatchString(m) || traceControlBareRe.MatchString(m)) &&
+		!traceNotRejectedRe.MatchString(m) && !traceControlTechRe.MatchString(m) && !traceInfraText(msg)
 }
 
 // traceControlNote — SAF: kontrol reddine rağmen istek başarı kodu döndüyse
@@ -122,6 +155,7 @@ type traceLogRelations struct {
 	near    map[string]bool   // kaynağın, öteki ucunun ve altlarının servisleri
 	callers map[string]bool   // zincirde yalnız kaynağın üstündeki servisler
 	words   map[string]bool   // trace'in bütün adları, hedefleri, hata metinleri
+	down    bool              // neden hedefin ayakta olmaması: üstteki kayıt neden olamaz
 }
 
 // newTraceLogRelations — SAF: nil = nedeni span'ler açıkça söylemiyor ya da
@@ -152,9 +186,11 @@ func newTraceLogRelations(src traceVerdictSrc) *traceLogRelations {
 			cause.WriteString(traceSpanErrText(sp) + "\n")
 		}
 	}
-	if !traceCauseRe.MatchString(traceFold(cause.String())) {
+	why := traceFold(cause.String())
+	if !traceCauseRe.MatchString(why) {
 		return nil
 	}
+	r.down = traceTargetDownRe.MatchString(why) && !traceSharedRe.MatchString(why)
 	for _, sp := range src.Spans {
 		if r.at[sp.ParentSpanID] {
 			r.near[sp.ServiceName] = true
@@ -172,11 +208,30 @@ func newTraceLogRelations(src traceVerdictSrc) *traceLogRelations {
 	return r
 }
 
+// traceLogFullText — SAF: kaydın bağ aramasına giren bütün metni: ham gövde
+// (JSON ise mesaj dışı alanlarıyla) ve hata öznitelikleri. Kaydın kendi servis
+// adı çıkarılır; o her zaman trace'te geçer, bağ göstermez.
+func traceLogFullText(l *logstore.LogRecord) string {
+	own := func(s string) string {
+		s = strings.TrimPrefix(strings.TrimSpace(s), l.ServiceName+":")
+		return strings.NewReplacer(`"`+l.ServiceName+`"`, " ", `"`+l.ServiceName+`:`, " ").Replace(s)
+	}
+	var b strings.Builder
+	b.WriteString(own(l.Body))
+	for k, v := range l.Attributes {
+		if traceLogErrAttrRe.MatchString(k) {
+			b.WriteString("\n" + own(v))
+		}
+	}
+	return b.String()
+}
+
 // of — SAF: kaydın hatayla bağı. body: servis öneki soyulmuş mesaj.
 func (r *traceLogRelations) of(l *logstore.LogRecord, body string) traceLogRel {
+	full := traceLogFullText(l)
 	stack, _ := stackparse.FromLog(l.Attributes, l.Body)
 	if traceLogSevClass(l) == 0 || l.ServiceName == "" || strings.TrimSpace(stack) != "" || l.Attributes["exception.type"] != "" ||
-		l.Attributes["exception.message"] != "" || traceShareWord(traceWords(body), r.words) {
+		l.Attributes["exception.message"] != "" || traceShareWord(traceWords(body+"\n"+full), r.words) {
 		return traceLogRelated
 	}
 	if r.at[l.SpanID] || (r.near[l.ServiceName] && l.SpanID == "") {
@@ -190,7 +245,9 @@ func (r *traceLogRelations) of(l *logstore.LogRecord, body string) traceLogRel {
 	if svc, known := r.svcOf[l.SpanID]; known && svc != l.ServiceName {
 		return traceLogRelated
 	}
-	if r.callers[l.ServiceName] && traceLogTargetRe.MatchString(traceFold(body)) {
+	said := traceFold(body)
+	if r.down && r.callers[l.ServiceName] && traceLogTargetRe.MatchString(said) && !traceReachRe.MatchString(traceFold(full)) &&
+		(traceLogOtherRe.MatchString(said) || traceControlRejected("", body)) {
 		return traceLogUnrelated
 	}
 	return traceLogRelated
@@ -203,22 +260,30 @@ func traceLogRelationLine(src traceVerdictSrc) string {
 	if r == nil {
 		return ""
 	}
-	quoted := map[traceLogRel][]string{}
-	seen := map[string]bool{}
-	total := 0
+	// Önce her kaydın bağı, sonra tekilleştirme: aynı imzadaki tek bağlı kayıt
+	// bütün imzayı bağlı yapar (imza sayıları ve öznitelikleri göstermez).
+	type sigGroup struct {
+		rel   traceLogRel
+		quote string
+	}
+	var groups []*sigGroup
+	bySig := map[string]*sigGroup{}
 	for _, l := range src.Logs {
 		if l == nil {
 			continue
 		}
 		body := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(logBodyMessage(l.Body)), l.ServiceName+":"))
-		key := l.ServiceName + "\x00" + logstore.NormalizeSignature(body)
-		if seen[key] {
+		key, rel := l.ServiceName+"\x00"+logstore.NormalizeSignature(body), r.of(l, body)
+		if g := bySig[key]; g != nil {
+			g.rel = min(g.rel, rel)
 			continue
 		}
-		seen[key] = true
-		total++
-		rel := r.of(l, body)
-		quoted[rel] = append(quoted[rel], l.ServiceName+` kaydının ("`+strings.ReplaceAll(tracechain.OneLine(body, 140), `"`, "'")+`")`)
+		g := &sigGroup{rel, l.ServiceName + ` kaydının ("` + strings.ReplaceAll(tracechain.OneLine(body, 140), `"`, "'") + `")`}
+		bySig[key], groups = g, append(groups, g)
+	}
+	quoted := map[traceLogRel][]string{}
+	for _, g := range groups {
+		quoted[g.rel] = append(quoted[g.rel], g.quote)
 	}
 	say := func(q []string) string {
 		if len(q) > traceLogRelMax {
@@ -228,7 +293,7 @@ func traceLogRelationLine(src traceVerdictSrc) string {
 	}
 	no, maybe := quoted[traceLogUnrelated], quoted[traceLogUncertain]
 	switch {
-	case len(no) > 0 && len(no) == total:
+	case len(no) > 0 && len(no) == len(groups):
 		return traceLogRelHead + say(no) + " " + traceLogRelNone + traceLogRelOnly + " kaydı KARAR'da ve Sonraki adım'da anma.\n\n"
 	case len(no) > 0:
 		return traceLogRelHead + say(no) + " hatayla bağı görünmüyor; yorumlama, KARAR'da ve Sonraki adım'da anma.\n\n"

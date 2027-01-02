@@ -139,7 +139,18 @@ func traceFlowPath(sp chstore.SpanRow) string {
 }
 
 // traceRPCNameRe — "paket.Servis/Metot" ya da "servis/Metot" (baştaki "/" ile de).
-var traceRPCNameRe = regexp.MustCompile(`^/?([\w.-]+)/(\w+)$`)
+// Öznitelik yoksa "/api/transfer" da buna uyar; traceIsRPCName ayırır.
+var (
+	traceRPCNameRe   = regexp.MustCompile(`^/?([\w.-]+)/(\w+)$`)
+	traceRPCMethodRe = regexp.MustCompile(`^/[\w.-]+/[A-Z]\w*$`)
+)
+
+// traceIsRPCName — SAF: "/" ile başlayan ad yalnız rpc.* özniteliği ya da
+// büyük harfle başlayan metot adı varsa RPC sayılır; yoksa HTTP yoludur.
+func traceIsRPCName(sp chstore.SpanRow, name string) bool {
+	return !strings.HasPrefix(name, "/") || traceRPCMethodRe.MatchString(name) ||
+		tracechain.SpanAttr(sp, "rpc.system", "rpc.system.name", "rpc.service", "rpc.method", "rpc.grpc.status_code", "rpc.response.status_code") != ""
+}
 
 // traceFlowOp — SAF (v0.10.2519): satırın işlem metni — metot + TAM yol;
 // yol yoksa span adı, içinden çağrılanın adı / host'u soyulmuş (çağrılan
@@ -158,7 +169,7 @@ func traceFlowOp(sp chstore.SpanRow, strip ...string) string {
 	name := strings.TrimSpace(sp.Name)
 	// RPC adı "servis/Metot": çağrılan satırda yazılıysa yalnız metot kalır
 	// ("/Screen" değil), başka bir servis adı taşıyorsa ad bölünmez.
-	if m := traceRPCNameRe.FindStringSubmatch(name); m != nil && method == "" && tracechain.SpanFailure(sp).HTTPCode == 0 {
+	if m := traceRPCNameRe.FindStringSubmatch(name); m != nil && method == "" && traceIsRPCName(sp, name) && tracechain.SpanFailure(sp).HTTPCode == 0 {
 		for _, s := range strip {
 			if s = strings.TrimSpace(s); s != "" && (m[1] == s || strings.HasSuffix(m[1], "."+s)) {
 				return m[2]

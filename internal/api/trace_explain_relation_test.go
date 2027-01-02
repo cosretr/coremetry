@@ -88,6 +88,44 @@ func TestTraceLogRelationDoubtKeepsLog(t *testing.T) {
 	}
 }
 
+// Gerçek neden ya da aynı arızanın başka yazımı ilgisiz sayılmaz.
+func TestTraceLogRelationRealCauseKept(t *testing.T) {
+	const cics = "CICS ECI rc=-3 ECI_ERR_NO_CICS"
+	with := func(l *logstore.LogRecord, k, v string) *logstore.LogRecord {
+		l.Attributes = map[string]string{k: v}
+		return l
+	}
+	gw := func(body string) *logstore.LogRecord { return relLog("g", "edge-gateway", body) }
+	const tls = "edge-gateway: tls: handshake failure with card-network: unsupported cipher suite"
+	for _, c := range []struct {
+		name, cause string
+		logs        []*logstore.LogRecord
+	}{
+		{"süre bütçesini üst servis harcamış", "context deadline exceeded", []*logstore.LogRecord{gw("slow reply from config-store: 1080 ms of 1100 ms budget spent")}},
+		{"süre bütçesi, Türkçe", "istek zaman aşımına uğradı", []*logstore.LogRecord{gw("config-store ile bağlantı 1080 ms sürdü")}},
+		{"zaman aşımında TLS kaydı", "upstream timed out", []*logstore.LogRecord{gw(tls)}},
+		{"sertifikayı üst servis yenileyememiş", "tls: handshake failure", []*logstore.LogRecord{gw("client cert renewal from secret-store failed, using expired cert")}},
+		{"üst servis eksik değer yollamış", "java.lang.NullPointerException", []*logstore.LogRecord{gw("tls failure with rate-store, sending empty rate")}},
+		{"error.message özniteliği", cics, []*logstore.LogRecord{with(gw(tls), "error.message", cics)}},
+		{"error.type özniteliği", cics, []*logstore.LogRecord{with(gw(tls), "error.type", "ECI_ERR_NO_CICS")}},
+		{"JSON gövdesinin başka alanı", cics, []*logstore.LogRecord{gw(`{"error":{"message":"tls failure with core-ledger"},"cause":"ECI_ERR_NO_CICS"}`)}},
+		{"aynı imzada ikinci kayıt bağlı", cics, []*logstore.LogRecord{gw(tls), with(gw(tls), "exception.message", "ECI_ERR_NO_CICS")}},
+		{"imzanın maskelediği kod", cics, []*logstore.LogRecord{gw("tls failure with core-ledger, status 17"), gw("tls failure with core-ledger, status 503")}},
+		{"aynı arıza başka sözle", "context deadline exceeded", []*logstore.LogRecord{gw("Read timed out calling ledger-api.internal")}},
+		{"aynı arıza başka host adıyla", "connection refused", []*logstore.LogRecord{gw("no route to core-ledger.internal")}},
+		{"nedenini söylemeyen kayıt", cics, []*logstore.LogRecord{gw("call to core-ledger failed")}},
+	} {
+		if l := relLines(traceVerdictSrc{Spans: relTrace(c.cause), Logs: c.logs}); strings.Contains(l, "LOG BAĞI") {
+			t.Errorf("%s: %q", c.name, l)
+		}
+	}
+	// JSON gövdede kendi servis adı ortak söz sayılmaz: ayrı olay yine ayıklanır.
+	js := `{"service":"edge-gateway","level":"ERROR","error":{"message":"` + tls + `"}}`
+	if l := relLines(traceVerdictSrc{Spans: relTrace(cics), Logs: []*logstore.LogRecord{gw(js)}}); !strings.Contains(l, traceLogRelNone) {
+		t.Errorf("JSON ilgisiz kayıt: %q", l)
+	}
+}
+
 // Kayıt hatalı çağrının kendisinde yazılmış ama başka bir olayı anlatıyor:
 // ilgisiz denmez, LOGLAR da sabitlenmez; yalnız "kesin değil" satırı girer.
 func TestTraceLogRelationSameSpanIsUncertain(t *testing.T) {
@@ -125,6 +163,15 @@ func TestTraceVerdictControlReject(t *testing.T) {
 		{"fraud-check/Score", "connection rejected", false},
 		{"pricing/Get", "offer declined", false},
 		{"screening-v2/Screen", "no watchlist match, sanctions list empty", false},
+		{"fraud-check/Score", "DECLINED", true},
+		{"sanctions/Screen", "entity matched watchlist", true},
+		{"fraud-check/Score", "schema version does not match", false},
+		{"fraud-check/Score", "request rejected: missing field customerId", false},
+		{"sanctions/Screen", "entity did not match any watchlist", false},
+		{"sanctions/Screen", "not declined; audit write failed", false},
+		{"Yaptirim/Tara", "işlem reddedilmedi, kayıt yazılamadı", false},
+		{"Yaptirim/Tara", "yaptırım listesiyle eşleşmedi", false},
+		{"compliance-archive/Put", "duplicate document rejected", false},
 	} {
 		s := vTrace(200, 0, c.msg, nil)
 		s[2].Name = c.name
@@ -161,11 +208,19 @@ func TestTraceFlowOpRPCName(t *testing.T) {
 		{"host-adapter/submit", "POST", "host-adapter", "/submit"},
 		{"host-adapter/api/submit", "", "host-adapter", "/api/submit"},
 		{"SELECT orders", "", "db", "SELECT orders"},
+		{"/api/transfer", "", "x", "/api/transfer"},
+		{"/v1/orders", "", "x", "/v1/orders"},
+		{"/health/live", "", "x", "/health/live"},
+		{"/bank.v1.Screening/Screen", "", "x", "bank.v1.Screening/Screen"},
 	} {
 		sp := czSpan("a", "", "x", c.name, "client", 0, 1, nil)
 		sp.HTTPMethod = c.method
 		if got := traceFlowOp(sp, c.strip); got != c.want {
 			t.Errorf("%q − %q: %q, beklenen %q", c.name, c.strip, got, c.want)
 		}
+	}
+	sp := czSpan("a", "", "x", "/screening/screen", "client", 0, 1, map[string]string{"rpc.system": "grpc"})
+	if got := traceFlowOp(sp, "x"); got != "screening/screen" {
+		t.Errorf("rpc.system: %q", got)
 	}
 }

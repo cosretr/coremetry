@@ -35,6 +35,10 @@ var (
 	tcNextLooseRe = regexp.MustCompile(`(?i)^[ \t]*(?:[*_#>-]+[ \t]*)*(?:(?:önerilen[ \t]+)?(?:sonraki[ \t]+)?ad[ıi]m(?:lar)?|öneri(?:ler)?|aksiyon(?:lar)?|yapılacaklar)[ \t]*(?:\*\*|__)?[ \t]*(?::|$)`)
 	// Tek başına duran başlık: "Kontrol listesi:" ya da "**Yapılacaklar**".
 	tcLoneHeadRe = regexp.MustCompile(`^\s*(?:#{1,6}\s*\S.*|(?:\*\*|__)[^*_]+(?:\*\*|__)\s*:?|[^-*•\s][^:]*:)\s*$`)
+	// LOGLAR sabitlenirken atılmayan, loglarla ilgisiz satır başları.
+	tcKeepHeadRe = regexp.MustCompile(`(?i)^[ \t]*(?:[*_#>-]+[ \t]*)*(?:etki(?:si|lenen\p{L}*)?|kapsam|yaygınlık|çağrı sayımı|kök neden|risk)[ \t]*(?:\*\*|__)?[ \t]*:`)
+	// Ardına cümle eklenince bozulan satır: kod çiti, tablo satırı.
+	tcBlockTailRe = regexp.MustCompile("(?:^|\n)[ \\t]*(?:```[^\n]*|\\|[^\n]*)$")
 	// Metnin TÜR'ü başka söylediği kalıp: "Bu bir bağımlılık hatasıdır".
 	tcOtherKindRe = regexp.MustCompile(`Bu bir (?:(?:bağımlılık|altyapı|uygulama|yetki|zaman aşımı) (hatası\p{L}*)|zaman aşımı|arıza(?:dır)?[;:.])`)
 )
@@ -113,23 +117,46 @@ func (g TraceChainGuard) Apply(answer string) string {
 	if g.Check != "" && !strings.Contains(ParseTraceChain(out).Karar, g.Check) {
 		at := tcKararEnd(out, karar[1])
 		body := strings.TrimRight(out[:at], " \t\n")
-		out = body + " " + g.Check + out[len(body):]
+		tail, sep := out[len(body):], " "
+		if tcFenceOpen(body) {
+			body += "\n```"
+		}
+		if tcBlockTailRe.MatchString(body) {
+			sep = "\n\n"
+		}
+		out = body + sep + g.Check + tail
 	}
 	return out
 }
 
-// tcKararEnd — SAF: KARAR'dan sonraki ilk bölüm başlığının yeri.
-func tcKararEnd(s string, from int) int {
-	at := len(s)
-	for _, re := range []*regexp.Regexp{tcLogsRe, tcRefsRe, tnCodeRe, tnFixRe, tnNextRe} {
-		for _, m := range re.FindAllStringIndex(s, -1) {
-			if m[0] >= from {
-				at = min(at, m[0])
-				break
-			}
+// tcFenceOpen — SAF: metin kapanmamış kod bloğuyla mı bitiyor.
+func tcFenceOpen(s string) bool {
+	open := false
+	for _, ln := range strings.Split(s, "\n") {
+		if isFenceLine(ln) {
+			open = !open
 		}
 	}
-	return at
+	return open
+}
+
+// tcKararEnd — SAF: KARAR'dan sonraki ilk bölüm başlığının yeri ("Öneriler:"
+// gibi tanınmayan yazımlar dahil); kapanan kod bloğunun içi başlık sayılmaz.
+func tcKararEnd(s string, from int) int {
+	at, fence, closed := from, false, !tcFenceOpen(s[from:])
+	for i, ln := range strings.SplitAfter(s[from:], "\n") {
+		line := strings.TrimRight(ln, "\r\n")
+		switch {
+		case isFenceLine(line):
+			fence = !fence && closed
+		case i == 0 || fence: // KARAR satırının kalanı, kod
+		case tcLogsRe.MatchString(line), tcRefsRe.MatchString(line), tnCodeRe.MatchString(line), tnFixRe.MatchString(line),
+			tnNextRe.MatchString(line), tcNextLooseRe.MatchString(line):
+			return at
+		}
+		at += len(ln)
+	}
+	return len(s)
 }
 
 // Stream — akan cevabın süzgeci: write parça alır, done kalanı boşaltır.
@@ -291,6 +318,9 @@ func (s *traceGuardStream) decideBody(line string, end, short bool) bool {
 	case tnKararRe.MatchString(line), tnCodeRe.MatchString(line), tnFixRe.MatchString(line), tnNextRe.MatchString(line):
 		s.skip = false
 	case s.skip && (end || !short) && tcNextLooseRe.MatchString(line), s.skip && s.refs && end && tcLoneHeadRe.MatchString(line):
+		s.skip = false
+	case s.skip && (end || !short) && tcKeepHeadRe.MatchString(line):
+		s.emit("\n") // sabit cümleden ayrı paragraf
 		s.skip = false
 	case short:
 		return false
