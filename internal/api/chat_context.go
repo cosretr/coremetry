@@ -104,6 +104,9 @@ type ChatContext struct {
 	Env      string   `json:"env,omitempty"`
 	WinToMs  int64    `json:"winToMs,omitempty"`
 	WinLabel string   `json:"winLabel,omitempty"`
+	// WinAtMs — göreli pencerenin okunduğu an (unix ms). WinToMs ona eşitse
+	// pencere önceki sonuca dönen tur için donduruldu (chat_state_resolve.go).
+	WinAtMs int64 `json:"winAtMs,omitempty"`
 	// CompareBase — son turun kıyas tabanı; düzeltme turu ("18-22 arası ile bak")
 	// yalnız tabanı değiştirir.
 	CompareBase  string `json:"compareBase,omitempty"`

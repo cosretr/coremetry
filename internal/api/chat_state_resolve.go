@@ -206,6 +206,12 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 		out.Next.Address = resolveAddress(toks, prev.Address)
 	}
 
+	frozen := prev.WinAtMs > 0 && prev.WinToMs == prev.WinAtMs
+	if frozen { // dondurulmuş pencere yalnız o tur içindi; konuşma göreli pencereye döner
+		prev.WinToMs, out.Next.WinToMs = 0, 0
+		prev.WinLabel = fmtRangeTR(prev.RangeS)
+		out.Next.WinLabel = prev.WinLabel
+	}
 	wNorm, wToks := norm, toks
 	if in.ArgFill { // dilim 8 — tırnak içi metin pencere değildir; göreli gün ifadeleri önce
 		wNorm = quotedTextRe.ReplaceAllString(norm, " ")
@@ -253,6 +259,18 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 	}
 	if ok {
 		out.Next.RangeS, out.Next.WinToMs, out.Next.WinLabel, out.Next.RangeExplicit = w.RangeS, w.ToMs, w.Label, true
+		out.WindowSet = true
+	}
+	if out.Next.WinAtMs = 0; in.ArgFill && out.Next.WinToMs == 0 {
+		out.Next.WinAtMs = in.Now.UnixMilli()
+	}
+	if in.ArgFill && in.HasPrior && !known && !ok && out.CompareBaseline == "" && prev.WinAtMs > 0 && prev.WinToMs == 0 && prev.RangeS > 0 &&
+		inheritsScope(in.Question, norm, toks) && backRefAsk(norm) {
+		// "en sonuncusunu aç": liste önceki turun penceresinden; yeniden
+		// hesaplanan "son 1 saat" ilk satırı dışarıda bırakıp doğru sayıyı bozuyordu.
+		to := time.UnixMilli(prev.WinAtMs)
+		out.Next.WinToMs, out.Next.WinAtMs = prev.WinAtMs, prev.WinAtMs
+		out.Next.WinLabel = clockLabel(to.Add(-time.Duration(prev.RangeS)*time.Second), to, in.Loc)
 		out.WindowSet = true
 	}
 	if ms := findEnvMentions(norm, in.Envs); len(ms) == 1 && len(ms[0].Values) == 1 {
@@ -323,6 +341,14 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 		resolvePodSlot(&out, in, prev, scoped, follow)
 	}
 	return out
+}
+
+// backRefRe — önceki turda gösterilen bir satıra ya da listeye dönüş.
+var backRefRe = regexp.MustCompile(`(?:^|\s)(?:(?:sonuncusu|ilkin[ie]|birincisi|ikincisi|üçüncüsü|dördüncüsü|beşincisi)\p{L}*|(?:on|bun|şun)lar(?:dan|ın|ı|da)?|(?:o|bu|şu)\s+(?:satır|kayıt|trace|liste|hata|istek|sonu[çc])\p{L}*|listede\p{L}*)(?:\s|[.,;!?]|$)`)
+
+// backRefAsk — SAF: soru önceki sonuca dönüyor ve "şu an"ı sormuyor.
+func backRefAsk(norm string) bool {
+	return backRefRe.MatchString(strings.NewReplacer("'", "", "’", "").Replace(norm)) && !clockNowRe.MatchString(norm)
 }
 
 // inheritsScope — SAF (v0.10.2472): önceki kapsam (servis / ortam / pencere /

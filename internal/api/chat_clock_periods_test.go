@@ -136,3 +136,31 @@ func TestCompareBaseLength(t *testing.T) {
 		t.Errorf("%d", got)
 	}
 }
+
+// Önceki sonuca dönen tur önceki turun kesin penceresini okur; yeni süre ya da
+// "şu an" yeniler, sonraki sıradan tur göreli pencereye döner.
+func TestBackReferenceKeepsWindow(t *testing.T) {
+	first := r4At("2027-01-02 17:32")
+	ask := func(q string, prev ChatContext, now time.Time) stateResolveOut {
+		return resolveChatState(stateResolveIn{Question: q, Prev: prev, HasPrior: prev.UpdatedAt > 0, Now: now, Loc: r4Loc, Services: []string{"checkout"}, ArgFill: true})
+	}
+	one := ask("checkout son 1 saatte hangi hatalar var", ChatContext{}, first).Next
+	one.UpdatedAt = first.UnixNano()
+	later := first.Add(3 * time.Minute)
+	for _, q := range []string{"tamam en sonuncusunun trace ini aç, kullanıcıya yansımış mı", "onlardan biri ödeme akışında mı", "o satırı açıkla", "ikincisini aç"} {
+		r := ask(q, one, later)
+		if got := r4Win(r.Next, later); got != "01-02 16:32→01-02 17:32" || !r.WindowSet {
+			t.Errorf("%q → %s (set=%v)", q, got, r.WindowSet)
+		}
+		r.Next.UpdatedAt = later.UnixNano()
+		n := ask("başka hata var mı", r.Next, later.Add(time.Minute))
+		if n.Next.WinToMs != 0 || !n.InheritWindow || n.Next.WinLabel != one.WinLabel {
+			t.Errorf("%q sonrası pencere donuk kaldı: %+v", q, n.Next)
+		}
+	}
+	for _, q := range []string{"onlardan biri hala sürüyor mu", "onlar son 30 dakikada da var mı", "şu an nasıl", "peki neden", "ikinci deneme neden başarısız"} {
+		if r := ask(q, one, later); r.Next.WinToMs != 0 {
+			t.Errorf("%q pencereyi dondurdu: %s", q, r4Win(r.Next, later))
+		}
+	}
+}
