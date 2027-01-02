@@ -250,11 +250,13 @@ type Exception struct {
 // Kökle arasında AÇIKÇA başarılı dönmüş bir çağrı (SpanSucceeded) bulunan
 // yaprak geri planda kalır: o hata isteğe yansımamış. Böyle olmayan yaprak
 // varsa kaynak onlardan seçilir; hepsi öyleyse yukarıdaki kural aynen.
+// Altındaki bütün hatalar yutulmuş hatalı ara adım da yaprak gibi adaydır:
+// kendi başarısızlığını alttaki hata açıklamaz (kök hariç).
 func Of(spans []chstore.SpanRow) Chain { return OfException(spans, "") }
 
-// OfException — SAF: Of, ama açıklanan exception'ı (tip ya da mesajda geçen
-// kod) taşıyan yaprak geri plana atılmaz; yoksa exception açıklamasının
-// zinciri başka bir hatayı gösterirdi. exType "" = Of.
+// OfException — SAF: Of, ama yolunda açıklanan exception'ı (tip ya da mesajda
+// geçen kod) taşıyan uç öne alınır; yoksa exception açıklamasının zinciri
+// başka bir hatayı gösterirdi. exType "" = Of.
 func OfException(spans []chstore.SpanRow, exType string) Chain {
 	var c Chain
 	if len(spans) == 0 {
@@ -273,8 +275,10 @@ func OfException(spans []chstore.SpanRow, exType string) Chain {
 	type cand struct {
 		i, depth  int
 		swallowed bool
+		carries   bool // yolunda açıklanan exception var
 	}
 	var leaves, errs []cand
+	hasCause := unswallowedBelow(spans, byID) // altında yutulmamış hata olanlar
 	for _, n := range an.Nodes {
 		depth[n.SpanID] = int(n.Depth)
 		i, ok := byID[n.SpanID]
@@ -283,8 +287,9 @@ func OfException(spans []chstore.SpanRow, exType string) Chain {
 		}
 		cd := cand{i: i, depth: int(n.Depth)}
 		errs = append(errs, cd)
-		if n.SubtreeErrors == 1 {
-			cd.swallowed = !carriesException(spans[i], exType) && swallowedAbove(spans, byID, i, an.RootSpanID)
+		_, hasParent := byID[spans[i].ParentSpanID]
+		if n.SubtreeErrors == 1 || (hasParent && n.SpanID != an.RootSpanID && !hasCause[i]) {
+			cd.carries, cd.swallowed = climb(spans, byID, i, an.RootSpanID, exType)
 			leaves = append(leaves, cd)
 		}
 	}
@@ -297,6 +302,9 @@ func OfException(spans []chstore.SpanRow, exType string) Chain {
 	}
 	sort.SliceStable(pool, func(a, b int) bool {
 		x, y := pool[a], pool[b]
+		if x.carries != y.carries {
+			return x.carries
+		}
 		if x.swallowed != y.swallowed {
 			return y.swallowed
 		}
@@ -310,6 +318,9 @@ func OfException(spans []chstore.SpanRow, exType string) Chain {
 	})
 	if len(leaves) > 0 {
 		for _, o := range pool[1:] {
+			if isAncestor(spans, byID, o.i, pool[0].i) {
+				continue // zaten zincirin halkası
+			}
 			c.OtherLeaf++
 			if o.swallowed && !pool[0].swallowed {
 				c.Swallowed++
@@ -342,29 +353,107 @@ func SpanSucceeded(sp chstore.SpanRow) bool {
 	if sp.StatusCode == "error" {
 		return false
 	}
-	grpc := SpanAttr(sp, "rpc.grpc.status_code", "rpc.response.status_code")
-	if grpc != "" && grpc != "0" && !strings.EqualFold(grpc, "OK") {
+	if grpcFailed(sp) {
 		return false
 	}
 	code := SpanFailure(sp).HTTPCode
-	return code < 400 && (grpc != "" || code > 0)
+	return code < 400 && (grpcCode(sp) != "" || code > 0)
 }
 
-// swallowedAbove — SAF: spans[i] ile kök arasında başarılı dönmüş bir çağrı var
-// mı. Kök (ya da kökü eksik trace'te onun yerine geçen tepe) sayılmaz: onun
-// başarısı altındaki bütün hatalarda ortaktır, kaynağı ayırt etmez.
-func swallowedAbove(spans []chstore.SpanRow, byID map[string]int, i int, rootID string) bool {
+// swallows — SAF: spans[p] (çocuğu spans[i]) altındaki hatayı yutmuş mu. Yalnız
+// HTTP kodu taşıyan span, üstündeki çağrı gRPC hatasıyla bittiyse yutmuş
+// sayılmaz: gRPC'nin taşıyıcısıdır, çağrı başarısız olsa da 200 döner.
+func swallows(spans []chstore.SpanRow, byID map[string]int, p int) bool {
+	if !SpanSucceeded(spans[p]) {
+		return false
+	}
+	if grpcCode(spans[p]) == "" {
+		if up, ok := byID[spans[p].ParentSpanID]; ok && grpcFailed(spans[up]) {
+			return false
+		}
+	}
+	return true
+}
+
+// asyncEdge — SAF: child'dan parent'a geçiş mesaj kuyruğundan mı. Mesajı kabul
+// eden isteğin başarısı, sonradan çalışan tüketicinin hatasını yutmaz.
+func asyncEdge(child, parent chstore.SpanRow) bool {
+	return strings.EqualFold(child.Kind, "consumer") || strings.EqualFold(parent.Kind, "producer")
+}
+
+// climb — SAF: spans[i]'den köke çıkar. carries: ilk başarılı çağrıya kadar
+// exType'ı taşıyan bir halka var. swallowed: taşımıyor ve kökle arasında
+// başarılı dönmüş bir çağrı var. Kök (ya da kökü eksik trace'te onun yerine
+// geçen tepe) iki hesaba da girmez: bütün uçlarda ortaktır, ayırt etmez.
+func climb(spans []chstore.SpanRow, byID map[string]int, i int, rootID, exType string) (carries, swallowed bool) {
+	if carriesException(spans[i], exType) {
+		return true, false
+	}
+	async := false
 	for range MaxHops {
 		p, ok := byID[spans[i].ParentSpanID]
 		if !ok || spans[p].SpanID == rootID || spans[p].ParentSpanID == "" {
+			return false, false
+		}
+		async = async || asyncEdge(spans[i], spans[p])
+		if !async && swallows(spans, byID, p) {
+			return false, true
+		}
+		if carriesException(spans[p], exType) {
+			return true, false
+		}
+		i = p
+	}
+	return false, false
+}
+
+// unswallowedBelow — SAF: altında, arada başarılı bir çağrı olmadan hatalı span
+// bulunan span'ler (dizin).
+func unswallowedBelow(spans []chstore.SpanRow, byID map[string]int) map[int]bool {
+	out := map[int]bool{}
+	for e := range spans {
+		if spans[e].StatusCode != "error" {
+			continue
+		}
+		async := false
+		for i, n := e, 0; n < MaxHops; n++ {
+			p, ok := byID[spans[i].ParentSpanID]
+			if !ok || p == e {
+				break
+			}
+			async = async || asyncEdge(spans[i], spans[p])
+			if !async && swallows(spans, byID, p) {
+				break
+			}
+			out[p] = true
+			i = p
+		}
+	}
+	return out
+}
+
+// isAncestor — SAF: spans[a], spans[i]'nin üstünde mi.
+func isAncestor(spans []chstore.SpanRow, byID map[string]int, a, i int) bool {
+	for range MaxHops {
+		p, ok := byID[spans[i].ParentSpanID]
+		if !ok {
 			return false
 		}
-		if SpanSucceeded(spans[p]) {
+		if p == a {
 			return true
 		}
 		i = p
 	}
 	return false
+}
+
+func grpcCode(sp chstore.SpanRow) string {
+	return SpanAttr(sp, "rpc.grpc.status_code", "rpc.response.status_code")
+}
+
+func grpcFailed(sp chstore.SpanRow) bool {
+	c := grpcCode(sp)
+	return c != "" && c != "0" && !strings.EqualFold(c, "OK")
 }
 
 // carriesException — SAF: span'in hatası exType'ı taşıyor mu (tip eşit ya da
