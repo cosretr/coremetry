@@ -73,6 +73,58 @@ func TestStreamTextCutMidAnswerRetriesOnce(t *testing.T) {
 	}
 }
 
+// Bitiş işareti göndermeyen geçit: her çağrı ikiye katlanmaz, tekrar düşerse metin kaybolmaz.
+// Tekrar kotaya takılırsa kesici kurulur.
+func TestStreamTextNoEndMarkerAndRetryErrors(t *testing.T) {
+	var body string
+	var drop bool
+	var status, stream, buffered int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		if requestWantsStream(t, b) {
+			stream++
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = io.WriteString(w, body)
+			if drop {
+				w.(http.Flusher).Flush()
+				if c, _, err := w.(http.Hijacker).Hijack(); err == nil {
+					_ = c.Close()
+				}
+			}
+			return
+		}
+		buffered++
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, "no")
+	}))
+	defer srv.Close()
+	fresh := func() *Service {
+		stream, buffered = 0, 0
+		s := New("openai", "", "test-model")
+		s.Configure("openai", "", "test-model", srv.URL, false, true)
+		return s
+	}
+	body, status = `data: {"choices":[{"delta":{"content":"eksiksiz cevap."}}]}`+"\n\n", http.StatusBadGateway
+	s := fresh()
+	for i := 0; i < 6; i++ {
+		if out, err := s.StreamText(context.Background(), "sys", "user", nil); err != nil || out != "eksiksiz cevap." {
+			t.Fatalf("%d: out=%q err=%v", i, out, err)
+		}
+	}
+	if stream != 6 || buffered != streamNoEndLimit-1 {
+		t.Fatalf("stream=%d buffered=%d; tekrar %d kezle sınırlı olmalı", stream, buffered, streamNoEndLimit-1)
+	}
+
+	drop, status = true, http.StatusTooManyRequests
+	s = fresh()
+	if _, err := s.StreamText(context.Background(), "sys", "user", nil); err == nil || !strings.Contains(err.Error(), "429") {
+		t.Fatalf("tekrarın kota hatası görünmeli: %v", err)
+	}
+	if !s.QuotaBackoffActive() {
+		t.Fatal("kota kesicisi kurulmalı")
+	}
+}
+
 func TestStreamCutRetryable(t *testing.T) {
 	gone, cancel := context.WithCancel(context.Background())
 	cancel()

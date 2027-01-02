@@ -38,6 +38,7 @@ package copilot
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"strings"
 	"time"
@@ -208,12 +209,13 @@ func streamFallbackPolicy[T any](s *Service, fe *aiprov.StreamFallbackError, pro
 // streamCutRetryable — SAF: metin aktıktan sonraki kopma (sıfırlanma,
 // beklenmeyen EOF, bitiş işaretsiz son, akış içi hata). Süre sınırı ve iptal değil.
 func streamCutRetryable(ctx context.Context, err error) bool {
-	return err != nil && ctx.Err() == nil && (errors.Is(err, aiprov.ErrStreamCut) || isConnResetOrEOF(err))
+	return err != nil && ctx.Err() == nil && (errors.Is(err, aiprov.ErrStreamCut) || errors.Is(err, aiprov.ErrStreamNoEnd) || isConnResetOrEOF(err))
 }
 
 // retryCutStream — operatör bildirimi: trace açıklaması cümle ortasında kopuyor,
-// sonda yazılan log bölümü hiç gelmiyordu. Tek tekrar, akışsız; o da düşerse
-// İLK hata döner. Yarım denemenin token'ları da sayılır.
+// sonda yazılan log bölümü hiç gelmiyordu. Tek tekrar, akışsız. O da düşerse iki
+// hata birlikte döner (kota / aşırı yük kesicisi tekrarın hatasını görür); işaretsiz
+// biten akışta ise elde kalan metin. Yarım denemenin token'ları da sayılır.
 func (s *Service) retryCutStream(ctx context.Context, cut aiprov.Response, cutErr error,
 	buffered func() (string, uint32, uint32, error)) (string, uint32, uint32, error) {
 
@@ -224,9 +226,37 @@ func (s *Service) retryCutStream(ctx context.Context, cut aiprov.Response, cutEr
 	outTok += clampTokens(cut.OutputTokens)
 	if err != nil {
 		log.Printf("[copilot] kopan akışın tekrarı da başarısız: %v", err)
-		return "", in, outTok, cutErr
+		if errors.Is(cutErr, aiprov.ErrStreamNoEnd) && cut.Text != "" {
+			s.noteProviderError(err)
+			return cut.Text, in, outTok, nil
+		}
+		return "", in, outTok, fmt.Errorf("%w; tekrar: %w", cutErr, err)
 	}
 	return out, in, outTok, nil
+}
+
+// streamNoEndLimit — bir uç art arda bu kadar kez işaretsiz biterse işaret
+// göndermediği kabul edilir ve tekrar yapılmaz (her çağrı ikiye katlanmasın).
+const streamNoEndLimit = 3
+
+// noteStreamEnd — ucun art arda işaretsiz bitiş sayısı; düzgün biten akış sıfırlar,
+// başka hatalar sayıyı değiştirmez.
+func (s *Service) noteStreamEnd(baseURL, model string, noEnd bool, err error) int {
+	if !noEnd && err != nil {
+		return 0
+	}
+	key := streamVerdictKey(ProviderOpenAI, baseURL, model)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !noEnd {
+		delete(s.streamNoEnd, key)
+		return 0
+	}
+	if s.streamNoEnd == nil {
+		s.streamNoEnd = map[string]int{}
+	}
+	s.streamNoEnd[key]++
+	return s.streamNoEnd[key]
 }
 
 // ─── OpenAI-compat streaming (policy shell) ─────────────────────────
@@ -258,6 +288,10 @@ func (s *Service) streamOpenAIWithUsage(ctx context.Context, systemPrompt, userP
 			func() (string, uint32, uint32, error) {
 				return s.explainOpenAI(ctx, systemPrompt, userPrompt)
 			})
+	}
+	noEnd := errors.Is(err, aiprov.ErrStreamNoEnd)
+	if n := s.noteStreamEnd(base, model, noEnd, err); noEnd && n >= streamNoEndLimit {
+		err = nil // bu uç bitiş işareti hiç göndermiyor: metin tam kabul edilir
 	}
 	if streamCutRetryable(ctx, err) {
 		return s.retryCutStream(ctx, resp, err, func() (string, uint32, uint32, error) {

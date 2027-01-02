@@ -154,6 +154,9 @@ type Service struct {
 	// Configure — a provider/model/URL change invalidates the verdict.
 	streamUnsupported map[string]bool
 
+	// streamNoEnd — uç başına art arda bitiş işaretsiz akış sayısı (stream.go noteStreamEnd).
+	streamNoEnd map[string]int
+
 	// jsonModeUnsupported (v0.9.517) — streamUnsupported'un JSON-mod
 	// ikizi. Katı JSON isteyen yüzeyler response_format ile çağırır;
 	// bazı sunucular (eski OpenAI-uyumlu proxy'ler, kimi Ollama sürümleri)
@@ -410,6 +413,7 @@ func (s *Service) Configure(provider, apiKey, model, baseURL string, skipTLS, en
 	s.setProfilesLocked(list, id, s.surfaceProfiles)
 	s.enabled = enabled
 	s.streamUnsupported = nil
+	s.streamNoEnd = nil
 	s.jsonModeUnsupported = nil
 	s.jsonSchemaUnsupported = nil
 }

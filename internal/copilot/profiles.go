@@ -349,6 +349,7 @@ func (s *Service) setProfilesLocked(profiles []ModelProfile, defaultID string, s
 		// yetenek önbellekleri sıfırlanır (aynı üçlü, farklı TLS/anahtar — #10).
 		// Değişmeyen küme (30 s refresh) DOKUNMAZ.
 		s.streamUnsupported = nil
+		s.streamNoEnd = nil
 		s.jsonModeUnsupported = nil
 		s.jsonSchemaUnsupported = nil
 	}

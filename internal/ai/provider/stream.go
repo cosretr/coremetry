@@ -128,6 +128,11 @@ func sseDataPayload(line string) (string, bool) {
 // ErrStreamCut — akış, veri geldikten sonra cevap bitmeden kesildi.
 var ErrStreamCut = errors.New("stream cut before the answer finished")
 
+// ErrStreamNoEnd — akış temiz kapandı ama bitiş işareti (finish_reason / [DONE])
+// hiç gelmedi: yarım cevap da olabilir, işaret göndermeyen bir geçit de.
+// Response.Text elde kalan metindir; kararı çağıran verir.
+var ErrStreamNoEnd = errors.New("stream ended without an end marker")
+
 // scanSSE, SSE gövdesini satır satır fn'e verir. Okuma hatasını döner
 // (temiz EOF'ta nil). 1MB satır tavanı — tek bir SSE parçası birkaç
 // token'dır, daha büyüğü bozuk sunucudur.
@@ -371,7 +376,7 @@ func (a *anthropicStreamAccum) flushGate() string {
 
 func (a *anthropicStreamAccum) finishAnthropic() (final, trailing string, err error) {
 	if a.errMsg != "" {
-		return "", "", fmt.Errorf("anthropic stream error: %s", a.errMsg)
+		return "", "", fmt.Errorf("anthropic stream error: %s: %w", a.errMsg, ErrStreamCut)
 	}
 	if a.stop == "refusal" {
 		// Akmış kısmi metin cevap SAYILMAZ (buffered yolla aynı cümle →
@@ -505,13 +510,9 @@ func StreamOpenAI(ctx context.Context, cfg Config, req Request, onDelta func(str
 		// ulaştı); hatayı yüzeye çıkar.
 		return usage, fmt.Errorf("openai-compat stream read: %w", scanErr)
 	}
-	// Bitiş işareti (finish_reason / [DONE]) gelmeden biten ya da hata olayı
-	// taşıyan akış yarım cevaptır; tam cevap sayılıp önbelleğe girmesin.
+	// Akış içi hata olayı taşıyan cevap yarımdır; tam cevap sayılıp önbelleğe girmesin.
 	if acc.errMsg != "" {
 		return usage, fmt.Errorf("openai-compat stream error: %s: %w", acc.errMsg, ErrStreamCut)
-	}
-	if acc.finish == "" && !acc.done && acc.content.Len() > 0 {
-		return usage, fmt.Errorf("openai-compat stream read: %w", ErrStreamCut)
 	}
 	// v0.10.1304 — tutulan etiket-öneki kuyruğu finish'ten ÖNCE boşalır.
 	if tail := acc.flushGate(); tail != "" && onDelta != nil {
@@ -521,10 +522,13 @@ func StreamOpenAI(ctx context.Context, cfg Config, req Request, onDelta func(str
 	if ferr != nil {
 		return usage, ferr
 	}
+	usage.Text = final
+	if acc.finish == "" && !acc.done {
+		return usage, fmt.Errorf("openai-compat stream read: %w", ErrStreamNoEnd)
+	}
 	if trailing != "" && onDelta != nil {
 		onDelta(trailing)
 	}
-	usage.Text = final
 	return usage, nil
 }
 
