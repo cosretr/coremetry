@@ -26,8 +26,8 @@ import (
 // tetiklemez; stripEnforceNote ayrıca keser).
 const (
 	verifyFootnotePrefix    = "_† Bu turun verisinde bulunamadı: "
-	verifyFootnoteTail      = " — yerlerine tahmin yazılmadı; veriden yeniden sorgulanabilir._"
-	verifyFootnoteTailPlain = " — yerlerine tahmin yazılmadı._" // ölçüm yoksa: yeniden sorgulanacak değer yok
+	verifyFootnoteTail      = " — doğrulanamadı, metinde işaretli duruyor; veriden yeniden sorgulanabilir._"
+	verifyFootnoteTailPlain = " — doğrulanamadı, metinde işaretli duruyor._" // ölçüm yoksa: yeniden sorgulanacak değer yok
 	verifyFootnoteMaxToks   = 6
 	verifyFootnoteTokRunes  = 48
 )
@@ -86,13 +86,19 @@ func hasEnforceNote(t string) bool {
 // okuması modelin kendi son paragrafını görsün).
 func stripEnforceNote(text string) string {
 	t := strings.TrimRight(text, " \t\n")
-	if !hasEnforceNote(t) {
+	if hasEnforceNote(t) {
+		i := strings.LastIndex(t, "\n\n")
+		if i < 0 {
+			return ""
+		}
+		t = strings.TrimRight(t[:i], " \t\n")
+	} else if !strings.Contains(t, droppedNotePrefix) {
 		return text
 	}
-	if i := strings.LastIndex(t, "\n\n"); i >= 0 {
-		return strings.TrimRight(t[:i], " \t\n")
+	if i := strings.LastIndex(t, "\n\n"); i >= 0 && strings.HasPrefix(t[i+2:], droppedNotePrefix) {
+		t = strings.TrimRight(t[:i], " \t\n")
 	}
-	return ""
+	return t
 }
 
 // verifyRecheckKind / verifyRecheckLabel — takip çipi.

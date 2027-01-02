@@ -81,6 +81,8 @@ type answerVerifyTurn struct {
 	// ve turun araç sonuçlarının kaynak durumları (chat_answer_negclaim.go).
 	negMode string
 	negSrcs []negSource
+	// toolRead — bu turda en az bir araç sonucu toplandı (answer_verify_drop.go).
+	toolRead bool
 	// serverTail — v0.10.2543: döngü-önce cevabın sunucu eki (chat_loopfirst_tail.go);
 	// dikiş onu modelin metninden ayırır (işaretlenmez, süzülmez).
 	serverTail string
@@ -234,6 +236,9 @@ func (v *answerVerifyTurn) noteState(st *chatContextState) {
 			v.names = append(v.names, n)
 		}
 	}
+	if c.Problem != "" && !chstore.IsProblemDisplayID(c.Problem) { // cevap görüntü kimliğini yazar
+		v.names = append(v.names, chstore.ProblemDisplayID(c.Problem))
+	}
 	v.mu.Unlock()
 	v.addFacts(c.Ledger)
 	if len(c.Grounded) > 0 { // QA 2026-12-19 — önceki turların doğrulanmış değerleri (answer_verify_carry.go)
@@ -256,6 +261,7 @@ func (v *answerVerifyTurn) addTool(name string, args json.RawMessage, content st
 	if v == nil {
 		return
 	}
+	v.noteToolRead()
 	v.addText(string(args), chatFollowUpEvidence(name, content))
 	v.addCodeEvidence(name, content)
 	v.noteSources(negSourcesOf(name, content, false))
@@ -302,6 +308,7 @@ func (v *answerVerifyTurn) addConversation(conv []copilot.ChatMessage) {
 			v.addText(string(tc.Input))
 		}
 		for _, tr := range m.ToolResults {
+			v.noteToolRead()
 			if !tr.IsError {
 				v.addText(chatFollowUpEvidence(tr.Name, tr.Content))
 				v.addCodeEvidence(tr.Name, tr.Content) // v0.10.2542

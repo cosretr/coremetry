@@ -181,6 +181,7 @@ func verifyAnswer(tier, answer string, ev verifyEvidence, catalog []string) veri
 		res.Claims = append(res.Claims, quotes...)
 	}
 	text = verifyMaskOffers(text) // QA 2026-12-19 — öneri cümlesi iddia değil
+	text = verifyAlwaysOnRe.ReplaceAllString(text, "$1 $2")
 	names, text := verifyNameClaims(text, catalog, general)
 	for _, n := range names {
 		st := verifyMismatch
@@ -384,6 +385,7 @@ func prepareVerifyEvidence(ev verifyEvidence) *verifyPrepared {
 			addInstant(t, true)
 		}
 	}
+	p.nums = append(p.nums, evidenceMagnitudes(joined)...)
 	p.nums = append(p.nums, evidenceByteValues(joined)...) // zaman damgası sanılmasın diye döngünün dışında
 
 	for m := range mins {
@@ -600,6 +602,10 @@ type verifyNum struct {
 	kind string
 	text string
 	vals []verifyVal
+	// count — "N çağrı": bir aracın saydığı adet. Oranla türetilmez; toplam ve
+	// fark yalnız cümle öyle söylüyorsa (sum / diff). Eskiden hiçbir aracın
+	// okumadığı pencerenin adedi iki ilgisiz sayının farkına denk gelip geçiyordu.
+	count, sum, diff bool
 }
 
 type verifyVal struct{ v, half float64 }
@@ -689,6 +695,9 @@ func unitAt(rs []rune, k int) (verifyUnit, int, bool) {
 	if k < len(rs) && rs[k] == '%' {
 		return verifyUnit{word: "%", kind: verifyKindPercent, factor: 1}, k + 1, true
 	}
+	if k < len(rs) && rs[k] == '‰' {
+		return verifyUnit{word: "‰", kind: verifyKindPercent, factor: 0.1}, k + 1, true
+	}
 	w, end := wordAt(rs, k)
 	if w == "" {
 		return verifyUnit{}, k, false
@@ -775,6 +784,12 @@ func verifyNumberClaims(s string, general bool) []verifyNum {
 		if start > 0 && rs[start-1] == '%' {
 			kind, factor = verifyKindPercent, 1
 		}
+		perMille := permilleBefore(rs, start)
+		if perMille != "" && !(hasUnit && u.kind == verifyKindDuration) {
+			kind, factor = verifyKindPercent, 0.1 // binde 3 = %0,3
+		} else {
+			perMille = ""
+		}
 		if kind == verifyKindNumber && !hasUnit && mag == 1 && numDigitCount(tok) < 2 {
 			continue // tek basamaklı düz sayı: "3 servis"
 		}
@@ -786,7 +801,10 @@ func verifyNumberClaims(s string, general bool) []verifyNum {
 		if start > 0 && rs[start-1] == '%' {
 			text = "%" + text
 		}
-		n := verifyNum{kind: kind, text: text}
+		n := verifyNum{kind: kind, text: perMille + text}
+		if kind == verifyKindNumber {
+			n.noteCount(rs, start, end)
+		}
 		for _, c := range cands {
 			v := c.V * mag * factor
 			half := 0.5 * math.Pow10(-c.Dec) * mag * factor
@@ -924,10 +942,10 @@ func verifyDerivedMatch(c verifyNum, pool []float64) bool {
 			if i == j {
 				continue
 			}
-			if try(a+b) || try(math.Abs(a-b)) {
+			if (!c.count || c.sum) && try(a+b) || (!c.count || c.diff) && try(math.Abs(a-b)) {
 				return true
 			}
-			if b != 0 {
+			if b != 0 && !c.count {
 				if try(a/b) || try(a/b*100) || try(math.Abs(a-b)/b*100) {
 					return true
 				}
@@ -1156,6 +1174,11 @@ func verifyNameClaims(s string, catalog []string, general bool) ([]string, strin
 		}
 		for _, m := range verifyPodRe.FindAllString(s, -1) {
 			add(m)
+		}
+		for _, m := range verifyProblemIDRe.FindAllString(s, -1) {
+			if isProblemIDClaim(m) {
+				add(m)
+			}
 		}
 	}
 	if len(catalog) > 0 {

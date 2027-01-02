@@ -392,13 +392,14 @@ func (g *answerSeam) enforceText(text, model string) (string, string, []verifyCl
 		return text, model, nil // anlatım yok (rapor, şablon, LLM'siz cevap)
 	}
 	mm := r.mismatches()
-	if len(mm) == 0 {
+	vm := strings.TrimSpace(v.answerText())
+	cutCause := v.unreadOutage(vm)
+	if len(mm) == 0 && !cutCause {
 		g.noteEnforce(v, verifyEnforcePass, nil)
 		return text, model, nil
 	}
-	vm := strings.TrimSpace(v.answerText())
 	var first *verifyResult
-	if fn := g.takeRegen(r.Tier); fn != nil && vm != "" && strings.Contains(text, vm) {
+	if fn := g.takeRegenFor(r.Tier, mm); fn != nil && vm != "" && strings.Contains(text, vm) {
 		// v0.10.2622 — yeniden üretim yalnız DÜŞÜNCE bloğu döndürdüyse (kurtarılmış
 		// çalışma notu) asıl cevabın yerine geçmez: prod 2026-12-10'da kullanıcı
 		// cevap yerine modelin İngilizce iç notunu gördü. İlk cevap kalır ve
@@ -417,6 +418,24 @@ func (g *answerSeam) enforceText(text, model string) (string, string, []verifyCl
 				r = r2
 			}
 			mm = r.mismatches()
+			cutCause = v.unreadOutage(vm)
+		}
+	}
+	// Kimlik, tarih ve okunmamış kesinti iddiası işaretle durmaz: cümle çıkar.
+	if i := strings.Index(text, vm); vm != "" && i >= 0 && r.Tier != verifyTierGeneral {
+		if region, kept, n := dropUnbackedSentences(vm, mm, cutCause); n > 0 {
+			end := i + len(vm)
+			text = text[:i] + seamAnnotate(region, kept) + text[end:]
+			if model == vm {
+				model = seamAnnotate(region, kept)
+			}
+			text = strings.TrimRight(text, " \t\n") + "\n\n" + droppedNoteTR(n)
+			mode := verifyEnforceAnnotated
+			if first != nil {
+				mode = verifyEnforceRegenerated + "+" + mode
+			}
+			g.noteEnforce(v, mode, first)
+			return text, model, kept
 		}
 	}
 	mode := verifyEnforcePass
@@ -446,6 +465,14 @@ func (g *answerSeam) enforceText(text, model string) (string, string, []verifyCl
 func (g *answerSeam) noteEnforce(v *answerVerifyTurn, mode string, first *verifyResult) {
 	v.noteEnforce(mode, first)
 	g.t.conv.noteEnforce(mode)
+}
+
+// takeRegenFor — uyuşmayan değer yoksa düzeltme notu da yok: hak harcanmaz.
+func (g *answerSeam) takeRegenFor(tier string, mm []verifyClaim) func(string) (string, error) {
+	if len(mm) == 0 {
+		return nil
+	}
+	return g.takeRegen(tier)
 }
 
 // takeRegen — Derin kipte, alışverişte henüz yeniden üretim / yineleme

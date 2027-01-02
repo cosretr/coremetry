@@ -60,14 +60,14 @@ func sanitizeClientHistory(in []copilot.ChatMessage) (out []copilot.ChatMessage,
 // düzeltme yazıyordu. Kullanıcının gördüğü metin değişmez (yalnız istek
 // kopyası); paragraf başka içerik taşımaz, geriye bir şey kalmazsa aynen.
 func stripHistoryServerNotes(text string) string {
-	if !strings.Contains(text, verifyFootnotePrefix) && !strings.Contains(text, "⚠ Kaynak:") {
+	if !strings.Contains(text, verifyFootnotePrefix) && !strings.Contains(text, droppedNotePrefix) && !strings.Contains(text, "⚠ Kaynak:") {
 		return text
 	}
 	paras := strings.Split(text, "\n\n")
 	keep := make([]string, 0, len(paras))
 	for _, p := range paras {
 		t := strings.TrimSpace(p)
-		if strings.HasPrefix(t, verifyFootnotePrefix) || strings.HasPrefix(t, "⚠ Kaynak:") {
+		if strings.HasPrefix(t, verifyFootnotePrefix) || strings.HasPrefix(t, droppedNotePrefix) || strings.HasPrefix(t, "⚠ Kaynak:") {
 			continue
 		}
 		keep = append(keep, p)

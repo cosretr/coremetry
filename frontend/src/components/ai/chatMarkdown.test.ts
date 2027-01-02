@@ -225,7 +225,7 @@ describe('akış — yarım satır', () => {
 // sonunda TEK dipnot satırı (eski "(doğrulanmamış değer)" cümlesi tekrarlanmaz).
 describe('doğrulama dipnotu', () => {
   const ans = 'Gecikme tabanın 7,4 † katı; hata grubu `ffee0099` †.\n\n' +
-    '_† Bu turun verisinde bulunamadı: «7,4», «ffee0099» — yerlerine tahmin yazılmadı; veriden yeniden sorgulanabilir._';
+    '_† Bu turun verisinde bulunamadı: «7,4», «ffee0099» — doğrulanamadı, metinde işaretli duruyor; veriden yeniden sorgulanabilir._';
   it('dipnot son ayrı satır; işaretler satır içinde kalır', () => {
     const t = texts(parseChatBlocks(ans));
     const lines = t.join('\n').split('\n');

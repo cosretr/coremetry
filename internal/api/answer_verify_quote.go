@@ -42,13 +42,14 @@ var verifyQuoteRes = []*regexp.Regexp{
 
 // verifyOwnWordsRe — tırnağın ardından "demek / diyebilirim" geliyorsa metin
 // modelin kendi cümlesidir, kaynak alıntısı değil ("… diyor" denetlenir).
-var verifyOwnWordsRe = regexp.MustCompile(`^\s*(demek(le|ten)?|diyebilir(im|iz)?|denebilir|diyemem)([^\p{L}]|$)`)
+var verifyOwnWordsRe = regexp.MustCompile(`^\s*(demek(le|ten)?|diyebil\p{L}*|denebilir|diyemem|diye\s+(ayrı\s+)?(bir\s+)?(özellik|ayar|sayfa|seçenek|düğme)\p{L}*)([^\p{L}]|$)`)
 
 // verifyQuoteSpan — cevaptaki bir alıntı (bayt aralığı tırnaklar dahil).
 type verifyQuoteSpan struct {
 	start, end int
 	text       string // tırnaklar dahil (işaretleme jetonu)
 	inner      string
+	exempt     bool // komut ya da hedef örneği: alıntı iddiası değil, içi de denetlenmez
 }
 
 // verifyQuoteClaims — SAF: denetlenecek alıntılar (geliş sırası; çakışan
@@ -76,7 +77,17 @@ func verifyQuoteClaims(s string) []verifyQuoteSpan {
 			if taken(m[0], m[1]) || verifyOwnWordsRe.MatchString(s[m[1]:]) {
 				continue
 			}
-			out = append(out, verifyQuoteSpan{start: m[0], end: m[1], text: s[m[0]:m[1]], inner: inner})
+			q := verifyQuoteSpan{start: m[0], end: m[1], text: s[m[0]:m[1]], inner: inner}
+			switch {
+			case k == 2 && verifyCommandRe.MatchString(inner):
+				q.exempt = true
+			case verifyExampleQuote(s[:m[0]]):
+				if !verifyTargetRe.MatchString(inner) {
+					continue // örnek cümle alıntı değil, içindeki sayı yine denetlenir
+				}
+				q.exempt = true
+			}
+			out = append(out, q)
 		}
 	}
 	// geliş sırası
@@ -146,6 +157,12 @@ func verifyQuotePass(text string, normEvidence func() string) ([]verifyClaim, st
 	ev := ""
 	evDone := false
 	for _, q := range qs {
+		if q.exempt {
+			b.WriteString(text[last:q.start])
+			b.WriteString(strings.Repeat(" ", q.end-q.start))
+			last = q.end
+			continue
+		}
 		frags := verifyQuoteFragments(q.inner)
 		if len(frags) == 0 {
 			continue
