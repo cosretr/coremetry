@@ -64,14 +64,15 @@ export function VolumeChart({
 }) {
   const lang = useLang();
   const winFrom = xRange?.from, winTo = xRange?.to;
+  // "Şimdi" = bu sayıların geldiği an (count bağımlılığı bilerek): sonraki çizimlerde kova dolmuş sayılmaz.
+  const now = useMemo(() => { void count; return Date.now() / 1000; }, [count]);
   const { times, series, barStepSec, lineStepSec } = useMemo(
     // Seri adları etkin dilde (uiT): dil değişince yeniden kurulur.
-    () => { void lang; return buildVolumeSeries(count, errors, latency, unit, stat, grid, winFrom && winTo ? { from: winFrom, to: winTo, cut } : null); },
-    [count, errors, latency, unit, stat, grid, winFrom, winTo, cut, lang],
+    () => { void lang; return buildVolumeSeries(count, errors, latency, unit, stat, grid, winFrom && winTo ? { from: winFrom, to: winTo, cut, now } : null); },
+    [count, errors, latency, unit, stat, grid, winFrom, winTo, cut, now, lang],
   );
   const axis = useMemo(() => volumeAxis(times, barStepSec), [times, barStepSec]);
-  // "Şimdi" = bu sayıların geldiği an (count bağımlılığı bilerek): sonraki çizimlerde çubuk dolmuş sayılmaz.
-  const partial = useMemo(() => { void count; return winTo ? partialBar(barStepSec, winTo, Date.now() / 1000) : null; }, [count, barStepSec, winTo]);
+  const partial = useMemo(() => (winTo ? partialBar(barStepSec, winTo, now) : null), [barStepSec, winTo, now]);
 
   return (
     // v0.9.301 — tighter card. The chart is the brush/overview TOOL for
