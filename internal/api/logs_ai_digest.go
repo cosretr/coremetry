@@ -161,6 +161,7 @@ func renderLogDigestTR(d logDigest) string {
 		}
 		b.WriteString("\n")
 	}
+	b.WriteString(digestLeadErrorTR(d))
 	if !d.PrevOK {
 		b.WriteString("ÖNCEKİ PENCERE: okunamadı — yeni / artan desen bilgisi yok (sıfır DEĞİL).\n")
 		return b.String()
@@ -185,6 +186,52 @@ func renderLogDigestTR(d logDigest) string {
 	row("ARTAN", d.Rising, true)
 	row("KAYBOLAN", d.Gone, false)
 	return b.String()
+}
+
+// digestErrorSeverity — OTel SeverityNumber ERROR tabanı.
+const digestErrorSeverity = 17
+
+// digestLeadErrorTR — SAF: en çok satırlı hata deseni, örneklemdeki payı ve
+// önceki pencerede olup olmadığı. Model payı %6 olan deseni "çöküş" diye
+// anlatıyor, önceki pencere için "belirsiz" yazıyordu.
+func digestLeadErrorTR(d logDigest) string {
+	if d.Cur == nil || d.Cur.Sampled <= 0 {
+		return ""
+	}
+	loc, zone := d.zone()
+	var top *logstore.SignatureGroup
+	for i := range d.Cur.Groups {
+		if g := &d.Cur.Groups[i]; int(g.Severity) >= digestErrorSeverity && (top == nil || g.Count > top.Count) {
+			top = g
+		}
+	}
+	if top == nil {
+		return "BASKIN HATA (sunucu): örneklemde hata deseni yok.\n"
+	}
+	out := fmt.Sprintf("BASKIN HATA (sunucu): %q — %d satır (örneklemin %%%s kadarı), ilk %s %s", oneLineSample(top.Template, logDigestTplMax), top.Count,
+		healthPct(float64(top.Count)*100/float64(d.Cur.Sampled)), digestClock(top.FirstSeen, loc), zone)
+	out += d.leadBeforeTR(top)
+	if rest, others := int64(d.Cur.Sampled)-int64(top.Count), d.Cur.Distinct-1; rest > 0 && others > 0 {
+		out += fmt.Sprintf("; kalan %d satır %d ayrı desen", rest, others)
+	}
+	return out + ".\n"
+}
+
+// leadBeforeTR — SAF: baskın desenin önceki pencere sözü. Yeni listesi
+// tavanlıdır: dolu listenin altında kalan desen için söz yazılmaz.
+func (d logDigest) leadBeforeTR(g *logstore.SignatureGroup) string {
+	if !d.PrevOK {
+		return "; önceki pencere okunamadı"
+	}
+	for _, r := range d.New {
+		if r.Hash == g.Hash {
+			return "; önceki pencerenin örnekleminde yok"
+		}
+	}
+	if n := len(d.New); n >= logDigestNew && d.New[n-1].CountA >= g.Count {
+		return ""
+	}
+	return "; önceki pencerenin örnekleminde de vardı"
 }
 
 // digestPatternLinks — SAF: yeni + artan desenlerin arama dizeleri (UI bunları

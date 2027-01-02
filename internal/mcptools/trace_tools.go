@@ -102,6 +102,31 @@ type traceToolSelfSpan struct {
 	Error      bool    `json:"error,omitempty"`
 }
 
+// ttErrorOrigin — SAF: hata zincirinin dibi: altında hatalı span olmayan TEK
+// hatalı span. Birden çok dip varsa nil: hangisinin başlattığı bilinmez.
+func ttErrorOrigin(spans []chstore.SpanRow, errIdx []int, statusRunes int) *traceToolErrorSpan {
+	hasErrChild := map[string]bool{}
+	for _, i := range errIdx {
+		hasErrChild[spans[i].ParentSpanID] = true
+	}
+	var dip *chstore.SpanRow
+	for _, i := range errIdx {
+		if hasErrChild[spans[i].SpanID] {
+			continue
+		}
+		if dip != nil {
+			return nil
+		}
+		dip = &spans[i]
+	}
+	if dip == nil {
+		return nil
+	}
+	exType, exMsg := ttSpanException(dip.Events)
+	return &traceToolErrorSpan{SpanID: dip.SpanID, Service: dip.ServiceName, Name: dip.Name, StatusMessage: ttCapRunes(dip.StatusMessage, statusRunes),
+		ExceptionType: ttCapRunes(exType, statusRunes), ExceptionMessage: ttCapRunes(exMsg, statusRunes)}
+}
+
 type traceToolErrorSpan struct {
 	SpanID        string `json:"span_id"`
 	Service       string `json:"service"`
@@ -167,8 +192,11 @@ type traceToolAnalysis struct {
 	ServicesTruncated bool                 `json:"services_truncated,omitempty"`
 	TopSelfSpans      []traceToolSelfSpan  `json:"top_self_spans"`
 	ErrorSpans        []traceToolErrorSpan `json:"error_spans"`
-	CriticalPath      []traceToolPathStep  `json:"critical_path"`
-	CriticalPathSteps int                  `json:"critical_path_steps"`
+	// ErrorOrigin — hata zincirinin tek dibi (ttErrorOrigin); yalnız
+	// explain_trace yazar, get_trace gövdesi değişmez.
+	ErrorOrigin       *traceToolErrorSpan `json:"-"`
+	CriticalPath      []traceToolPathStep `json:"critical_path"`
+	CriticalPathSteps int                 `json:"critical_path_steps"`
 	// CriticalPathTopExternalWait — v0.10.1627: en büyük paylı adım
 	// CLIENT/PRODUCER ve trace'te çocuğu yok (izlenmeyen dış bağımlılık).
 	CriticalPathTopExternalWait bool               `json:"critical_path_top_external_wait"`
@@ -354,6 +382,7 @@ func buildTraceToolAnalysisScaled(spans []chstore.SpanRow, storeCapped bool, sca
 		}
 	}
 	out.ErrorSpanCount = len(errIdx)
+	out.ErrorOrigin = ttErrorOrigin(spans, errIdx, statusRunes)
 	sort.SliceStable(errIdx, func(a, b int) bool { return spans[errIdx[a]].StartTime < spans[errIdx[b]].StartTime })
 	for _, i := range errIdx {
 		if len(out.ErrorSpans) >= maxErrSpans {

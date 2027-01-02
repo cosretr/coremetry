@@ -254,6 +254,8 @@ type v2LoopPlan struct {
 	// ölçüsünü soruyor (singleMetricAsk); service_health genel görünümü kısa
 	// (hüküm + RED + baseline) döner.
 	MetricAsk bool
+	// Periods — soruda iki gün dilimi varsa çözülmüş hâlleri (chat_two_periods.go).
+	Periods []askedPeriod
 }
 
 func withV2LoopPlan(ctx context.Context, p *v2LoopPlan) context.Context {

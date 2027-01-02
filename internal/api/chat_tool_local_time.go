@@ -187,9 +187,14 @@ func localizeToolResultForModel(ctx context.Context, raw, content string, isErr 
 		return content
 	}
 	if !isErr {
+		var from, to time.Time
 		label := toolWindowLocalLabel(raw, func(rangeS int) (time.Time, time.Time) {
-			return mcptools.LoopFirstWindow(ctx, rangeS)
+			from, to = mcptools.LoopFirstWindow(ctx, rangeS)
+			return from, to
 		}, time.Now(), loc)
+		if p := v2LoopPlanFrom(ctx); p != nil && label != "" {
+			label += unreadPeriodTR(p.Periods, from, to)
+		}
 		content = prependWindowLocal(content, label)
 	}
 	return localizeToolISOClocks(content, loc)

@@ -300,6 +300,7 @@ func dbHealthPayload(data DBHealthData, windowS int) map[string]any {
 		body["store_row_limit"] = data.StoreRowLimit
 		body["note"] = fmt.Sprintf("The store-side read hit its %d-row ceiling, so `total` is a LOWER bound on how many database instances exist.", data.StoreRowLimit)
 	}
+	body["about_network"] = networkNotMeasuredNote
 	body["callers"] = "not included in the fleet view — call again with `database` set: that form lists the calling services and the slowest queries."
 	body["next"] = "Bir DB yavaşsa onu çağıran servisin RED'i için get_service_health; çağıranlar ve en yavaş sorgular için aynı aracı `database` ile çağır; eş zamanlı değişim için get_correlated_changes."
 	return body
@@ -658,6 +659,12 @@ func ReadMessagingHealth(ctx context.Context, d Deps, from, to time.Time, limit 
 	return messagingHealthData(ov, limit), nil
 }
 
+// networkNotMeasuredNote — "veritabanı mı ağ mı" sorusunda model temiz kuyruk
+// satırlarına bakıp "ağ temiz sayılır" dedi; ağı hiçbir araç ölçmüyor. Ad
+// alfabede öne düşer: uzun gövdenin sonu kırpılsa da bu alan kalır.
+const networkNotMeasuredNote = "AĞ ÖLÇÜLMEDİ: paket kaybı ve ağ gecikmesi hiçbir Coremetry aracında yok. Buradaki süreler çağıran taraftan ölçülür, " +
+	"karşı tarafın süresi ile ağ süresi birliktedir; satırların temiz olması ağın temiz olduğunu göstermez. Ağ sorulduysa \"ağ ölçülmüyor\" de."
+
 // messagingLagNote — TEK kaynak: hem tool gövdesi hem guided kanıt metni
 // bu cümleyi kullanıyor. Consumer lag DOĞRUDAN ölçülmüyor (broker
 // metrikleri ingest edilmiyor, memory: feedback-no-db-engine-metrics) ve
@@ -687,6 +694,7 @@ func messagingHealthPayload(data MessagingHealthData, windowS int) map[string]an
 		"total":           data.Total,
 		"truncated":       data.Truncated,
 		"lag_note":        messagingLagNote,
+		"about_network":   networkNotMeasuredNote,
 	}
 	if s := messagingSlowestConsumeTR(data.Rows); s != "" {
 		body["slowest_consume"] = s // satırlar çağrı sayısına göre; en yavaşı model yanlış seçiyordu
@@ -1306,6 +1314,9 @@ type ProblemWindowData struct {
 	Opened    int
 	Resolved  int
 	StillOpen int
+	// Open — hâlâ açık olanların TAMAMI, öncelik sonra yenilik sırasıyla. Rows
+	// en yeni N satırdır: eski bir P1 o kesmede düşebilir.
+	Open []ProblemWindowRow
 	// StoreCapped — okuma store tavanına dayandı; sayaçlar LOWER BOUND.
 	StoreCapped   bool
 	StoreRowLimit int
@@ -1360,6 +1371,18 @@ func problemWindowData(probs []chstore.Problem, fromNs int64, limit int) Problem
 		rows = append(rows, row)
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].StartedAtNs > rows[j].StartedAtNs })
+	for _, r := range rows {
+		if !r.ResolvedInWindow && (r.Status == "open" || r.Status == "acknowledged") {
+			out.Open = append(out.Open, r)
+		}
+	}
+	prio := func(p string) string { // önceliği okunamayan en sona
+		if p == "" {
+			return "~"
+		}
+		return p
+	}
+	sort.SliceStable(out.Open, func(i, j int) bool { return prio(out.Open[i].Priority) < prio(out.Open[j].Priority) })
 	if limit > 0 && len(rows) > limit {
 		rows = rows[:limit]
 		out.Truncated = true

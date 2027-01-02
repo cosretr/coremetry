@@ -24,11 +24,19 @@ func TestShortAnswerRules(t *testing.T) {
 			[]string{"2-5 cümlelik düz metin", "madde işareti KULLANMA", "Kanıtta olmayan genel sayı", "Yalnız adım sorulursa", "kısa bir liste"},
 			[]string{"madde işaretleri kullan;"}},
 		{"anomali", SystemPromptAnomaly(),
-			[]string{"DEPLOY HÜKMÜ", "çağıran", "çağrılan", "never convert it yourself", "Do not mention commits, query plans"}, nil},
+			[]string{"DEPLOY HÜKMÜ", "çağıran", "çağrılan", "never convert it yourself", "Do not mention commits, query plans",
+				"at most 4 bullets, one sentence each", "ÖLÇÜLMEYENLER"},
+			[]string{"as many as the evidence supports", "benign or actionable"}},
+		{"vardiya", SystemPromptShiftSummary(),
+			[]string{"DEVİR SIRASI", "Kalan açık", "en çok 2 cümle"}, []string{"recovered"}},
+		{"log", SystemPromptExplainLogs(),
+			[]string{"BASKIN HATA", "ayrı desenleri tek olay gibi bağlama"}, nil},
 		{"grafik", SystemPromptServiceCharts(),
 			[]string{"EN BÜYÜK DEĞİŞİMLER", "iki satırın saatini tek aralıkta birleştirme"}, nil},
 		{"servis", SystemPromptServiceHealth(),
-			[]string{`Never call a series marked "oynak" or "yükseliyor" stable`, "AZ İSTEK", "not proof that nothing is wrong"}, nil},
+			[]string{`Never call a series marked "oynak" or "yükseliyor" stable`, "AZ İSTEK", "not proof that nothing is wrong",
+				"at most 3 bullets", "ÖNE ÇIKAN"},
+			[]string{"first 2-3 things", "as many as the"}},
 	} {
 		p := flat(c.prompt)
 		for _, w := range c.want {

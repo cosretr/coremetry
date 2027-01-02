@@ -103,6 +103,9 @@ func (s *Server) copilotExplainProblem(w http.ResponseWriter, r *http.Request) {
 	s.deliverExplain(w, r, xid, nil, s.explainPrompt(r, b.System, b.User), "", b.CacheKey)
 }
 
+// neighboursHead — komşu bloğunun başlığı; anomali görevi varlığına buradan bakar.
+const neighboursHead = "Topology neighbours"
+
 // serviceCorrelationContext gathers the multi-signal evidence the
 // root-cause prompt reasons over (v0.6.54; v0.9.418'de problem'dan
 // servis-genel hale getirildi — anomaly explain de kullanır): 1-hop
@@ -127,7 +130,7 @@ func (s *Server) serviceCorrelationContext(ctx context.Context, service string, 
 	// now-35m regardless of the anchor). Numbers are the edge's calls +
 	// error rate, as on the Topology tab.
 	if up, down, err := s.serviceNeighborsRollup(ctx, service, from, to); err == nil && (len(up) > 0 || len(down) > 0) {
-		b.WriteString("\n\nTopology neighbours (topology rollup, 1 hop, in window):")
+		b.WriteString("\n\n" + neighboursHead + " (topology rollup, 1 hop, in window):")
 		if len(up) > 0 {
 			b.WriteString("\n  callers: " + topNeighborNames(up, 5))
 		}

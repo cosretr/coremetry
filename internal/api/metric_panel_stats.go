@@ -59,6 +59,46 @@ type metricPanelChange struct {
 	AtMs          int64
 	Before, After float64
 	Sigma         float64 // |fark - ort| / σ
+	// Returned — aynı dakikada ters yönde ikinci bir değişim var; Back onun
+	// sonundaki değer (0 → 100 → 0). metricPanelFoldReturns doldurur.
+	Returned bool
+	Back     float64
+}
+
+// metricPanelMinute — SAF: değişimin dakikası (saat "15:04" yazılır).
+func metricPanelMinute(ms int64) int64 { return ms / 60_000 }
+
+// metricPanelFoldReturns — SAF: aynı dakikaya düşen art arda iki ters değişim
+// tek kayıt olur. Ayrı satırlarken saatleri aynı görünüyor, model onları ters
+// sırada anlatıyordu ("önce düştü, sonra çıktı"). cs zaman sıralı.
+func metricPanelFoldReturns(cs []metricPanelChange) []metricPanelChange {
+	var out []metricPanelChange
+	for i := 0; i < len(cs); i++ {
+		c := cs[i]
+		if i+1 < len(cs) {
+			n := cs[i+1]
+			if metricPanelMinute(c.AtMs) == metricPanelMinute(n.AtMs) && c.After == n.Before && (c.After > c.Before) != (n.After > n.Before) {
+				c.Returned, c.Back = true, n.After
+				c.Sigma = math.Max(c.Sigma, n.Sigma)
+				i++
+			}
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// metricPanelClashes — SAF: aynı dakikada birden çok değişimi kalan seri;
+// o satırlarda saniye de yazılır.
+func metricPanelClashes(cs []metricPanelChange) map[int64]bool {
+	n, out := map[int64]int{}, map[int64]bool{}
+	for _, c := range cs {
+		m := metricPanelMinute(c.AtMs)
+		if n[m]++; n[m] > 1 {
+			out[m] = true
+		}
+	}
+	return out
 }
 
 // metricPanelDiffs — SAF: ardışık farklar + ortalamaları + σ'ları (≥2 nokta).
@@ -92,6 +132,7 @@ func metricPanelChanges(pts [][2]float64) []metricPanelChange {
 			out = append(out, metricPanelChange{AtMs: int64(pts[i+1][0]), Before: pts[i][1], After: pts[i+1][1], Sigma: z})
 		}
 	}
+	out = metricPanelFoldReturns(out)
 	sort.SliceStable(out, func(a, b int) bool { return out[a].Sigma > out[b].Sigma })
 	if len(out) > metricPanelChangeMax {
 		out = out[:metricPanelChangeMax]
@@ -104,27 +145,34 @@ func metricPanelChanges(pts [][2]float64) []metricPanelChange {
 type metricPanelSeriesChange struct {
 	Series string
 	metricPanelChange
-	Picked bool // operatörün seçimi (seri ve / veya aralık) içinde
+	Picked  bool // operatörün seçimi (seri ve / veya aralık) içinde
+	Seconds bool // aynı dakikada aynı serinin başka değişimi de var
 }
 
 // metricPanelSteps — SAF: serinin ardışık iki nokta arasındaki BÜTÜN farkları
-// (sıfır olmayanlar). metricPanelChanges'in ≥2σ elemesi burada yok: salınan,
+// (sıfır olmayanlar; keep nil değilse yalnız onun tuttuğu anlar). metricPanelChanges'in ≥2σ elemesi burada yok: salınan,
 // tırmanan ya da kısa seri orada hiç sapma üretmez ama farkı büyüktür.
-func metricPanelSteps(name string, pts [][2]float64) []metricPanelSeriesChange {
+func metricPanelSteps(name string, pts [][2]float64, keep func(ms int64) bool) []metricPanelSeriesChange {
 	if len(pts) < 2 {
 		return nil
 	}
 	diffs, mean, sigma := metricPanelDiffs(pts)
-	var out []metricPanelSeriesChange
+	var cs []metricPanelChange
 	for i, d := range diffs {
-		if d == 0 || math.IsNaN(d) {
+		if d == 0 || math.IsNaN(d) || keep != nil && !keep(int64(pts[i+1][0])) {
 			continue
 		}
 		c := metricPanelChange{AtMs: int64(pts[i+1][0]), Before: pts[i][1], After: pts[i+1][1]}
 		if sigma > 0 {
 			c.Sigma = math.Abs(d-mean) / sigma
 		}
-		out = append(out, metricPanelSeriesChange{Series: name, metricPanelChange: c})
+		cs = append(cs, c)
+	}
+	cs = metricPanelFoldReturns(cs)
+	clash := metricPanelClashes(cs)
+	out := make([]metricPanelSeriesChange, 0, len(cs))
+	for _, c := range cs {
+		out = append(out, metricPanelSeriesChange{Series: name, metricPanelChange: c, Seconds: clash[metricPanelMinute(c.AtMs)]})
 	}
 	return out
 }
@@ -172,20 +220,11 @@ func metricPanelTopChangesOf(in metricPanelStatsInput) string {
 		for _, p := range pts {
 			minMs, maxMs = min(minMs, int64(p[0])), max(maxMs, int64(p[0]))
 		}
-		steps := metricPanelSteps(s.Name, pts)
+		var steps []metricPanelSeriesChange
 		if bs, ok := seriesByName(in.BrushSeries, s.Name); ok && brush && len(bs.Points) > 0 {
-			kept := steps[:0]
-			for _, c := range steps {
-				if !inBrush(c.AtMs) {
-					kept = append(kept, c)
-				}
-			}
-			steps = kept
-			for _, c := range metricPanelSteps(s.Name, bs.Points) {
-				if inBrush(c.AtMs) {
-					steps = append(steps, c)
-				}
-			}
+			steps = append(metricPanelSteps(s.Name, pts, func(ms int64) bool { return !inBrush(ms) }), metricPanelSteps(s.Name, bs.Points, inBrush)...)
+		} else {
+			steps = metricPanelSteps(s.Name, pts, nil)
 		}
 		for i := range steps {
 			steps[i].Picked = picking && (!brush || inBrush(steps[i].AtMs)) && (len(selected) == 0 || selected[s.Name])
@@ -199,13 +238,18 @@ func metricPanelTopChangesOf(in metricPanelStatsInput) string {
 		layout = "2006-01-02 15:04"
 	}
 	return metricPanelTopChangesTR(all, picking,
-		func(ms int64) string { return time.UnixMilli(ms).In(loc).Format(layout) }, in.Unit)
+		func(ms int64, seconds bool) string {
+			if seconds {
+				return time.UnixMilli(ms).In(loc).Format(layout + ":05")
+			}
+			return time.UnixMilli(ms).In(loc).Format(layout)
+		}, in.Unit)
 }
 
 // metricPanelTopChangesTR — SAF: sıralı blok. Her satır TEK serinin TEK
 // anıdır: seri satırlarındaki yan yana saatleri model birbirine
 // karıştırıyordu. Değişim yoksa "".
-func metricPanelTopChangesTR(all []metricPanelSeriesChange, picking bool, hm func(int64) string, unit string) string {
+func metricPanelTopChangesTR(all []metricPanelSeriesChange, picking bool, hm func(ms int64, seconds bool) string, unit string) string {
 	if len(all) == 0 {
 		return ""
 	}
@@ -229,7 +273,15 @@ func metricPanelTopChangesTR(all []metricPanelSeriesChange, picking bool, hm fun
 			tag = " [SEÇİMİN İÇİNDE]"
 		}
 		before, after := metricPanelPairTR(c.Before, c.After, unit)
-		fmt.Fprintf(&b, "%d. saat %s, %s%s: %s → %s (%s)\n", i+1, hm(c.AtMs), c.Series, tag, before, after, dir)
+		if c.Returned {
+			_, back := metricPanelPairTR(c.After, c.Back, unit)
+			after += " → " + back
+			dir = "aynı dakikada kısa süre yükseldi, geri düştü; tek olay"
+			if c.After < c.Before {
+				dir = "aynı dakikada kısa süre düştü, geri yükseldi; tek olay"
+			}
+		}
+		fmt.Fprintf(&b, "%d. saat %s, %s%s: %s → %s (%s)\n", i+1, hm(c.AtMs, c.Seconds), c.Series, tag, before, after, dir)
 	}
 	return b.String()
 }
@@ -379,8 +431,16 @@ func metricPanelStatsTR(in metricPanelStatsInput) (text, summary string) {
 		}
 		if ch := metricPanelChanges(pts); len(ch) > 0 {
 			parts := make([]string, 0, len(ch))
+			clash := metricPanelClashes(ch)
 			for _, c := range ch {
-				parts = append(parts, fmt.Sprintf("%s %s → %s (%.1fσ)", hm(c.AtMs), f(c.Before), f(c.After), c.Sigma))
+				at, back := hm(c.AtMs), ""
+				if clash[metricPanelMinute(c.AtMs)] {
+					at = time.UnixMilli(c.AtMs).In(loc).Format("15:04:05")
+				}
+				if c.Returned {
+					back = " → " + f(c.Back)
+				}
+				parts = append(parts, fmt.Sprintf("%s %s → %s%s (%.1fσ)", at, f(c.Before), f(c.After), back, c.Sigma))
 			}
 			b.WriteString("; değişim noktaları: " + strings.Join(parts, ", "))
 		}

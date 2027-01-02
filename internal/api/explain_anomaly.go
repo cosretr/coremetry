@@ -68,9 +68,10 @@ func (s *Server) buildAnomalyExplain(ctx context.Context, id string) (explainBui
 					"\n" + anomalyDeployVerdictTR(ev, anomaly.PickDeploysAroundStartRefs(deps, ev.StartedAt), hypDeploy)
 			}
 		}
-		user += s.serviceCorrelationContext(ctx, ev.Service, started)
-		user += anomalyChainTaskTR
+		corr := s.serviceCorrelationContext(ctx, ev.Service, started)
+		user += corr + anomalyTaskTR(strings.Contains(corr, neighboursHead))
 	}
+	user += anomalyUnmeasuredTR(ev.Kind)
 	b := newExplainBuilt(copilot.SystemPromptAnomaly(), user)
 	b.Label = clipRunes(firstNonEmpty(ev.Pattern, ev.Kind), chatExplainLabelMax)
 	b.Service = ev.Service
@@ -79,11 +80,27 @@ func (s *Server) buildAnomalyExplain(ctx context.Context, id string) (explainBui
 	return b, nil
 }
 
-// anomalyChainTaskTR — kapanış görevi. Yön sözleri bilerek çağıran / çağrılan:
-// model "downstream"i ters kullanıyordu (gerçek model denemesi, 2027-01-02).
-const anomalyChainTaskTR = "\n\nZİNCİRİ anlat: anomali → (DEPLOY HÜKMÜ aday diyorsa) deploy → komşu servislere etkisi. " +
-	"Yön sözleri: ÇAĞIRAN (callers) bu servise istek atan, ÇAĞRILAN (callees) bu servisin istek attığı taraftır; upstream / downstream yazma. " +
-	"Komşu servis kanıtı yoksa yön için yalnız 'bilinmiyor' de. Commit, sorgu planı ya da veritabanı ayrıntısı yukarıda yoksa varmış gibi anma."
+// anomalyTaskTR — SAF: kapanış görevi, eldeki kanıta göre. Model "downstream"i
+// ters kullanıyordu; kural olarak "upstream / downstream yazma" demek de bu iki
+// sözü cevaba taşıdı. Komşu kanıtı varsa yön sözleri verilir, yoksa yön hiç
+// sorulmaz.
+func anomalyTaskTR(neighbours bool) string {
+	if neighbours {
+		return "\n\nZİNCİRİ anlat: anomali → (DEPLOY HÜKMÜ aday diyorsa) deploy → komşu servisler. " +
+			"Yön: callers satırındakiler ÇAĞIRAN (bu servise istek atan), callees satırındakiler ÇAĞRILAN (bu servisin istek attığı) servislerdir; yalnız bu iki sözü kullan."
+	}
+	return "\n\nKOMŞU SERVİS (sunucu): bu pencere için komşu servis kanıtı yok. Yön, yayılma ve komşu servis tahmini yazma; bir cümleyle \"komşu servis kanıtı yok\" de."
+}
+
+// anomalyUnmeasuredTR — SAF: girdide OLMAYAN ölçüler. Model ölçülmemiş etkiyi
+// ("kullanıcı deneyimini bozar", "hata oranını artırma riski") kesin söylüyordu.
+func anomalyUnmeasuredTR(kind string) string {
+	what := "kullanıcı etkisi, CPU, bellek"
+	if strings.Contains(kind, "latency") {
+		what = "hata oranı, " + what
+	}
+	return "\n\nÖLÇÜLMEYENLER (sunucu): " + what + ". Bunlar için sonuç ya da risk yazma; bakılacak yer olarak anarsan \"ölçülmedi\" de."
+}
 
 // anomalyRatioTR — SAF: taban oranının hazır sözü. 3.90 → "normalin 3,9 katı
 // (%290 artış)": model katı yüzdeye kendisi çevirince %390 yazıyordu. Oran

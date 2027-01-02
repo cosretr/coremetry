@@ -852,9 +852,15 @@ func metricPanelUserTR(r metricPanelResolved, loc metricPanelLoc, ex metricPanel
 		b.WriteString("Not: " + n + ".\n")
 	}
 	b.WriteString(stats)
+	b.WriteString(metricPanelCauseTR)
 	b.WriteString("Görev: bu panelde neyin, ne kadar ve NE ZAMAN değiştiğini anlat; seçili aralık / seçili seri verildiyse önce onları açıkla. Yalnız yukarıdaki sayıları kullan.\n")
 	return b.String()
 }
+
+// metricPanelCauseTR — modelin elinde yalnız çizilen seri varken "konfigürasyon",
+// "tüm trafiğin reddi" gibi nedenler yazıyordu.
+const metricPanelCauseTR = "NEDEN: bu panelde neden kanıtı yok; deploy, ayar, log ve çizilmeyen ölçüler okunmadı. Neden ya da olasılık yazma, \"nedeni bu grafikten görünmüyor\" de. " +
+	"Çizilen ölçü oran ise %100 tek bir isteğin hatası da olabilir; istek sayısı çizilmediyse trafiğin tamamı hatalıydı deme.\n"
 
 var metricPanelPromSvcRe = regexp.MustCompile(`service[._]name\s*=\s*"([^"]+)"`)
 

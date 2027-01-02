@@ -228,6 +228,9 @@ func lfPlanTopErrors(a mcptools.LFTopErrorsArgs) (lfCall, error) {
 	if err != nil {
 		return lfCall{}, err
 	}
+	if bd == "services" && svc != "" {
+		bd = "operations" // servis verilmişken filo sıralaması döndürmek servisi sessizce düşürüyordu
+	}
 	c := lfCall{View: bd, RangeS: int64(mcptools.LFRangeS(a.RangeS))}
 	switch bd {
 	case "services":

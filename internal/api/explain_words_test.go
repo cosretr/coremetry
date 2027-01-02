@@ -224,11 +224,6 @@ func TestAnomalyDeployVerdictTR(t *testing.T) {
 			t.Errorf("%s: %s", c.name, got)
 		}
 	}
-	for _, w := range []string{"DEPLOY HÜKMÜ", "ÇAĞIRAN (callers)", "ÇAĞRILAN (callees)", "bilinmiyor"} {
-		if !strings.Contains(anomalyChainTaskTR, w) {
-			t.Errorf("kapanış görevinde %q yok", w)
-		}
-	}
 }
 
 func TestMetricPanelTopChanges(t *testing.T) {

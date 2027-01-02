@@ -1571,6 +1571,8 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			v2p.Addendum += rtPlan.Addendum
 			routeChips = rtPlan.Chips
 		}
+		v2p.Periods = twoPeriodsOf(lastUserText(req.Messages), chatClockNow(ctx, chatStateNow), chatLoc(ctx))
+		v2p.Addendum += twoPeriodsPromptTR(v2p.Periods, chatLoc(ctx))
 		if v2p.Addendum != "" {
 			echoPhrases = chatEchoPhrases(append(chatLoopPreambles(screenCtx, pageCtx, pinnedCtx, cst.ctx),
 				copilot.ChatRoundCapAddendum(), copilot.ChatDegenRetryAddendum(), v2p.Addendum)...)

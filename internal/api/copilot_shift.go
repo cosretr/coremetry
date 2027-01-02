@@ -50,6 +50,44 @@ func renderShiftProblemsTR(data mcptools.ProblemWindowData, to time.Time, clock 
 	return b.String()
 }
 
+// shiftHandoverMax — devirde tek tek anlatılan en çok açık problem.
+const shiftHandoverMax = 3
+
+// shiftHandoverTR — SAF: açık problemlerin devir sırası ve kalanların sayısı.
+// Model açık sekiz problemi tek tek, öncelik sırasını kendi kurarak yazıyordu.
+func shiftHandoverTR(open []mcptools.ProblemWindowRow, to time.Time, clock *time.Location) string {
+	if len(open) == 0 {
+		return ""
+	}
+	n := min(len(open), shiftHandoverMax)
+	var b strings.Builder
+	b.WriteString("\nDEVİR SIRASI (sunucu sıraladı: öncelik, sonra yenilik; yalnız bunlar tek tek anlatılır):\n")
+	for i, p := range open[:n] {
+		ack := ""
+		if p.Status == "acknowledged" {
+			ack = " · üstlenildi"
+		}
+		fmt.Fprintf(&b, "%d. [%s] %s · %s%s (açılış: %s)\n", i+1, firstNonEmpty(p.Priority, "öncelik okunamadı"), p.Service, p.RuleName, ack, shiftTimeTR(p.StartedAtNs, to, clock))
+	}
+	if rest := open[n:]; len(rest) > 0 {
+		var order []string
+		cnt := map[string]int{}
+		for _, p := range rest {
+			k := firstNonEmpty(p.Priority, "önceliği okunamayan")
+			if cnt[k] == 0 {
+				order = append(order, k)
+			}
+			cnt[k]++
+		}
+		parts := make([]string, 0, len(order))
+		for _, k := range order {
+			parts = append(parts, fmt.Sprintf("%d %s", cnt[k], k))
+		}
+		fmt.Fprintf(&b, "Kalan açık: %d (%s).\n", len(rest), strings.Join(parts, ", "))
+	}
+	return b.String()
+}
+
 // shiftTimeTR — SAF: satırdaki an (renderShiftProblemsTR'nin clock kuralı).
 func shiftTimeTR(ns int64, to time.Time, clock *time.Location) string {
 	if clock != nil {
@@ -98,6 +136,7 @@ func (s *Server) guidedShiftSummaryBundle(ctx context.Context, emit func(string,
 		return "", "", perr
 	}
 	probBlk := renderShiftProblemsTR(pw, to, clock)
+	probBlk += shiftHandoverTR(pw.Open, to, clock)
 	emitGuidedStepResult(emit, nProb, "problem_window_events", probBlk, nil)
 	b.WriteString(probBlk)
 

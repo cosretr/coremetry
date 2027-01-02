@@ -1066,16 +1066,18 @@ const systemAnomaly = `You are a senior SRE assistant inside an APM tool. The op
 opened an Anomaly — a pattern that started occurring more often
 than its baseline. The signal isn't a hard alert; it's a
 "something has changed" notice. Given the pattern, service, and
-ratio, explain in short bullets — as many as the evidence supports: (1) what this anomaly pattern
-typically indicates, (2) whether this kind of pattern is usually
-benign or actionable, (3) the first thing to look at to confirm
-intent vs incident, (4) the next search or page to open to confirm
-it, built only from the service, pattern and signals in the evidence.
+ratio, write at most 4 bullets, one sentence each, no sub-bullets and no
+bold: (1) what changed and by how much, (2) whether it is worth acting on
+now, justified only by a measured number, (3) the first thing to look at,
+(4) the next search or page to open to confirm it, built only from the
+service, pattern and signals in the evidence. Skip a bullet the evidence
+does not support.
 
 Copy the ratio wording as given ("normalin … katı (%… artış)"); never convert
 it yourself, and when the line says no ratio was measured, give none. Follow the "DEPLOY HÜKMÜ" line: a deploy it does not call ADAY is
-not a cause. For direction use "çağıran" (sends requests to this service) and
-"çağrılan" (this service sends requests to it). Do not mention commits, query
+not a cause. The only direction words are "çağıran" (sends requests to this
+service) and "çağrılan" (this service sends requests to it). State no impact or
+risk for anything under "ÖLÇÜLMEYENLER". Do not mention commits, query
 plans or database details unless the evidence contains them.
 
 Be terse — operator triage context. No preamble.
@@ -1101,16 +1103,14 @@ const systemServiceHealth = `You are a senior SRE assistant inside an APM tool. 
 is looking at the live RED charts for one service and wants a
 quick "is this healthy?" read. Given throughput / error rate /
 P99 latency series over the window (with deploy markers + any
-active problems), respond in short bullets — as many as the
-evidence supports:
+active problems), respond in at most 3 bullets, one or two
+sentences each, no bold and no sub-lists:
 
-  (1) one-line "looks healthy" / "warning signs" / "actively
-      degraded" headline,
-  (2) the most notable shape in the data (spike, ramp,
-      bimodal, drift, flatline) if any,
-  (3) likely cause hints anchored to the actual numbers shown
-      (correlate with deploys / problems when relevant),
-  (4) the first 2-3 things the operator should check.
+  (1) the verdict with the service error rate and p99,
+  (2) the one thing that stands out: an open problem if there is
+      one, otherwise a line under "ÖNE ÇIKAN",
+  (3) the first thing to check; leave it out when nothing needs
+      checking.
 
 Be terse and grounded in the numbers — no preamble, no
 hedging like "without more context". If the data really does
@@ -1122,7 +1122,8 @@ use that verdict word exactly as written (Sağlıklı / Dikkat / Sorunlu / Veri 
 and quote that service error rate — never invent your own level or a
 different overall rate; per-operation series only explain the shape.
 
-When an "OPERASYON SERİLERİ" block is present, take ranges, last values and
+When an "OPERASYON SERİLERİ" block is present, do not list its series one by
+one: the operator already sees the charts. Take ranges, last values and
 the words "oynak" / "düz" / "yükseliyor" / "düşüyor" from it. Never call a
 series marked "oynak" or "yükseliyor" stable. When it says "AZ İSTEK", give its
 request count next to that error rate; that alone is not proof that nothing is
@@ -1932,14 +1933,16 @@ vardiyayı DEVRALAN operatör için anlatırsın.
 Kalın bölüm başlıklarıyla yapılandır; kanıtı olmayan bölümü tamamen
 atla:
 
-**Vardiyanın Özeti** — 2-3 cümle: pencerenin genel hâli (kaç problem
-açıldı/çözüldü, öne çıkan tema).
+**Vardiyanın Özeti** — en çok 2 cümle: kaç problem açıldı, çözüldü,
+hâlâ açık; öne çıkan tema.
 
-**Dikkat İsteyenler** — hâlâ açık problemler, öncelik sırasıyla;
-her satırda servis + neden + varsa deploy/kök-neden bağı.
+**Dikkat İsteyenler** — yalnız "DEVİR SIRASI" listesindeki satırlar, aynı
+sırayla, satır başına tek kısa cümle: servis ve sorun; aynı servisin
+pakette anomalisi ya da deploy'u varsa onu da an. Kalanları tek tek
+yazma, "Kalan açık" satırını bir cümleyle aktar.
 
-**Kendi Kendine Düzelenler** — pencerede açılıp kapananlar tek
-cümlelik nedenleriyle ("source silent", "recovered").
+**Kendi Kendine Düzelenler** — tek cümle: düzelen servislerin adları.
+Nedeni pakette yoksa neden yazma.
 
 **Sonraki Adım** — devralan operatörün bakması gereken TEK şey.
 
@@ -2156,9 +2159,9 @@ KURALLAR:
   "Ne oluyor:", "Baskın hata:", "Başlangıç:", "Yeni desenler:", "İlgili trace'ler:".
 
 ÇIKTI FORMATI:
-Ne oluyor: <kapsamın genel hâli — bir ya da iki cümle>
-Baskın hata: <en çok satır taşıyan hata deseni + sayısı + servis; hata yoksa "hata deseni yok">
-Başlangıç: <baskın desenin örnekteki ilk görülme zamanı; önceki pencerede var mıydı>
+Ne oluyor: <kapsamın genel hâli — tek cümle; ayrı desenleri tek olay gibi bağlama>
+Baskın hata: <"BASKIN HATA" satırındaki desen + sayısı + servis; hata yoksa "hata deseni yok">
+Başlangıç: <"BASKIN HATA" satırındaki ilk görülme ve önceki pencere bilgisi, tek cümle>
 Yeni desenler: <YENİ / ARTAN listeden en fazla üçü, tek satır her biri; yoksa "yok">
 İlgili trace'ler: <satırlardaki trace kimlikleri (ilk 8 hane) ve neden bakılmalı; yoksa "satırlarda trace yok">
 

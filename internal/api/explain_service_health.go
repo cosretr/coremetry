@@ -366,9 +366,17 @@ func healthPct(v float64) string {
 func healthSeriesWordsTR(rps, errs, p99 []chstore.SpanMetricSeries, f healthFrame) string {
 	num := healthNum
 	total := f.buckets()
-	var b strings.Builder
+	var lead, b strings.Builder
+	leadP99, leadErr := healthLeadSeries(healthShapes(p99, 3, f), false), healthLeadSeries(healthShapes(errs, 3, f), true)
+	// to — satır öne çıkanlara mı, kalanlara mı yazılır.
+	to := func(name, pick string) *strings.Builder {
+		if name == pick && pick != "" {
+			return &lead
+		}
+		return &b
+	}
 	for _, x := range healthShapes(p99, 3, f) {
-		fmt.Fprintf(&b, "- %s p99: %s ile %s ms arasında, ortalama %s ms, %s %s ms; %s.\n",
+		fmt.Fprintf(to(x.Name, leadP99), "- %s p99: %s ile %s ms arasında, ortalama %s ms, %s %s ms; %s.\n",
 			x.Name, num(x.Min), num(x.Max), num(x.Avg), x.lastTR(), num(x.Current), healthSeriesShapeTR(x.Vals, false))
 	}
 	calls := map[string]healthShape{}
@@ -385,7 +393,7 @@ func healthSeriesWordsTR(rps, errs, p99 []chstore.SpanMetricSeries, f healthFram
 			always = " Hata istek gelen her dilimde var."
 		}
 		c := calls[x.Name] // yoksa 0 → istek sayısı bilinmiyor, cümle yazılmaz
-		fmt.Fprintf(&b, "- %s hata oranı: %%%s ile %%%s arasında, dilimlerin ortalaması %%%s, %s %%%s; %s.%s%s\n",
+		fmt.Fprintf(to(x.Name, leadErr), "- %s hata oranı: %%%s ile %%%s arasında, dilimlerin ortalaması %%%s, %s %%%s; %s.%s%s\n",
 			x.Name, healthPct(x.Min), healthPct(x.Max), healthPct(x.Avg), x.lastTR(), healthPct(x.Current), healthSeriesShapeTR(x.Vals, true),
 			always, healthErrSampleTR(x.Current, c.Current, f.StepSec))
 	}
@@ -400,10 +408,34 @@ func healthSeriesWordsTR(rps, errs, p99 []chstore.SpanMetricSeries, f healthFram
 		fmt.Fprintf(&b, "- %s istek: dakikada %s ile %s arasında, ortalama %s, son %s; %s.\n",
 			x.Name, num(x.Min*60), num(x.Max*60), num(x.Avg*60), num(x.Current*60), healthSeriesShapeTR(x.Vals, false))
 	}
-	if b.Len() == 0 {
+	if b.Len()+lead.Len() == 0 {
 		return ""
 	}
-	return "OPERASYON SERİLERİ (sunucu hesabı, yalnız tam dilimler; sayıyı ve oynak / düz / yükseliyor / düşüyor sözünü aynen kullan, snapshot'taki \"current\" yarım dilim olabilir):\n" + b.String() + "\n"
+	out := "OPERASYON SERİLERİ (sunucu hesabı, yalnız tam dilimler; sayıyı ve oynak / düz / yükseliyor / düşüyor sözünü aynen kullan, snapshot'taki \"current\" yarım dilim olabilir):\n"
+	if lead.Len() > 0 {
+		out += "ÖNE ÇIKAN (sunucu seçti; cevapta en çok bunlar anılır):\n" + lead.String()
+	}
+	if b.Len() > 0 {
+		out += "DİĞER SERİLER (bağlam; cevapta sayma):\n" + b.String()
+	}
+	return out + "\n"
+}
+
+// healthLeadSeries — SAF: öne çıkan seri; model dokuz satırın dokuzunu da
+// tekrar ediyordu. Önce yükselen, sonra oynak; eşitlikte tepesi yüksek olan.
+// Düz, düşen ve (hata oranında) hep %0 olan seri öne çıkmaz.
+func healthLeadSeries(xs []healthShape, points bool) string {
+	name, rank, peak := "", 0, 0.0
+	for _, x := range xs {
+		r := map[string]int{"yükseliyor": 2, "oynak": 1}[healthSeriesShapeTR(x.Vals, points)]
+		if points && r == 0 && x.Min > 0 {
+			r = 1 // düz ama sürekli hata
+		}
+		if r > rank || r == rank && r > 0 && x.Max > peak {
+			name, rank, peak = x.Name, r, x.Max
+		}
+	}
+	return name
 }
 
 // explainOpenProblems — arama ✨ HÜKÜM'ü için açık problem kırılımı (P1/P2 =
