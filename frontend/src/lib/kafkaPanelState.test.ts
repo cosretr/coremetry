@@ -33,6 +33,11 @@ describe('kafkaPanelState', () => {
     expect(kafkaSectionSummary([row('fetch_rate', read({ 'fetch_rate#0': [1] }))])).toMatchObject({ count: 1, hasLimit: false, over: [] });
     expect(kafkaSectionSummary([row('lag', read({}, { error: 'lag#0' }))])).toMatchObject({ unread: 1, hasLimit: true });
   });
+  it('sınırlı panellerden hiç nokta gelmediyse "aşan yok" denmez; bir 0 yeter', () => {
+    const row = (id: string, r: KafkaPanelRead) => ({ panel: P[id], state: kafkaPanelState(P[id], r) });
+    expect(kafkaSectionSummary([row('lag', read({})), row('fetch_rate', read({ 'fetch_rate#0': [1] }))])).toMatchObject({ hasLimit: true, limitRead: false, over: [] });
+    expect(kafkaSectionSummary([row('lag', read({ 'lag#0': [0] }))])).toMatchObject({ limitRead: true, over: [] });
+  });
 });
 
 describe('mesaj hızı birimi', () => {

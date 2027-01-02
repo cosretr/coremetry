@@ -234,7 +234,7 @@ export function ServiceMessagingTab({ service, range, env = '', cluster = '', on
               tf('kmsg.charts', lang, { n: sum.count }),
               over ? tf('kmsg.overList', lang, { v: sum.over.map(o => o.title).join(', ') })
                 : sum.pending ? t('kmsg.reading', lang)
-                  : sum.unread ? '' : t(sum.hasLimit ? 'kmsg.noneOver' : 'kmsg.noLimit', lang),
+                  : sum.unread || (sum.hasLimit && !sum.limitRead) ? '' : t(sum.hasLimit ? 'kmsg.noneOver' : 'kmsg.noLimit', lang),
               sum.unread ? tf('kmsg.unreadN', lang, { n: sum.unread }) : '',
             ].filter(Boolean).join(' · ')}
           </SectionSummary>

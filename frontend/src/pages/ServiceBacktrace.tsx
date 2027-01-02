@@ -125,7 +125,11 @@ export function BacktraceBody({ svc, range, embedded = false }: { svc: string; r
     ? { ...timeRangeToNs(range), limit: 200 }
     : { since: rangeToSince(range).since, limit: 200 }, [range]);
   const btQ = useServiceBacktrace(svc, btOpts);
-  const view = useMemo(() => backtraceView(btQ.data, filter), [btQ.data, filter]);
+  // Hata bayat satırların arkasında kalmaz. Toplamsız yanıt (sürüm geçişinde eski sunucudan) da
+  // okunamadı sayılır: kırılımdan toplamak kesik listede eksik sayı verir.
+  const failed = btQ.isError || (!!btQ.data && !(btQ.data.services && btQ.data.totals));
+  const data = failed ? undefined : btQ.data;
+  const view = useMemo(() => backtraceView(data, filter), [data, filter]);
 
   const wide = useMediaQuery('(min-width: 1360px)');
   const columns = useMemo(() => backtraceCols(wide), [wide]);
@@ -145,7 +149,7 @@ export function BacktraceBody({ svc, range, embedded = false }: { svc: string; r
   // liste pencerenin boşluğudur.
   const tableState: Omit<DataTableStateProps<CallerGroup>, 'dt'> =
     btQ.isPending ? { kind: 'loading' }
-    : btQ.isError ? { kind: 'error' }
+    : failed ? { kind: 'error' }
     : filter.trim() ? { kind: 'no-match', onClearFilters: () => setFilter(''), returnFocusRef: filterRef }
     : { kind: 'empty', message: tf('ui.g.noCallerOfWasSeen', lang, { a: svc }) };
 
@@ -159,7 +163,7 @@ export function BacktraceBody({ svc, range, embedded = false }: { svc: string; r
     <>
       <div style={{ display: 'flex', gap: '8px 24px', alignItems: 'baseline', marginBottom: 12, flexWrap: 'wrap' }}>
         {!embedded && <EntityLink to={{ kind: 'service', name: svc, opts: { range } }} card={false}>{uiT('ui.m.serviceOverview')}</EntityLink>}
-        {!btQ.isPending && !btQ.isError && (
+        {!btQ.isPending && !failed && (
           <>
             <Figure value={ge + fmtNum(t.calls)} label={tn('bt.calls')} />
             <Figure value={ge + fmtNum(t.errors)} tone={errRate > 5 ? 'var(--err)' : undefined}

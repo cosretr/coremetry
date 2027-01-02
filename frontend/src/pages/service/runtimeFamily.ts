@@ -9,6 +9,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { api } from '@/lib/api';
 import { type ReadState, isUnread } from '@/lib/unreadParts';
+import { useLastError } from '@/lib/useLastError';
 
 export type RuntimeFamily = 'jvm' | 'dotnet' | 'go' | 'nodejs' | 'python';
 
@@ -69,11 +70,17 @@ export function useRuntimeFamily(service: string): { family: RuntimeFamily | nul
     staleTime: 300_000,
   });
   const fromRes = familyFromResource(rtQ.data?.language, rtQ.data?.runtimeName);
-  const needProfile = !!service && !rtQ.isPending && !fromRes;
+  const scope = useRuntimeScope();
+  // Okunamayan sorgunun yeniden denenmesi "bekliyor" sayılmaz: çağıranın profil gözlemcisi
+  // bu bite bağlıdır; her dönüşte kapanıp açılınca istekler durmuyordu.
+  const rtError = useLastError(rtQ, service);
+  const rtPending = rtQ.isPending && rtError === null;
+  const needProfile = !!service && !rtPending && !fromRes;
   const profQ = useRuntimeProfile(service, needProfile);
+  const profError = useLastError(profQ, `${service}|${scope.env}|${scope.cluster}`);
   const family = fromRes ?? familyFromProfile(profQ.data?.profile?.runtime);
   return {
-    family, pending: rtQ.isPending || (needProfile && profQ.isPending), language: rtQ.data?.language,
+    family, pending: rtPending || (needProfile && profQ.isPending && profError === null), language: rtQ.data?.language,
     // Dil okunamadıysa "runtime yok" denmez.
     unread: family ? null : [rtQ, profQ].find(isUnread) ?? null,
   };

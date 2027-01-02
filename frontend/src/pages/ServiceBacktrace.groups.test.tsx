@@ -121,4 +121,19 @@ describe('Backtrace servis satırları', () => {
     m.q = { isPending: false, isError: true, refetch: () => {} }; await mount();
     expect(el.querySelector('tbody')!.textContent).not.toBe('');
   });
+
+  it('tazeleme düşünce bayat satır ve sayı gösterilmez, hata söylenir', async () => {
+    m.q = { isPending: false, isError: true, data: DATA };
+    await mount();
+    expect(services()).toHaveLength(0);
+    expect(el.textContent).toContain('Veri okunamadı');
+    expect(el.textContent).not.toMatch(/120\s*gelen çağrı/);
+  });
+
+  it('toplamsız yanıt (eski sunucu) sayfayı düşürmez, okunamadı sayılır', async () => {
+    m.q = { isPending: false, isError: false, data: { callers: DATA.callers } };
+    await mount();
+    expect(services()).toHaveLength(0);
+    expect(el.textContent).toContain('Veri okunamadı');
+  });
 });

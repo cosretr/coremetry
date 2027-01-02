@@ -57,6 +57,8 @@ export interface KafkaSectionSummary {
   pending: boolean;
   /** Bölümde sınırı olan panel var mı; yoksa "aşan yok" denmez. */
   hasLimit: boolean;
+  /** Sınırı olan bir panelden en az bir nokta geldi; veri yokken "aşan yok" denmez. */
+  limitRead: boolean;
 }
 
 export function kafkaSectionSummary(rows: readonly { panel: Pick<KafkaPanel, 'id' | 'title'>; state: KafkaPanelState }[]): KafkaSectionSummary {
@@ -66,5 +68,6 @@ export function kafkaSectionSummary(rows: readonly { panel: Pick<KafkaPanel, 'id
     unread: rows.filter(r => r.state.read === 'unread').length,
     pending: rows.some(r => r.state.read === 'pending'),
     hasLimit: rows.some(r => LIMITS[r.panel.id] !== undefined),
+    limitRead: rows.some(r => LIMITS[r.panel.id] !== undefined && r.state.max !== null),
   };
 }

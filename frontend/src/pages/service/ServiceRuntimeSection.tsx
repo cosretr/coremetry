@@ -204,7 +204,7 @@ function RuntimeSectionBody({ title, service, range, onZoom, onZoomReset }: Sect
       <Suspense fallback={null}>
         <DownstreamTargetsTable service={service} from={th.from} to={th.to} env={scope.env} cluster={scope.cluster} />
       </Suspense>
-      {!pending && surf.podResources && !missing && (
+      {!pending && surf.podResources && !missing && !unread && (
         <div className="kc-line" title={t('ui.t.languageRuntimeHasNo', lang)}>
           ◌ {tr('rt.generic')}{family ? ` (${FAMILY_LABEL[family]})` : language ? ` (${language})` : ''}
         </div>

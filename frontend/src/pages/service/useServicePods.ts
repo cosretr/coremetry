@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useQuery, useQueries } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useServicesMetadata } from '@/lib/queries';
+import { useLastError } from '@/lib/useLastError';
 import { timeRangeToNs } from '@/lib/utils';
 import { clampThanosWindow } from '@/lib/thanosWindow';
 import { podMatchesService, servicePodRegex } from '@/pages/clusters/podWorkload';
@@ -20,17 +21,6 @@ function dominantNamespace(rows: ClusterPodRow[]): string {
     if (c > n || (c === n && ns < best)) { best = ns; n = c; }
   }
   return best;
-}
-
-// Hiç verisi olmayan sorgunun son hatası: yeniden denenirken react-query durumu
-// "bekliyor"a döner ve hatayı siler. Bekleme yalnız İLK okumada gerçektir; aksi hâlde
-// sayfa gövdesi sökülür, içinde açılan pod listesi yeniden bağlanınca aynı sorguyu yine
-// başlatır ve istekler durmaz (2027-01-02: 22 sn'de 53 istek).
-function useLastError(q: { isError: boolean; isPending: boolean; error: unknown }): string | null {
-  const [last, setLast] = useState<string | null>(null);
-  const now = q.isError ? String(q.error) : q.isPending ? last : null;
-  if (now !== last) setLast(now);
-  return now;
 }
 
 // useServicePods (v0.9.158) — servisin Thanos pod envanteri, hem Infrastructure
