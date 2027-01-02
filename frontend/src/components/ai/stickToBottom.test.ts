@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { act, createElement, useLayoutEffect, useState, type ReactNode, type RefObject } from 'react';
 import { createRoot } from 'react-dom/client';
-import { isNearBottom, findScrollParent, nextStuck, useStickToBottomState, STICK_THRESHOLD_PX } from './stickToBottom';
+import { answerStartOf, isNearBottom, findScrollParent, nextStuck, useStickToBottomState, STICK_THRESHOLD_PX } from './stickToBottom';
 
 // v0.10.650 — ai-ui-patterns #4: oto-kaydırma yalnız dipteyken yapışır.
 // Saf eşik + kap bulucu + BAĞLANMA pinleri (iki yüzey de hook'u kullanır,
@@ -262,4 +262,95 @@ describe('useStickToBottomState.attach (kap geç kurulur, çağıran yeniden çi
     expect(second.scrollTop).toBe(900);
     m.host.remove();
   }));
+});
+
+// v1.0.66 — operatör: "cevap gelince karar yukarıda kalıyor, en aşağıya çekiyor. Karardan başlasın okumaya."
+describe('cevap uzunsa Karar\'dan başlanır (answerStart)', () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  /** 100 px kap; düğümlerin konumu içerik koordinatında verilir. */
+  function thread() {
+    const el = document.createElement('div');
+    el.style.overflowY = 'auto';
+    let h = 0, top = 0;
+    Object.defineProperty(el, 'scrollHeight', { get: () => h });
+    Object.defineProperty(el, 'clientHeight', { get: () => 100 });
+    Object.defineProperty(el, 'scrollTop', { get: () => top, set: (v: number) => { top = Math.max(0, Math.min(v, h - 100)); } });
+    el.getBoundingClientRect = () => ({ top: 0, height: 100 }) as DOMRect;
+    document.body.append(el);
+    const add = (cls: string, at: number, end: number) => {
+      const n = document.createElement('div');
+      n.className = cls;
+      n.getBoundingClientRect = () => ({ top: at - top, height: 20 }) as DOMRect;
+      el.append(n);
+      h = end;
+      return n;
+    };
+    const ref = { current: el as HTMLElement | null };
+    let api!: ReturnType<typeof useStickToBottomState>;
+    function Probe({ d }: { d: number }) { api = useStickToBottomState(ref, [d], answerStartOf); return null; }
+    const root = createRoot(document.createElement('div'));
+    let d = 0;
+    const render = () => act(() => { root.render(createElement(Probe, { d: d++ })); });
+    const user = (v: number) => act(() => { el.dispatchEvent(new Event('wheel')); el.scrollTop = v; el.dispatchEvent(new Event('scroll')); });
+    return { el, add, grow: (n: number) => { h = n; }, render, user, api: () => api };
+  }
+
+  it('cevap akarken Karar üstte kalır, dibe çekilmez; "En alta" düğmesi görünür', () => {
+    const t = thread();
+    t.add('cm-msg--user', 0, 40);
+    t.render();
+    t.add('cm-msg-ai', 50, 90);
+    t.add('cx-verdict', 200, 260);
+    t.render();
+    expect(t.el.scrollTop).toBe(160); // henüz sığıyor: dip
+    for (const h of [400, 900]) { t.grow(h); t.render(); expect(t.el.scrollTop).toBe(192); }
+    expect(t.api().atBottom).toBe(false);
+  });
+
+  it('Karar kutusu olmayan cevap kendi başından okunur', () => {
+    const t = thread();
+    t.add('cm-msg--user', 0, 40);
+    t.add('cm-msg-ai', 50, 900);
+    t.render();
+    expect(t.el.scrollTop).toBe(42);
+  });
+
+  it('kullanıcı okurken aşağı inerse yeri değişmez; dibe inerse dipte kalır', () => {
+    const t = thread();
+    t.add('cm-msg--user', 0, 40);
+    t.add('cx-verdict', 50, 900);
+    t.render();
+    t.user(300);
+    t.grow(1200); t.render();
+    expect(t.el.scrollTop).toBe(300);
+    t.user(1100);
+    t.grow(1500); t.render();
+    expect(t.el.scrollTop).toBe(1400);
+  });
+
+  it('"En alta" düğmesi gerçekten dibe indirir ve cevap aksa da dipte kalır', () => {
+    const t = thread();
+    t.add('cm-msg--user', 0, 40);
+    t.add('cx-verdict', 50, 900);
+    t.render();
+    act(() => t.api().toBottom());
+    t.grow(1200); t.render();
+    expect(t.el.scrollTop).toBe(1100);
+  });
+
+  it('yeni soru: eski cevaba dönülmez, yeni cevabın Karar\'ından başlanır', () => {
+    const t = thread();
+    t.add('cm-msg--user', 0, 40);
+    t.add('cx-verdict', 50, 900);
+    t.render();
+    act(() => t.api().pin());
+    t.render(); // yeni soru henüz çizilmedi
+    expect(t.el.scrollTop).toBe(800);
+    t.add('cm-msg--user', 900, 950);
+    t.render();
+    expect(t.el.scrollTop).toBe(850);
+    t.add('cx-verdict', 1000, 2000);
+    t.render();
+    expect(t.el.scrollTop).toBe(992);
+  });
 });

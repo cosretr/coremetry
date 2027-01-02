@@ -74,7 +74,7 @@ import { useCosreDock, useCosreDockPref } from '@/lib/cosre/dock'; // v0.10.2459
 import { AI_DRAWER_WIDTH } from '@/components/ai/answerCard';
 import { CopilotFab } from '@/components/ai/CopilotFab';
 import { useCosreAskContext, useCosreComposerInput, useCosreWelcomeData } from '@/components/ai/cosreAsk';
-import { useStickToBottomState } from '@/components/ai/stickToBottom';
+import { answerStartOf, useStickToBottomState } from '@/components/ai/stickToBottom';
 import { explainAskFor, explainAskSubject, explainTurnSendOpts, withoutFresh } from '@/components/ai/explainTurn';
 import type { ChatSendOpts } from '@/components/ai/useChatThread';
 import { ChatHistoryPanel, CosreComposerForm, CosreHeaderContext, deleteConversation } from '@/components/CopilotChat';
@@ -157,7 +157,7 @@ export function CosreChatV2({ defaultOpen = false, variant = 'sheet' }: CosreCha
   const briefingQ = useCosreBriefing(false, ask.env);
   const briefing = useMemo(() => briefingView(briefingQ.data, teamScope.picked), [briefingQ.data, teamScope.picked]);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const { pin: pinBottom, atBottom, attach: attachScroll } = useStickToBottomState(scrollRef, [messages, open]);
+  const { pin: pinBottom, toBottom, atBottom, attach: attachScroll } = useStickToBottomState(scrollRef, [messages, open], answerStartOf);
 
   // Gönderim: v1 send'in v2 karşılığı. Akarken gelen soru: akışı durdur, sonra
   // gönder (v1 "durdur ve gönder"). Güncel değerler ref'ten (dinleyiciler bayat
@@ -556,7 +556,7 @@ export function CosreChatV2({ defaultOpen = false, variant = 'sheet' }: CosreCha
         </div>
         {!atBottom && messages.length > 0 && (
           // v0.10.1729 (mockup A) — ortada küçük gölgeli hap (cosre-jump-pill, globals.css).
-          <Button variant="outline" size="xs" className="cm-jump cosre-jump-pill border-border bg-card" onClick={pinBottom}
+          <Button variant="outline" size="xs" className="cm-jump cosre-jump-pill border-border bg-card" onClick={toBottom}
             title={T.jumpBottomTitle} aria-label={T.jumpBottomLabel}>{T.jumpBottom}</Button>
         )}
       </div>
