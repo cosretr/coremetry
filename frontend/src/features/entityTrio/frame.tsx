@@ -27,6 +27,7 @@ import type { TimeRange, Problem } from '@/lib/types';
 import type { ChartTimeRegion } from '@/lib/chart/overlays';
 import { dbTrendPanelTitle } from '@/pages/databases/trendBucket';
 import { refName, tabGroups, type Kind, type Ref, type TrioTab } from './model';
+import { TabWithViews, useTabMenu } from '@/components/coremetry/TabWithViews';
 import type { TrioNav } from './nav';
 import type { Health } from './health';
 import { redEmptyText, type RedSeries } from './data';
@@ -512,6 +513,9 @@ export function TrioFrame(p: FrameProps) {
   const { state } = nav;
   const groups = tabGroups(state.kind, p.hiddenTabs);
   const views = groups.find(g => g.includes(state.tab)) ?? groups[0];
+  const viewOptions = (g: readonly TrioTab[]) => g.map((k, i) => ({ value: k, label: s((i === 0 ? `view.${k}` : `tab.${k}`) as TrioKey) }));
+  const viewsLabel = (g: readonly TrioTab[]) => s('views.aria', { tab: s(`tab.${g[0]}` as TrioKey) });
+  const tabMenu = useTabMenu();
   const openTab = (tab: TrioTab) => nav.go(nav.href({ tab, panel: '' }));
   const count = (k: TrioTab) => (p.tabCounts?.[k] ?? 0) > 0 && <span className="tab-count" title={`${s(`tab.${k}` as TrioKey)}: ${p.tabCounts![k]}`}>{p.tabCounts![k]}</span>;
   // Klasik başlıklar: "Servis · ad", "Pod · ad"; endpoint yalnız sayfa adı.
@@ -555,15 +559,24 @@ export function TrioFrame(p: FrameProps) {
           <div className="trio-tabs" ref={tabsRef}>
             <Tabs value={views[0]} onValueChange={tab => openTab(tab as TrioTab)}>
               <TabsList variant="line" aria-label={s('tabs.aria', { kind: s(`kind.${state.kind}` as TrioKey) })}>
-                {groups.map(g => (
+                {groups.map(g => {
                   // Radix seçili sekmeye tıkta olay üretmez: grubun ilk görünümüne dönüş buradan.
-                  <TabsTrigger key={g[0]} value={g[0]} onClick={() => { if (g === views && state.tab !== g[0]) openTab(g[0]); }}
-                    {...(g[0] === 'operasyon' ? { 'data-tour': 'trio-tab-operations' } : {})}>
-                    {s(`tab.${g[0]}` as TrioKey)}
-                    {g[0] === 'problem' && p.problemCount > 0 && <span className="trio-cnt">{p.problemCount}</span>}
-                    {count(g[0])}
-                  </TabsTrigger>
-                ))}
+                  const onClick = () => { if (g === views && state.tab !== g[0]) openTab(g[0]); };
+                  return g.length > 1 ? (
+                    <TabWithViews key={g[0]} value={g[0]} onClick={onClick} menu={tabMenu} views={viewOptions(g)} current={state.tab}
+                      menuLabel={viewsLabel(g)} onPick={k => { if (k !== state.tab) openTab(k); }}>
+                      {s(`tab.${g[0]}` as TrioKey)}
+                      {count(g[0])}
+                    </TabWithViews>
+                  ) : (
+                    <TabsTrigger key={g[0]} value={g[0]} onClick={onClick}
+                      {...(g[0] === 'operasyon' ? { 'data-tour': 'trio-tab-operations' } : {})}>
+                      {s(`tab.${g[0]}` as TrioKey)}
+                      {g[0] === 'problem' && p.problemCount > 0 && <span className="trio-cnt">{p.problemCount}</span>}
+                      {count(g[0])}
+                    </TabsTrigger>
+                  );
+                })}
               </TabsList>
             </Tabs>
           </div>
@@ -571,8 +584,8 @@ export function TrioFrame(p: FrameProps) {
             // Operatör 2027-01-01: alt görünümler sağ uçta fark edilmiyordu; şeridin hemen altında, solda.
             // manual: ok tuşu yalnız odağı taşır; her alt görünüm kendi okumalarını başlatır.
             <div className="trio-views">
-              <SegmentedControl<TrioTab> aria-label={s('views.aria', { tab: s(`tab.${views[0]}` as TrioKey) })} activation="manual" value={state.tab}
-                options={views.map((k, i) => ({ value: k, label: s((i === 0 ? `view.${k}` : `tab.${k}`) as TrioKey) }))}
+              <SegmentedControl<TrioTab> aria-label={viewsLabel(views)} activation="manual" value={state.tab}
+                options={viewOptions(views)}
                 onChange={k => { if (k !== state.tab) openTab(k); }} />
             </div>
           )}

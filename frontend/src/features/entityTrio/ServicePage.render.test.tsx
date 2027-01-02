@@ -240,6 +240,59 @@ describe('Yedi sekme + alt görünümler', () => {
   });
 });
 
+describe('Sekme üstündeki görünüm listesi (operatör 2027-01-02)', () => {
+  const tab = (el: HTMLElement, name: string) => [...el.querySelectorAll('[role="tab"]')].find(b => nameOf(b) === name) as HTMLElement;
+  const menus = () => [...document.querySelectorAll('[role="menu"]')] as HTMLElement[];
+  const items = () => [...document.querySelectorAll('[role="menuitemradio"]')] as HTMLElement[];
+  const pass = (ms: number) => act(async () => { await new Promise(r => setTimeout(r, ms)); });
+  // React pointerenter'ı pointerover'dan üretir; jsdom'da PointerEvent olmayabilir.
+  const hover = async (e: HTMLElement, pointerType = 'mouse') => {
+    const ev = new MouseEvent('pointerover', { bubbles: true, relatedTarget: document.body });
+    Object.defineProperty(ev, 'pointerType', { value: pointerType });
+    await act(async () => { e.dispatchEvent(ev); });
+    await pass(180);
+  };
+  const key = (e: HTMLElement, k: string) => act(async () => { e.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); });
+
+  it('üç sekme listelenir, tek tıkla alt görünüm açılır, açık olan işaretlidir', async () => {
+    const el = await mount('/service?name=branch-web');
+    expect([...el.querySelectorAll('[role="tab"][aria-haspopup="menu"]')].map(nameOf)).toEqual(['Metrik', 'İlişkiler', 'Altyapı']);
+    const want: Record<string, string[]> = { Metrik: ['Servis', 'HTTP/GRPC', 'Mesajlaşma'], 'İlişkiler': ['Liste', 'Topoloji', 'Backtrace'], 'Altyapı': ["Pod'lar", 'GitOps'] };
+    for (const [name, list] of Object.entries(want)) {
+      await hover(tab(el, name));
+      expect(menus()).toHaveLength(1);
+      expect(items().map(i => i.textContent)).toEqual(list);
+    }
+    await hover(tab(el, 'İlişkiler'));
+    const n = window.history.length;
+    await act(async () => { items()[2].click(); });
+    await wait();
+    expect([selected(el), view(el), window.history.length, menus().length]).toEqual(['İlişkiler', 'Backtrace', n + 1, 0]);
+    await hover(tab(el, 'İlişkiler'));
+    expect(items().map(i => i.getAttribute('aria-checked'))).toEqual(['false', 'false', 'true']);
+  });
+  it('dokunmada liste açılmaz; sekmeye tık eskisi gibi ilk görünümü açar', async () => {
+    const el = await mount('/service?name=branch-web');
+    await hover(tab(el, 'Metrik'), 'touch');
+    expect(menus()).toHaveLength(0);
+    await clickTab(el, 'Metrik');
+    expect([selected(el), view(el)]).toEqual(['Metrik', 'Servis']);
+  });
+  it('klavye: Aşağı ok açar ve listeye girer, Esc kapatıp sekmeye döner', async () => {
+    const el = await mount('/service?name=branch-web&tab=infra');
+    const t = tab(el, 'Altyapı');
+    await act(async () => { t.focus(); });
+    await key(t, 'ArrowDown');
+    await pass(20);
+    expect(document.activeElement?.textContent).toBe("Pod'lar");
+    await key(document.activeElement as HTMLElement, 'ArrowDown');
+    expect(document.activeElement?.textContent).toBe('GitOps');
+    await key(document.activeElement as HTMLElement, 'Escape');
+    await pass(20);
+    expect([menus().length, document.activeElement === t, view(el)]).toEqual([0, true, "Pod'lar"]);
+  });
+});
+
 describe('Okunamayan bölümler (H4, H5)', () => {
   const line = (el: HTMLElement) => el.querySelector('[data-testid="service-failed"]');
   const boom = () => { throw new Error('500'); };
