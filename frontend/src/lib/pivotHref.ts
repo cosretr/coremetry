@@ -423,13 +423,15 @@ export function statementTracesHref(p: {
   window: TracesPivot['window'];
   statement: string;
   service?: string;
+  /** Motorun db.system değeri (motor panelleri): receiver adresi bir servis değildir, kapsamı motor verir. */
+  system?: string;
 }): string {
+  const filters: FilterExpr[] = [{ k: 'db.statement', op: 'LIKE', v: [p.statement.slice(0, STATEMENT_LIKE_PREFIX_LEN)] }];
+  if (p.system) filters.push({ k: 'db.system', op: '=', v: [p.system] });
   return tracesPivotHref({
     window: p.window,
     service: p.service,
-    filters: encodeFilters([
-      { k: 'db.statement', op: 'LIKE', v: [p.statement.slice(0, STATEMENT_LIKE_PREFIX_LEN)] },
-    ]),
+    filters: encodeFilters(filters),
     view: 'list',
     rootOnly: false,
   });

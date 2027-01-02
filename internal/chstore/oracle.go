@@ -526,9 +526,10 @@ func (s *Store) queryOracleSessionsByStatus(
 	// dimensions usage by (type × status), so we SUM per status (across types)
 	// rather than argMax — argMax would pick a single type's bucket.
 	q := `
-		SELECT status_key AS st, sum(latest) AS v
+		SELECT metric, status_key AS st, sum(latest) AS v
 		FROM (
 		    SELECT
+		        metric,
 		        lower(coalesce(
 		            nullIf(attr_values[indexOf(attr_keys, 'status')], ''),
 		            nullIf(attr_values[indexOf(attr_keys, 'session_status')], '')
@@ -540,9 +541,9 @@ func (s *Store) queryOracleSessionsByStatus(
 		      AND metric IN ('oracledb.sessions', 'oracledb.sessions.usage', 'oracledb_sessions_value', 'oracledb.sessions.value')
 		      AND (has(attr_keys, 'status') OR has(attr_keys, 'session_status'))
 		    ` + oracleInstanceClause(withInstance) + `
-		    GROUP BY status_key, type_key
+		    GROUP BY metric, status_key, type_key
 		)
-		GROUP BY st` + dbInstanceQuerySettings
+		GROUP BY metric, st` + dbInstanceQuerySettings
 	args := []any{from, to}
 	if withInstance {
 		args = append(args, instance, instance)
@@ -552,23 +553,47 @@ func (s *Store) queryOracleSessionsByStatus(
 		return 0, 0, err
 	}
 	defer rows.Close()
+	byMetric := map[string]oracleSessionSplit{}
 	for rows.Next() {
-		var st string
+		var metric, st string
 		var v float64
-		if err := rows.Scan(&st, &v); err != nil {
+		if err := rows.Scan(&metric, &st, &v); err != nil {
 			continue
 		}
+		sp := byMetric[metric]
 		switch st {
 		case "active":
-			active = v
+			sp.active = v
 		case "inactive":
-			inactive = v
+			sp.inactive = v
 		}
+		byMetric[metric] = sp
 	}
 	if err := rows.Err(); err != nil {
 		return 0, 0, err
 	}
-	return active, inactive, nil
+	sp := pickOracleSessionSplit(byMetric)
+	return sp.active, sp.inactive, nil
+}
+
+type oracleSessionSplit struct{ active, inactive float64 }
+
+// oracleSessionMetrics — the same session count under its known names, in
+// preference order. The first is also the one the tile's drill chart reads.
+var oracleSessionMetrics = []string{
+	"oracledb.sessions.usage", "oracledb.sessions", "oracledb_sessions_value", "oracledb.sessions.value",
+}
+
+// pickOracleSessionSplit takes ONE metric. An instance that reports the count
+// under two names (receiver + legacy exporter) was summed twice: the tile said
+// 1.2k of a 1,224 limit while about 600 sessions were open (2027-01-02).
+func pickOracleSessionSplit(byMetric map[string]oracleSessionSplit) oracleSessionSplit {
+	for _, m := range oracleSessionMetrics {
+		if sp := byMetric[m]; sp.active > 0 || sp.inactive > 0 {
+			return sp
+		}
+	}
+	return oracleSessionSplit{}
 }
 
 // queryOracleWaitClasses returns one row per wait class with the

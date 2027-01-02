@@ -1024,7 +1024,7 @@ function PanelCard({
           {!frame.hosted && <PanelFrameMenu actions={actions} label={tf('ui.g.menu', lang, { a: p.title || 'Panel' })} />}
         </span>
       </div>
-      <PanelMenuProvider actions={actions} claim={frame.claim}>
+      <PanelMenuProvider actions={actions} title={p.title} claim={frame.claim}>
         <LazyMount minHeight={p.type === 'markdown' ? 40 : panelChartHeight(p.height)}>
           <PanelRenderer panel={p} range={range} vars={vars}
             syncKey={`dashboard:${dashboardId}`}

@@ -102,7 +102,9 @@ import { traceHref } from '@/lib/traceHref';
 import { useThinnedNote } from '@/components/traces/thinnedNote';
 import { VolumeChart } from '@/components/traces/VolumeChart';
 import { STRIP_STATS, STRIP_STAT_DEFAULT, parseStripStat, type StripStat } from '@/components/traces/stripStat';
-import { stripScope, stripRootOnly, volumeEmptyNote, volumeUnitFor, stripHeaderStats, errorStripUnit, errorStripHint, stripReadState, stripStateNote } from '@/components/traces/volumeSeries';
+import { scatterSpan, scatterTimeLabels } from '@/components/traces/scatterAxis';
+import { stripUnapplied } from './traces/heatmapQuery';
+import { volumeHint, stripScope, stripRootOnly, volumeEmptyNote, volumeUnitFor, stripHeaderStats, errorStripUnit, errorStripHint, stripReadState, stripStateNote } from '@/components/traces/volumeSeries';
 import { traceScopeParams, errorStripEligible, errorStripScopeOnly, chipStripEligible } from './traces/scopeParams'; // v0.10.1082; v0.10.1101 çipsiz; v0.10.1801 çip-trace
 import { groupLeaves } from '@/lib/urlState';
 import { HelpTip } from '@/components/coremetry/HelpTip';
@@ -253,12 +255,13 @@ function sortAccessor(col: SortColumn): (r: TraceRow) => number | string {
 // v0.10.922 (sade palet adım 1) — 'warn' tonu kalktı: tek kullanıcısı yanıt
 // süresiydi ve eşiksiz, HER ZAMAN amber'di (sapma değil, sabit boya). Değer
 // artık nötr --text; renk yalnız gerçek sapmada (hata > 0).
-function HeaderStat({ label, value, tone, title }: { label: string; value: string; tone?: 'err'; title?: string }) {
+// 2027-01-01 — hata ADEDİ nötr, yanında çubuğun kırmızısıyla aynı kare; kırmızı yazı yalnız hata payında.
+function HeaderStat({ label, value, tone, mark, title }: { label: string; value: string; tone?: 'err'; mark?: boolean; title?: string }) {
   'use memo'; // React Compiler pilotu (annotation modu, vite.config.ts)
   return (
     <div title={title} className="trl-hstat">
       <span className={tone === 'err' ? 'trl-hstat-v is-err' : 'trl-hstat-v'}>{value}</span>
-      <span className="trl-hstat-l">{label}</span>
+      <span className="trl-hstat-l">{mark && <><span className="trl-dot is-err" aria-hidden="true" />{' '}</>}{label}</span>
     </div>
   );
 }
@@ -771,10 +774,16 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
     // 2026-12-18 — the request failed: counts are unknown, not zero
     // (stripReadState; null = no answer yet).
     failed?: boolean;
+    // Bu cevabın penceresi (unix sn): aralık değişince yeni cevap gelene dek eksen ESKİ sayılarınkidir;
+    // yoksa henüz okunmamış saatler 0 çizilirdi.
+    win?: { from: number; to: number };
   } | null>(null);
+  // Şeridin kapsamı TEK yerde: istek ve başlıktaki birim aynı karardan (operasyon ve gruplu süzgeç dahil).
+  const batchScope = stripScope([...(!grouped ? advFiltersEff : []), ...groupLeaves(grouped ? advGroup : null)], effectiveTraceSearch(filter) ?? '');
   useEffect(() => {
     if (view !== 'list') return;
     const { from, to } = listRangeNs;
+    const win = { from: from / 1e9, to: to / 1e9 };
     const windowSec = Math.max(60, Math.round((to - from) / 1e9));
     // v0.9.707 (parite dilim 3) — sabit 30 kova, 1100px şeritte 0.03
     // nokta/px demekti (taban çizgisinin en kötü ihlalcisi). Bütçe artık
@@ -813,7 +822,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
           setVolSeries({
             count: r.series.count ?? [], errors: r.series.errors ?? [], rt: r.series.rt ?? [],
             errStrip: { mode: r.mode, capped: r.capped, scopeOnly },
-            grid: gridFor(r.stepSeconds),
+            grid: gridFor(r.stepSeconds), win,
           });
         })
         .catch((e: unknown) => { if (!cancelledE && !isCanceled(e)) setVolSeries(STRIP_FAILED); });
@@ -840,7 +849,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
     // gelmiyor") — kind kısıtı YALNIZ filtre giriş span'ında yaşayan
     // anahtarlardaysa; db./messaging./… ya da serbest metin varsa şerit
     // eşleşen span'leri sayar (volumeSeries.ts stripScope başlığı).
-    const scope = stripScope([...chartFilters, ...groupLeaves(grouped ? advGroup : null)], effectiveTraceSearch(filter) ?? '');
+    const scope = batchScope;
     if (scope === 'entry') {
       chartFilters.push({ k: 'kind', op: 'IN', v: ['server', 'consumer'] });
     }
@@ -894,12 +903,12 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
           count: r.series.count ?? [],
           errors: r.series.errors ?? [],
           rt: r.series.rt ?? [],
-          grid: gridFor(r.stepSeconds),
+          grid: gridFor(r.stepSeconds), win,
         });
       })
       .catch((e: unknown) => { if (!cancelled && !isCanceled(e)) setVolSeries(STRIP_FAILED); });
     return () => { cancelled = true; ctl.abort(); };
-  }, [view, listRangeNs, filter, env, clusterScope, advFiltersEff, grouped, advGroupParam, advGroup, stripStat, retryNonce]); // 2026-12-18 retryNonce (Ara = yenile) // v0.10.655 advGroupParam // v0.10.484, v0.10.513 stripStat, v0.10.523 traceId; v0.10.1082 filter (Errors şeridi uygunluğu süre/services'i de okur)
+  }, [view, listRangeNs, filter, env, clusterScope, advFiltersEff, grouped, advGroupParam, batchScope, stripStat, retryNonce]); // 2026-12-18 retryNonce (Ara = yenile) // v0.10.655 advGroupParam // v0.10.484, v0.10.513 stripStat, v0.10.523 traceId; v0.10.1082 filter (Errors şeridi uygunluğu süre/services'i de okur)
 
   // v0.9.637 — anahtar önerisi YALNIZ boş sonuçta çekilir. CLAUDE.md
   // ES/CH maliyet disiplini: liste boyunca prefetch yok, poll yok —
@@ -1183,7 +1192,8 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
   // Volume|Latency toggle). Replaces the deleted standalone RED panel — the
   // filtered Rate/Errors/Duration numbers ride here + in the table.
   // Header TOTAL/ERRORS/ERR RATE/<stat> AVG — derived from the TRUE-volume series
-  // (whole window), so they describe real traffic rather than the 50-row page.
+  // (whole window), so they describe the whole window, not the 50-row page. With ingest
+  // sampling these are STORED spans (all errors, part of the successes): the labels say so.
   // v0.10.660 (operatör): süre istatistiği artık kovaların MAX'ı değil,
   // istek-ağırlıklı ortalaması (weightedStatAvg) — tek sıçrayan kova pencereyi tanımlamasın.
   // v0.10.1082 — Errors şeridinde birim sunucunun kipinden: 'span' → çipe uyan
@@ -1191,7 +1201,7 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
   const errStrip = volSeries?.errStrip;
   const volumeUnit = errStrip
     ? errorStripUnit(errStrip.mode)
-    : volumeUnitFor(!!filter.service, stripScope(!grouped ? advFilters : [], filter.search ?? ''));
+    : volumeUnitFor(!!filter.service, batchScope);
   // v0.10.1101 — saf yardımcıya taşındı (stripHeaderStats, vitest'li): sayılar
   // şeridin KENDİ cevabından (Errors şeridinde error-histogram).
   const headerStats = useMemo(() => stripHeaderStats(volSeries), [volSeries]);
@@ -1201,14 +1211,23 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
   const stripState = stripReadState(volSeries);
   const stripKnown = stripState === 'ok';
 
+  // Errors şeridi listenin süzgecini aynen kullanır; metric-batch yolunda uygulanmayanlar yazılır.
+  const stripNote = (() => {
+    const un = stripKnown && !errStrip ? stripUnapplied(filter, batchScope) : [];
+    return un.length ? tf('tracesP.heat.unapplied', lang, { list: un.map(u => tl(`tracesP.heat.un.${u}`, lang)).join(', ') }) : undefined;
+  })();
+
   const openTrace = (t: TraceRow) => navigate(traceHref(t.traceId, { pageRange: range }));
 
   // v0.9.430 — TAM geri-yığını (audit kriteri 1): eski tek-slot
   // brushPrev yalnız İLK brush öncesini tutuyordu, ardışık zoom
   // adımları kayboluyordu. Artık N brush → N çift-tık LIFO geri sarar;
   // sayfalama her iki yönde sıfırlanır (hook onChange, v0.7.81 kuralı).
-  const applyBrush = (fromMs: number, toMs: number) => {
+  // Isı haritası kutusu en az süreyi de verir (Süre süzgeci, tek tıkla kalkar); üst sınır asla yazılmaz.
+  // Yeni alt sınırı karşılamayan eski üst sınır düşer, yoksa liste hep boş kalırdı.
+  const applyBrush = (fromMs: number, toMs: number, minMs?: string) => {
     if (toMs - fromMs < 1) return;
+    if (minMs) commitDraft(d => patchBasic(d, { minMs, ...(d.basic.maxMs && Number(d.basic.maxMs) <= Number(minMs) ? { maxMs: '' } : {}) }));
     handleZoom(fromMs / 1000, toMs / 1000);
   };
   // v0.10.813 — "veriye sığdır" düğmesi (v0.10.738) KALDIRILDI (operatör:
@@ -1519,6 +1538,8 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
   // Liste şablonu FAZ 4 (audit §5.1) — grafik kartı ListPage `header` yuvasında: filtre
   // satırının ÜSTÜNDE, bugünkü sıra (yalnız Traces görünümünde).
   const chart = view === 'list' && (() => {
+    const span = scatterSpan(displayRows);
+    const pageSpan = span && scatterTimeLabels(span.from, span.to);
     const vizToggle = (
       <>
         {/* v0.10.724 — katla/aç; şerit başlığının en solunda. */}
@@ -1546,31 +1567,32 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
       </>
     );
     // RED stat group — mono, right-aligned, over the filtered rows.
+    const withNote = (tip: string) => (stripNote ? `${tip} ${stripNote}` : tip);
+    const errTip = withNote(errStrip ? errorStripHint(errStrip.mode, errStrip.capped, errStrip.scopeOnly, lang)
+      : tl(volumeUnit === 'spans' ? 'trc.strip.errTipSpans' : 'trc.strip.errTip', lang));
     const vizStats = (
       <>
         {/* v0.10.268 — giriş span'ı sayımı: servisli pencerede trace, servissiz istek. */}
         {/* v0.10.1101 — Errors şeridinde başlık giriş span'i SAYMAZ; ipucu şeridin kendi tanımı. */}
         <HeaderStat label={tl(`trc.strip.unit.${volumeUnit}`, lang)} value={stripKnown ? compact(headerStats.total, lang) : '—'}
-          title={errStrip ? errorStripHint(errStrip.mode, errStrip.capped, errStrip.scopeOnly, lang)
-            : tl('trc.strip.totalTip', lang)} />
+          title={withNote(errStrip ? errorStripHint(errStrip.mode, errStrip.capped, errStrip.scopeOnly, lang)
+            : volumeUnit === 'spans' ? volumeHint(volumeUnit, lang) : tl('trc.strip.totalTip', lang))} />
         {/* v0.9.222 — scope spelled out. This counts error SPANS
             across the whole window; the "Errors N" quick-chip below
             counts error TRACES on the loaded page. Both were right
             and both said "Errors", so 12.4k sitting a few hundred
             pixels above 3 read as a broken number. */}
-        <HeaderStat label={tf('trc.strip.errUnit', lang, { unit: tl(`trc.strip.unit.${volumeUnit}`, lang) })} value={stripKnown ? compact(headerStats.err, lang) : '—'}
-          tone={headerStats.err > 0 ? 'err' : undefined}
-          title={errStrip ? errorStripHint(errStrip.mode, errStrip.capped, errStrip.scopeOnly, lang)
-            : tl('trc.strip.errTip', lang)} />
-        <HeaderStat label={tl('tracesP.strip.errRate', lang)} value={stripKnown ? percent(headerStats.errRate, lang, { from: 'pct', digits: 2 }) : '—'} tone={headerStats.errRate > 0 ? 'err' : undefined} />
+        <HeaderStat label={tl(`trc.strip.err.${volumeUnit}`, lang)} value={stripKnown ? compact(headerStats.err, lang) : '—'}
+          mark={headerStats.err > 0} title={errTip} />
+        <HeaderStat label={tl('tracesP.strip.errRate', lang)} value={stripKnown ? percent(headerStats.errRate, lang, { from: 'pct', digits: 2 }) : '—'} tone={headerStats.errRate > 0 ? 'err' : undefined} title={errTip} />
         <HeaderStat label={tl(`trc.strip.rt.${stripStat}`, lang)} value={headerStats.rtAvg ? durationText(headerStats.rtAvg, lang) : '—'}
-          title={tf('trc.strip.rtTip', lang, { stat: stripStat })} />
+          title={withNote(tf('trc.strip.rtTip', lang, { stat: stripStat }))} />
       </>
     );
     return data === undefined ? (
       // v0.9.301 — the skeleton must match the real card, or the
       // table jumps on every load. Tracks the persisted height
-      // (.trl-strip--skel 182px; katlı 40px — v0.10.486/513/724).
+      // (.trl-strip--skel 187px; katlı 40px — v0.10.486/513/724).
       <div className={stripCollapsed ? 'trl-strip trl-strip--skel is-collapsed' : 'trl-strip trl-strip--skel'}>
         <Spinner />
       </div>
@@ -1587,8 +1609,8 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
         // aynı kümeyi saydığı için orada boş şerit = boş liste.
         height={130} unit={volumeUnit} emptyNote={stripStateNote(stripState, lang) ?? volumeEmptyNote(volumeUnit, filter.hasError, traces.length > 0, !!errStrip, lang)}
         hint={errStrip ? errorStripHint(errStrip.mode, errStrip.capped, errStrip.scopeOnly, lang) : undefined} onBrush={applyBrush} onZoomReset={clearBrush}
-        collapsed={stripCollapsed}
-        xRange={{ from: listRangeNs.from / 1e9, to: listRangeNs.to / 1e9 }}
+        collapsed={stripCollapsed} note={stripNote ?? (errStrip?.capped ? tl('trc.vol.hint.capped', lang).trim() : undefined)}
+        xRange={volSeries?.win} cut={!!errStrip?.capped}
         header={vizToggle}
         headerRight={<>{vizStats}
           {/* v0.10.513 (operatör: "seçilebilir olsun, çok yer kaplamasın,
@@ -1602,14 +1624,10 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
       <div className="trl-strip trl-strip--lat">
         <div className="trl-lat-head">
           {vizToggle}
-          {/* v0.10.922 (sade palet adım 1) — lejant, LatencyScatter.tsx'in
-              nokta renkleriyle aynı ton (noktalar yarı saydam çizilir): ok
-              nötr (--text3), hata kırmızı. */}
           {viz === 'heatmap' && <HelpTip text={tl('tracesP.heat.full', lang)} />}
-          {viz === 'latency' && <span className="trl-lat-legend">
-            <span className="trl-dot" /> {tl('tracesP.legend.ok', lang)}
-            <span className="trl-dot is-err" /> {tl('tracesP.legend.err', lang)}
-            <span className="trl-ml8">{tl('tracesP.legend.hint', lang)}</span>
+          {/* Noktalar yalnız bu sayfanın satırları: kaç trace, hangi aralık. */}
+          {viz === 'latency' && pageSpan && <span className="trl-lat-legend">
+            {tf('tracesP.legend.page', lang, { n: count(displayRows.length, lang), from: pageSpan[0], to: pageSpan[2] })}
           </span>}
           <span className="trl-lat-right">
             {vizStats}
@@ -1621,7 +1639,18 @@ function TracesPageInner({ onSelfWrite }: { onSelfWrite: (search: string) => voi
               range={listRangeNs} onOpenTrace={id => navigate(traceHref(id, { pageRange: range }))} onBrush={applyBrush} />
           </Suspense>
         )}
-        {!stripCollapsed && viz === 'latency' && <LatencyScatter rows={displayRows} onOpen={openTrace} onBrush={applyBrush} onZoomReset={clearBrush} />}
+        {!stripCollapsed && viz === 'latency' && <>
+          <LatencyScatter rows={displayRows} onOpen={openTrace} onBrush={applyBrush} onZoomReset={clearBrush} />
+          {/* Lejant ısı haritasındaki gibi grafiğin altında: başlık tek satır kalır. Renkler
+              LatencyScatter noktalarıyla aynı ton: ok nötr (--text3), hata kırmızı. */}
+          <div className="hm-legend">
+            <span>{tl('tracesP.legend.hint', lang)}</span>
+            <span className="trl-lat-legend">
+              <span className="trl-dot" /> {tl('tracesP.legend.ok', lang)}
+              <span className="trl-dot is-err" /> {tl('tracesP.legend.err', lang)}
+            </span>
+          </div>
+        </>}
       </div>
     );
   })();

@@ -119,6 +119,30 @@ func fillPodsFromPaths(rows []thanos.PodRow, ids []string, paths map[string]enti
 	}
 }
 
+// attachNodePodServices — node sayfasının en çok kullanan pod'ları: servis
+// /pods ile aynı çözücüden. Node'un span kaydı (k8s.node.name) olmasa da
+// dolar. Hata satırları düşürmez; döner ki eksik cevap önbelleğe yazılmasın.
+func (s *Server) attachNodePodServices(ctx context.Context, cfg thanos.ClusterConfig, rows []thanos.NodePodUsage) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	cid := cfg.EffectiveID()
+	ids := make([]string, len(rows))
+	for i, r := range rows {
+		ids[i] = entity.PodID(cid, r.Namespace, r.Pod)
+	}
+	paths, err := s.entityResolver().Paths(ctx, ids, time.Now(), nil)
+	fillNodePodServices(rows, ids, paths)
+	return err
+}
+
+// fillNodePodServices — SAF.
+func fillNodePodServices(rows []thanos.NodePodUsage, ids []string, paths map[string]entity.Path) {
+	for i := range rows {
+		rows[i].Service = paths[ids[i]].ServiceName()
+	}
+}
+
 // attachWorkloadServices — /deployments satırlarına iş yükünün servisi
 // (sahiplik Thanos'tan: satırın PodNames'i).
 func (s *Server) attachWorkloadServices(ctx context.Context, cfg thanos.ClusterConfig, namespace string, rows []thanos.DeploymentRow) {

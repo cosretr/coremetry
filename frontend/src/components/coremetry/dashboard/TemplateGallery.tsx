@@ -3,7 +3,7 @@
 //
 // Tek satır, dört MetricsQL şablonu; tablo birincil kalır (audit §5.2
 // "Şablon şeridi"). Her kartta panel sayısı ve ön kontrol sonucu: gereken
-// metriklerin hepsi var / eksikler adıyla / denetlenemedi. Eksik metrik
+// metriklerin hepsi var / eksik sayısı ve adları (tam liste ipucunda) / denetlenemedi. Eksik metrik
 // kurulumu ENGELLEMEZ — operatör hangi panelin boş kalacağını bilerek alır.
 // Yalnız editor+ çizer (kurulum yazma eylemi); liste açılınca bir kez
 // okunur, polling yok (sunucu 5 dk önbellek).
@@ -21,7 +21,7 @@ import { stdMsgView } from '@/lib/problemStandardView';
 
 /** SAF: kartın ön kontrol satırı. */
 export function templateStatus(tpl: DashboardTemplate, lang: Lang = currentLang()): { tone: 'ok' | 'warn' | 'muted'; text: string } {
-  if (tpl.missing.length > 0) return { tone: 'warn', text: tf('ui.g.missing', lang, { a: tpl.missing.join(', ') }) };
+  if (tpl.missing.length > 0) return { tone: 'warn', text: tf('ui.g.metricsMissing', lang, { n: tpl.missing.length }) };
   if (!tpl.checked) return { tone: 'muted', text: t('ui.g.theRequiredMetricsCouldNot', lang) };
   return { tone: 'ok', text: t('ui.g.requiredMetricsPresent', lang) };
 }
@@ -30,6 +30,11 @@ export function templateStatus(tpl: DashboardTemplate, lang: Lang = currentLang(
 // çizer (std.m.tpl.*). Bilinmeyen kimlik / etiket sunucu metniyle kalır.
 export const templateDescription = (tpl: DashboardTemplate, lang: Lang): string =>
   stdMsgView({ k: `tpl.${tpl.id}.desc` }, tpl.description, lang).text;
+/** Kartın ipucu: açıklama, altında eksik metriklerin tam listesi (satır başına bir ad). */
+export const templateTitle = (tpl: DashboardTemplate, lang: Lang): string => [
+  templateDescription(tpl, lang),
+  ...(tpl.missing.length > 0 ? [tf('ui.g.missing', lang, { a: tpl.missing.join('\n') })] : []),
+].join('\n\n');
 export const templateTags = (tpl: DashboardTemplate, lang: Lang): string[] =>
   tpl.tags.map(x => stdMsgView({ k: `tpl.tag.${x}` }, x, lang).text);
 
@@ -73,11 +78,14 @@ export function TemplateGallery() {
             return (
               <Button key={tpl.id} type="button" variant="outline" loading={busy === tpl.id}
                 className="h-auto flex-col items-start gap-0.5 px-3 py-2 text-left whitespace-normal"
-                title={templateDescription(tpl, lang)} onClick={() => void create(tpl)}>
+                title={templateTitle(tpl, lang)} onClick={() => void create(tpl)}>
                 <span className="font-semibold">{tpl.name}</span>
                 <span className="text-xs font-normal text-muted-foreground">{tpl.panelCount} panel · {templateTags(tpl, lang).join(', ')}</span>
                 {st.tone === 'warn'
-                  ? <Badge variant="outline" className="max-w-full truncate text-status-warning">{st.text}</Badge>
+                  ? <>
+                    <Badge variant="outline" className="max-w-full truncate text-status-warning">{st.text}</Badge>
+                    <span className="max-w-full truncate text-xs font-normal text-muted-foreground">{tpl.missing.join(', ')}</span>
+                  </>
                   : <span className="text-xs font-normal text-muted-foreground">{st.text}</span>}
               </Button>
             );

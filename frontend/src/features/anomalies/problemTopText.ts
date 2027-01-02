@@ -11,6 +11,7 @@ import { fmtStdClock } from '@/lib/problemStandardView';
 import { engineRoot, plainDeploy, plainDuration, splitEngineTitle, type PlainInput, type PlainProblem } from '@/lib/problemPlain';
 import { alertCause } from './alertDetailBoxes';
 import { isProblemLive } from './alertMetricSeries';
+import { monitorCheck } from './monitorProblem';
 import type { ChartFacts } from './mainChartPlan';
 import type { HostServiceProblem } from './hostServiceProblem';
 
@@ -101,6 +102,8 @@ export function topCause(p: P, plain: Pick<PlainProblem, 'cause'>, lang: Lang): 
     }
     return around(rc.suspect === p.service ? 'pp.d.causeSelf' : 'pp.d.causeOther', rc.label, lang, { suspect: rc.suspect, confidence: rc.confidence });
   }
+  const check = monitorCheck(p, lang);
+  if (check?.reason) return flat(tf('pp.d.causeCheck', lang, { r: check.target ? `${check.reason} (${check.target})` : check.reason }));
   const known = plain.cause && plain.cause !== t('pp.causeUnknown', lang) ? plain.cause : '';
   return flat(known || t(p.rootCauseUnread ? 'pp.d.causeUnread' : isProblemLive(p) ? 'pp.d.causeNone' : 'pp.d.causeNone.p', lang));
 }

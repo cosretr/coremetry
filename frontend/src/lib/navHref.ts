@@ -38,13 +38,25 @@ const ABSOLUTE_PREFIX = 'custom:';
  * @param search  şu anki `location.search`
  */
 export function navHref(to: string, search: string): string {
-  const cur = new URLSearchParams(search);
-  const range = cur.get('range');
-  const env = cur.get('env');
+  const range = new URLSearchParams(search).get('range');
+  return carry(to, search, range?.startsWith(ABSOLUTE_PREFIX) ? range : null);
+}
+
+/**
+ * Ekmek kırıntısı ve "geri" bağlantısı: adreste yazan aralığı GÖRELİ olsa da
+ * taşır. navHref göreli aralığı sticky kanalına bırakır; paylaşılan "son 1 saat"
+ * bağlantısını açanın sticky'si başka olabilir ve üst sayfa o zaman başka
+ * aralıkla açılırdı (2027-01-02). Adreste aralık yoksa navHref ile aynıdır.
+ */
+export function backHref(to: string, search: string): string {
+  return carry(to, search, new URLSearchParams(search).get('range'));
+}
+
+function carry(to: string, search: string, carryRange: string | null): string {
+  const env = new URLSearchParams(search).get('env');
   // Taşınacak bir şey yoksa girdiyi AYNEN döndür — gereksiz bir yeniden
   // kodlama (sıra değişimi, kaçış farkı) hedefin kendi param sözleşmesini
   // sessizce değiştirebilir.
-  const carryRange = range && range.startsWith(ABSOLUTE_PREFIX) ? range : null;
   if (!carryRange && !env) return to;
 
   const hashAt = to.indexOf('#');

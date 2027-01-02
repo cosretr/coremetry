@@ -86,7 +86,8 @@ func (s *Server) getClusterNodeTopPods(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, err
 		}
-		if res.Partial() {
+		pathErr := s.attachNodePodServices(qctx, cfg, res.Pods)
+		if res.Partial() || pathErr != nil {
 			return uncacheable(res), nil
 		}
 		return res, nil

@@ -253,8 +253,9 @@ func pickLifetime(all []EntityRecord, at time.Time) (idx int, match bool) {
 }
 
 // walkEntityParents — parent_id ile yukarı (en çok 8, döngü korumalı). Saf.
+// Üstü yoksa boş dilim döner, nil değil: nil JSON'da `null` olur ve sayfa çöker.
 func walkEntityParents(get func(id string) (EntityRecord, bool), id string) []EntityRecord {
-	var out []EntityRecord
+	out := []EntityRecord{}
 	seen := map[string]bool{id: true}
 	cur, ok := get(id)
 	if !ok {

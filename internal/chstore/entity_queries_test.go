@@ -83,7 +83,8 @@ func TestWalkEntityParents(t *testing.T) {
 	if got := walkEntityParents(get, "loop:1"); len(got) > 8 {
 		t.Fatalf("döngü sınırlanmalı: %d", len(got))
 	}
-	if got := walkEntityParents(get, "yok"); len(got) != 0 {
+	// nil değil boş: nil, yanıtta `parents: null` olup sayfayı çökertiyordu.
+	if got := walkEntityParents(get, "yok"); got == nil || len(got) != 0 {
 		t.Fatalf("bilinmeyen id boş zincir: %+v", got)
 	}
 }

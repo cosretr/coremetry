@@ -269,3 +269,12 @@ describe('Kurallar — dar tabloda eylemler', () => {
     expect(badge(await at(1158))).toBeNull();
   });
 });
+
+it('sayı sütunlarında değer başlığıyla aynı hizada (sağda)', async () => {
+  m.rules = [rule('a')];
+  const el = await mount();
+  const head = [...el.querySelectorAll('thead th')].map(h => h.classList.contains('num'));
+  const body = [...el.querySelectorAll('table tbody tr:not([data-dt-state]) td')].map(c => c.classList.contains('num'));
+  expect(head.filter(Boolean)).toHaveLength(2);
+  expect(body.slice(0, head.length)).toEqual(head);
+});

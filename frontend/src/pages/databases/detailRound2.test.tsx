@@ -13,9 +13,10 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import {
   DatabaseIdentityHeader, DatabaseStatementsSection, DatabaseSignalStrip, DatabaseCallersSection,
-  dbStmtLensRows,
+  dbDetailStmtCols, dbStmtLensRows,
 } from './detailSections';
 import type { DBCallerBreakdown, DBDetail, SlowQueryRow, TimeRange } from '@/lib/types';
+import { fitFloor } from '@/lib/dataTable';
 import type { DatabaseRef } from './databaseParam';
 
 const m = vi.hoisted(() => ({ lang: 'en' as 'en' | 'tr' }));
@@ -61,6 +62,15 @@ describe('madde 1 — kimlik başlığı', () => {
     const badge = Array.from(el.querySelectorAll('.badge')).find(b => b.textContent === 'oracle')!;
     expect(badge.className).toContain('b-gray');
     expect(badge.className).not.toContain('b-info');
+  });
+});
+
+describe('hata oranı karosu — liste ile aynı renk kuralı', () => {
+  it.each([[0.845, ''], [1, 'var(--warn)'], [5, 'var(--err)']])('%s → "%s"', (errorRate, color) => {
+    const el = render(<DatabaseSignalStrip d={{ ...DETAIL, errorRate } as DBDetail} />);
+    const tile = Array.from(el.querySelectorAll('.stat-box')).find(b => /rate/i.test(b.textContent ?? ''))!;
+    const html = tile.innerHTML;
+    if (color) expect(html).toContain(color); else expect(html).not.toMatch(/var\(--(warn|err)\)/);
   });
 });
 
@@ -144,4 +154,62 @@ describe('madde 7 — TR / EN', () => {
     const el = render(<DatabaseCallersSection callers={[]} range={RANGE} />);
     expect(el.textContent).toContain('Who calls this');
   });
+});
+
+// 2027-01-02 — alt sayfa taraması (veritabanı maddeleri 1, 4, 6).
+describe('mercek değişimi sırayı da değiştirir', () => {
+  const firstCells = (el: HTMLElement) => Array.from(el.querySelectorAll('tbody tr')).map(tr => tr.querySelector('td')!.textContent);
+  it('Toplam → P99: liste P99 sırasına geçer', () => {
+    const at = (lens: 'total' | 'p99') => (
+      <MemoryRouter initialEntries={['/database']}>
+        <DatabaseStatementsSection refObj={REF} rows={ROWS} pending={false} error={false} onRetry={() => {}} hrefOf={() => null} lens={lens} />
+      </MemoryRouter>);
+    const el = render(null);
+    act(() => { root!.render(at('total')); });
+    expect(firstCells(el)).toEqual(['SELECT a', 'UPDATE b']);
+    act(() => { root!.render(at('p99')); });
+    expect(firstCells(el)).toEqual(['UPDATE b', 'SELECT a']);
+  });
+});
+
+describe('çağrısı ve veritabanı adı olmayan veritabanı', () => {
+  it('0 çağrıda oran ve süre "—", 0 değil', () => {
+    const el = render(<DatabaseSignalStrip d={{ ...DETAIL, spanCount: 0, errorCount: 0, errorRate: 0, avgDurationMs: 0, p50DurationMs: 0, p95DurationMs: 0, p99DurationMs: 0 } as DBDetail} />);
+    const dashes = Array.from(el.querySelectorAll('.stat-box')).filter(b => b.textContent?.includes('—'));
+    expect(dashes).toHaveLength(5);
+  });
+  it('ad yokken başlık bütün motoru söyler, Veritabanı sütunu gelir; ad varken ikisi de yok', () => {
+    const at = (dbName: string) => render(<DatabaseStatementsSection refObj={{ ...REF, dbName }} rows={ROWS} pending={false} error={false} onRetry={() => {}} hrefOf={() => null} />);
+    m.lang = 'tr';
+    const all = at('');
+    expect(all.textContent).toContain('tüm oracle');
+    expect(heads(all)).toContain('Veritabanı');
+    expect(all.querySelector('tbody')!.textContent).toContain('ORDERS');
+    act(() => { root?.unmount(); }); host?.remove();
+    const one = at('ORDERS');
+    expect(one.textContent).not.toContain('tüm oracle');
+    expect(heads(one)).not.toContain('Veritabanı');
+  });
+});
+
+it('"Tüm sorgular": düğme ve karttaki bağlantı aynı adrese, aynı aralıkla gider', () => {
+  const el = render(null);
+  act(() => { root!.render(
+    <MemoryRouter key="win" initialEntries={['/database?range=6h&env=prod']}>
+      <DatabaseIdentityHeader refObj={REF} env="prod" range={RANGE} />
+      <DatabaseStatementsSection refObj={REF} rows={ROWS} pending={false} error={false} onRetry={() => {}} hrefOf={() => null} />
+    </MemoryRouter>); });
+  const hrefs = Array.from(el.querySelectorAll('a')).map(a => a.getAttribute('href')!).filter(h => h.startsWith('/databases/slow-queries'));
+  expect(hrefs).toHaveLength(2);
+  expect(new Set(hrefs).size).toBe(1);
+  expect(Object.fromEntries(qp(hrefs[0]))).toEqual({ dbsys: 'oracle', dbname: 'ORDERS', range: '6h', env: 'prod' });
+});
+
+it('Veritabanı sütunu gelince hiçbir sütun katlanmaz: tabanlar 1280 kartına (464 px) sığar', () => {
+  for (const lens of ['total', 'errors', 'p99'] as const) {
+    const cols = dbDetailStmtCols('tr', lens, true);
+    expect(cols.map(c => c.id)).toContain('dbName');
+    expect(cols.reduce((n, c) => n + fitFloor(c, 120), 0)).toBeLessThanOrEqual(464);
+  }
+  expect(dbDetailStmtCols('tr', 'total', false).every(c => c.minWidth === undefined)).toBe(true);
 });

@@ -73,6 +73,11 @@ export function podProblemSortValue(r: ClusterPodRow, waiting?: string): number 
   return podProblemRank(r, waiting) * 1000 + (r.memPct ?? 0);
 }
 
+/** Pod'lar sekmesinin varsayılanı: sorunlular önce, sonra en çok CPU kullanan. */
+export function podProblemCpuSort(r: ClusterPodRow): number {
+  return podProblemRank(r) * 1e6 + (r.cpuCores ?? 0);
+}
+
 /** İş yükünün pod'larının istek / limit toplamı (yalnız envanterdeki pod'lar). */
 export function workloadLimits(dep: Pick<ClusterDeploymentRow, 'podNames'>, podsByName: ReadonlyMap<string, ClusterPodRow>) {
   let cpuReq = 0, memLim = 0;

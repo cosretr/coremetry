@@ -451,6 +451,13 @@ describe('statementTracesHref', () => {
     expect(decodeRange(p.get('range'), { preset: '30m' })).toEqual({ preset: '6h' });
   });
 
+  it('system verilince motora göre süzer, servis yazmaz (receiver adresi servis değildir)', () => {
+    const q = params(statementTracesHref({ window: { preset: '6h' }, statement: 'SELECT 1', system: 'postgresql' }));
+    expect(JSON.parse(q.get('filters') ?? '[]')).toEqual([
+      { k: 'db.statement', op: 'LIKE', v: ['SELECT 1'] }, { k: 'db.system', op: '=', v: ['postgresql'] }]);
+    expect(q.get('service')).toBeNull();
+  });
+
   it('mutlak pencere custom olarak kodlanır', () => {
     const q = params(statementTracesHref({
       window: { fromNs: 1_700_000_000_000_000_000, toNs: 1_700_000_060_000_000_000 },

@@ -1412,8 +1412,8 @@ button.xs.copy-btn { min-height: 0; }
 /* dotted = "this value is a shortcut you can click", the house hint on
    tag chips (AdminAudit). Hover promotes it to a solid underline so the
    affordance confirms itself under the pointer. */
-.btn-link.lb-dotted { text-decoration: underline dotted; }
-.btn-link.lb-dotted:hover:not(:disabled) { text-decoration: underline; }
+.btn-link.lb-dotted, .lb-dotted .mid-ellipsis > :first-child { text-decoration: underline dotted; }
+.btn-link.lb-dotted:hover:not(:disabled), .lb-dotted:hover .mid-ellipsis > :first-child { text-decoration: underline; }
 .btn-link.lb-plain:hover:not(:disabled) { text-decoration: none; }
 
 /* ── IconButton (v0.9.887) — square, glyph-only ─────────────────────
@@ -5256,7 +5256,7 @@ thead th:hover .th-remove, .th-remove:focus-visible { opacity: 1; }
 .trl-hstat { display: flex; flex-direction: column; align-items: flex-end; min-width: 44px; }
 .trl-hstat-v { font-size: 14px; font-weight: 700; color: var(--text); line-height: 1.1; font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
 .trl-hstat-v.is-err { color: var(--err); }
-.trl-hstat-l { font-size: 9px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.5px; }
+.trl-hstat-l { font-size: 12px; color: var(--text2); }
 a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; font-size: 12px; text-decoration: none; border: 1px solid var(--border); border-radius: var(--radius-xs); color: var(--accent2); background: var(--bg2); }
 .trl-strip { background: var(--bg2); border: 1px solid var(--border); }
 .trl-vol { background: var(--bg2); border: 1px solid var(--border); margin-bottom: 8px; }
@@ -5264,13 +5264,14 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
 .hm-legend { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 4px 0 56px; font-size: var(--fs-2xs); color: var(--text3); }
 .hm-legend__scale { display: inline-flex; align-items: center; gap: 3px; }
 .hm-legend__stop { width: 10px; height: 8px; border-radius: 1px; }
-.trl-heat-note { margin: 6px 2px 0; font-size: var(--fs-2xs); }
-.trl-strip--skel { margin-bottom: 8px; height: 182px; display: flex; align-items: center; justify-content: center; position: relative; }
+.trl-heat-note { margin: 6px 2px 0; font-size: 12px; }
+.trl-strip :is(.hm-legend, .trl-lat-legend) { font-size: 12px; color: var(--text2); }
+.trl-strip--skel { margin-bottom: 8px; height: 187px; display: flex; align-items: center; justify-content: center; position: relative; }
 .trl-strip--skel.is-collapsed { height: 40px; }
 .trl-strip--lat { margin-bottom: 10px; }
 .trl-lat-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; padding: 0 2px; flex-wrap: wrap; }
-.trl-lat-legend { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; color: var(--text3); }
-.trl-dot { width: 8px; height: 8px; background: var(--text3); border-radius: var(--radius); }
+.trl-lat-legend { display: inline-flex; align-items: center; gap: 4px; }
+.trl-dot { display: inline-block; width: 8px; height: 8px; background: var(--text3); border-radius: var(--radius); }
 .trl-dot.is-err { background: var(--err); margin-left: 8px; }
 .trl-ml8 { margin-left: 8px; }
 .trl-ml6 { margin-left: 6px; }
@@ -5801,7 +5802,7 @@ a.sec.trl-csv, a.sec.trl-csv:hover, a.sec.trl-csv:active { padding: 5px 10px; fo
 .cl-heat__name { font-family: var(--font-mono); font-size: var(--fs-xs); min-width: 0; }
 .cl-heat__bars { display: grid; gap: var(--sp-2); }
 .cl-heat__bar { display: flex; align-items: center; gap: var(--sp-3); font-size: var(--fs-2xs); color: var(--text3); }
-.cl-heat__bar > span { width: 26px; }
+.cl-heat__bar > span { flex: 0 0 32px; }
 /* Pod sayısı halkası (PodRing): satır / karo boyu, kök <span>. */
 .cl-podring { position: relative; display: inline-flex; flex-shrink: 0; vertical-align: middle; }
 .cl-podring > svg { transform: rotate(-90deg); }

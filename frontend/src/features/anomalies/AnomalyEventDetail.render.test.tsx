@@ -91,8 +91,9 @@ vi.mock('@/components/LogsHistogram', async () => {
   };
 });
 vi.mock('@/components/CosreChart', () => ({
-  CosreChart: ({ spec, presentation }: { spec: { agg: string; operation?: string }; presentation?: { title: string; emptyNote?: string } }) =>
-    <div data-chart={spec.agg} data-op={spec.operation ?? ''} data-title={presentation?.title ?? ''} data-empty={presentation?.emptyNote ?? ''} />,
+  CosreChart: ({ spec, presentation }: { spec: { agg: string; operation?: string }; presentation?: { title: string; emptyNote?: string; wide?: boolean; regions?: { fromSec: number; toSec: number }[] } }) =>
+    <div data-chart={spec.agg} data-op={spec.operation ?? ''} data-title={presentation?.title ?? ''} data-empty={presentation?.emptyNote ?? ''}
+      data-wide={String(!!presentation?.wide)} data-regions={(presentation?.regions ?? []).map(r => `${r.fromSec}-${r.toSec}`).join()} />,
 }));
 vi.mock('@/components/chart/corePanelEntry', () => ({
   CorePanelMulti: ({ viz, error }: { viz?: string; error?: string }) =>
@@ -226,6 +227,12 @@ describe('AnomalyEventDetail — yalın varsayılan görünüm', () => {
     expect(actions.textContent).toContain("Operasyonun hatalı trace'leri");
     expect(actions.textContent).toContain('Örnek trace');
     expect(actions.textContent).toContain('Servis sayfası');
+  });
+
+  it('grafik olayın aralığını işaretler ve kartı doldurur', async () => {
+    const chart = (await mount()).querySelector('[data-chart]');
+    expect(chart?.getAttribute('data-regions')).toBe('1700000000-1700000600');
+    expect(chart?.getAttribute('data-wide')).toBe('true');
   });
 
   it('"Teknik ayrıntı" kapalı gelir, kapalıyken mount edilmez; açınca olgu ızgarası gelir', async () => {

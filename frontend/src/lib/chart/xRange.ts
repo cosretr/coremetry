@@ -14,6 +14,10 @@
 // bir sadeleştirme); imza korunuyor ki dört bileşenin range fn'i ve
 // tüketici prop'ları geçerli kalsın. Stopped-service görünürlüğü
 // gerekirse ileride ÖLÇÜLEREN, eşikli bir yaklaşımla geri gelebilir.
+//
+// 2027-01-01 (operatör onayı) — Traces hacim şeridi bu kuralın DIŞINDA: ekseni
+// seçili aralığın bütününü kapsar (TimeChart `startBars` + `xRange`), veri
+// olmayan yer boş görünür. Bu işlev onda çağrılmaz; diğer grafikler veriye oturur.
 export interface XPin {
   from: number; // unix saniye
   to: number;

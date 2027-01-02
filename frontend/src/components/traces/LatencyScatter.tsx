@@ -14,11 +14,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { lttb, type Point } from '@/lib/perf/lttb';
 import { tsShort, fmtMs } from '@/lib/utils';
+import { chartMonoFont } from '@/lib/chart/resolveVar';
+import { useThemeTick } from '@/lib/useThemeTick';
 import type { TraceRow } from '@/lib/types';
 import { fmtDur } from './shared';
-import { uiT, useLang } from '@/lib/i18n';
+import { scatterDurTicks, scatterSpan, scatterTimeLabels } from './scatterAxis';
+import { t, useLang } from '@/lib/i18n';
 
-const PAD = { l: 12, r: 12, t: 12, b: 16 };
+const PAD = { l: 56, r: 12, t: 12, b: 22 };
 const MAX_POINTS = 2000;
 
 interface PlotPoint {
@@ -38,7 +41,8 @@ export function LatencyScatter({
   // kendi tuvalinde çizdiği için TimeChart'ın dblclick altyapısı yok).
   onZoomReset?: () => void;
 }) {
-  useLang(); // uiT kanca değil: dil değişince yeniden çiz
+  const lang = useLang();
+  const themeTick = useThemeTick();
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [width, setWidth] = useState(900);
@@ -65,14 +69,10 @@ export function LatencyScatter({
   // LTTB the OK points by visual shape and keep every error point.
   const model = useMemo(() => {
     if (rows.length === 0) return null;
-    let t0 = Infinity, t1 = -Infinity, maxDur = 0;
-    for (const r of rows) {
-      const tms = r.startTime / 1e6;
-      if (tms < t0) t0 = tms;
-      if (tms > t1) t1 = tms;
-      if (r.durationMs > maxDur) maxDur = r.durationMs;
-    }
-    if (t1 === t0) t1 = t0 + 1;
+    const span = scatterSpan(rows)!;
+    const t0 = span.from, t1 = span.to === t0 ? t0 + 1 : span.to;
+    let maxDur = 0;
+    for (const r of rows) if (r.durationMs > maxDur) maxDur = r.durationMs;
     maxDur = Math.max(maxDur, 1);
 
     const errors = rows.filter(r => r.hasError);
@@ -124,18 +124,28 @@ export function LatencyScatter({
     const cOk = cs.getPropertyValue('--text3').trim() || '#a6a6ae';
     const cErr = cs.getPropertyValue('--err').trim() || '#dc2626';
 
-    // Log gridlines at 25/50/75/100% of max duration.
+    // Süre çizgileri tam 10 ms / 100 ms / 1 s / …; etiketi solda, zaman ekseni altta.
     ctx.strokeStyle = cBorder;
     ctx.lineWidth = 1;
     ctx.setLineDash([3, 4]);
-    for (const f of [0.25, 0.5, 0.75, 1]) {
-      const y = sy(maxDur * f);
+    ctx.fillStyle = cs.getPropertyValue('--text2').trim();
+    ctx.font = chartMonoFont(12);
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    for (const v of scatterDurTicks(maxDur)) {
+      const y = sy(v);
+      ctx.fillText(fmtMs(v), PAD.l - 6, y);
       ctx.beginPath();
       ctx.moveTo(PAD.l, y);
       ctx.lineTo(width - PAD.r, y);
       ctx.stroke();
     }
     ctx.setLineDash([]);
+    ctx.textBaseline = 'top';
+    scatterTimeLabels(t0, t1).forEach((label, i) => {
+      ctx.textAlign = (['left', 'center', 'right'] as const)[i];
+      ctx.fillText(label, PAD.l + (plotW * i) / 2, height - PAD.b + 6);
+    });
 
     // Plot points (OK first, errors on top so they're never occluded).
     const pts: PlotPoint[] = [];
@@ -151,7 +161,7 @@ export function LatencyScatter({
     }
     ctx.globalAlpha = 1;
     pointsRef.current = pts;
-  }, [model, width, height]);
+  }, [model, width, height, themeTick]);
 
   // Pointer helpers convert clientX/Y → canvas-local coords.
   const localCoords = (e: React.PointerEvent | React.MouseEvent) => {
@@ -217,22 +227,11 @@ export function LatencyScatter({
 
   if (rows.length === 0) {
     return (
-      <div ref={wrapRef} style={{ height, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text3)', fontSize: 12 }}>
-        {uiT('ui.m.noTracesInViewToPlot')}
+      <div ref={wrapRef} style={{ height, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text2)', fontSize: 12 }}>
+        {t('trc.vol.empty', lang)}
       </div>
     );
   }
-
-  // y-axis duration ticks (log scale) — render only the ticks within range.
-  const yTicks = model
-    ? [1000, 100, 10].filter(v => v <= model.maxDur * 1.4)
-    : [];
-  const tickTop = (v: number) => {
-    if (!model) return 0;
-    const plotH = height - PAD.t - PAD.b;
-    const logMax = Math.log10(model.maxDur + 1) || 1;
-    return PAD.t + plotH - (Math.log10(v + 1) / logMax) * plotH;
-  };
 
   return (
     <div ref={wrapRef} style={{ position: 'relative', height }}>
@@ -256,14 +255,6 @@ export function LatencyScatter({
           pointerEvents: 'none',
         }} />
       )}
-      {/* y-axis duration ticks */}
-      {yTicks.map((v) => (
-        <div key={v} className="mono" style={{
-          position: 'absolute', right: 4, top: tickTop(v),
-          transform: 'translateY(-50%)', fontSize: 9, color: 'var(--text3)',
-          background: 'var(--bg2)', padding: '0 3px', pointerEvents: 'none',
-        }}>{fmtMs(v)}</div>
-      ))}
       {/* hover tooltip */}
       {hover && (
         <div style={{
@@ -278,7 +269,7 @@ export function LatencyScatter({
           <div style={{ color: 'var(--text2)' }}>{hover.p.row.serviceName}</div>
           <div className="mono">{fmtDur(hover.p.row.durationMs)} · {tsShort(hover.p.row.startTime)}</div>
           <div style={{ marginTop: 2 }}>
-            <span className={`badge ${hover.p.row.hasError ? 'b-err' : 'b-gray'}`} style={{ fontSize: 9 }}>
+            <span className={`badge ${hover.p.row.hasError ? 'b-err' : 'b-gray'}`} style={{ fontSize: 12 }}>
               {hover.p.row.hasError ? 'ERROR' : 'OK'}
             </span>
           </div>

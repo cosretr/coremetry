@@ -3,7 +3,7 @@ import { dbFilterRoot } from '@/lib/pivotHref';
 import { spanChartHref } from '@/pages/explore/spanChartHref';
 import { DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import { Link, useSearchParams } from 'react-router';
-import { navHref } from '@/lib/navHref';
+import { backHref } from '@/lib/navHref';
 import { useQuery } from '@tanstack/react-query';
 import { Topbar } from '@/components/Topbar';
 import { Spinner, Empty } from '@/components/Spinner';
@@ -179,7 +179,7 @@ export default function DatabaseDetailPage() {
         <PageShell>
           <Empty icon="⚠" title={tn('dbDetail.noRef')}>
             {tn('dbDetail.noRefBody')}
-            {' '}<Link to={navHref('/databases', search)}>{tn('dbDetail.backList')} →</Link>
+            {' '}<Link to={backHref('/databases', search)}>{tn('dbDetail.backList')} →</Link>
           </Empty>
         </PageShell>
       </>
@@ -200,7 +200,7 @@ export default function DatabaseDetailPage() {
               inen operatörü sticky pencereye düşürüyordu; bir geri
               linkinin bağlamı değiştirmesi, geri linki olmaktan çıkması
               demek (Pod.tsx:206-209, v0.9.965). */}
-          <Link to={navHref('/databases', search)}>{tn('nav.databases')}</Link> › {tn('dbDetail.crumb')}
+          <Link to={backHref('/databases', search)}>{tn('nav.databases')}</Link> › {tn('dbDetail.crumb')}
         </div>
 
         {/* v0.10.19 (F0.8) — adres kapsamı detay yükünden geliyor; `d`
@@ -212,7 +212,7 @@ export default function DatabaseDetailPage() {
         {d === null && (
           <Empty icon="⚠" title={tn('dbDetail.failed')}>
             {readErrorMessage(detailQ.error, lang, false, true)}
-            {' '}<Link to={navHref('/databases', search)}>{tn('dbDetail.backList')} →</Link>
+            {' '}<Link to={backHref('/databases', search)}>{tn('dbDetail.backList')} →</Link>
           </Empty>
         )}
 

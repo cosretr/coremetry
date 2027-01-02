@@ -3,7 +3,7 @@
 // Trace sayısı ve dalları v0.9.638 / v0.10.520 / v0.10.654'teki gibi (kesin,
 // tavanlı, sayılamıyor, yolda). Span kısmı:
 //   - sunucu `spans` verdiyse (filtresiz trace_summary_5m yolu): pencere
-//     toplamı, kısa biçim; kesin değer title'da; tavanda aynı "+".
+//     toplamı, kısa biçim; kesin değer title'da; tavanda "(bunlarda N span)".
 //   - vermediyse (servis / hata / kök filtresi, sayılamayan şekil, yolda,
 //     eski sunucu): ekrandaki satırların spanCount toplamı — trace sayısı
 //     pencere toplamıysa "bu sayfada" diye açıkça işaretli.
@@ -69,7 +69,8 @@ export function TraceCountLine({ countRes, rows, page, hasMore, lang }: Props) {
         {spans === null ? pagePart(true) : (
           <span data-trace-count-spans="total"
             title={tf(countRes.atLeast ? 'trc.count.spansCapTip' : 'trc.count.spansTip', lang, { n: count(spans, lang) })}>
-            {' · '}{tf('trc.count.spans', lang, { n: `${compact(spans, lang)}${plus}` })}
+            {/* Tavanda span sayısı yalnız SAYILAN trace'lerindir; "+" ile pencere toplamı gibi okunuyordu. */}
+            {countRes.atLeast ? ` ${tf('trc.count.spansIn', lang, { n: compact(spans, lang) })}` : ` · ${tf('trc.count.spans', lang, { n: compact(spans, lang) })}`}
           </span>
         )}
       </>

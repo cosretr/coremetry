@@ -30,7 +30,7 @@ import {
 import { KeyValue } from '@/components/coremetry/KeyValue';
 import type { HostDetail, HostService, HostStack, TimeRange } from '@/lib/types';
 import { directionSeries, eventScope } from '@/pages/host/hostStackView';
-import { attentionNotes, isStale, usageTone } from '@/pages/host/hostAttention';
+import { attentionNotes, diskTone, isStale, usageTone } from '@/pages/host/hostAttention';
 import { currentSum, failedParts, hasData, joinAnd, missingParts, serverSentence } from '@/pages/host/serverPage';
 import {
   hostTrendSeries, seriesList, hostState, hostLastSeenMs, hostServiceItems, hostHasData, lastMetricBucket, staleProcess,
@@ -358,7 +358,7 @@ function ServerTiles({ detail, stack, toNs, stale }: { detail: HostDetail | null
           : tf('hostsrv.tile.memNoTotal', lang, { used: bytes(now.memBytes, lang) })),
       tone: old || now.memPct == null ? undefined : usageTone(now.memPct),
     },
-    disk && { id: 'disk', label: t('hostsrv.tile.disk', lang), value: old ? DASH : pct(disk.usedPct), sub: old ?? tf('hostsrv.tile.diskSub', lang, { disk: disk.name, free: bytes(disk.freeBytes, lang) }), tone: !old && attentionNotes({ disks: [disk], nowMs: 0 }).length ? 'warn' as const : undefined },
+    disk && { id: 'disk', label: t('hostsrv.tile.disk', lang), value: old ? DASH : pct(disk.usedPct), sub: old ?? tf('hostsrv.tile.diskSub', lang, { disk: disk.name, free: bytes(disk.freeBytes, lang) }), tone: old ? undefined : diskTone(disk.usedPct) },
   ].filter(x => !!x);
   if (tiles.length === 0) return null;
   // Reddedilen istek yalnız gerçekten varken başa geçer.

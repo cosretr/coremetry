@@ -8,6 +8,10 @@
 
 /** Bu yüzdeden dolu disk dikkat ister (sunucuda hostDiskWarnPct). */
 export const DISK_ATTENTION_PCT = 85;
+/** Bu yüzdeden dolu disk kırmızıdır. */
+const DISK_CRITICAL_PCT = 95;
+/** Disk doluluğunun tek renk kuralı: karo, tablo, cümle ve liste notu. */
+export const diskTone = (pct: number): 'err' | 'warn' | undefined => (pct >= DISK_CRITICAL_PCT ? 'err' : pct >= DISK_ATTENTION_PCT ? 'warn' : undefined);
 /** Son ölçümü bu kadar ya da daha eski olanın verisi kesilmiştir (sunucuda hostsRecentWindow). */
 export const STALE_AFTER_MS = 5 * 60_000;
 /** Node'un kök diski `disks` içinde bu adla verilir. */
@@ -62,7 +66,8 @@ export function attentionNotes(i: AttentionInput): AttentionNote[] {
     out.push({ kind: 'data_stopped', tone: 'warn', lastSeenMs: i.lastSeenMs });
   }
   for (const d of [...(i.disks ?? [])].sort((a, b) => b.usedPct - a.usedPct)) {
-    if (d.usedPct >= DISK_ATTENTION_PCT) out.push({ kind: 'disk_full', tone: 'warn', name: d.name, pct: d.usedPct });
+    const tone = diskTone(d.usedPct);
+    if (tone) out.push({ kind: 'disk_full', tone, name: d.name, pct: d.usedPct });
   }
   for (const c of i.node?.pressure ?? []) out.push({ kind: 'node_pressure', tone: 'warn', name: c });
   if (i.node?.unschedulable) out.push({ kind: 'node_cordon', tone: 'warn' });

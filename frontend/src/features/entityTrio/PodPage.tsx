@@ -139,7 +139,7 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
   const nsPodsQ = useNamespacePods(resolved.cluster, resolvedNs, wlOpen || folds.has('others'));
   const { cFrom, cTo } = useMemo(() => clampThanosWindow(w.from, w.to), [w.from, w.to]);
   const siblingRows = useMemo(() => joinSiblings(detail?.siblings ?? [], nsPodsQ.data?.pods), [detail, nsPodsQ.data]);
-  const workload = detail?.parents.find(x => x.type === 'workload');
+  const workload = detail?.parents?.find(x => x.type === 'workload');
 
   const problems = useOpenProblems(allServices);
   // Okunamayan ya da sorulamayan Problem listesi "yok" sayılmaz.
@@ -227,16 +227,21 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
 
   const clusterName = detail?.cluster?.name || resolved.cluster || cid || key.cluster;
   const nodeTo = nodeHref(detail?.entity.clusterId, node, w.range);
+  // Ad yoksa nedeni: okunuyor, okunamadı ya da kaynakta yok.
+  const recordWait = (entityOn && pathsQ.isPending) || (!!entityId && entQ.isPending);
+  const recordFailed = clustersFailed || (entityOn && isUnread(pathsQ)) || isUnread(entQ);
+  const whyNone = (pending: boolean, failed: boolean) => (pending ? '…' : s(failed ? 'e.error' : 'stack.notReported'));
   const stack: StackLine[] = [
-    { kind: 'node', label: s('stack.node'), value: !node ? s('stack.unknown')
+    { kind: 'node', label: s('stack.node'), value: !node ? whyNone(recordWait || seenQ.isPending || (!row && thanosPending), recordFailed || seenQ.isError || (!row && (sourcesQ.isError || cpQs.some(q => q.isError))))
       : nodeTo ? <Link to={nodeTo} className="mono">{node}</Link> : <span className="mono">{node}</span> },
-    { kind: 'workload', label: s('stack.workload'), value: workload && podMeta.workload?.href ? <Link to={podMeta.workload.href} className="mono">{podMeta.workload.label}</Link> : s('stack.unknown') },
+    { kind: 'workload', label: s('stack.workload'), value: !podMeta.workload ? whyNone(recordWait, recordFailed)
+      : podMeta.workload.href ? <Link to={podMeta.workload.href} className="mono">{podMeta.workload.label}</Link> : <span className="mono">{podMeta.workload.label}</span> },
     { kind: 'pod', label: s('stack.pod'), value: <span className="mono">{key.pod}</span>, here: true },
     { kind: 'service', label: s('stack.service'), value: services.length === 1 ? <Link to={nav.hopHref('service', services[0])}>{services[0]}</Link> : s('stack.nSvcs', { n: services.length }) },
-    { kind: 'endpoint', label: s('stack.endpoint'), value: epScope ? <Link to={nav.hopHref('endpoint', epScope)} className="mono">{epLabel(epScope)}</Link> : s('stack.unknown') },
+    { kind: 'endpoint', label: s('stack.endpoint'), value: epScope ? <Link to={nav.hopHref('endpoint', epScope)} className="mono">{epLabel(epScope)}</Link> : s('stack.noEp') },
   ];
 
-  const derivedEvents = useMemo(() => {
+  const timedEvents = useMemo(() => {
     const ev: { ns: number; what: string; detail: string }[] = [];
     if (Number.isFinite(firstSpan)) ev.push({ ns: firstSpan * 1e6, what: s('ev.first'), detail: allServices.join(', ') });
     if (lastSpan) ev.push({ ns: lastSpan * 1e6, what: s('ev.last'), detail: allServices.join(', ') });
@@ -245,6 +250,11 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
     if (detail?.entity.validFrom) ev.push({ ns: Date.parse(detail.entity.validFrom) * 1e6, what: s('ev.created'), detail: workload ? `${workload.labels?.kind ?? 'workload'}/${workload.name}` : '' });
     return ev.filter(e => Number.isFinite(e.ns)).sort((a, b) => b.ns - a.ns);
   }, [firstSpan, lastSpan, ann.items, allServices, s, restarts, row, detail, workload]);
+  const noTime = story.untimedRestarts;
+  const derivedEvents: DerivedEvent[] = noTime ? [{
+    ns: null, when: s(noTime.why === 'failed' ? 'ev.timeUnread' : noTime.why === 'notSeen' ? 'ev.notSeen' : 'ev.timeUnknown'), onRetry: noTime.why === 'failed' ? () => { void story.refetchDetail(); } : undefined,
+    what: s('ev.restarted', { n: count(noTime.n, lang) }), detail: noTime.reason,
+  }, ...timedEvents] : timedEvents;
 
   const wlText = workload ? `${(wlKind ?? 'workload').toLowerCase()} ${workload.name}` : '';
   const others = (detail?.siblings ?? []).length;
@@ -309,7 +319,7 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
           : <VerifyEmpty body={s(entityId ? 'ctr.gone' : 'ctr.noEntity')} />}
       </Card>
       <Card title={s('card.recentEvents')} right={<Link to={nav.href({ tab: 'olay', panel: '' })}>{s('card.allEvents', { n: derivedEvents.length })}</Link>}>
-        <EventsTable rows={derivedEvents.slice(0, 3)} failed={eventsUnread} />
+        <EventsTable rows={derivedEvents.slice(0, noTime ? 4 : 3)} failed={eventsUnread} />
       </Card>
       <section className="trio-card">
         <CollapsedSection {...fold('net')} title={t('podpage.net.title', lang)} summary={netSum}>
@@ -354,8 +364,10 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
       <div className="trio-foot">{t('podpage.notCollected', lang)}</div>
     </>
   );
+  // İki liste ayrı soruya bakar: üstteki aynı servis, alttaki aynı workload. Boş olan nedenini söyler.
+  const wlEmpty = s(!workload && !workloadOf(detail?.entity.parentId) ? 'sib.noWorkload' : detail?.siblings ? 'sib.wlNone' : 'sib.unread');
   const siblingTable = () => (
-    <PodSiblingsTable rows={siblingRows} pageRange={w.range} at={atParam} clusterName={detail?.cluster?.name ?? resolved.cluster} truncated={!!nsPodsQ.data?.truncated} />
+    <PodSiblingsTable empty={wlEmpty} rows={siblingRows} pageRange={w.range} at={atParam} clusterName={detail?.cluster?.name ?? resolved.cluster} truncated={!!nsPodsQ.data?.truncated} />
   );
   // Sayılar her sekmede görünür (eski başlık göstergeleri gibi).
   const aboveTabs = (
@@ -391,7 +403,7 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
               ]} />
             </Card>
           </div>
-          <Card title={s('card.siblings')} count={podsQs.some(q => q.isPending || q.isError) ? null : siblings.length}>
+          <Card title={s('card.siblings')} count={podsQs.some(q => q.isPending || q.isError) ? null : siblings.length} right={s(siblings.some(r => r.self) ? 'sib.svcSelf' : 'sib.svc')}>
             <PodTable rows={siblings} storageKey="trio-pod-siblings" nowMs={nowMs}
               ctx={{
                 hrefOf: r => nav.hopHref('pod', r.id), isOpen: r => state.panel === `pod:${r.id}`,
@@ -402,7 +414,7 @@ export default function PodPage({ nav }: { nav: TrioNav }) {
           {detail && (
             <section className="trio-card">
               {/* Klasik "Etiketler ve geçmiş": workload kardeşleri (entity), etiketler, aynı adın ömürleri. */}
-              <CollapsedSection id="trio-pod-wl-siblings" title={s('card.wlSiblings')} summary={uiT('ui.m.pod', { a: detail.siblings?.length ?? 0 })} open={wlOpen} onOpenChange={setWlOpen}>
+              <CollapsedSection id="trio-pod-wl-siblings" title={s('card.wlSiblings')} summary={others > 0 ? s('sib.wlCount', { n: others }) : wlEmpty} open={wlOpen} onOpenChange={setWlOpen}>
                 {siblingTable()}
               </CollapsedSection>
               <div className="trio-grid2">
@@ -498,16 +510,18 @@ function ServiceEndpoints({ nav, service }: { nav: TrioNav; service: string }) {
   );
 }
 
-interface DerivedEvent { ns: number; what: string; detail: string }
+/** ns null: olduğu biliniyor, anı bilinmiyor (`when` nedeni söyler). */
+interface DerivedEvent { ns: number | null; when?: string; onRetry?: () => void; what: string; detail: string }
 function EventsTable({ rows, failed }: { rows: DerivedEvent[]; failed: boolean }) {
   const s = useS();
   return (
     <table className="dt">
-      {/* ≤10 sabit, sıralanmayan satır (tablo standardı: statik tablo gerekçesi) */}
+      {/* ≤10 sabit, sıralanmayan satır (+ anı bilinmeyen yeniden başlama) (tablo standardı: statik tablo gerekçesi) */}
       <thead><tr><th scope="col">{s('col.time')}</th><th scope="col">{s('col.event')}</th><th scope="col">{s('col.detail')}</th></tr></thead>
       <tbody>
         {rows.length === 0 ? <tr><td colSpan={3} className="trio-faint">{s(failed ? 'e.error' : 'e.nodata')}</td></tr>
-          : rows.map((e, i) => <tr key={i}><td><Time ns={e.ns} /></td><td>{e.what}</td><td>{e.detail}</td></tr>)}
+          : rows.map((e, i) => <tr key={i}><td>{e.ns === null ? <span className="trio-faint">{e.when}</span> : <Time ns={e.ns} />}</td><td>{e.what}</td>
+            <td>{e.detail}{e.onRetry && <> <Button type="button" variant="ghost" size="xs" onClick={e.onRetry}>{uiT('ui.m.retry')}</Button></>}</td></tr>)}
       </tbody>
     </table>
   );
@@ -526,12 +540,12 @@ function PodEvents({ events, seen, from, to, failed }: { events: DerivedEvent[];
           <div className="trio-ln"><span className="trio-ln__l">{s('ev.lane.seen')}</span>
             <div className="trio-ln__t">{lanes.map(ns => <i key={ns} className="trio-ln__on" style={{ left: `${x(ns)}%`, width: `${Math.max(0, Math.min(100 - x(ns), Math.max(0.3, (300e9 / span) * 100)))}%` }} />)}</div></div>
           <div className="trio-ln"><span className="trio-ln__l">{s('ev.lane.events')}</span>
-            <div className="trio-ln__t">{events.map((e, i) => <i key={i} className="trio-ln__ev" style={{ left: `${x(e.ns)}%` }} title={`${e.what}: ${e.detail} · ${absTime(e.ns)}`} />)}</div></div>
+            <div className="trio-ln__t">{events.map((e, i) => e.ns !== null && <i key={i} className="trio-ln__ev" style={{ left: `${x(e.ns)}%` }} title={`${e.what}: ${e.detail} · ${absTime(e.ns)}`} />)}</div></div>
           <div className="trio-ln__x" aria-hidden="true"><Time ns={from} /><span>{s('ev.now')}</span></div>
         </div>
       </Card>
       <Card title={s('card.events')} count={events.length} right={<HelpTip text={s('ev.note')} />}>
-        <EventsTable rows={events.slice(0, 10)} failed={failed} />
+        <EventsTable rows={events.slice(0, events[0]?.ns === null ? 11 : 10)} failed={failed} />
       </Card>
     </>
   );

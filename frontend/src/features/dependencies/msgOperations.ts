@@ -52,3 +52,8 @@ export function msgOperationRows(
 ): MsgOperationStat[] {
   return Array.isArray(ops) ? ops : [];
 }
+
+/** Adı gelmeyen satır hep sonda: göndermeyi ve almayı tek satırda toplar, süresi ikisini de anlatmaz. Kalanın sırası aynen. */
+export function missingOpLast(rows: readonly MsgOperationStat[]): MsgOperationStat[] {
+  return [...rows.filter(o => !isOpMissing(o.operation)), ...rows.filter(o => isOpMissing(o.operation))];
+}

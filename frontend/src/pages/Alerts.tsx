@@ -782,9 +782,9 @@ export default function AlertsPage() {
                     )}
                   </td>
                   )}
-                  <td>{tf('alertsP.cell.windowMin', lang, { n: r.windowSec / 60 })}</td>
+                  <td className="num">{tf('alertsP.cell.windowMin', lang, { n: r.windowSec / 60 })}</td>
                   <td><SeverityBadge s={r.severity} /></td>
-                  <td>
+                  <td className="num">
                     {r.openProblems > 0
                       ? <Link className="badge b-err"
                           to={`/inbox?q=${encodeURIComponent(r.name)}`}

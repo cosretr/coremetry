@@ -14,7 +14,7 @@ function fakeU() {
     calls.push({ fn, args, alpha: this.globalAlpha });
   };
   const ctx = {
-    font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, globalAlpha: 1,
+    font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, globalAlpha: 1, textAlign: 'right', textBaseline: 'middle',
     save: rec('save'), restore: rec('restore'), fillRect: rec('fillRect'), fillText: rec('fillText'),
     setLineDash: rec('setLineDash'), beginPath: rec('beginPath'), moveTo: rec('moveTo'),
     lineTo: rec('lineTo'), stroke: rec('stroke'),
@@ -26,7 +26,7 @@ function fakeU() {
     scales: { y: { min: 0, max: 100 } },
     valToPos: (v: number) => bbox.top + (1 - v / 100) * bbox.height,
   } as unknown as uPlot;
-  return { u, calls };
+  return { u, calls, ctx };
 }
 
 describe('drawThresholds — ihlal bandı yönü (v0.10.1077)', () => {
@@ -60,4 +60,11 @@ describe('drawThresholds — ihlal bandı yönü (v0.10.1077)', () => {
     drawThresholds(u, [{ value: 500, color: '#d29922', side: 'below' }]);
     expect(calls.filter(c => c.fn === 'fillRect').length).toBe(0);
   });
+});
+
+it('etiket: uPlot\'un bıraktığı sağ hiza sıfırlanır, yazı çizim alanının içinde kalır', () => {
+  const { u, calls, ctx } = fakeU();
+  drawThresholds(u, [{ value: 25, label: 'toplam', color: '#d29922' }]);
+  expect([ctx.textAlign, ctx.textBaseline]).toEqual(['left', 'alphabetic']);
+  expect(calls.find(c => c.fn === 'fillText')!.args[1]).toBeGreaterThan(50);
 });

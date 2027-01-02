@@ -3844,7 +3844,7 @@ func (s *Server) spanHeatmap(w http.ResponseWriter, r *http.Request) {
 	// CH GROUP BY at billion-span scale.
 	// v0.9.393 — v2: yanıt exemplar ızgarası kazandı; eski cache girdileri
 	// alansız kalmasın diye anahtar sürümlendi (şekil değişiminde kural).
-	key := fmt.Sprintf("span-heatmap:v2:window=%s:buckets=%d:filters=%s:dsl=%s",
+	key := fmt.Sprintf("span-heatmap:v3:window=%s:buckets=%d:filters=%s:dsl=%s",
 		cacheBucket(from, to), timeBuckets,
 		q.Get("filters"), q.Get("dsl"))
 	s.serveCached(w, r, key, 30*time.Second, func(ctx context.Context) (any, error) {
@@ -5681,15 +5681,6 @@ func (s *Server) svcOperationSummary(w http.ResponseWriter, r *http.Request) {
 // current state + 90-day uptime bar + recent published incidents.
 // Cached 30s — high-traffic status pages can hammer this and we don't
 // want to thrash the underlying queries.
-
-type publicComponentRow struct {
-	ID          string    `json:"id"`
-	Name        string    `json:"name"`
-	Description string    `json:"description,omitempty"`
-	Status      string    `json:"status"` // operational | degraded | outage | unknown
-	Message     string    `json:"message,omitempty"`
-	UptimeDays  []float64 `json:"uptimeDays,omitempty"` // 90 ratios; -1 = no data
-}
 
 type publicIncidentRow struct {
 	ID         string `json:"id"`

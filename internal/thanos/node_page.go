@@ -24,8 +24,10 @@ import (
 
 // NodePodUsage — node'un bir pod'u. nil = ölçülemedi; sınır nil = sınır yok ya da okunamadı (LimitsFailed).
 type NodePodUsage struct {
-	Namespace     string   `json:"namespace"`
-	Pod           string   `json:"pod"`
+	Namespace string `json:"namespace"`
+	Pod       string `json:"pod"`
+	// Service — api doldurur (entity çözücüsü); boş = eşlenemedi.
+	Service       string   `json:"service,omitempty"`
 	CPUCores      *float64 `json:"cpuCores"`
 	MemBytes      *float64 `json:"memBytes"`
 	CPULimitCores *float64 `json:"cpuLimitCores"`

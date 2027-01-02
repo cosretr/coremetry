@@ -87,6 +87,17 @@ type servicePodRow struct {
 	P99Ms       float64 `json:"p99Ms,omitempty"`
 }
 
+// applyThanosStatus — eşleşen cluster satırının anlık durumu. Span node
+// taşımıyorsa node da buradan: okunan satırda ad dururken endpoint sayfası
+// "yazmıyor" derdi.
+func applyThanosStatus(r *servicePodRow, p thanos.PodRow) {
+	r.Phase, r.Restarts, r.RestartsUnknown, r.LastTermReason = p.Phase, p.Restarts, p.RestartsUnknown, p.LastTermReason
+	r.CPUCores, r.MemBytes, r.StatusKnown = p.CPUCores, p.MemBytes, true
+	if r.Node == "" {
+		r.Node = p.Node
+	}
+}
+
 // mergeServicePodRows — aynı (clusterId, namespace, pod) tek satır: seen
 // agregası toplanır, Thanos/latency alanları BİLİNEN satırdan taşınır
 // (v0.10.139 çoklu-değer yinelemesi; v0.10.190 namespace'siz + namespace'li

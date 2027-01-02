@@ -15,7 +15,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import type { ReactNode } from 'react';
 import type { DBStmtDetail } from '@/lib/types';
-import { StmtTracesPivotRow, StmtExemplarsSection } from './stmtDetailSections';
+import { StmtTracesPivotRow, StmtExemplarsSection, StmtSummarySection, StmtCallersSection } from './stmtDetailSections';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -119,5 +119,41 @@ describe('StmtTracesPivotRow', () => {
     expect(row).toBeGreaterThan(0);
     expect(row).toBeLessThan(src.indexOf('<StmtText'));
     expect(src.indexOf('<StmtExemplarsSection')).toBeGreaterThan(row);
+  });
+});
+
+// 2027-01-02 — alt sayfa taraması (veritabanı maddeleri 5, 7, 8).
+describe('sorgu ayrıntısı: karolar, renk ve birim', () => {
+  const detail = {
+    stmtHash: HASH, fromNs: 1, toNs: 2, trend: null, exemplars: null,
+    summary: { calls: 200, errors: 3, avgMs: 12, p50Ms: 8, p95Ms: 40, p99Ms: 1500, maxMs: 2000, totalMs: 2400 },
+    callers: [{ service: 'checkout-api', calls: 200, errors: 3, avgMs: 0.42, p95Ms: 1500, totalMs: 84 }],
+  } as unknown as DBStmtDetail;
+
+  it('P50, P99 ve hata oranı karoda; yüzdelikler yan yana', () => {
+    const text = render(<StmtSummarySection detail={detail} compare={false} />).textContent!;
+    const at = ['P50', 'P95', 'P99'].map(k => text.indexOf(k));
+    expect(at.every(i => i >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(text).toMatch(/1[.,]5\d* ?s/);
+    expect(text).toMatch(/1[.,]5\d* ?%|%1[.,]5/);
+  });
+  it.each([[0, false], [3, true], [undefined, true]])('hata %s → kırmızı %s', (errors, red) => {
+    const el = render(<StmtTracesPivotRow hash={HASH} range={{ preset: '1h' }} errors={errors} />);
+    const a = el.querySelector('[data-testid="stmt-traces-row"] a')!;
+    expect(a.textContent).toBe('Failed traces →');
+    expect(a.classList.contains('stmt-pivots__err')).toBe(red);
+  });
+  it('N+1 bağlantısı uyarı renginde değil', () => {
+    const el = render(<StmtExemplarsSection detail={{ ...detail, exemplars: { slowTraceId: 'a'.repeat(32), errorTraceId: '' } } as DBStmtDetail} range={{ preset: '1h' }} />);
+    const a = [...el.querySelectorAll('a')].find(x => x.textContent!.includes('N+1'))!;
+    expect(a.getAttribute('style')).not.toContain('--warn');
+  });
+  it('çağıran tablosu süreyi birimiyle yazar, Çağrı başlığı neyi saydığını söyler', () => {
+    const el = render(<StmtCallersSection detail={detail} compare={false} range={{ preset: '1h' }} />);
+    const row = el.querySelector('tbody tr')!.textContent!;
+    expect(row).toMatch(/µs|ms/);
+    expect(row).toMatch(/1[.,]5\d* ?s/);
+    expect([...el.querySelectorAll('thead [title]')].some(h => h.getAttribute('title')!.length > 20)).toBe(true);
   });
 });

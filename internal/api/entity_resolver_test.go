@@ -35,6 +35,16 @@ func TestFillPodsFromPaths(t *testing.T) {
 	}
 }
 
+// Node sayfasının pod'ları /pods ile aynı eşlemeyi taşır; eşlenemeyen boş kalır.
+func TestFillNodePodServices(t *testing.T) {
+	rows := []thanos.NodePodUsage{{Namespace: "shop", Pod: "cart-0"}, {Namespace: "shop", Pod: "none"}}
+	ids := []string{"pod:c-1/shop/cart-0", "pod:c-1/shop/none"}
+	fillNodePodServices(rows, ids, map[string]entity.Path{ids[0]: {Service: "svc:cart"}})
+	if rows[0].Service != "cart" || rows[1].Service != "" {
+		t.Errorf("%+v", rows)
+	}
+}
+
 // Ratchet (Entity S0): Clusters'ın sayfaya özel pod↔servis join'leri geri
 // gelmez — bağlar entity.Resolver'dan geçer.
 func TestNoAdHocPodServiceJoin(t *testing.T) {

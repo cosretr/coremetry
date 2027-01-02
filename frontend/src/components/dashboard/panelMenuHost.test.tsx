@@ -10,7 +10,7 @@ import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { PanelMenuProvider, usePanelMenuFrame, usePanelMenuHost } from './panelMenuHost';
+import { PanelMenuProvider, usePanelFrameTitle, usePanelMenuFrame, usePanelMenuHost } from './panelMenuHost';
 import { DASHBOARD_RESERVED_PARAMS, panelShareUrl } from '@/lib/dashboardUrl';
 import { metricsExplorerCodeHref } from '@/lib/metricsExplorer/panels';
 import { decodeMx } from '@/lib/metricsExplorer/model';
@@ -20,7 +20,8 @@ import type { PanelMenuAction } from '@/lib/chart/panelMenu';
 
 const ACTIONS: PanelMenuAction[] = [{ key: 'edit', label: 'Düzenle', onClick: () => {} }];
 let seen: PanelMenuAction[] | undefined;
-function Chart() { seen = usePanelMenuHost(); return <i data-chart="" />; }
+let title: string | undefined;
+function Chart() { title = usePanelFrameTitle(); seen = usePanelMenuHost(); return <i data-chart="" />; }
 let setChart: (v: boolean) => void = () => {};
 function Frame() {
   const f = usePanelMenuFrame();
@@ -29,7 +30,7 @@ function Frame() {
   return (
     <div>
       {!f.hosted && <b data-frame-menu="" />}
-      <PanelMenuProvider actions={ACTIONS} claim={f.claim}>{chart ? <Chart /> : <span>Veri yok</span>}</PanelMenuProvider>
+      <PanelMenuProvider actions={ACTIONS} title="RPS" claim={f.claim}>{chart ? <Chart /> : <span>Veri yok</span>}</PanelMenuProvider>
     </div>
   );
 }
@@ -44,6 +45,7 @@ describe('panelMenuHost — tek ⋯', () => {
     act(() => { root = createRoot(host); root.render(<Frame />); });
     expect(host.querySelector('[data-frame-menu]')).toBeNull();
     expect(seen).toBe(ACTIONS);
+    expect(title).toBe('RPS');
     act(() => setChart(false));
     expect(host.querySelector('[data-frame-menu]')).not.toBeNull();
   });

@@ -4,7 +4,8 @@ import { timeScaleRange, xRangePinned } from './xRange';
 // v0.9.93 — x-ekseni veriye-fit'e GERİ ALINDI (v0.9.83 pinning prod'da
 // veriyi "belirli bir alana" sıkıştırıyordu). Helper artık uPlot'un
 // verdiği veri uçlarını (reqMin/reqMax) aynen döndürür — pin/times yok
-// sayılır.
+// sayılır. 2027-01-01: Traces hacim şeridi istisna — ekseni seçili aralık
+// (volumeSeries.test.ts "pencere" bloğu, TimeChart `startBars`).
 
 describe('xRangePinned (veriye-fit, v0.9.93 revert)', () => {
   const times = [1000, 1100, 1200];

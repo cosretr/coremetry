@@ -168,7 +168,7 @@ export function PostgresPanel({ instance, range, onZoom, onZoomReset }: {
             </div>
           )}
 
-          <TopSQLSection rows={data.topSQL} instance={instance} range={range}
+          <TopSQLSection rows={data.topSQL} system="postgresql" range={range}
             hint="Enable the pg_stat_statements extension + the receiver's statement scrape to populate." />
         </>
       )}
