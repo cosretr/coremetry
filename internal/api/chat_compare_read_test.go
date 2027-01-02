@@ -87,7 +87,11 @@ func dbCompareTurn(t *testing.T, q string, prev *ChatContext, now time.Time) (co
 	}
 	r := resolveChatState(in)
 	stt := &chatStateTurn{st: &chatContextState{ctx: r.Next}, res: r, loc: r4Loc}
-	ctx := context.WithValue(context.Background(), cosreV2LoopKey{}, true)
+	end := now // okuma penceresi testin saatinden; duvar saatiyle akşamları düşüyordu
+	if r.Next.WinToMs > 0 {
+		end = time.UnixMilli(r.Next.WinToMs)
+	}
+	ctx := mcptools.WithAnchor(context.WithValue(context.Background(), cosreV2LoopKey{}, true), end)
 	return withChatStateTurn(withViewerLoc(ctx, r4Loc), stt), stt
 }
 

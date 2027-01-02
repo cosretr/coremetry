@@ -727,6 +727,7 @@ func cpSplitByEnv(ctx context.Context, r comparePeriodsReader, scope chstore.Per
 	n := min(len(order), cpSplitEnvMax)
 	rows := make([]map[string]any, 0, n)
 	read := 0
+	sum := chstore.PeriodComparison{} // yalnız "hiç veri var mı" için
 	for _, env := range order[:n] {
 		sc := scope
 		sc.Env = env
@@ -740,6 +741,10 @@ func cpSplitByEnv(ctx context.Context, r comparePeriodsReader, scope chstore.Per
 		}
 		read++
 		c := chstore.BuildPeriodComparison(raw, cur, ref)
+		for _, p := range [][2]*chstore.PeriodStats{{&sum.Problem, &c.Problem}, {&sum.Reference, &c.Reference}} {
+			p[0].Requests += p[1].Requests
+			p[0].Dependencies = append(p[0].Dependencies, p[1].Dependencies...)
+		}
 		row := map[string]any{"env": env, "problem": cpPeriodBrief(c.Problem), "reference": cpPeriodBrief(c.Reference)}
 		if c.Problem.Requests > 0 && c.Reference.Requests > 0 {
 			row["deltas"] = c.Deltas
@@ -755,6 +760,14 @@ func cpSplitByEnv(ctx context.Context, r comparePeriodsReader, scope chstore.Per
 	for _, x := range notes {
 		if x != "" {
 			kept = append(kept, x)
+		}
+	}
+	if read > 0 {
+		complete := read == len(order)
+		for _, x := range cpFleetGapNotes(ctx, r, sum, cur, ref) {
+			if complete || !strings.Contains(x, "öbür servislerden") { // okunmayan ortamda veri olabilir
+				kept = append(kept, x)
+			}
 		}
 	}
 	out["notes"] = kept

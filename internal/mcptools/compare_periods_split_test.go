@@ -66,3 +66,19 @@ func TestComparePeriodsNamesFleetGap(t *testing.T) {
 		}
 	}
 }
+
+// Ortamların hepsi boşsa neden çok ortamlı serviste de söylenir.
+func TestComparePeriodsSplitNamesFleetGap(t *testing.T) {
+	for want, g := range map[string]*cpGapReader{"toplama boşluğu": {}, "öbür servislerden veri var": {cov: 3600}} {
+		g.names = []string{"checkout"}
+		g.envs = map[time.Time][]string{cpT0: {"prod", "uat"}}
+		g.raw.RED[0] = chstore.PeriodRED{Requests: 900, Buckets: 12}
+		out, err := runComparePeriods(WithChatReads(cpAnchoredCtx()), Deps{}, g, cpArgs(), cpWall)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := strings.Join(out.(cpEnvelope)["notes"].([]string), "\n"); strings.Count(n, "referans penceresinde") != 1 || !strings.Contains(n, want) || strings.Contains(n, "sorun penceresinde") {
+			t.Errorf("%q yok:\n%s", want, n)
+		}
+	}
+}

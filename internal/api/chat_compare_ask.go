@@ -172,6 +172,60 @@ func comparePartBase(part string, yesterday bool, now time.Time, loc *time.Locat
 	return compareShiftBase(now.Sub(at))
 }
 
+// partBaseAsk — soruda taban olarak yazılan gün dilimi ("dün sabaha göre").
+type partBaseAsk struct{ day, key string } // day: dün | bu | bugün | ""
+
+var partBaseRe = regexp.MustCompile(`(?:^|\s)(?:(dün|bu|bugün)\s+)?(sabah|öğle|öğlen|akşam|gece)y?[ae]\s+` + compareWordRe)
+
+// splitPartBase — SAF: taban dilimi ve ondan arındırılmış soru; kalan metnin
+// saatleri sorulan dönemindir.
+func splitPartBase(norm string) (partBaseAsk, string) {
+	m := partBaseRe.FindStringSubmatchIndex(norm)
+	if m == nil {
+		return partBaseAsk{}, norm
+	}
+	p := partBaseAsk{key: norm[m[4]:m[5]]}
+	if m[2] >= 0 {
+		p.day = norm[m[2]:m[3]]
+	}
+	if p.key == "öğle" {
+		p.key = "öğlen"
+	}
+	return p, strings.TrimSpace(norm[:m[0]] + " " + norm[m[1]:])
+}
+
+// window — SAF: [from, to) döneminin tabanı. Aynı dilimde aynı saatler, değilse
+// dilimin kendi saatleri; gün yazılmadıysa dönemden önceki en yakın dilim.
+func (p partBaseAsk) window(from, to, now time.Time, loc *time.Location) (time.Time, time.Time) {
+	h := clockPartHours[p.key]
+	a, b := time.Duration(h[0])*time.Hour, time.Duration(h[1])*time.Hour
+	own := dayStart(from, loc)
+	if x := from.Sub(own); x >= a && to.Sub(own) <= b {
+		a, b = x, to.Sub(own)
+	}
+	day := own
+	switch {
+	case p.day == "dün" && p.key != "gece": // "dün gece" bugün 06:00'da biter
+		day = dayStart(now, loc).AddDate(0, 0, -1)
+	case p.day != "":
+		day = dayStart(now, loc)
+	}
+	// Dönemle örtüşen ya da henüz gelmemiş dilim bir önceki gündür.
+	for p.day == "" && day.Add(b).After(from) || day.Add(a).Before(to) && day.Add(b).After(from) || day.Add(a).After(now.Add(-time.Minute)) {
+		day = day.AddDate(0, 0, -1)
+	}
+	return day.Add(a), day.Add(b)
+}
+
+// span — pencerenin uçları; abs: geçmişe sabit.
+func (w stateWindow) span(now time.Time) (from, to time.Time, abs bool) {
+	to, abs = now, w.ToMs > 0
+	if abs {
+		to = time.UnixMilli(w.ToMs)
+	}
+	return to.Add(-time.Duration(w.RangeS) * time.Second), to, abs
+}
+
 // compareTurnWindow — SAF: kıyas sorusunun ŞİMDİKİ penceresi; tabanı
 // adlandıran sözcükler ("dün", "geçen hafta") pencere sayılmaz.
 func compareTurnWindow(base, norm string, prev ChatContext, now time.Time, loc *time.Location) (stateWindow, bool) {

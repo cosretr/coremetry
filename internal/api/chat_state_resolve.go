@@ -213,9 +213,12 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 		out.Next.WinLabel = prev.WinLabel
 	}
 	wNorm, wToks := norm, toks
+	partBase := partBaseAsk{}
 	if in.ArgFill { // dilim 8 — tırnak içi metin pencere değildir; göreli gün ifadeleri önce
 		wNorm = quotedTextRe.ReplaceAllString(norm, " ")
 		wNorm = withoutDeniedTimes(wNorm)
+		wNorm = clockNotTimeRe.ReplaceAllString(wNorm, " ~ ")
+		partBase, wNorm = splitPartBase(wNorm)
 		wToks = dropMentionedWords(guidedTokens(wNorm))
 	}
 	w, ok := stateWindow{}, false
@@ -261,11 +264,31 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 		out.Next.RangeS, out.Next.WinToMs, out.Next.WinLabel, out.Next.RangeExplicit = w.RangeS, w.ToMs, w.Label, true
 		out.WindowSet = true
 	}
+	if partBase.key != "" && out.FutureWindow == "" && out.CompareBaseline == "" {
+		pw := w
+		if !ok && in.HasPrior && prev.RangeExplicit && prev.WinToMs > 0 && inheritsScope(in.Question, norm, toks) {
+			pw = stateWindow{RangeS: prev.RangeS, ToMs: prev.WinToMs}
+		}
+		if f2, t2, abs := pw.span(in.Now); abs || pw.Label == "bugün" {
+			f1, t1 := partBase.window(f2, t2, in.Now, in.Loc)
+			out.CompareBaseline = comparePairBase(f1, t1, f2, t2)
+			out.BaseWin, _ = windowFrom(f1, t1, in.Now, clockLabel(f1, t1, in.Loc), false)
+			if f2.Before(f1) { // "dün 20-22 bu sabaha göre": yeni dönem dilimdir
+				out.CompareBaseline = comparePairBase(f2, t2, f1, t1)
+				w, out.BaseWin = out.BaseWin, stateWindow{RangeS: pw.RangeS, ToMs: t2.UnixMilli(), Label: clockLabel(f2, t2, in.Loc)}
+				out.Next.RangeS, out.Next.WinToMs, out.Next.WinLabel, out.Next.RangeExplicit = w.RangeS, w.ToMs, w.Label, true
+				out.WindowSet = true
+			}
+		} else { // pencere şimdiye göreli: taban dilimin sonunda biter
+			out.CompareBaseline = comparePartBase(partBase.key, partBase.day == "dün", in.Now, in.Loc)
+		}
+		out.Next.CompareBase = out.CompareBaseline
+	}
 	if out.Next.WinAtMs = 0; in.ArgFill && out.Next.WinToMs == 0 {
 		out.Next.WinAtMs = in.Now.UnixMilli()
 	}
 	if in.ArgFill && in.HasPrior && !known && !ok && out.CompareBaseline == "" && prev.WinAtMs > 0 && prev.WinToMs == 0 && prev.RangeS > 0 &&
-		inheritsScope(in.Question, norm, toks) && backRefAsk(norm) {
+		partBase.key == "" && inheritsScope(in.Question, norm, toks) && backRefAsk(norm) {
 		// "en sonuncusunu aç": liste önceki turun penceresinden; yeniden
 		// hesaplanan "son 1 saat" ilk satırı dışarıda bırakıp doğru sayıyı bozuyordu.
 		to := time.UnixMilli(prev.WinAtMs)
@@ -346,9 +369,13 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 // backRefRe — önceki turda gösterilen bir satıra ya da listeye dönüş.
 var backRefRe = regexp.MustCompile(`(?:^|\s)(?:(?:sonuncusu|ilkin[ie]|birincisi|ikincisi|üçüncüsü|dördüncüsü|beşincisi)\p{L}*|(?:on|bun|şun)lar(?:dan|ın|ı|da)?|(?:o|bu|şu)\s+(?:satır|kayıt|trace|liste|hata|istek|sonu[çc])\p{L}*|listede\p{L}*)(?:\s|[.,;!?]|$)`)
 
+// backNowRe — "devam ediyor mu", "düzeldi mi", "azaldı mı": şimdiyi sorar. Donuk
+// pencere bitmiş hatayı sürüyor, yeni artışı yok gösterirdi.
+var backNowRe = regexp.MustCompile(`(?:^|\s)(?:devam|sürüyor|sürer|sürmekte|düzel|çözül|azal|art(?:tı|ıyor|mış|ar)|tekrarl|(?:tekrar|yeniden|yine)\s+(?:ol|et|yaşan|gel|çık|başla|gör)|son\s+durum|(?:bit|geç|kesil|dur)(?:ti|di|du|miş|muş|iyor|uyor)\s+m)`)
+
 // backRefAsk — SAF: soru önceki sonuca dönüyor ve "şu an"ı sormuyor.
 func backRefAsk(norm string) bool {
-	return backRefRe.MatchString(strings.NewReplacer("'", "", "’", "").Replace(norm)) && !clockNowRe.MatchString(norm)
+	return backRefRe.MatchString(strings.NewReplacer("'", "", "’", "").Replace(norm)) && !clockNowRe.MatchString(norm) && !backNowRe.MatchString(norm)
 }
 
 // inheritsScope — SAF (v0.10.2472): önceki kapsam (servis / ortam / pencere /

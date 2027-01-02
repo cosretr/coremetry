@@ -86,7 +86,7 @@ func (c turnCompare) window(from, to time.Time, loc *time.Location) (bf, bt time
 	}
 	bf, bt = from.Add(-shift), to.Add(-shift)
 	if bt.After(from) { // pencere kaymadan uzun: dönemler üst üste binmesin
-		bt = from
+		bt, label = from, ""
 	}
 	if label == "" {
 		label = clockLabel(bf, bt, loc)
@@ -296,6 +296,12 @@ func (s *Server) runDBCompare(ctx context.Context, emit func(string, any), in su
 	name, text := dbCompareText(in.Question, target, span("", from, to), span(baseLabel, bf, bt), cur, base, baseErr)
 	if text == "" {
 		return pastedIDRun{}
+	}
+	if a, b := int64(bt.Sub(bf)/time.Second), int64(to.Sub(from)/time.Second); a != b {
+		text += fmt.Sprintf("Dönemler farklı uzunlukta (%s ve %s); çağrı ve hatalı sayıları doğrudan kıyaslanmaz, onlardan artış ya da azalış çıkarma.\n", fmtAgoTR(a), fmtAgoTR(b))
+	}
+	if in.Env != "" { // veritabanı özetinde ortam boyutu yok
+		text += "Bu sayılar bütün ortamların toplamıdır; " + in.Env + " ortamı ayrılamadı, bunu cevapta söyle.\n"
 	}
 	args, _ := json.Marshal(mcptools.GetDBHealthArgs{Database: name, RangeS: int(rangeS)})
 	stepN := emitStepChipInput(emit, dbHealthToolName, string(args), "", args)
