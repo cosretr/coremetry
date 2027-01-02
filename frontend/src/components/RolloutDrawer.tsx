@@ -16,7 +16,7 @@ import { Link } from 'react-router';
 import { Drawer, DrawerSection, Badge } from '@/components/ui';
 import { KeyValue, KeyValueRow } from '@/components/coremetry/KeyValue';
 import { RecurringMarker } from '@/features/anomalies/RecurringMarker'; // v0.10.1049
-import { Spinner, Empty } from '@/components/Spinner';
+import { Spinner } from '@/components/Spinner';
 import { serviceHref } from '@/lib/serviceHref';
 import { SvcBadge } from '@/components/traces/shared'; // v0.10.1328 — Traces Service kolonuyla aynı hap
 import { fmtDateTime, fmtNum, fmtDurShort, fmtMs, fmtFixed } from '@/lib/utils';
@@ -24,7 +24,7 @@ import { percent } from '@/lib/format/percent';
 import { useRolloutDetail, useEntityClusters } from '@/lib/queries';
 import { CopyButton } from '@/components/CopyButton';
 import { useDataTable, DataTableHead, DataTableColgroup, DataTableCell, DataTableState, type ColumnDef } from '@/components/ui/DataTable';
-import { statusTone, statusLabel, statusTitle, shortRevision, imageDiff, rolloutChangeKind, changeKindLabel, changeKindTitle, changeKindTone, rolloutPlaceLabel, isV2Rollout, replicaSummary, rolloutTimeline, imageLines, originLabel, originTitle, originAppLine } from '@/lib/rolloutRow';
+import { statusTone, statusLabel, statusTitle, shortRevision, imageDiff, rolloutChangeKind, changeKindLabel, changeKindHint, changeKindTitle, changeKindTone, rolloutPlaceLabel, isV2Rollout, replicaSummary, rolloutTimeline, imageLines, notablyWorse, originLabel, originTitle, originAppLine } from '@/lib/rolloutRow';
 import type { RolloutIdParam } from '@/lib/rolloutRow';
 import type { ServiceReportSection } from '@/lib/types';
 import { useMemo } from 'react';
@@ -48,6 +48,8 @@ const SVC_COLS = (lang: Lang): ColumnDef<ServiceReportSection>[] => [
   { id: 'p99',     label: t('rod.col.p99', lang), numeric: true, width: 140, truncate: 'wrap' },
   { id: 'rps',     label: t('rod.col.rps', lang), numeric: true, width: 160, truncate: 'wrap' },
 ];
+
+const quiet = (s: ServiceReportSection) => s.problems.length + s.anomalies.length + s.newErrors.length === 0;
 
 export function RolloutDrawer({ id, onClose }: { id: RolloutIdParam; onClose: () => void }) {
   const lang = useLang();
@@ -85,18 +87,12 @@ export function RolloutDrawer({ id, onClose }: { id: RolloutIdParam; onClose: ()
         // (genel `tbody td` nowrap + 320px kuralı); tam kimlik yanında kopyalama
         // düğmesi. v0.10.943 — öznitelik paneli KeyValue: değer kırpılmaz, sarar.
         const v2 = isV2Rollout(r);
-        const replicas = replicaSummary(r);
         return (
           <DrawerSection title={t('rod.sec.transition', lang)}>
             <KeyValue>
-              <KeyValueRow k={t('rod.kv.kind', lang)} v={<><Badge tone={changeKindTone(k)}>{changeKindLabel(k)}</Badge> <span className="field-hint">{changeKindTitle(k, lang)}</span></>} />
+              <KeyValueRow k={t('rod.kv.kind', lang)} v={<><Badge tone={changeKindTone(k)}>{changeKindLabel(k, lang)}</Badge> <span className="field-hint">{[changeKindHint(r, lang), changeKindTitle(k, lang)].filter(Boolean).join(' · ')}</span></>} />
               {/* v0.10.1445 — git kaynağı (Argo CD senkron webhook'u): forward / unknown dahil hepsi burada; tabloda yalnız sapma. */}
               {r.origin && <KeyValueRow k={t('rod.kv.source', lang)} v={<><Badge tone={r.origin.kind === 'rollback' ? 'danger' : r.origin.kind === 'redeploy_older' ? 'warning' : 'neutral'}>{originLabel(r.origin.kind)}</Badge> <span className="field-hint">{originTitle(r.origin, lang)}{originAppLine(r.origin, lang) ? ` · ${originAppLine(r.origin, lang)}` : ''}</span></>} />}
-              <KeyValueRow k={t('rod.kv.status', lang)} v={<><Badge tone={statusTone(r.status)}>{statusLabel(r.status)}</Badge> <span className="field-hint">{statusTitle(r.status, v2, lang)}{r.stuckReason ? tf('rod.stuck', lang, { r: r.stuckReason }) : ''}</span></>} />
-              <KeyValueRow k={t('rod.kv.cluster', lang)} mono title={uiT('ui.m.clusterId', { a: r.clusterId })} v={rolloutPlaceLabel(r, clusterName)} />
-              <KeyValueRow k={t('rod.kv.revision', lang)} mono v={<>{r.prevRevision || '—'} → <b>{r.revision || '—'}</b> {r.revision && <CopyButton value={r.revision} title={t('rod.copyRev', lang)} />}</>} />
-              {v2 && <KeyValueRow k={t('rod.kv.gen', lang)} mono v={<>{r.generation}{r.observedGeneration ? <span className="field-hint">{tf('rod.observed', lang, { n: r.observedGeneration })}</span> : null}</>} />}
-              {replicas && <KeyValueRow k={t('rod.kv.replicas', lang)} mono title={t('rod.replicasTitle', lang)} v={replicas} />}
               {/* v0.10.1262 (operatör 2026-10-17: "imaj eski/yeni aynı ya da farklı olduğunda iki satır yaz") —
                   `önceki → yeni` tek blob yerine iki etiketli satır, her biri kendi kopyalama düğmesiyle;
                   aynıysa "aynı" rozeti (config rollout'u: şablon değişti, imaj değişmedi). */}
@@ -112,24 +108,8 @@ export function RolloutDrawer({ id, onClose }: { id: RolloutIdParam; onClose: ()
                 );
               })()} />
               {(r.images?.length ?? 0) > 1 && <KeyValueRow k={t('rod.kv.images', lang)} mono v={(r.images ?? []).join(', ')} />}
-              <KeyValueRow k={t('rod.kv.time', lang)} v={<span className="field-hint">{tf('rod.time.start', lang, { t: fmtDateTime(new Date(r.startedAt)) })}{r.completedAt > 0 ? ` · ${tf('ro.completedAt', lang, { t: fmtDateTime(new Date(r.completedAt)) })}` : ''}{r.detectedBy ? ` · ${tf('rod.time.by', lang, { v: r.detectedBy })}` : ''}</span>} />
-            </KeyValue>
-          </DrawerSection>
-        );
-      })()}
-      {d && (() => {
-        // v0.10.1223 — zaman çizelgesi: RS → pod'lar hazır → ilk span → bitiş.
-        const steps = rolloutTimeline(d.rollout, lang);
-        if (steps.length < 2) return null;
-        return (
-          <DrawerSection title={t('rod.sec.timeline', lang)}>
-            <KeyValue>
-              {steps.map(st => (
-                <KeyValueRow key={st.key} k={st.label} v={<>
-                  {fmtDateTime(new Date(st.at))}
-                  {st.key !== 'start' && <span className="field-hint"> · +{fmtDurShort(st.offsetSec)}</span>}
-                </>} />
-              ))}
+              <KeyValueRow k={t('rod.kv.status', lang)} v={<><Badge tone={statusTone(r.status)}>{statusLabel(r.status)}</Badge> <span className="field-hint" title={statusTitle(r.status, v2, lang) || undefined}>{v2 && r.status === 'completed' && k !== 'initial' && (r.specReplicas ?? 0) > 0 && r.completedAt > r.startedAt
+                ? tf('rod.done', lang, { d: fmtDurShort((r.completedAt - r.startedAt) / 1000) }) : statusTitle(r.status, v2, lang)}{r.stuckReason ? tf('rod.stuck', lang, { r: r.stuckReason }) : ''}</span></>} />
             </KeyValue>
           </DrawerSection>
         );
@@ -155,7 +135,7 @@ export function RolloutDrawer({ id, onClose }: { id: RolloutIdParam; onClose: ()
                         <SvcBadge name={s.service} to={serviceHref(s.service, { params: { range: `custom:${Math.round(d.since / 1e6)}-${Math.round(d.generatedAt / 1e6)}` } })} />
                       </DataTableCell>
                       {/* v0.10.929 (K5) — green = sağlıklı durum, nötr; renk yalnız sapmada. */}
-                      <DataTableCell dt={dt} col="health" row={s}><Badge tone={s.health === 'red' ? 'danger' : s.health === 'yellow' ? 'warning' : 'neutral'}>{s.health || 'n/a'}</Badge></DataTableCell>
+                      <DataTableCell dt={dt} col="health" row={s}><Badge tone={s.health === 'red' ? 'danger' : s.health === 'yellow' ? 'warning' : 'neutral'}>{t(`rod.health.${s.health || 'na'}`, lang)}</Badge></DataTableCell>
                       {s.after.throughput === 0 ? (
                         <>
                           {/* deploy'dan sonra hiç span yok: sahte %0.0/0ms basma */}
@@ -165,8 +145,8 @@ export function RolloutDrawer({ id, onClose }: { id: RolloutIdParam; onClose: ()
                         </>
                       ) : (
                         <>
-                          <DataTableCell dt={dt} col="err" row={s}>{pct(s.before.errorRate, lang)} → <span style={s.after.errorRate > s.before.errorRate ? { color: 'var(--err)' } : undefined}>{pct(s.after.errorRate, lang)}</span></DataTableCell>
-                          <DataTableCell dt={dt} col="p99" row={s}>{fmtMs(s.before.p99Ms)} → <span style={s.after.p99Ms > s.before.p99Ms ? { color: 'var(--err)' } : undefined}>{fmtMs(s.after.p99Ms)}</span></DataTableCell>
+                          <DataTableCell dt={dt} col="err" row={s}>{pct(s.before.errorRate, lang)} → <span style={notablyWorse(s.before.errorRate, s.after.errorRate, 0.5) ? { color: 'var(--err)' } : undefined}>{pct(s.after.errorRate, lang)}</span></DataTableCell>
+                          <DataTableCell dt={dt} col="p99" row={s}>{fmtMs(s.before.p99Ms)} → <span style={notablyWorse(s.before.p99Ms, s.after.p99Ms, 20) ? { color: 'var(--err)' } : undefined}>{fmtMs(s.after.p99Ms)}</span></DataTableCell>
                           <DataTableCell dt={dt} col="rps" row={s}>{rps(s.before.throughput)} → {rps(s.after.throughput)}</DataTableCell>
                         </>
                       )}
@@ -177,7 +157,9 @@ export function RolloutDrawer({ id, onClose }: { id: RolloutIdParam; onClose: ()
             </div>
           </DrawerSection>
           {/* v0.10.954 — sinyal önizlemeleri servislerden türer; servis yokken eskisi gibi çizilmez. */}
-          {d.services.length > 0 && (
+          {d.services.length > 0 && (d.services.every(quiet) ? (
+            <DrawerSection title={t('rod.sec.since', lang)}><div className="field-hint">{t('rod.since.none', lang)}</div></DrawerSection>
+          ) : (
             <>
               {/* v0.10.1054 — anomaliden terfi etmiş Problem de aynı kurala uyar:
                   kaynak olayı rollout'tan önce de düzenli görülüyorsa listede
@@ -196,9 +178,42 @@ export function RolloutDrawer({ id, onClose }: { id: RolloutIdParam; onClose: ()
               })))} moreHref="/inbox?tab=signals" />
               <SignalSection title={t('rod.sig.errors', lang)} rows={d.services.flatMap(s => s.newErrors.map(e => ({ key: `${s.service}/${e.fingerprint}`, svc: s.service, a: e.type, b: e.message, at: e.firstSeen })))} moreHref="/problems" />
             </>
-          )}
+          ))}
         </>
       )}
+      {d && (() => {
+        // v0.10.1223 — zaman çizelgesi: RS → pod'lar hazır → ilk span → bitiş.
+        const steps = rolloutTimeline(d.rollout, lang);
+        if (steps.length < 2) return null;
+        return (
+          <DrawerSection title={t('rod.sec.timeline', lang)}>
+            <KeyValue>
+              {steps.map(st => (
+                <KeyValueRow key={st.key} k={st.label} v={<>
+                  {fmtDateTime(new Date(st.at))}
+                  {st.key !== 'start' && <span className="field-hint"> · +{fmtDurShort(st.offsetSec)}</span>}
+                </>} />
+              ))}
+            </KeyValue>
+          </DrawerSection>
+        );
+      })()}
+      {d && (() => {
+        const r = d.rollout;
+        const v2 = isV2Rollout(r);
+        const replicas = replicaSummary(r);
+        return (
+          <DrawerSection title={t('rod.sec.tech', lang)}>
+            <KeyValue>
+              <KeyValueRow k={t('rod.kv.cluster', lang)} mono title={uiT('ui.m.clusterId', { a: r.clusterId })} v={rolloutPlaceLabel(r, clusterName)} />
+              <KeyValueRow k={t('rod.kv.revision', lang)} mono v={<>{r.prevRevision || '—'} → <b>{r.revision || '—'}</b> {r.revision && <CopyButton value={r.revision} title={t('rod.copyRev', lang)} />}</>} />
+              {v2 && <KeyValueRow k={t('rod.kv.gen', lang)} mono v={<>{r.generation}{r.observedGeneration ? <span className="field-hint">{tf('rod.observed', lang, { n: r.observedGeneration })}</span> : null}</>} />}
+              {replicas && <KeyValueRow k={t('rod.kv.replicas', lang)} mono title={t('rod.replicasTitle', lang)} v={replicas} />}
+              <KeyValueRow k={t('rod.kv.time', lang)} v={<span className="field-hint">{tf('rod.time.start', lang, { t: fmtDateTime(new Date(r.startedAt)) })}{r.completedAt > 0 ? ` · ${tf('ro.completedAt', lang, { t: fmtDateTime(new Date(r.completedAt)) })}` : ''}{r.detectedBy ? ` · ${tf('rod.time.by', lang, { v: r.detectedBy })}` : ''}</span>} />
+            </KeyValue>
+          </DrawerSection>
+        );
+      })()}
     </Drawer>
   );
 }

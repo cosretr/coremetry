@@ -1154,6 +1154,15 @@ code, pre, .mono { font-family: var(--font-mono); font-size: 12px; } /* v0.10.93
    satır-içi `marginLeft: 'auto'` yazmıyor. */
 .controls > .pc-actions { display: inline-flex; align-items: center; gap: var(--sp-4); margin-left: auto; flex-shrink: 0; }
 
+/* Deploys: süzgeç kutuları tek yükseklikte; yardımcı satır içeriğin altında; Toplu kutuları satırı doldurur. */
+.ro-filters { gap: 10px; align-items: flex-end; margin-bottom: 12px; }
+.ro-filters :is(select, input) { height: 30px; }
+.ro-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); margin-top: 10px; }
+.ro-foot > [data-ro-run] { margin-left: auto; }
+.ro-kpi { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+.ro-kpi > * { flex: 1 1 auto; }
+.ro-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 24px; align-items: start; }
+
 /* v0.9.639 — YAPIŞKAN filtre barı, OPT-IN.
    (denetim bulgusu #5: "hiçbir liste sayfasında sticky filtre barı yok —
    filtreler kaydırınca ekrandan çıkıyor", etki 5/5)

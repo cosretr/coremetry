@@ -48,7 +48,6 @@ vi.mock('@/components/Topbar', () => ({ Topbar: () => null }));
 vi.mock('@/components/RolloutDrawer', () => ({ RolloutDrawer: () => null }));
 
 import RolloutsPage from './Rollouts';
-import { SvcBadge } from '@/components/traces/shared';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 window.matchMedia = ((q: string) => ({
@@ -259,7 +258,7 @@ describe('Rollouts Canlı — v2 kaynağı (P2.3)', () => {
     const row = dataRows(liveTable(el))[0];
     expect(row.querySelectorAll('td')).toHaveLength(hs.length);
     expect(row.textContent).toContain('3/3/3');
-    expect(row.textContent).toContain('Deployment'); // değişiklik türü change_type'tan
+    expect(row.textContent).toContain('Yeni sürüm'); // değişiklik türü change_type'tan
   });
 
   it('v2 boş liste: dedektör metni (sunucu notu yoksa)', () => {
@@ -276,6 +275,39 @@ describe('Rollouts Canlı — v2 kaynağı (P2.3)', () => {
   });
 });
 
+// 2027-01-02 (operatör onaylı örnek): ne değişti, imaj ve durum adın yanında; aynı sürüm yenilenince neden uydurulmaz;
+// biten deploy düz yazı, süren mavi; yardımcı satır tablonun altında.
+describe('Rollouts Canlı — onaylı düzen', () => {
+  const show = (x: Partial<WorkloadRollout>) => {
+    h.list = { data: { ...LIST, v2: true, excludeNamespaces: ['kube-*'], rollouts: [{ ...ROLLOUT, generation: 7, incarnationAt: 1_757_990_000_000, ...x }] }, isPending: false, error: null };
+    return mount('/rollouts');
+  };
+  it('kolon sırası başlıkta ve hücrede aynı', () => {
+    const el = show({ changeType: 'rollout', namespace: 'shop' });
+    const heads = Array.from(el.querySelectorAll('.table-wrap thead th')).map(x => x.textContent ?? '');
+    const at = (s: string) => heads.findIndex(x => x.includes(s));
+    expect([at('Başladı'), at('Workload'), at('Değişiklik'), at('İmaj'), at('Status'), at('Problem'), at('Namespace'), at('Cluster')]).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    const tds = Array.from(el.querySelectorAll('.table-wrap tbody td')).map(x => x.textContent ?? '');
+    expect([tds[1], tds[2], tds[3], tds[4], tds[6], tds[7]]).toEqual(['checkout', 'Yeni sürüm', '1.2.2 → 1.2.3', 'Completed', 'shop', 'prod-east']);
+    expect(tds[at('Tür')]).toBe('Deployment');
+    expect(tds[at('Revizyon')]).toContain('7f9c');
+    expect(tds[at('Nesil')]).toContain('7');
+  });
+  it('aynı sürüm: rozet nedeni uydurmaz', () => {
+    expect(show({ changeType: 'config' }).querySelector('.table-wrap tbody')!.textContent).toContain('Aynı sürüm neden bilinmiyor');
+  });
+  it('biten düz yazı, süren mavi, takılan uyarı', () => {
+    const cls = (status: string) => { const e = show({ status }); const c = e.querySelectorAll('.table-wrap tbody td')[4].querySelector('span')!.className; act(() => { root?.unmount(); }); host?.remove(); root = null; host = null; return c; };
+    expect([cls('completed'), cls('in_progress'), cls('stalled'), cls('rolled_back')]).toEqual(['field-hint', 'badge b-info', 'badge b-warn', 'badge b-err']);
+  });
+  it('gizlenen namespace satırı tablodan sonra', () => {
+    const el = show({});
+    const foot = el.querySelector('.ro-foot')!;
+    expect(foot.textContent).toContain('kube-*');
+    expect(el.querySelector('.table-wrap')!.compareDocumentPosition(foot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
 // v0.10.1328 (operatör-raporlu, prod ekran görüntüsü): Canlı tablosunun
 // Workload hücresi `a.sec` kutu düğmesi gibi çiziliyordu ("coremetry-api"
 // çerçeveli dikdörtgende). Operatör: "Deployment Rollouts sayfasında servis
@@ -286,15 +318,6 @@ describe('Rollouts Canlı — v2 kaynağı (P2.3)', () => {
 // hücresi düz bağlantı oldu; ada göre renk geri almayı gizliyordu.
 describe('Rollouts — workload hücresi servis hapı (v0.10.1328)', () => {
   const liveTable = (el: HTMLElement) => el.querySelector('.table-wrap table')!;
-  const refStyle = (name: string): string => {
-    const d = document.createElement('div');
-    const r = createRoot(d);
-    act(() => { r.render(<SvcBadge name={name} />); });
-    const s = d.querySelector('span')!.getAttribute('style') ?? '';
-    act(() => { r.unmount(); });
-    return s;
-  };
-
   it('Canlı: Workload hücresi renksiz düz link, kutu (.sec) değil; title tam bağlam', () => {
     h.list = { data: LIST, isPending: false, error: null };
     const el = mount('/rollouts');
@@ -310,12 +333,14 @@ describe('Rollouts — workload hücresi servis hapı (v0.10.1328)', () => {
     expect(a.closest('td')!.title).toBe('prod-east / shop / checkout');
   });
 
-  it('Toplu: top-N workload adı aynı hap', () => {
+  it('Toplu: top-N workload adı düz bağlantı, Canlı listeyi o iş yüküne süzer', () => {
     h.stats = { data: STATS, isPending: false, error: null };
     const el = mount('/rollouts?tab=stats');
     const t = tableByHead(el, "En çok deploy alan workload'lar")!;
-    const chip = Array.from(t.querySelectorAll('tbody span')).find(x => x.textContent === 'checkout')!;
-    expect(chip.getAttribute('style')).toBe(refStyle('checkout'));
+    const a = Array.from(t.querySelectorAll('tbody a')).find(x => x.textContent === 'checkout')!;
+    expect(a.getAttribute('style')).toBeNull();
+    const q = new URL(a.getAttribute('href')!, 'http://x').searchParams;
+    expect([q.get('tab'), q.get('cluster'), q.get('namespace'), q.get('workload')]).toEqual([null, 'c1', 'shop', 'checkout']);
   });
 
   it('kaynak: workload / çekmece servis adı artık a.sec değil', () => {

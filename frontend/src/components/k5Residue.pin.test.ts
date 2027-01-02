@@ -149,12 +149,12 @@ describe('v0.10.929 — normal durum için kırmızı/amber yok', () => {
 
   it('RootCausePanel rollout durumu rolloutRow statusTone()\'dan türer (kayamaz)', () => {
     // v0.10.929 (K5) — stalled / rolled_back sapma kalır. 2026-12-29 (S20):
-    // in_progress ve completed nötr; renk yalnız geri alma ve takılmada.
+    // completed nötr. 2027-01-02: süren deploy mavi (operatör onaylı örnek).
     const s = code('components/RootCausePanel.tsx');
     expect(s).toContain("statusTone as rolloutStatusTone } from '@/lib/rolloutRow';");
     expect(s).toContain('<Badge tone={rolloutStatusTone(ev.status)}>');
     expect(s).not.toMatch(/ev\.status === '\w+' \? 'b-/);
-    expect(rolloutStatusTone('in_progress')).toBe('neutral');
+    expect(rolloutStatusTone('in_progress')).toBe('info');
     expect(rolloutStatusTone('completed')).toBe('neutral');
     expect(rolloutStatusTone('stalled')).toBe('warning');
     expect(rolloutStatusTone('rolled_back')).toBe('danger');

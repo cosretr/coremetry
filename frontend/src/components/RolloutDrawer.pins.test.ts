@@ -48,7 +48,7 @@ describe('RolloutDrawer (v0.10.338)', () => {
     expect(src).toContain("{t('rod.img.prev', lang)}");
     expect(src).toContain("{t('rod.img.next', lang)}");
     expect(src).toMatch(/im\.same && .*>\{t\('rod\.img\.same', lang\)\}<\/Badge>/);
-    expect([t('rod.img.prev', 'tr'), t('rod.img.next', 'tr'), t('rod.img.same', 'tr')]).toEqual(['önceki: ', 'yeni: ', 'aynı']);
+    expect([t('rod.img.prev', 'tr'), t('rod.img.next', 'tr'), t('rod.img.same', 'tr')]).toEqual(['önceki: ', 'yeni: ', 'aynı etiket']);
   });
 
   it('çekmece küme adını çözer ve başlıkta + Geçiş panelinde gösterir', () => {

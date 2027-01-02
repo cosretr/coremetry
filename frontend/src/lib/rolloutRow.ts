@@ -44,7 +44,8 @@ export type RolloutTone = 'info' | 'success' | 'danger' | 'warning' | 'neutral';
 
 export function statusTone(status: string): RolloutTone {
   switch (status) {
-    // renk yalnız geri alma ve takılmada; sürüyor / tamamlandı nötr
+    // renk geri alma, takılma ve sürende; biten deploy nötr
+    case 'in_progress': return 'info';
     case 'rolled_back': return 'danger';
     case 'superseded': return 'neutral';
     case 'stalled': return 'warning';
@@ -85,7 +86,8 @@ export type RolloutChangeKind = 'deployment' | 'config' | 'initial' | 'rollback'
  * orada yapıldı; rollback'i yalnız dedektör bilir). */
 export function rolloutChangeKind(r: Pick<WorkloadRollout, 'image' | 'imageTag' | 'prevImage' | 'prevImageTag' | 'prevRevision'> & Partial<Pick<WorkloadRollout, 'changeType'>>): RolloutChangeKind {
   switch (r.changeType) {
-    case 'rollout': return 'deployment';
+    case 'rollout': // dedektör imaj okunamayınca da 'rollout' yazar (v2ChangeByImages): kanıt yoksa "yeni sürüm" denmez
+      return (r.image || r.imageTag) && (r.prevImage || r.prevImageTag) ? 'deployment' : 'unknown';
     case 'config': return 'config';
     case 'rollback': return 'rollback';
     case 'initial': return 'initial';
@@ -97,15 +99,26 @@ export function rolloutChangeKind(r: Pick<WorkloadRollout, 'image' | 'imageTag' 
   if (cur === ':' || prev === ':') return 'unknown';
   return cur === prev ? 'config' : 'deployment';
 }
-/** v0.10.1421 — tür rozeti de İngilizce ("ilk gözlem" → "First seen"). */
-export function changeKindLabel(k: RolloutChangeKind): string {
-  switch (k) {
-    case 'deployment': return 'Deployment';
-    case 'config': return 'Rollout (config)';
-    case 'initial': return 'First seen';
-    case 'rollback': return 'Rollback';
-    default: return 'Unknown';
+/** Tür rozeti arayüz dilinde ve ne olduğunu söyler (operatör 2027-01-02: "deploy ile rollout ayırt ediliyor mu").
+ * config = imaj etiketi aynı; restart mı ayar değişikliği mi bilinmiyor, rozet de bunu iddia etmez (changeKindHint). */
+export function changeKindLabel(k: RolloutChangeKind, lang: Lang = 'tr'): string {
+  return t(`ro.ckl.${k}`, lang);
+}
+type HintInput = Parameters<typeof rolloutChangeKind>[0] & Partial<Pick<WorkloadRollout, 'images' | 'prevImages' | 'note' | 'origin'>>;
+/** Rozetin yanındaki soluk not: nedeni bilinmeyen aynı sürüm, bilinen dönüş ya da yan konteyner imajı.
+ * "önceki şablona dönüş" sunucunun sabit notu (internal/rollout/v2detect.go v2NoteSameImageReturn). */
+export function changeKindHint(r: HintInput, lang: Lang = 'tr'): string {
+  const k = rolloutChangeKind(r);
+  if (k === 'config') {
+    if (r.note?.includes('önceki şablona dönüş')) return t('ro.ckl.sameReturn', lang);
+    return r.origin?.kind === 'rollback' || r.origin?.kind === 'redeploy_older' ? '' : t('ro.ckl.noReason', lang);
   }
+  const both = !!r.images?.length && !!r.prevImages?.length;
+  return k === 'deployment' && both && imageLines(r).same ? t('ro.ckl.sidecar', lang) : '';
+}
+/** Deploy sonrası belirgin kötüleşme: hem oranla (en az %25) hem mutlak tabanla; %0,4 → %0,5 gibi oynama değil. */
+export function notablyWorse(before: number, after: number, minDelta: number): boolean {
+  return after - before >= minDelta && after >= before * 1.25;
 }
 export function changeKindTitle(k: RolloutChangeKind, lang: Lang = 'tr'): string {
   return t(`ro.ck.${k === 'deployment' || k === 'config' || k === 'initial' || k === 'rollback' ? k : 'unknown'}`, lang);
