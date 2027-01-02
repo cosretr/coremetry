@@ -480,6 +480,9 @@ func (s *Server) buildTraceExplainInputNear(ctx context.Context, id string, hint
 	identity := buildTraceIdentity(traceIdentitySrc{Spans: allSpans, Chain: chain, MainOp: mainOp, OtherOps: otherOps,
 		RootVersion: rootVersion, Oracle: oracleRowsRead, Logs: logsRead, Names: bizCodesSvc.Name})
 	critHead, critTop := traceCriticalHead(crit)
+	if narrative {
+		critHead += traceRepeatsBlock(allSpans)
+	}
 	// v0.10.2519 — NE OLDU satırları kanıttan ÖNCE: alt çağrı başarılı / üst
 	// istek hatalı ise model bunu çıkarsamak zorunda kalmasın (tek satır).
 	flow, slowest := buildTraceFlow(allSpans, chain, crit)
@@ -493,7 +496,7 @@ func (s *Server) buildTraceExplainInputNear(ctx context.Context, id string, hint
 	// Oracle blokları sığdırılır; zincir ve kritik yol AYNEN. Altındaysa
 	// kanıt bayt bayt eskisi (fitTraceEvidence dokunmaz).
 	parts := traceEvidenceParts{ID: id, TotalSpans: totalSpans, Scale: evScale, Identity: identity.Block(), ChainBlock: traceExplainPartialLine(res.Partial) + chainBlock, OkUnderFail: serverLines, CritHead: critHead,
-		Spans: spans, Keep: traceBudgetKeep(allSpans, chain, crit),
+		Spans: spans, Keep: traceBudgetKeep(allSpans, chain, crit), Totals: traceSiblingTotals(allSpans),
 		Events: evd.Block(), LogsPrefix: tl.Prefix, Logs: logsBlock, Reselect: tl.Reselect, Oracle: oracleBlock}
 	if narrative {
 		parts.Tail = tracePrevalenceLine(prevalence)

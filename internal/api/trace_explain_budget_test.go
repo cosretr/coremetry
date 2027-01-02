@@ -186,7 +186,7 @@ func TestTraceEvidenceBudgetSmallTraceUntouched(t *testing.T) {
 func TestFitTraceSpansPriority(t *testing.T) {
 	all := bdLargeTrace()
 	chain, crit := traceErrorChainOf(all), traceCriticalPathOf(all)
-	compact, collapsed := fitTraceSpans(all, traceBudgetKeep(all, chain, crit), 1, 600)
+	compact, collapsed := fitTraceSpans(all, nil, traceBudgetKeep(all, chain, crit), 1, 600)
 	// 600 aynı kardeşten biri kritik yolun yaprağı (korunur, kendi satırı);
 	// kalan 599'un 598'i en yavaşlarının satırına iner.
 	if collapsed != 598 {
@@ -205,7 +205,7 @@ func TestFitTraceSpansPriority(t *testing.T) {
 		t.Errorf("dar payda liste kısa kalmalı: %d span", len(compact))
 	}
 	// Geniş payda her ayrık span yazılır, kardeş grubu yine tek satır.
-	wide, _ := fitTraceSpans(all, traceBudgetKeep(all, chain, crit), 1, 1<<20)
+	wide, _ := fitTraceSpans(all, nil, traceBudgetKeep(all, chain, crit), 1, 1<<20)
 	if len(wide) != 3+2+180 {
 		t.Errorf("geniş pay: %d span (beklenen 185)", len(wide))
 	}

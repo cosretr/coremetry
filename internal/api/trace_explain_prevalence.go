@@ -200,6 +200,8 @@ func tracePrevalenceLine(p *traceEvPrevalence) string {
 	if p.Kind == tracePrevError {
 		verdict := "birkaç kez"
 		switch {
+		case p.Calls <= 1:
+			verdict = "tek çağrı, kıyaslanacak başka çağrı yok"
 		case p.Errors <= 1:
 			verdict = "tekil (yalnız bu istek)"
 		case p.Wide:

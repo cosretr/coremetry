@@ -75,7 +75,8 @@ type traceEvidenceParts struct {
 	Spans       []chstore.SpanRow
 	// Keep — her durumda yazılan span kimlikleri (kök, zincir halkaları,
 	// kritik yol adımları).
-	Keep map[string]bool
+	Keep   map[string]bool
+	Totals map[string]traceSiblingTotal // kardeş grupları, BÜTÜN span'lerden
 	// Events / EventsBase — yürürlükteki blok ve taban tavanlarıyla kurulanı
 	// (nil = yeniden kurulamaz, blok aynen).
 	Events     string
@@ -140,7 +141,7 @@ func fitTraceEvidence(p traceEvidenceParts, current string, budget int) (traceEv
 	if p.Reselect != nil {
 		spanBudget = max(rest*traceBudgetSpanSharePct/100, traceBudgetMinSpanBytes)
 	}
-	compact, collapsed := fitTraceSpans(p.Spans, p.Keep, p.Scale, spanBudget)
+	compact, collapsed := fitTraceSpans(p.Spans, p.Totals, p.Keep, p.Scale, spanBudget)
 	if p.Reselect != nil {
 		// Loglar taban (ölçek 1) gövde / stack tavanlarıyla, span listesinden
 		// artan payın tamamında yeniden seçilir; satır sayısı payla sınırlanır.
@@ -156,7 +157,7 @@ func fitTraceEvidence(p traceEvidenceParts, current string, budget int) (traceEv
 		// Logların kullanmadığı pay span listesine döner.
 		if spare := rest - len(logs); spare > spanBudget {
 			spanBudget = spare
-			compact, collapsed = fitTraceSpans(p.Spans, p.Keep, p.Scale, spanBudget)
+			compact, collapsed = fitTraceSpans(p.Spans, p.Totals, p.Keep, p.Scale, spanBudget)
 		}
 	}
 	for {
@@ -171,7 +172,7 @@ func fitTraceEvidence(p traceEvidenceParts, current string, budget int) (traceEv
 		}
 		// Çit kaçışı / başlık payı tahmini tutmadı: span payını aşım kadar daralt.
 		spanBudget = max(spanBudget-over-64, traceBudgetMinSpanBytes)
-		compact, collapsed = fitTraceSpans(p.Spans, p.Keep, p.Scale, spanBudget)
+		compact, collapsed = fitTraceSpans(p.Spans, p.Totals, p.Keep, p.Scale, spanBudget)
 	}
 	return out, true
 }
@@ -193,7 +194,7 @@ func traceLiteBytes(c []traceLite) int {
 // kardeşler tek satıra iner (korunan ve hatalı span'ler hariç), sonra öncelik
 // sırasıyla (korunan → hatalı → en yavaş) pay dolana kadar span alınır; çıktı
 // girdinin (kronolojik) sırasındadır. collapsed = tek satıra inen span sayısı.
-func fitTraceSpans(spans []chstore.SpanRow, keep map[string]bool, scale, budget int) (compact []traceLite, collapsed int) {
+func fitTraceSpans(spans []chstore.SpanRow, totals map[string]traceSiblingTotal, keep map[string]bool, scale, budget int) (compact []traceLite, collapsed int) {
 	type cand struct {
 		idx   int
 		lite  traceLite
@@ -206,12 +207,12 @@ func fitTraceSpans(spans []chstore.SpanRow, keep map[string]bool, scale, budget 
 		if keep[sp.SpanID] || sp.StatusCode == "error" || sp.ParentSpanID == "" {
 			continue
 		}
-		k := sp.ParentSpanID + "\x00" + sp.ServiceName + "\x00" + sp.Name + "\x00" + sp.Kind
+		k := traceSiblingKey(sp)
 		groups[k] = append(groups[k], i)
 	}
 	drop := map[int]bool{}
 	same := map[int]string{}
-	for _, idxs := range groups {
+	for k, idxs := range groups {
 		if len(idxs) < traceBudgetSiblingMin {
 			continue
 		}
@@ -229,10 +230,24 @@ func fitTraceSpans(spans []chstore.SpanRow, keep map[string]bool, scale, budget 
 			}
 		}
 		collapsed += len(idxs) - 1
-		same[rep] = fmt.Sprintf("×%d aynı kardeş span; toplam %s, en yavaşı bu", len(idxs), tracechain.FmtMs(float64(total)/1e6))
+		n := len(idxs)
+		if t := totals[k]; t.N > n { // seçime girmeyenler de sayılır
+			n, total = t.N, t.TotalNs
+		}
+		same[rep] = fmt.Sprintf("×%d aynı kardeş span; toplam %s, en yavaşı bu", n, tracechain.FmtMs(float64(total)/1e6))
+	}
+	gone := map[string]bool{}
+	for i := range drop {
+		gone[spans[i].SpanID] = true
 	}
 	cands := make([]cand, 0, len(spans))
 	for i, sp := range spans {
+		// Tek satıra inen kardeşin alt çağrısı da yinelenendir: ebeveyni
+		// listede yok, payı boşa harcar. Hatalı ve korunan span kalır.
+		if !drop[i] && gone[sp.ParentSpanID] && !keep[sp.SpanID] && sp.StatusCode != "error" {
+			drop[i], gone[sp.SpanID] = true, true
+			collapsed++
+		}
 		if drop[i] {
 			continue
 		}
