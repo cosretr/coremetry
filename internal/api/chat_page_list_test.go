@@ -54,3 +54,22 @@ func TestChatListAskPutsPageSkillFirst(t *testing.T) {
 		t.Error("liste sorusu sanıldı")
 	}
 }
+
+// Sayfa satırındaki araç adı katalogda olmalı; yazım hatası modele olmayan araç söyletir.
+func TestChatListToolsExist(t *testing.T) {
+	known := map[string]bool{}
+	for _, tool := range append(mcptools.ChatToolListFor(mcptools.Deps{}, "full"), mcptools.V2OnlyTools(mcptools.Deps{})...) {
+		known[tool.Name] = true
+	}
+	for page, tool := range chatListTools {
+		if chatListPages[page] == "" {
+			t.Errorf("%s liste sayfası değil", page)
+		}
+		if !known[tool] && tool != mcptools.LFProblemsName {
+			t.Errorf("%s: %q katalogda yok", page, tool)
+		}
+	}
+	if got := chatListPageTR(&agentctx.PageContext{Page: "exceptions"}, nil); !strings.Contains(got, "önce list_exception_groups çağır") || !strings.Contains(got, "Problem değil") {
+		t.Errorf("Hatalar sayfası: %q", got)
+	}
+}

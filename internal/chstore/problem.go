@@ -2332,6 +2332,25 @@ func (s *Store) ListProblemWindowEvents(ctx context.Context, service string, fro
 	return out, rows.Err()
 }
 
+// CountProblemsOpenAt — o anda açık olan Problem sayısı: önce açılmış ve ya hâlâ
+// açık ya da sonra çözülmüş. ListProblemWindowEvents pencereden önce açılıp hâlâ
+// açık olanı listelemez; "dün bu saatte kaç tane vardı" oradan sayılamaz.
+func (s *Store) CountProblemsOpenAt(ctx context.Context, service string, at time.Time) (int, error) {
+	args, svcSQL := []any{at.UnixNano(), at.UnixNano()}, ""
+	if service != "" {
+		svcSQL = " AND service = ?"
+		args = append(args, service)
+	}
+	var n uint64
+	err := s.conn.QueryRow(ctx, `
+		SELECT count()
+		FROM problems FINAL
+		WHERE toUnixTimestamp64Nano(started_at) < ?
+		  AND (status IN ('open', 'acknowledged') OR (resolved_at IS NOT NULL AND toUnixTimestamp64Nano(resolved_at) >= ?))`+svcSQL+`
+		SETTINGS max_execution_time = 5`, args...).Scan(&n)
+	return int(n), err
+}
+
 // alertRuleTargetSelect — v0.10.331: kolon henüz yoksa (ertelenmiş DDL) SELECT
 // sabit ” okur; okuma yolu hiçbir boot'ta kırılmaz (iki-boot sözleşmesi).
 func (s *Store) alertRuleTargetSelect() string {

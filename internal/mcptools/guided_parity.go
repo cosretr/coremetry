@@ -1498,7 +1498,7 @@ func listProblemWindowEventsTool(d Deps) mcp.Tool {
 		WhenToUse:        "Answering 'what happened overnight': problems opened or resolved in a window.",
 		WhenNot:          "Only the current open set; use list_problems.",
 		Description: "Answer 'what HAPPENED in this window' — every Problem that opened OR resolved inside it, RESOLVED ONES INCLUDED, with " +
-			"opened/resolved/still_open counters. This is the shift-handover question ('what happened overnight'), and it is the tool list_problems " +
+			"opened/resolved/still_open counters, plus open_at_window_start (how many were open at the window's first instant). This is the shift-handover question ('what happened overnight'), and it is the tool list_problems " +
 			"cannot answer: list_problems shows the CURRENT set (status=open by default), so an incident that fired at 02:00 and cleared at 02:40 is " +
 			"invisible there and is exactly what this returns. " +
 			"Each row carries the P1/P2/P3 priority computed the same way the Problems page computes it (deploy enrichment then priority), so the tier " +
@@ -1555,6 +1555,11 @@ func listProblemWindowEventsTool(d Deps) mcp.Tool {
 				return nil, err
 			}
 			out := problemWindowPayload(data, service, windowS)
+			if !es.Applied { // ortam kapsamı sayımda yok: yanlış sayı yerine hiç
+				if n, cerr := d.Store.CountProblemsOpenAt(ctx, service, from); cerr == nil {
+					out["open_at_window_start"] = n
+				}
+			}
 			es.stamp(out)
 			return out, nil
 		},

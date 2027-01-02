@@ -38,7 +38,30 @@ func chatListPageTR(page, pinned *agentctx.PageContext) string {
 	if !ok {
 		return ""
 	}
-	return "AÇIK LİSTE: ekranda " + what + " var. \"Hangisi\", \"hangisine\", \"bunlar\", \"bu liste\" bunları kasteder: servis ya da takım sormadan kapsamsız oku; cevap bu listedekilerden biridir, önce bu listenin kendi aracını çağır.\n\n"
+	tool := "önce bu listenin kendi aracını çağır."
+	if t := chatListTools[page.Page]; t != "" {
+		tool = "önce " + t + " çağır."
+	}
+	if page.Page == "exceptions" || page.Page == "inbox" {
+		tool += " Bu sayfada \"hata\" exception grubudur, Problem değil."
+	}
+	return "AÇIK LİSTE: ekranda " + what + " var. \"Hangisi\", \"hangisine\", \"bunlar\", \"bu liste\" bunları kasteder: servis ya da takım sormadan kapsamsız oku; cevap bu listedekilerden biridir, " + tool + "\n\n"
+}
+
+// chatListTools — liste sayfası → o listeyi okuyan araç ("" = tek araç yok).
+// Hatalar sayfasında "bugün yeni hata var mı" Problem listesinden cevaplandı.
+var chatListTools = map[string]string{
+	"problems":     "problems",
+	"inbox":        "list_exception_groups",
+	"exceptions":   "list_exception_groups",
+	"services":     "list_services",
+	"endpoints":    "get_operation_health",
+	"databases":    "get_db_health",
+	"slow-queries": "get_db_health",
+	"messaging":    "get_messaging_health",
+	"hosts":        "list_hosts",
+	"rollouts":     "list_deploys",
+	"slos":         "list_slo_status",
 }
 
 // chatListAskStems — ekrandaki listeyi gösteren sözler (token öneki).
