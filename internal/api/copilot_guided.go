@@ -4590,6 +4590,20 @@ func patternServiceCount(p anomaly.LogPatternAnomaly, service string) (uint64, b
 	return 0, false
 }
 
+// patternCountTR — SAF: servis sorusunda desen satırının başı. Sayı bütün
+// servislerin toplamıysa servisin payı ÖNCE yazılır: toplam tek başına
+// yazılınca başka servisin artışı bu servisin sorunu sanılıyordu.
+func patternCountTR(p anomaly.LogPatternAnomaly, service string) string {
+	if own, ok := patternServiceCount(p, service); ok && own < p.CurrentCount {
+		other := ""
+		if p.Service != "" && p.Service != service {
+			other = ", en çok " + p.Service
+		}
+		return fmt.Sprintf("- %s: bu serviste %d, bütün servislerde %d%s (%s", p.Pattern, own, p.CurrentCount, other, p.Kind)
+	}
+	return fmt.Sprintf("- %s ×%d (%s", p.Pattern, p.CurrentCount, p.Kind)
+}
+
 // renderLogPatternsTR — v0.10.557: kök-neden rotasının desen satırları (histogramsız).
 func renderLogPatternsTR(pats []anomaly.LogPatternAnomaly, service string, rangeS int64) string {
 	var b strings.Builder
@@ -4600,11 +4614,7 @@ func renderLogPatternsTR(pats []anomaly.LogPatternAnomaly, service string, range
 	}
 	b.WriteString("\n")
 	for _, p := range pats {
-		if own, ok := patternServiceCount(p, service); ok && own < p.CurrentCount {
-			fmt.Fprintf(&b, "- %s: bu serviste %d, bütün servislerde %d (%s", p.Pattern, own, p.CurrentCount, p.Kind)
-		} else {
-			fmt.Fprintf(&b, "- %s ×%d (%s", p.Pattern, p.CurrentCount, p.Kind)
-		}
+		b.WriteString(patternCountTR(p, service))
 		if p.BaselineCount > 0 {
 			fmt.Fprintf(&b, ", baseline %d, ×%.1f", p.BaselineCount, p.Ratio)
 		}
@@ -4911,7 +4921,11 @@ func renderLogErrorsEvidenceTR(series []logstore.LogSeries, pats []anomaly.LogPa
 	if len(pats) > 0 {
 		b.WriteString("Öne çıkan hata pattern'leri:\n")
 		for _, p := range pats {
-			fmt.Fprintf(&b, "- %s ×%d (%s, %s", p.Pattern, p.CurrentCount, p.Service, p.Kind)
+			if own, ok := patternServiceCount(p, service); ok && own < p.CurrentCount {
+				b.WriteString(patternCountTR(p, service))
+			} else {
+				fmt.Fprintf(&b, "- %s ×%d (%s, %s", p.Pattern, p.CurrentCount, p.Service, p.Kind)
+			}
 			if p.BaselineCount > 0 {
 				fmt.Fprintf(&b, ", baseline %d", p.BaselineCount)
 			}
