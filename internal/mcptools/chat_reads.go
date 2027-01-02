@@ -31,6 +31,23 @@ const knowledgeGuideNote = "Bu konuda runbook ya da belge yok; guide ürünün k
 // knowledgeGuide — SAF: boş belge aramasının yol tarifi karşılığı.
 func knowledgeGuide(query string) (GuideAnswer, bool) { return GuideForV2("", query, "", "") }
 
+// unseenConsumersTR — SAF: üretimi görünüp tüketimi görünmeyen hedefler için
+// dürüst okuma ("" = öyle hedef yok). Sayılar gelen span'lerdendir.
+func unseenConsumersTR(rows []MessagingHealthRow) string {
+	n := 0
+	for _, r := range rows {
+		if r.ProduceCalls > 0 && r.ConsumeCalls == 0 {
+			n++
+		}
+	}
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d hedefte üretim görünüyor, tüketim span'i görünmüyor. Bu, kimsenin okumadığını göstermez: tüketici izlenmiyor ya da span'i örneklemeye takılmış olabilir. Birikme yalnız lag ile söylenir.", n)
+}
+
+const apdexNoteTR = "apdex 0 ile 1 arasında bir puandır; yüzde değildir, % işareti koyma"
+
 const (
 	msgProblemScan = 200 // okunan açık problem satırı
 	msgProblemMax  = 5   // modele giden satır
@@ -160,3 +177,33 @@ func flowCompareTR(prev, cur []mfTopic) []string {
 const rankWithoutNameHint = "Soru \"en yavaş / en hatalı N\" gibi bir SIRALAMA ise ad isteme: list_services'i name_contains VERMEDEN çağır " +
 	"(sorted_by sıralamanın ölçüsüdür) ve listeyi ver; sorudaki alan sözcüğüyle eşleşen servis bulunamadığını bir cümleyle söyle. " +
 	"Kullanıcı batch'leri istemiyorsa adında batch geçenleri atla. Soru tek bir servisi soruyorsa tam adı iste."
+
+type askedThresholdKey struct{}
+
+// WithAskedThreshold — "bence 200 ms altında": kullanıcının söylediği süre
+// eşiği; süre satırlarını eşiğe göre sunucu ayırır.
+func WithAskedThreshold(ctx context.Context, ms float64) context.Context {
+	if ms <= 0 {
+		return ctx
+	}
+	return context.WithValue(ctx, askedThresholdKey{}, ms)
+}
+
+// stampThreshold — SAF: satırlar p99'a göre eşiğin altı ve üstü diye ayrılır.
+func stampThreshold(ctx context.Context, out map[string]any) {
+	ms, _ := ctx.Value(askedThresholdKey{}).(float64)
+	rows, _ := out["rows"].([]OperationHealthRow)
+	if ms <= 0 || len(rows) == 0 {
+		return
+	}
+	under, over := []string{}, []string{}
+	for _, r := range rows {
+		s := fmt.Sprintf("%s (p99 %.0f ms)", r.Path, r.P99Ms)
+		if r.P99Ms < ms {
+			under = append(under, s)
+		} else {
+			over = append(over, s)
+		}
+	}
+	out["asked_threshold"] = map[string]any{"threshold_ms": ms, "p99_under": under, "p99_at_or_over": over}
+}

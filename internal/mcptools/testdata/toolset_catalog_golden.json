@@ -1,7 +1,7 @@
 {
   "conditional/chat": {
     "count": 82,
-    "sha256": "c734a5f05972c2b12f99a9b3481d441b1b7627db17f565c6d41846964d7bb361",
+    "sha256": "b723cb5651cdbf0c606ca1c582fa079ad24678019b069aa9282678ac263c85a4",
     "names": [
       "list_services",
       "list_teams",
@@ -89,7 +89,7 @@
   },
   "conditional/chat_auto": {
     "count": 82,
-    "sha256": "c734a5f05972c2b12f99a9b3481d441b1b7627db17f565c6d41846964d7bb361",
+    "sha256": "b723cb5651cdbf0c606ca1c582fa079ad24678019b069aa9282678ac263c85a4",
     "names": [
       "list_services",
       "list_teams",
@@ -177,7 +177,7 @@
   },
   "conditional/chat_full": {
     "count": 82,
-    "sha256": "c734a5f05972c2b12f99a9b3481d441b1b7627db17f565c6d41846964d7bb361",
+    "sha256": "b723cb5651cdbf0c606ca1c582fa079ad24678019b069aa9282678ac263c85a4",
     "names": [
       "list_services",
       "list_teams",
@@ -265,7 +265,7 @@
   },
   "conditional/chat_simple": {
     "count": 78,
-    "sha256": "29f481d8a25d35223db13c695ce8fed1f42f2b0215456e995ff7b602c9c25994",
+    "sha256": "48ae1a122f82e5610fbd5d4c785f441b1985cbb8f6b7430bdd1e46d85cfefc75",
     "names": [
       "list_services",
       "list_teams",
@@ -349,12 +349,12 @@
   },
   "conditional/mcp_tools_list": {
     "count": -1,
-    "sha256": "65eb25928c6b59eedcfbcc8587ebe3dccb544e7e3f70322365f80c72fd81bc7a",
+    "sha256": "03b8a306805bcefbc9ea89b0fc9221e1b189e628eee08d8696ce60be2e7941af",
     "names": null
   },
   "conditional/tool_list": {
     "count": 84,
-    "sha256": "0010a18ce9eb09e73a95a84f0e1437d1922f3bac74fc9dfe49e8ffbc64918ef5",
+    "sha256": "45cece30d987493ae39d4f914b13e981219a1df2b42dd40f5b0861ffaf5504bc",
     "names": [
       "list_services",
       "list_teams",
@@ -443,8 +443,8 @@
     ]
   },
   "conditional/v2": {
-    "count": 86,
-    "sha256": "dc5b0a4afd48a078ff687440205f36b866ea90b736e926f7449fe580ecf41350",
+    "count": 87,
+    "sha256": "9197a80957cdd76d426bb768534f8e263d228f797f06af8c441bf2cbea2c9c4a",
     "names": [
       "list_services",
       "list_teams",
@@ -531,12 +531,13 @@
       "explain_trace",
       "endpoint_metrics",
       "get_log_anomalies",
-      "explain_ml_event"
+      "explain_ml_event",
+      "list_hosts"
     ]
   },
   "zero/chat": {
     "count": 76,
-    "sha256": "3984f4037af1b242980513f19f120ad2216013c615910487c5a393f8e5efa4ca",
+    "sha256": "453a795399f94f13a703eae82bcda68134a4f066688ee5a3d49aff41b847b4d6",
     "names": [
       "list_services",
       "list_teams",
@@ -618,7 +619,7 @@
   },
   "zero/chat_auto": {
     "count": 76,
-    "sha256": "3984f4037af1b242980513f19f120ad2216013c615910487c5a393f8e5efa4ca",
+    "sha256": "453a795399f94f13a703eae82bcda68134a4f066688ee5a3d49aff41b847b4d6",
     "names": [
       "list_services",
       "list_teams",
@@ -700,7 +701,7 @@
   },
   "zero/chat_full": {
     "count": 76,
-    "sha256": "3984f4037af1b242980513f19f120ad2216013c615910487c5a393f8e5efa4ca",
+    "sha256": "453a795399f94f13a703eae82bcda68134a4f066688ee5a3d49aff41b847b4d6",
     "names": [
       "list_services",
       "list_teams",
@@ -782,7 +783,7 @@
   },
   "zero/chat_simple": {
     "count": 72,
-    "sha256": "88f3b442ace34b8791001c6f39ca6d4aa2f4534f5072b330a216b30c18b24c02",
+    "sha256": "bfa5ce971f3bb78ef7d2c1767dfc34c6d114e55f5e7c87e7369a27ca7cba5354",
     "names": [
       "list_services",
       "list_teams",
@@ -860,12 +861,12 @@
   },
   "zero/mcp_tools_list": {
     "count": -1,
-    "sha256": "65eb25928c6b59eedcfbcc8587ebe3dccb544e7e3f70322365f80c72fd81bc7a",
+    "sha256": "03b8a306805bcefbc9ea89b0fc9221e1b189e628eee08d8696ce60be2e7941af",
     "names": null
   },
   "zero/tool_list": {
     "count": 84,
-    "sha256": "0010a18ce9eb09e73a95a84f0e1437d1922f3bac74fc9dfe49e8ffbc64918ef5",
+    "sha256": "45cece30d987493ae39d4f914b13e981219a1df2b42dd40f5b0861ffaf5504bc",
     "names": [
       "list_services",
       "list_teams",
@@ -954,8 +955,8 @@
     ]
   },
   "zero/v2": {
-    "count": 80,
-    "sha256": "d4ceed589cfd94a6a45c27552183248b54dc39687761cbcff9a6359733c49f6d",
+    "count": 81,
+    "sha256": "abf3b73d3893876fc5ba8aa7436580481accd5641a39108a94f79abda69cd9a3",
     "names": [
       "list_services",
       "list_teams",
@@ -1036,7 +1037,8 @@
       "explain_trace",
       "endpoint_metrics",
       "get_log_anomalies",
-      "explain_ml_event"
+      "explain_ml_event",
+      "list_hosts"
     ]
   }
 }

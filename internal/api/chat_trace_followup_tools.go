@@ -28,6 +28,7 @@ import (
 // traceFollowUpDropTools — trace takibinde sunulmayan araçlar ("bu trace'i
 // açıklamaya yardım eder mi?" sorusunun hayır cevabı).
 var traceFollowUpDropTools = map[string]bool{
+	mcptools.ListHostsName: true, // sunucu listesi: bir trace\'i açıklamaz
 	// services — kataloğu/filoyu tarar, bu trace'i değil
 	"list_services": true, "list_teams": true, "get_team_services": true, "service_health_sweep": true,
 	"get_blast_radius": true, "list_environments": true, "list_clusters": true, "list_operations": true,

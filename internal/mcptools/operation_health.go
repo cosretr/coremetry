@@ -54,6 +54,8 @@ func opHealthSort(s string) string {
 		return "p99Ms"
 	case "error_rate":
 		return "errorRate"
+	case "errors":
+		return "errors"
 	case "impact":
 		return "impact"
 	default:
@@ -118,6 +120,8 @@ func opHealthFromOperations(ops []chstore.OperationSummary, by string, limit int
 			return r.P99Ms
 		case "error_rate":
 			return r.ErrorRatePct
+		case "errors":
+			return float64(r.Errors)
 		case "impact":
 			return float64(r.Calls) * r.P99Ms * (1 + r.ErrorRatePct/100)
 		}
@@ -131,7 +135,7 @@ func opHealthFromOperations(ops []chstore.OperationSummary, by string, limit int
 }
 
 type getOperationHealthArgs struct {
-	Service string `json:"service"`
+	Service string `json:"service,omitempty"`
 	RangeS  int    `json:"range_s,omitempty"`
 	Sort    string `json:"sort,omitempty"`
 	Limit   int    `json:"limit,omitempty"`
@@ -140,14 +144,14 @@ type getOperationHealthArgs struct {
 func getOperationHealthTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "get_operation_health",
-		ShortDescription: "Tek servisin ENDPOINT bazlı RED'i ((path, method) başına çağrı/hata/p50-p95-p99). 'Servisin NERESİ yavaş' sorusu; list_operations sayı vermez, bu verir.",
-		WhenToUse:        "Finding which endpoint of one service is slow or erroring, with numbers.",
+		ShortDescription: "ENDPOINT başına çağrı/hata/p50-p95-p99. service boşsa BÜTÜN servislerin endpoint'leri tek sıralı listede; sort=worsened önceki pencereye göre kötüleşenler.",
+		WhenToUse:        "Which endpoint is slow, erroring or got worse, in one service or fleet-wide.",
 		WhenNot:          "Only listing operation names; use list_operations.",
-		Description: "Answer 'which ENDPOINT of this service is slow / erroring' — per-(path, method) RED rows for ONE service from the 1-minute " +
+		Description: "Answer 'which ENDPOINT of this service is slow / erroring' — per-(path, method) RED rows from the 1-minute " +
 			"pre-aggregate: calls, errors, error rate, avg and p50/p95/p99 latency plus req/min throughput, ordered by `sort`. " +
-			"This is the numeric companion to list_operations (which is a name catalogue with NO numbers) and to get_service_health (which is one " +
-			"service-level row): use it after get_service_health says a service is unhealthy, to find WHERE inside it. " +
-			"COST: one pre-aggregate read, cheap. BOUNDS: the window snaps to the 1-minute bucket; rows beyond `limit` are dropped and truncated=true " +
+			"Use it after get_service_health says a service is unhealthy, to find WHERE inside it (list_operations has NO numbers). " +
+			"Omit `service` for a FLEET-WIDE ranking: one call, never loop over services. Keep the returned order. " +
+			"COST: one pre-aggregate read, two for worsened, cheap. BOUNDS: the window snaps to the 1-minute bucket; rows beyond `limit` are dropped and truncated=true " +
 			"says so. An empty list is NOT an error (wrong service name, or the service has no http_route-bearing inbound spans — gRPC/consumer-only " +
 			"services list under other surfaces); verify the name with list_services first. Never invent an endpoint path.",
 		InputSchema: map[string]any{
@@ -155,18 +159,18 @@ func getOperationHealthTool(d Deps) mcp.Tool {
 			"properties": map[string]any{
 				"service": map[string]any{
 					"type":        "string",
-					"description": "Exact service name (as list_services returns it). Required — endpoint rows are per-service.",
+					"description": "Exact service name (as list_services returns it). Empty = every service.",
 				},
 				"range_s": map[string]any{
 					"type":        "integer",
 					"minimum":     0,
 					"maximum":     opHealthMaxRangeS,
-					"description": "Lookback seconds. Default 3600 (1h), max 604800 (7d). Minimum effective value 60 (the aggregate's 1-minute bucket).",
+					"description": "Lookback seconds. Default 3600 (1h), max 604800 (7d). Minimum 60.",
 				},
 				"sort": map[string]any{
 					"type":        "string",
-					"enum":        []string{"calls", "p99", "error_rate", "impact"},
-					"description": "Row order, descending. Default calls (busiest first). impact = calls × p99 × (1 + error rate) — 'fix me first'.",
+					"enum":        []string{"calls", "errors", "p99", "error_rate", "impact", opSortWorsened},
+					"description": "Row order, descending. Default calls. worsened = error rate or p99 rose vs the preceding equal window. impact = calls × p99 × (1 + error rate) — 'fix me first'.",
 				},
 				"limit": map[string]any{
 					"type":        "integer",
@@ -175,7 +179,6 @@ func getOperationHealthTool(d Deps) mcp.Tool {
 					"description": "Max endpoint rows. Default 20, max 50.",
 				},
 			},
-			"required": []string{"service"},
 		},
 		// Salt-okunur; REST eşi GET /api/endpoints viewer'a açık.
 		MinRole: "",
@@ -186,8 +189,8 @@ func getOperationHealthTool(d Deps) mcp.Tool {
 					return nil, fmt.Errorf("decode args: %w", err)
 				}
 			}
-			if a.Service == "" {
-				return nil, fmt.Errorf("service is required — get it from list_services")
+			if a.Service == "" || a.Sort == opSortWorsened {
+				return readFleetEndpoints(ctx, d.Store.GetEndpoints, a)
 			}
 			windowS := opHealthWindowS(a.RangeS)
 			from, to := rangeWindow(ctx, windowS)
@@ -226,6 +229,7 @@ func getOperationHealthTool(d Deps) mcp.Tool {
 					out["rows"], out["count"], out["truncated"] = shown, len(shown), cut
 					out["source"] = "operation_summary_5m"
 					out["note"] = "No HTTP routes in this window: rows are span operations (gRPC / consumer methods, and the service's own outbound calls); `path` is the operation name."
+					stampThreshold(ctx, out)
 					return out, nil
 				}
 				out["reasons"] = []string{
@@ -233,6 +237,7 @@ func getOperationHealthTool(d Deps) mcp.Tool {
 					"service may have no http_route-bearing inbound spans in this window (gRPC/consumer-only)",
 				}
 			}
+			stampThreshold(ctx, out)
 			return out, nil
 		},
 	}

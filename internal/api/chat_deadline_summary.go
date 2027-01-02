@@ -104,9 +104,9 @@ func (d *chatDeadlineDigest) answer(err error, limit time.Duration) (string, boo
 
 // Boş cevap özetinin baş ve son cümleleri (forEmpty).
 const (
-	chatEmptySummaryHeadTR   = "Model bu soruya cevap yazamadı. Bu turda bakılan yerler ve sonuçları:\n"
-	chatEmptySummaryNoDataTR = "Model bu soruya cevap yazamadı; yapılan aramalar da kayıt döndürmedi. Bakılan yerler:\n"
-	chatEmptySummaryTailTR   = "\n\nSoruyu daha dar sorarak yeniden deneyebilirsin."
+	chatEmptySummaryHeadTR   = "Sorunun tamamını cevaplayamadım."
+	chatEmptySummaryNoDataTR = "Sorunun cevabını bulamadım."
+	chatEmptySummaryTailTR   = " Tek bir servis ve zaman aralığı yazarsan oradan devam ederim."
 )
 
 // forEmpty — v0.10.2628 (prod eval, üç gece üst üste aynı vaka): model tavan
@@ -125,12 +125,12 @@ func (d *chatDeadlineDigest) forEmpty(honest, final string) string {
 	if stepsAllEmpty(d.steps) {
 		head = chatEmptySummaryNoDataTR
 	}
-	return strings.Replace(final, chatEmptyAnswerTR, head+stepSummaryLines(d.steps, chatDeadlineSummarySteps)+chatEmptySummaryTailTR, 1)
+	return strings.Replace(final, chatEmptyAnswerTR, head+stepSummaryTextTR(d.steps, chatDeadlineSummarySteps)+chatEmptySummaryTailTR, 1)
 }
 
 // chatDeadlineSummaryText — SAF: süre sınırı özeti (satırlar
 // chat_step_summary_tr.go; boş cevap özeti aynı satırları kullanır).
 func chatDeadlineSummaryText(limit time.Duration, steps []toolStepLine) string {
-	return "Cevap süre sınırına (" + fmtChatDeadlineTR(limit) + ") takıldı ve tamamlanmadı. Bu turda bakılan yerler ve sonuçları:\n" +
-		stepSummaryLines(steps, chatDeadlineSummarySteps)
+	return "Cevap süre sınırına (" + fmtChatDeadlineTR(limit) + ") takıldı ve tamamlanmadı." +
+		stepSummaryTextTR(steps, chatDeadlineSummarySteps) + chatEmptySummaryTailTR
 }

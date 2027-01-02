@@ -352,6 +352,8 @@ type Deps struct {
 	RepoSources RepoSourcesFunc
 	// v0.10.2449 — pod adı → sahibi servis(ler), entity.Resolver.PodsNamed
 	// (ad öneki tahmini yok). nil = pod girişi adlandırılmış hata döner.
+	// Hosts — Host'lar sayfasının okuması (list_hosts; api/chat_hosts.go).
+	Hosts       func(ctx context.Context, from, to time.Time) (HostsRead, error)
 	PodServices func(ctx context.Context, pod string) ([]string, error)
 	// v0.10.2465 — traces_search değer çözümünün aday listeleri: span cluster
 	// değerleri, değeri içeren deploy_env'ler, görülen namespace'ler (api:
@@ -1008,6 +1010,7 @@ func listServicesTool(d Deps) mcp.Tool {
 			res := map[string]any{"services": rows, "count": len(rows), "source": src, "has_more": len(rows) >= limit} // v0.10.407 — sayfa doluysa "hepsi bu" değil (CoSRE denetimi M3)
 			if ChatReadsOn(ctx) {                                                                                      // kesik liste hangi ölçüye göre kesildi
 				res["sorted_by"] = cmp.Or(chatReadHintsFrom(ctx).serviceSort, "span_count") + " desc"
+				res["apdex_note"] = apdexNoteTR
 			}
 			// v0.10.464 (D3) — alt-dize eşleşmedi ("mobile bff" tireli adla asla
 			// eşleşmez): canlı katalogda jeton/bulanık eşleşme. Çözülen adlar

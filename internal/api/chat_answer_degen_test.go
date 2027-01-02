@@ -172,12 +172,12 @@ func TestChatDegenFallbackAnswer(t *testing.T) {
 	got := chatDegenFallbackAnswer(pre, []toolStepLine{
 		summarizeStep("query_logs", []byte(`{"service":"checkout"}`), `{"total":2,"logs":[{"body":"x"},{"body":"y"}]}`, false),
 		summarizeStep("get_trace", nil, strings.Repeat("a", 2000)+"```", false)})
-	for _, want := range []string{"yinelenen metne düştüğü", "model yorumu yok", "**Operasyon ön-getirmesi**", pre, "- **Log araması** (`checkout`) — 2 kayıt", "- **Trace ayrıntısı** — `aaa", "…`"} {
+	for _, want := range []string{"yinelenen metne düştüğü", "model yorumu yok", pre, "Log araması (checkout): 2 kayıt"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("eksik %q:\n%s", want, got)
 		}
 	}
-	if strings.Contains(got, `"total"`) || len(got) > 700 || strings.Contains(got, "```") {
+	if strings.Contains(got, "aaa") || strings.Contains(got, `"total"`) || len(got) > 700 || strings.Contains(got, "```") {
 		t.Errorf("ham JSON / kırpma / çit:\n%s", got)
 	}
 	if empty := chatDegenFallbackAnswer("", nil); !strings.Contains(empty, "Toplanmış kanıt yok") {

@@ -525,7 +525,11 @@ func TestEvalFluencyVerifyLine(t *testing.T) {
 func enforceNoted(s string, toks ...string) string {
 	mm := make([]verifyClaim, 0, len(toks))
 	for _, t := range toks {
-		mm = append(mm, verifyClaim{Text: t})
+		kind := verifyKindNumber
+		if clock := strings.Split(t, ":"); len(clock) == 2 && len(clock[0]) == 2 {
+			kind = verifyKindTime
+		}
+		mm = append(mm, verifyClaim{Kind: kind, Text: t})
 	}
 	return s + "\n\n" + verifyFootnoteTR(mm)
 }

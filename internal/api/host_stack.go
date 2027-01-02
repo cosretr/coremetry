@@ -157,6 +157,9 @@ type HostAttention struct {
 	// DiskRead — bu sunucunun disk doluluğu okundu. false = disk "temiz" değil,
 	// bilinmiyor (metrik gelmedi ya da hostAttentionHostCap'in dışında kaldı).
 	DiskRead bool `json:"diskRead"`
+	// TopDisk / TopDiskPct — en dolu disk (eşik altında olsa da); DiskRead iken dolar.
+	TopDisk    string  `json:"topDisk,omitempty"`
+	TopDiskPct float64 `json:"topDiskPct,omitempty"`
 	// ServicesUnread — Windows servisleri okunamadı: Items'ta duran servis
 	// olmaması "hepsi çalışıyor" demek değildir.
 	ServicesUnread bool `json:"servicesUnread,omitempty"`
@@ -192,9 +195,9 @@ func (s *Server) getHostStack(w http.ResponseWriter, r *http.Request) {
 
 const hostAttentionTTL = 60 * time.Second
 
-// hostAttentionKey — "v2": satır diskRead taşır.
+// hostAttentionKey — "v3": satır en dolu diski de taşır.
 func hostAttentionKey(src metricSource, from, to time.Time) string {
-	return "hosts-attention:v2:" + src.Name() + ":" + cacheBucket(from, to)
+	return "hosts-attention:v3:" + src.Name() + ":" + cacheBucket(from, to)
 }
 
 func (s *Server) getHostAttention(w http.ResponseWriter, r *http.Request) {
@@ -204,13 +207,18 @@ func (s *Server) getHostAttention(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	s.serveCached(w, r, hostAttentionKey(src, from, to), hostAttentionTTL, func(ctx context.Context) (any, error) {
+	s.serveCached(w, r, hostAttentionKey(src, from, to), hostAttentionTTL, hostAttentionRead(src, to))
+}
+
+// hostAttentionRead — dikkat listesinin okuması (sayfa ve sohbet ortak yuva).
+func hostAttentionRead(src metricSource, to time.Time) func(context.Context) (any, error) {
+	return func(ctx context.Context) (any, error) {
 		rows, err := buildHostAttention(ctx, src, to)
 		if err == nil && slices.ContainsFunc(rows, func(a HostAttention) bool { return a.ServicesUnread }) {
 			return uncacheable(rows), nil
 		}
 		return rows, err
-	})
+	}
 }
 
 // hostStackReader — tek kaynağın anahtar yazımı + sorgu kısayolu.
@@ -551,6 +559,9 @@ func foldHostAttention(state, sites, win, fs []chstore.SpanMetricSeries) []HostA
 		disks := foldHostDisks(byHost[h])
 		a.DiskRead = len(disks) > 0
 		for _, d := range disks {
+			if d.UsedPct > a.TopDiskPct {
+				a.TopDisk, a.TopDiskPct = d.Name, d.UsedPct
+			}
 			if d.UsedPct >= hostDiskWarnPct {
 				a.Items = append(a.Items, HostAttentionItem{Kind: "disk_full", Name: d.Name, Pct: d.UsedPct})
 			}

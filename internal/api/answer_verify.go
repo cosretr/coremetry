@@ -725,6 +725,9 @@ func approxAround(rs []rune, start, end int) bool {
 	return false
 }
 
+// verifyFormatNounRe — sayının ardındaki biçim sözcüğü (ölçüm birimi değil).
+var verifyFormatNounRe = regexp.MustCompile(`^(?i:karakter|hane|basamak|harf|bitlik)`)
+
 // verifyNumberClaims — SAF: maskelenmiş metindeki sayı iddiaları.
 func verifyNumberClaims(s string, general bool) []verifyNum {
 	var out []verifyNum
@@ -756,6 +759,9 @@ func verifyNumberClaims(s string, general bool) []verifyNum {
 		u, uEnd, hasUnit := unitAt(rs, k)
 		if !hasUnit && j < len(rs) && (unicode.IsLetter(rs[j]) || rs[j] == '_') && mag == 1 {
 			continue // bitişik harf: 5xx, 2B, hex kuyruğu
+		}
+		if !hasUnit && mag == 1 && verifyFormatNounRe.MatchString(string(rs[k:min(k+16, len(rs))])) {
+			continue // "32 karakterli kimlik": biçim bilgisi, ölçüm değil
 		}
 		end := j
 		if mag > 1 {

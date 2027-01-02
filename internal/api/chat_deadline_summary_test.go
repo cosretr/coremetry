@@ -33,9 +33,8 @@ func TestChatDeadlineSummaryText(t *testing.T) {
 		{Tool: "query_logs", Title: "Log araması", Outcome: "kaynağa ulaşılamadı", Kind: stepOutcomeError},
 	}
 	got := chatDeadlineSummaryText(5*time.Minute, steps)
-	want := "Cevap süre sınırına (5 dakika) takıldı ve tamamlanmadı. Bu turda bakılan yerler ve sonuçları:\n" +
-		"\n- **Trace araması** (`svc-a`) — 12 kayıt · [aç](/traces?service=svc-a)" +
-		"\n- **Log araması** — kaynağa ulaşılamadı"
+	want := "Cevap süre sınırına (5 dakika) takıldı ve tamamlanmadı. Okuyabildiklerim: [Trace araması](/traces?service=svc-a) (svc-a): 12 kayıt." +
+		" Okuyamadıklarım: Log araması: kaynağa ulaşılamadı." + chatEmptySummaryTailTR
 	if got != want {
 		t.Fatalf("özet:\n%s\nwant:\n%s", got, want)
 	}
@@ -45,7 +44,7 @@ func TestChatDeadlineSummaryText(t *testing.T) {
 		many[i] = toolStepLine{Title: "Servis listesi", Outcome: strconv.Itoa(i) + " kayıt"}
 	}
 	got = chatDeadlineSummaryText(time.Minute, many)
-	if strings.Count(got, "**Servis listesi**") != chatDeadlineSummarySteps || !strings.Contains(got, "… ve 3 satır daha") {
+	if strings.Count(got, "Servis listesi") != chatDeadlineSummarySteps || !strings.Contains(got, "3 okuma daha") {
 		t.Fatalf("satır tavanı:\n%s", got)
 	}
 }
@@ -76,8 +75,8 @@ func TestChatDeadlineDigestForEmpty(t *testing.T) {
 	}
 	got := ran.forEmpty(chatEmptyAnswerTR, final)
 	want := chatEmptySummaryHeadTR +
-		"\n- **Log araması** — en az 77 kayıt · [aç](/logs?q=x)" +
-		"\n- **Log araması** — zaman aşımına uğradı" + chatEmptySummaryTailTR + src
+		" Okuyabildiklerim: [Log araması](/logs?q=x): en az 77 kayıt." +
+		" Okuyamadıklarım: Log araması: zaman aşımına uğradı." + chatEmptySummaryTailTR + src
 	if got != want {
 		t.Fatalf("özet:\n%s\nwant:\n%s", got, want)
 	}
@@ -107,7 +106,7 @@ func TestChatDeadlineDigestGate(t *testing.T) {
 	if _, ok := d.answer(errors.New("boom"), time.Minute); ok {
 		t.Fatal("başka hata özet üretmez")
 	}
-	if txt, ok := d.answer(context.DeadlineExceeded, time.Minute); !ok || !strings.Contains(txt, "**Log araması**") {
+	if txt, ok := d.answer(context.DeadlineExceeded, time.Minute); !ok || !strings.Contains(txt, "Log araması") {
 		t.Fatalf("süre tavanı özet üretir: %q", txt)
 	}
 	// Kapı: off → nil; v2 işaretsiz → nil; varsayılan on.

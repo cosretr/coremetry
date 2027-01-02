@@ -96,7 +96,7 @@ func toolCallLinkTarget(tool string, a toolLinkArgs) (guidedAnswerLink, bool) {
 		return guidedAnswerLink{Label: a.Service + " · Overview", Href: "/service?name=" + svcQ}, true
 	case "get_operation_health":
 		if a.Service == "" {
-			return guidedAnswerLink{}, false
+			return guidedAnswerLink{Label: "Endpoint'ler", Href: "/endpoints"}, true
 		}
 		return guidedAnswerLink{Label: "Endpoint'ler · " + a.Service, Href: "/endpoints?service=" + svcQ}, true
 	case "search_traces":

@@ -258,6 +258,8 @@ type v2LoopPlan struct {
 	Periods []askedPeriod
 	// NarrateOnly — hazır sorunun okuması bitti (chat_fixed_questions.go).
 	NarrateOnly bool
+	// Rules — sorunun şeklinden gelen kısa kurallar (chat_question_rules.go).
+	Rules []copilot.QuestionRule
 }
 
 func withV2LoopPlan(ctx context.Context, p *v2LoopPlan) context.Context {
@@ -287,7 +289,7 @@ func v2SubsetPlan(in stepInput, p stepPlan) stepPlan {
 		sub = append(sub, sp)
 	}
 	p.Specs = sub
-	p.SystemAddendum += in.V2.Addendum + in.V2.investigateAddendum() // v0.10.2361 — S4 araştırma bölümü
+	p.SystemAddendum += in.V2.Addendum + in.V2.investigateAddendum() + copilot.QuestionRules(in.V2.Rules) // v0.10.2361 — S4 araştırma bölümü
 	return p
 }
 

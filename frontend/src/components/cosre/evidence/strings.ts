@@ -111,6 +111,7 @@ export const TOOL_TITLES: Record<string, string> = {
   compare_baseline: 'Ne değişti (taban karşılaştırması)',
   get_log_anomalies: 'ML anomalileri', // v0.10.1875
   explain_ml_event: 'ML olayı', // v0.10.1875
+  list_hosts: 'Sunucular',
   logs_explain: 'Log açıklaması', // 2026-12-19 (S16) — "Logları açıkla" turunun adım çipi
 };
 
@@ -124,6 +125,7 @@ export const PAGE_LABELS: Record<string, string> = {
   endpoint_metrics: "Endpoints'te aç (kaynak: metrik)",
   get_log_anomalies: "Anomaliler'de aç", // v0.10.1875
   explain_ml_event: 'Olayın sayfasını aç', // v0.10.1875
+  list_hosts: "Host'larda aç",
 };
 export const PAGE_LABEL_DEFAULT = 'Sayfada aç';
 

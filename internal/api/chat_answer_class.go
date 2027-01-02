@@ -57,8 +57,8 @@ const (
 var answerClassLines = map[answerClass]string{
 	classStatus:    "\n\nCEVAP UZUNLUĞU: 2-4 cümle, düz yazı; başlık, kalın başlık satırı ve rapor düzeni yok.",
 	classErrorHunt: "\n\nCEVAP UZUNLUĞU: 3-5 cümle, başlıksız düz yazı; bağlantılar ayrıca kart olarak gösterilir.",
-	classExplain:   "\n\nCEVAP UZUNLUĞU: tek kısa paragraf.",
-	classCompare:   "\n\nCEVAP UZUNLUĞU: 2-4 cümle.",
+	classExplain:   "\n\nCEVAP UZUNLUĞU: tek kısa paragraf, düz yazı.",
+	classCompare:   "\n\nCEVAP UZUNLUĞU: 2-4 cümle, düz yazı.",
 	classKnowledge: "\n\nCEVAP UZUNLUĞU: kısa bir paragraf.",
 	classChat:      "\n\nCEVAP UZUNLUĞU: 1-2 cümle.",
 }

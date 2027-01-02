@@ -147,12 +147,20 @@ func (s *Server) getHostKinds(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
+	key, read := s.hostKindsRead(src, from, to)
+	s.serveCached(w, r, key, hostKindsTTL, read)
+}
+
+const hostKindsTTL = 60 * time.Second
+
+// hostKindsRead — tür okumasının yuvası ve kendisi (sayfa ve sohbet ortak).
+func (s *Server) hostKindsRead(src metricSource, from, to time.Time) (string, func(context.Context) (any, error)) {
 	var clusters []hostCluster
 	for _, c := range s.thanosEnabledClusters() {
 		clusters = append(clusters, hostCluster{ID: c.EffectiveID(), Name: c.Name, digest: clusterCfgDigest(c)})
 	}
 	key := hostKindsKey(src.Name(), clusters, from, to)
-	s.serveCached(w, r, key, 60*time.Second, s.hostKindsCached(key, func(ctx context.Context) (*HostKinds, error) {
+	return key, s.hostKindsCached(key, func(ctx context.Context) (*HostKinds, error) {
 		body, _, err := s.cachedJSON(ctx, hostsListKey(src, from, to), hostsListTTL, false, s.hostsListRead(src, from, to, false))
 		if err != nil {
 			return nil, err
@@ -180,7 +188,7 @@ func (s *Server) getHostKinds(w http.ResponseWriter, r *http.Request) {
 			deps.agents = s.store.OpampHostOS
 		}
 		return buildHostKinds(ctx, deps, hosts, to), nil
-	}))
+	})
 }
 
 // hostKindsCached — eksik yanıt 60 sn'lik yuvaya yazılmaz ve oradaki tam (bayat)

@@ -81,10 +81,10 @@ func TestSkillRegistryCoversChatCatalog(t *testing.T) {
 // 11 sayılır: read_stored_result evrende yok (yalnız storedResults açıkken).
 var skillSizePins = map[string][2]int{
 	"core":           {11, 8843},
-	"core+health":    {23, 22730},
+	"core+health":    {23, 22714}, // get_operation_health servissiz de okur; açıklaması kısaldı
 	"core+traces":    {30, 26860}, // v0.10.2583 — find_traces pod; v0.10.2570 http_status
 	"core+logs":      {20, 17081}, // 2026-12-20 — get_log_histogram açıklaması kısaldı (−280 B); QA 2026-12-20 services[] (+237 B)
-	"core+metrics":   {23, 21222}, // QA 2026-12-20 — "filo" → "tüm servisler"
+	"core+metrics":   {24, 21941}, // 2027-01-02 — + list_hosts (Host'lar sayfasının okuması); QA 2026-12-20 — "filo" → "tüm servisler"
 	"core+changes":   {17, 14360},
 	"core+topology":  {22, 16209}, // 2027-01-01 — get_db_health `database` argümanı (+118 B); QA 2026-12-20 — "filo" → "tüm servisler"
 	"core+problems":  {24, 17548},

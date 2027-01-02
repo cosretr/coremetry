@@ -17,6 +17,12 @@ import (
 	"github.com/cilcenk/coremetry/internal/mcptools"
 )
 
+const (
+	opHealthToolName = "get_operation_health"
+	// fleetEndpointShown — filo endpoint sorusunda modele giden satır.
+	fleetEndpointShown = 10
+)
+
 // fixedMaxWords — bundan uzun soru ek koşul taşır.
 const fixedMaxWords = 8
 
@@ -50,6 +56,19 @@ func fixedQuestionPlan(in subjectPrefetchIn, service string, rangeS int64) (fixe
 	}
 	if f, ok := tracesPagePlan(in.Page, in.Question, rangeS); ok {
 		return f, true
+	}
+	if service == "" || !dbNameInText(in.Question, service) {
+		if by := fleetEndpointSort(in.Question); by != "" {
+			a := map[string]any{"range_s": rangeS, "sort": by, "limit": fleetEndpointShown}
+			if service != "" && !scopeWiderThanPage(in.Question) { // servis sayfasında soru o servisin endpoint'leridir
+				a["service"] = service
+			}
+			return fixedQuestion{opHealthToolName, a, true}, true
+		}
+		if a, ok := hostAskArgs(in.Question); ok {
+			a["range_s"] = rangeS
+			return fixedQuestion{mcptools.ListHostsName, a, true}, true
+		}
 	}
 	rest, named := withoutTeamName(in.Question, in.Team)
 	low := normalizeGuidedMsg(rest)

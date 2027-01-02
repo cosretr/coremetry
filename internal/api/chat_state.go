@@ -60,6 +60,10 @@ type chatOffer struct {
 	RangeS int64 `json:"rangeS,omitempty"`
 	// ToMs — önerilen pencerenin bitişi (0 = şimdiye göreli).
 	ToMs int64 `json:"toMs,omitempty"`
+	// Ask — modelin öneri cümlesi, hazır istemden fazlasını söylüyorsa ("o iki
+	// sorgunun trace'leri"). Yalnız sunucu durumunda; istemciye gitmez,
+	// istemciden okunmaz.
+	Ask string `json:"ask,omitempty"`
 }
 
 // chatFact — kanıt defterinin bir satırı.
@@ -85,6 +89,9 @@ var offerKinds = map[string]string{
 
 // offerPrompt — SAF: kabul edilen önerinin yürütülecek soru metni.
 func offerPrompt(o chatOffer) string {
+	if o.Ask != "" {
+		return "Önceki cevabının sonunda önerdiğin işi yap: «" + o.Ask + "»"
+	}
 	svc := strings.TrimSpace(o.Service)
 	pre := ""
 	if svc != "" {
@@ -205,7 +212,11 @@ type chatStateTurn struct {
 	dataRead bool
 	// readSvcs / readRanges — başarılı çağrıların servis ve range_s argümanları;
 	// varsayım cümlesi yalnız bunlarla uyuşursa yazılır.
-	readSvcs   []string
+	readSvcs []string
+	// toolSvc — konuşmanın servisi bu turda araç argümanından geldi; svcMixed —
+	// turda birden çok servis okundu, tek servis konu yapılmaz.
+	toolSvc    string
+	svcMixed   bool
 	readRanges []int64
 	picked     int
 	// skills — v0.10.2501 (chat_skill_mode.go): skill kipi etkin turda duruma
@@ -558,6 +569,21 @@ func (t *chatStateTurn) topicMoved(cur, read string) bool {
 		containsFold(t.svcNames, read) && serviceTraced(read, t.question) && !serviceTraced(cur, t.question)
 }
 
+// fleetAsk — soru servis adı vermeden filo sıralaması ya da kötüleşeni soruyor:
+// modelin baktığı servis konuşmanın servisi değildir.
+func (t *chatStateTurn) fleetAsk() bool {
+	if chatLoopCue(t.question) != loopCueRank && fleetEndpointSort(t.question) == "" && !fleetSlowedAsk(t.question) {
+		return false
+	}
+	low := normalizeGuidedMsg(t.question)
+	for _, n := range t.svcNames {
+		if containsWord(low, strings.ToLower(n)) {
+			return false
+		}
+	}
+	return true
+}
+
 // noteTool — döngünün başarılı araç çağrısı: argümandan kapsam (boş alana),
 // sonuçtan defter olguları.
 func (t *chatStateTurn) noteTool(name string, args json.RawMessage, content string, isErr bool) {
@@ -570,8 +596,14 @@ func (t *chatStateTurn) noteTool(name string, args json.RawMessage, content stri
 	}
 	t.noteReadArgs(name, m)
 	c := t.st.ctx
-	if v := argStr(m, "service"); v != "" && c.Service == "" && containsFold(t.svcNames, v) && !strings.EqualFold(v, t.avoid) {
-		c.Service = v
+	if v := argStr(m, "service"); v != "" && containsFold(t.svcNames, v) && !strings.EqualFold(v, t.avoid) && !t.fleetAsk() {
+		switch {
+		case c.Service == "" && !t.svcMixed:
+			c.Service, t.toolSvc = v, v
+		case t.toolSvc != "" && c.Service == t.toolSvc && !strings.EqualFold(v, t.toolSvc):
+			// Aynı turda ikinci bir servis okundu: konu tek servis değil.
+			c.Service, t.toolSvc, t.svcMixed = "", "", true
+		}
 	}
 	if v := argStr(m, "service"); t.topicMoved(c.Service, v) {
 		c = withoutFocus(c)
@@ -594,7 +626,7 @@ func (t *chatStateTurn) noteTool(name string, args json.RawMessage, content stri
 	c = noteSearchTool(c, name, m, content) // v0.10.2356 — S2
 	if svc, rows := exceptionSampleRows(name, content); svc != "" {
 		// Okunan istisna grubunun servisi ve trace'leri sonraki tura taşınır.
-		if c.Service == "" || pastedErrorAsk(t.question) {
+		if c.Service == "" && !t.svcMixed && !t.fleetAsk() || pastedErrorAsk(t.question) {
 			c.Service = svc
 		}
 		t.noteRows(rows)
@@ -763,6 +795,9 @@ func (t *chatStateTurn) wrapEmit(emit func(string, any)) func(string, any) {
 					if svc := offerNamedService(text, t.svcNames); svc != "" && svc != t.offer.Service {
 						t.offer.Label = svc + " " + strings.TrimPrefix(t.offer.Label, t.offer.Service+" ")
 						t.offer.Service = svc
+					}
+					if t.argFill && t.offer.Kind != offerKindWindow {
+						t.offer.Ask = offerAskText(text, t.svcNames)
 					}
 				}
 				if t.fixedOffer != nil {

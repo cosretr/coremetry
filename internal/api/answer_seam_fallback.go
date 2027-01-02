@@ -16,6 +16,7 @@ package api
 // cevaplarsa cevaplasın aynı SAF karar uygulanır. Ek model çağrısı yok.
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -24,10 +25,11 @@ import (
 // değerlerin bu turun verisinde bulunamadığı (öneri dili yok: detectOffer'ı
 // tetiklemez; stripEnforceNote ayrıca keser).
 const (
-	verifyFootnotePrefix   = "_† Bu turun verisinde bulunamadı: "
-	verifyFootnoteTail     = " — yerlerine tahmin yazılmadı; veriden yeniden sorgulanabilir._"
-	verifyFootnoteMaxToks  = 6
-	verifyFootnoteTokRunes = 48
+	verifyFootnotePrefix    = "_† Bu turun verisinde bulunamadı: "
+	verifyFootnoteTail      = " — yerlerine tahmin yazılmadı; veriden yeniden sorgulanabilir._"
+	verifyFootnoteTailPlain = " — yerlerine tahmin yazılmadı._" // ölçüm yoksa: yeniden sorgulanacak değer yok
+	verifyFootnoteMaxToks   = 6
+	verifyFootnoteTokRunes  = 48
 )
 
 // verifyFootnoteTR — SAF: uyuşmayan değerlerin (tekil, ≤6, uzun olan kısaltılmış) dipnot satırı.
@@ -50,6 +52,9 @@ func verifyFootnoteTR(mm []verifyClaim) string {
 	line := strings.Join(toks, ", ")
 	if extra > 0 {
 		line += " +" + strconv.Itoa(extra)
+	}
+	if len(measureClaims(mm)) == 0 {
+		return verifyFootnotePrefix + line + verifyFootnoteTailPlain
 	}
 	return verifyFootnotePrefix + line + verifyFootnoteTail
 }
@@ -74,7 +79,7 @@ func hasEnforceNote(t string) bool {
 	if i >= 0 {
 		last = t[i+2:]
 	}
-	return strings.HasPrefix(last, verifyFootnotePrefix) && strings.HasSuffix(last, verifyFootnoteTail)
+	return strings.HasPrefix(last, verifyFootnotePrefix) && (strings.HasSuffix(last, verifyFootnoteTail) || strings.HasSuffix(last, verifyFootnoteTailPlain))
 }
 
 // stripEnforceNote — SAF: sondaki dipnot paragrafını keser (durumun öneri
@@ -114,10 +119,21 @@ func seamRecheckChip(mm []verifyClaim) chatFollowup {
 	return chatFollowup{Text: text, Label: verifyRecheckLabel, Kind: verifyRecheckKind}
 }
 
+// measureClaims — SAF: yeniden okunabilen iddialar. Saat, tarih, ad ve alıntı
+// için "veriden kontrol et" yapılacak bir iş değildir.
+func measureClaims(mm []verifyClaim) []verifyClaim {
+	return slices.DeleteFunc(slices.Clone(mm), func(c verifyClaim) bool {
+		return c.Kind == verifyKindTime || c.Kind == verifyKindDate || c.Kind == verifyKindName || c.Kind == verifyKindQuote
+	})
+}
+
 // seamWithRecheckFollowup — `answer` yüküne (sığ kopya üzerinde) takip
 // çipini ekler: mevcut çipler korunur, aynı türden çip varsa eklenmez.
 // Eski istemci için düz metin `suggestions`'a da yazılır (withAnswerFollowups emsali).
 func seamWithRecheckFollowup(m map[string]any, mm []verifyClaim) map[string]any {
+	if mm = measureClaims(mm); len(mm) == 0 {
+		return m
+	}
 	chip := seamRecheckChip(mm)
 	fu, _ := m["followups"].([]chatFollowup)
 	for _, c := range fu {

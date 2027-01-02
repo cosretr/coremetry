@@ -293,3 +293,36 @@ func PriorReadable(pFrom, pTo, now time.Time, horizonDays int) bool {
 	horizon := now.Add(-time.Duration(horizonDays-1) * 24 * time.Hour)
 	return !pFrom.Before(horizon)
 }
+
+// EndpointsPriorQuery — SAF (2026-12-18, EP-4): the compare=prior read for
+// the current rows. It used to clone the current query (same sort, same
+// top-N), so a row outside the PRIOR top-N got no delta although it had
+// traffic. Now it asks for exactly the current (service, path) keys —
+// the endpointStatusSidecar posture — with the same filters, a LIMIT with
+// cross-product headroom (two services sharing "/health"), capped at the
+// list maximum, and the cheap calls order (the merge is by key).
+func EndpointsPriorQuery(eq EndpointsQuery, rows []EndpointRow) EndpointsQuery {
+	prior := eq
+	prior.From, prior.To = EndpointsPriorWindow(eq)
+	prior.SkipStatus, prior.Detail = true, false
+	prior.Sort, prior.Dir = "calls", "desc"
+	svcs := make([]string, 0, 16)
+	paths := make([]string, 0, len(rows))
+	seenS, seenP := map[string]struct{}{}, map[string]struct{}{}
+	for _, r := range rows {
+		if _, ok := seenS[r.Service]; !ok {
+			seenS[r.Service] = struct{}{}
+			svcs = append(svcs, r.Service)
+		}
+		if _, ok := seenP[r.Path]; !ok {
+			seenP[r.Path] = struct{}{}
+			paths = append(paths, r.Path)
+		}
+	}
+	prior.OnlyServices, prior.OnlyPaths = svcs, paths
+	prior.Limit = 3*len(rows) + 100
+	if prior.Limit > 10000 {
+		prior.Limit = 10000
+	}
+	return prior
+}

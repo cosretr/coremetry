@@ -155,7 +155,7 @@ func TestToolTransportV2EmptyFinal(t *testing.T) {
 			// v0.10.2628 — turda araç koştuysa boş cevap cümlesi yerine modelsiz
 			// kanıt özeti (chat_deadline_summary.go forEmpty); durma nedeni aynen.
 			if !strings.HasPrefix(run.answer, chatEmptySummaryHeadTR) || strings.Contains(run.answer, chatEmptyAnswerTR) ||
-				!strings.Contains(run.answer, "\n- **") || !strings.Contains(run.stream, `"reason":"empty"`) ||
+				strings.Contains(run.answer, "**") || !strings.Contains(run.stream, `"reason":"empty"`) ||
 				!strings.HasPrefix(run.loopStop, "stop=empty ") {
 				t.Fatalf("cevap %q loop_stop %q", run.answer, run.loopStop)
 			}

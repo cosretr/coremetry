@@ -49,6 +49,9 @@ func offerChipLabelTR(o *chatOffer) string {
 	if offerKinds[o.Kind] == "" {
 		return ""
 	}
+	if o.Ask != "" {
+		return "Evet, önerdiğine bak"
+	}
 	if strings.TrimSpace(o.Service) == "" {
 		return "Evet, " + offerKinds[o.Kind] + " göster"
 	}
@@ -101,6 +104,36 @@ func offerSentence(answer string) string {
 		end = loc[1] + m[1]
 	}
 	return t[start:end]
+}
+
+// offerPlainStems — hazır öneri isteminin zaten söylediği sözcüklerin kökleri.
+var offerPlainStems = []string{"ister", "sonraki", "adım", "log", "hata", "exception", "istisna", "trace", "deploy", "rollout", "sürüm", "pod", "bak", "göster", "incele", "kontrol",
+	"getir", "aç", "listele", "çıkar", "genişlet", "karşılaştır", "birlikte", "hemen", "şimdi", "yavaş", "servis", "için", "son", "saat", "gün", "dakika", "hafta", "detay", "ayrıntı",
+	"daha", "doğrudan", "biraz", "olan", "ilgili", "mısın", "misin", "ederim", "edeyim", "tarafı", "durum", "var", "hangi", "endpoint", "aldığ", "nın", "nin", "nun", "nün", "lar", "ler"}
+
+// offerAskText — SAF: öneri cümlesi hazır isteme sığmıyorsa cümlenin kendisi
+// ("" = sığıyor). En az iki ek sözcük aranır; servis adı ek sözcük sayılmaz.
+func offerAskText(answer string, services []string) string {
+	sent := offerSentence(answer)
+	if sent == "" {
+		return ""
+	}
+	rest := sent
+	for _, s := range services {
+		if n := strings.ToLower(strings.TrimSpace(s)); n != "" && containsWord(rest, n) {
+			rest = strings.ReplaceAll(rest, n, " ")
+		}
+	}
+	extra := 0
+	for _, t := range guidedTokens(rest) {
+		if len([]rune(t)) >= 3 && !tokenHasPrefix([]string{t}, offerPlainStems...) && strings.IndexFunc(t, func(r rune) bool { return r >= '0' && r <= '9' }) < 0 {
+			extra++
+		}
+	}
+	if extra < 2 {
+		return ""
+	}
+	return clipRunes(oneLine(sent), 300)
 }
 
 // offerNamedService — SAF: öneri cümlesindeki TEK canlı servis adı (yoksa ya

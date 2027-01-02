@@ -90,7 +90,7 @@ func TestChatPipelineGolden(t *testing.T) {
 				}
 				return chatDegenFallbackAnswer("Operasyon X otomatik getirildi.\nTrace: 3 (2 hatalı).", []toolStepLine{summarizeStep("query_logs", nil, `{"total":2}`, false)})
 			},
-			wantIn:    []string{"yinelenen metne düştüğü", "Operasyon X otomatik getirildi", "**Log araması** — 2 kayıt"},
+			wantIn:    []string{"yinelenen metne düştüğü", "Operasyon X otomatik getirildi", "Log araması: 2 kayıt"},
 			wantNotIn: []string{"KARAR:", "AKSİNİ SÖYLEMEDİKÇE"},
 		},
 		{

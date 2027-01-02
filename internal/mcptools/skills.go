@@ -130,15 +130,15 @@ var Skills = []Skill{
 	},
 	{
 		Name:      SkillMetrics,
-		Trigger:   "CPU, bellek, pod ve JVM metriği, grafik, PromQL",
+		Trigger:   "CPU, bellek, disk, sunucu, pod ve JVM metriği, grafik, PromQL",
 		ChatTools: []string{LFMetricChartName, LFCompareWindowsName},
 		Extra: []string{"get_pod_health", "list_metric_names", "cluster_metric", "list_pods", "list_workloads", "list_namespaces",
-			"list_clusters", "render_chart", queryMetricsName},
+			"list_clusters", "render_chart", queryMetricsName, ListHostsName},
 		Description:  "Metrik serileri, pod / JVM / küme kaynak kullanımı, Kubernetes envanteri ve grafik.",
 		Instructions: "Metrik adını ve etiketlerini önce doğrula; aile sorgusu PromQL'siz yeterliyse onu kullan.",
 		Source:       SkillSourceBuiltin,
 		Tools: []string{
-			"get_pod_health", queryMetricsName, tsQueryMetric, "list_metric_names", tsListMetricLabels, "cluster_metric",
+			"get_pod_health", ListHostsName, queryMetricsName, tsQueryMetric, "list_metric_names", tsListMetricLabels, "cluster_metric",
 			"render_chart", "compare_periods", "get_exemplar_traces", "list_namespaces", "list_workloads", "list_pods",
 		},
 	},

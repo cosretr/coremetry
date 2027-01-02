@@ -23,10 +23,12 @@ import (
 
 const (
 	stepSummaryScopeRunes = 64 // kapsamdaki bir değerin tavanı
-	stepSummaryTextRunes  = 160
-	stepSummaryNames      = 3 // ad çözümünde yazılan en çok aday
-	stepSummaryFacts      = 4 // satırdaki en çok ölçüm
+	stepSummaryNames      = 3  // ad çözümünde yazılan en çok aday
+	stepSummaryFacts      = 4  // satırdaki en çok ölçüm
 )
+
+// stepOutcomeOpaque — okundu ama tek cümlelik sonucu yok; düz özette yazılmaz.
+const stepOutcomeOpaque = "veri okundu"
 
 // stepOutcomeKind — satırın sonucu (özetin baş cümlesini seçer).
 type stepOutcomeKind int
@@ -64,7 +66,7 @@ var stepTitleByTool = map[string]string{
 	"list_problems": "Problem listesi", "open_problems": "Açık problemler", "get_problem": "Problem ayrıntısı",
 	"get_problem_root_cause": "Problemin kök nedeni", "list_anomalies": "Anomali listesi",
 	"list_exception_groups": "Exception grupları", "get_exception_samples": "Exception örnekleri",
-	"get_topology": "Topoloji", "list_pods": "Pod listesi", "get_pod_health": "Pod sağlığı",
+	"get_topology": "Topoloji", mcptools.ListHostsName: "Sunucular", "list_pods": "Pod listesi", "get_pod_health": "Pod sağlığı",
 	"list_deploys": "Deploy listesi", "list_deployments": "Deploy listesi", "deploy_impact": "Deploy etkisi",
 	"search_knowledge": "Doküman araması", "search_wiki": "Wiki araması", "read_source_code": "Kaynak kod okuması",
 	"resolve_entity": "Ad çözümü", "resolve_business_code": "İş kodu çözümü", "resolve_oracle_operation": "Oracle operasyonu çözümü",
@@ -144,7 +146,11 @@ func summarizeStep(tool string, args json.RawMessage, content string, isErr bool
 // araçlarda yalnız referans önizlemesinden (kod metni özete girmez).
 func summarizeLoopStep(tool string, args json.RawMessage, content, preview string, isErr bool) toolStepLine {
 	if tool == mcptools.SourceCodeToolName || tool == mcptools.RepoOverviewToolName {
-		content = preview
+		s := summarizeStep(tool, args, preview, isErr)
+		if ref := oneLine(preview); !isErr && ref != "" && ref[0] != '{' && ref[0] != '[' {
+			s.Outcome = clipRunes(ref, stepSummaryScopeRunes) // önizleme yalnız dosya ve satırdır
+		}
+		return s
 	}
 	return summarizeStep(tool, args, content, isErr)
 }
@@ -187,9 +193,9 @@ func stepResultTR(content string, isErr bool) (string, stepOutcomeKind) {
 			return stepCountTR(len(arr), false)
 		}
 		if c[0] == '{' || c[0] == '[' { // kırpılmış önizleme: içerik yazılmaz
-			return "veri okundu", stepOutcomeData
+			return stepOutcomeOpaque, stepOutcomeData
 		}
-		return "`" + strings.ReplaceAll(clipRunes(oneLine(c), stepSummaryTextRunes), "`", "'") + "`", stepOutcomeData
+		return stepOutcomeOpaque, stepOutcomeData // düz metin araç çıktısı modele yazılmıştır; kullanıcıya gösterilmez
 	}
 	if stepSourcesAllFailed(stepSourceStatuses(c)) {
 		return "kaynak okunamadı", stepOutcomeError
@@ -221,7 +227,7 @@ func stepResultTR(content string, isErr bool) (string, stepOutcomeKind) {
 	if n, ok := stepOnlyList(m); ok {
 		return stepCountTR(n, more)
 	}
-	return "veri okundu", stepOutcomeData
+	return stepOutcomeOpaque, stepOutcomeData
 }
 
 func stepCountTR(n int, more bool) (string, stepOutcomeKind) {
@@ -360,45 +366,68 @@ func stepOnlyList(m map[string]any) (int, bool) {
 	return n, seen == 1
 }
 
-// stepSummaryLines — SAF: satırlar ("\n- **Ad** (kapsam) — sonuç · [aç](…)").
-// Aynı satır bir kez yazılır (son bağlantı kalır); en çok limit satır, kalanı
-// sayı olarak.
-func stepSummaryLines(steps []toolStepLine, limit int) string {
-	type row struct {
-		toolStepLine
-		n int
-	}
-	var rows []row
-	at := map[string]int{}
+// stepSummaryTextTR — SAF: okunanlardan düz bir kısmi cevap: ne bulundu, nerede
+// kayıt çıkmadı, ne okunamadı. Sonucu olmayan okuma, iç araç adı ve ham çıktı
+// yazılmaz. Aynı okuma bir kez geçer (son bağlantı kalır); en çok limit okuma.
+func stepSummaryTextTR(steps []toolStepLine, limit int) string {
+	type item struct{ name, scope, outcome, href string }
+	var found, empty, failed []item
+	at, more := map[string]int{}, 0
 	for _, st := range steps {
-		key := st.Title + "\x00" + st.Scope + "\x00" + st.Outcome
+		if strings.HasPrefix(st.Title, "`") || strings.HasPrefix(st.Outcome, stepOutcomeOpaque) {
+			continue
+		}
+		list := &found
+		switch st.Kind {
+		case stepOutcomeEmpty:
+			list = &empty
+		case stepOutcomeError:
+			list = &failed
+		}
+		it := item{st.Title, strings.ReplaceAll(st.Scope, "`", ""), strings.ReplaceAll(st.Outcome, "`", ""), st.Href}
+		key := it.name + "\x00" + it.scope + "\x00" + it.outcome
 		if i, ok := at[key]; ok {
-			rows[i].n++
-			if st.Href != "" {
-				rows[i].Href = st.Href
+			if it.href != "" {
+				(*list)[i].href = it.href
 			}
 			continue
 		}
-		at[key] = len(rows)
-		rows = append(rows, row{st, 1})
+		if len(at) == limit {
+			more++
+			continue
+		}
+		at[key] = len(*list)
+		*list = append(*list, it)
+	}
+	join := func(items []item, sep string, outcome bool) string {
+		parts := make([]string, 0, len(items))
+		for _, it := range items {
+			s := it.name
+			if it.href != "" {
+				s = "[" + it.name + "](" + it.href + ")"
+			}
+			if it.scope != "" {
+				s += " (" + it.scope + ")"
+			}
+			if outcome {
+				s += ": " + it.outcome
+			}
+			parts = append(parts, s)
+		}
+		return strings.Join(parts, sep)
 	}
 	var b strings.Builder
-	for i, r := range rows {
-		if i == limit {
-			fmt.Fprintf(&b, "\n- … ve %d satır daha", len(rows)-i)
-			break
-		}
-		b.WriteString("\n- **" + r.Title + "**")
-		if r.Scope != "" {
-			b.WriteString(" (" + r.Scope + ")")
-		}
-		b.WriteString(" — " + r.Outcome)
-		if r.n > 1 {
-			fmt.Fprintf(&b, " (%d kez bakıldı)", r.n)
-		}
-		if r.Href != "" {
-			fmt.Fprintf(&b, " · [aç](%s)", r.Href)
-		}
+	if len(found) > 0 {
+		b.WriteString(" Okuyabildiklerim: " + join(found, "; ", true) + ".")
+	}
+	if len(empty) > 0 {
+		b.WriteString(" Kayıt çıkmayanlar: " + join(empty, ", ", false) + ".")
+	}
+	if len(failed) > 0 {
+		b.WriteString(" Okuyamadıklarım: " + join(failed, "; ", true) + ".")
+	}
+	if more > 0 {
+		fmt.Fprintf(&b, " %d okuma daha yapıldı.", more)
 	}
 	return b.String()
 }

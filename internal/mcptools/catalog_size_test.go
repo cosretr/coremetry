@@ -39,24 +39,24 @@ const (
 	// turunda / panel trace takibinde sunulur (sourceCodeToolsFor), bağımsız
 	// sohbetin hapsız turunda katalogda YOK.
 	chatCatalogFullTools = 82
-	chatCatalogFullBytes = 67735 // 2027-01-01 — get_db_health `database` argümanı (+118 B; yeni araç yerine); 2026-12-20 — get_log_histogram açıklaması kısaldı (−280 B, beceri tavanı); QA 2026-12-20 — get_log_histogram services[] (+237 B), "filo" → "tüm servisler" (+11 B)
+	chatCatalogFullBytes = 67719 // 2027-01-02 — get_operation_health servissiz de okur, açıklaması kısaldı (−16 B); 2027-01-01 — get_db_health `database` argümanı (+118 B; yeni araç yerine); 2026-12-20 — get_log_histogram açıklaması kısaldı (−280 B, beceri tavanı); QA 2026-12-20 — get_log_histogram services[] (+237 B), "filo" → "tüm servisler" (+11 B)
 	// chatCatalogV2ExtraTools / Bytes — v2 döngüsünün eklediği araçlar (7 yeni
 	// + search_logs'un yerine geçen 1).
-	chatCatalogV2ExtraTools = 8
-	chatCatalogV2ExtraBytes = 9225 // v0.10.2583 — search_logs pod/order/match/exclude + find_traces pod (+449 B); v0.10.2570 http_status (+112 B)
+	chatCatalogV2ExtraTools = 9    // 2027-01-02 — + list_hosts
+	chatCatalogV2ExtraBytes = 9944 // 2027-01-02 — + list_hosts (Host'lar sayfasının okuması, +719 B; yalnız v2); v0.10.2583 — search_logs pod/order/match/exclude + find_traces pod (+449 B); v0.10.2570 http_status (+112 B)
 	// chatCatalogV2ViewTools / Bytes — v2 modelinin turda GERÇEKTEN gördüğü
 	// katalog (V2ToolList): 81 + 7 yeni = 88, eksi v2'de gizlenen 3 genel sorgu
 	// aracı (search_traces, query_metric, list_metric_labels) = 85; açıklama
 	// 13.215 + şema 56.516 B. Audit'in "≈88 araç / ≈76 KB" satırı gizlenenleri
 	// ve yerine geçen search_logs'u düşmeden toplamıştı.
-	chatCatalogV2ViewTools = 86    // v0.10.2540 — + repo_overview
-	chatCatalogV2ViewBytes = 70674 // 2027-01-01 — get_db_health `database` (+118 B); 2026-12-20 — get_log_histogram açıklaması kısaldı (−280 B); QA 2026-12-20 — get_log_histogram services[] (+237 B), "filo" metni (+11 B);  v0.10.2583 — log / trace detay argümanları (+449 B); v0.10.2570 http_status (+112 B)
+	chatCatalogV2ViewTools = 87    // 2027-01-02 — + list_hosts (Host'lar sayfasının okuması, +719 B; yalnız v2);     // v0.10.2540 — + repo_overview
+	chatCatalogV2ViewBytes = 71377 // 2027-01-02 — + list_hosts (Host'lar sayfasının okuması, +719 B; yalnız v2); 2027-01-01 — get_db_health `database` (+118 B); 2026-12-20 — get_log_histogram açıklaması kısaldı (−280 B); QA 2026-12-20 — get_log_histogram services[] (+237 B), "filo" metni (+11 B);  v0.10.2583 — log / trace detay argümanları (+449 B); v0.10.2570 http_status (+112 B)
 	// chatCatalogGuided* — v0.10.2493 (audit C3): aynı kataloglar
 	// toolDescriptions=v2 açıklamasıyla (ChatCatalogSizeGuided). Yalnız ayar
 	// açıkken modele gider; v1 pinleri yukarıda DEĞİŞMEDEN kalır. Büyüme =
 	// araç başına "\nUse when: …\nNot for: …" iki satırı.
-	chatCatalogGuidedFullBytes   = 79070 // 2027-01-01 — get_db_health `database` (+153 B); 2026-12-20 — get_log_histogram kısa açıklama (−306 B); QA 2026-12-20 — get_log_histogram services[] (+237 B), "filo" metni (+11 B); v0.10.2540 — + repo_overview (+445 B)
-	chatCatalogGuidedV2ViewBytes = 82519 // 2027-01-01 — get_db_health `database` (+153 B); 2026-12-20 — get_log_histogram kısa açıklama (−306 B); QA 2026-12-20 — get_log_histogram services[] (+237 B), "filo" metni (+11 B); v0.10.2583 — log / trace detay argümanları (+449 B); v0.10.2570 http_status (+112 B)
+	chatCatalogGuidedFullBytes   = 79058 // 2027-01-01 — get_db_health `database` (+153 B); 2026-12-20 — get_log_histogram kısa açıklama (−306 B); QA 2026-12-20 — get_log_histogram services[] (+237 B), "filo" metni (+11 B); v0.10.2540 — + repo_overview (+445 B)
+	chatCatalogGuidedV2ViewBytes = 83426 // 2027-01-02 — + list_hosts; 2027-01-01 — get_db_health `database` (+153 B); 2026-12-20 — get_log_histogram kısa açıklama (−306 B); QA 2026-12-20 — get_log_histogram services[] (+237 B), "filo" metni (+11 B); v0.10.2583 — log / trace detay argümanları (+449 B); v0.10.2570 http_status (+112 B)
 )
 
 func TestChatCatalogSizeRatchet(t *testing.T) {

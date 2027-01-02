@@ -187,6 +187,9 @@ func deploysPayload(rows []deployRow, now time.Time, windowS, limit int, storeCa
 	}
 }
 
+// deployActorNoteTR — deploy kaydında yapan kişi alanı yok.
+const deployActorNoteTR = "deploy'u yapan kişi tutulmuyor; sorulduysa bunu açıkça söyle"
+
 // ─── list_operations ───────────────────────────────────────────
 
 type listOperationsArgs struct {
@@ -543,6 +546,9 @@ func listDeploysTool(d Deps) mcp.Tool {
 				}
 			}
 			out := deploysPayload(rows, now, windowS, limit, storeCapped)
+			if ChatReadsOn(ctx) {
+				out["actor"] = deployActorNoteTR
+			}
 			es.stamp(out)
 			return out, nil
 		},

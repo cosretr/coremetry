@@ -335,14 +335,16 @@ func chatDegenDecide(degenerated bool, dropped int, clean string, hadEvidence, d
 // künyesini çağıran ekler. Saf.
 func chatDegenFallbackAnswer(prefetchSummary string, steps []toolStepLine) string {
 	var b strings.Builder
-	b.WriteString("Model cevabı yinelenen metne düştüğü için gösterilmedi; aşağıda toplanan kanıtın özeti var (model yorumu yok).\n")
+	b.WriteString("Model cevabı yinelenen metne düştüğü için gösterilmedi; okunanların özeti aşağıda (model yorumu yok).")
 	pre := strings.TrimSpace(prefetchSummary)
 	if pre != "" {
-		b.WriteString("\n**Operasyon ön-getirmesi**\n\n" + pre + "\n")
+		b.WriteString("\n\n" + pre + "\n")
 	}
-	b.WriteString(stepSummaryLines(steps, chatDegenFallbackSteps))
+	if sum := strings.TrimSpace(stepSummaryTextTR(steps, chatDegenFallbackSteps)); sum != "" {
+		b.WriteString("\n\n" + sum)
+	}
 	if pre == "" && len(steps) == 0 {
-		b.WriteString("\nToplanmış kanıt yok — soruyu daraltıp yeniden deneyin.\n")
+		b.WriteString(" Toplanmış kanıt yok; soruyu tek bir servis ve zaman aralığıyla yeniden sor.")
 	}
 	return strings.TrimRight(b.String(), "\n")
 }

@@ -269,7 +269,7 @@ func TestCompareSitesUseSharedPriorWindow(t *testing.T) {
 			[]string{"prior.From = from.Add(-dur)", "pfrom, pto := from.Add(-dur), from"}},
 		// v0.10.2209 — getEndpoints kendi dosyasında.
 		{"endpoints_list.go",
-			[]string{"prior.From, prior.To = chstore.EndpointsPriorWindow(eq)"},
+			[]string{"chstore.EndpointsPriorQuery(eq, rows)"},
 			[]string{"prior.From = from.Add(-dur)"}},
 		{"topology.go",
 			[]string{

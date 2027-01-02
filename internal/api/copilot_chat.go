@@ -1405,6 +1405,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			span = time.Duration(req.Context.RangeS) * time.Second
 		}
 		ctx = mcptools.WithChatReadHints(ctx, serviceSortAsk(lastUserText(req.Messages)), span)
+		ctx = mcptools.WithAskedThreshold(ctx, askedThresholdMs(lastUserText(req.Messages)))
 	}
 	// Bağlam SESSİZCE uygulanmamalı: operatör cevabın neden o kapsamda
 	// olduğunu görebilmeli (v0.9.1259 env şeffaflığının kalan yarısı).
@@ -1858,6 +1859,11 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	var statusLine chatStatusLine  // v0.10.2333 — F1 ara durum cümlesi (chat_status_line.go)
 	ctx = withToolTransport(ctx)   // v0.10.2495 — toolTransport v2 (chat_tool_transport.go); v1'de ctx aynen
 	tt := toolTransportOf(ctx)     // nil = v1: her yöntem no-op
+	holdClaims := lf.On && !ct.On && !apCont.on && len(specs) > 0 && !smallTalkAsk(lastUserText(req.Messages)) &&
+		(ungroundedSubject(ctx) || explicitTelemetryAsk(lastUserText(req.Messages))) // chat_first_claims.go
+	if p := v2LoopPlanFrom(ctx); p != nil && lf.On {
+		p.Rules = questionRulesFor(lastUserText(req.Messages), lastAssistantText(req.Messages))
+	}
 	for round := 0; round < maxRounds; round++ {
 		if round < apStartRound {
 			continue // S5 — devam önceki turların bütçesini harcamış sayılır
@@ -1870,7 +1876,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		turn, _, err := s.loopTurn(tctx, tt.prompt(loopPrompt), stepInput{
 			State: loopState{Round: round, MaxRounds: maxRounds, CallsLeft: callsLeft, MaxCalls: maxCalls, Executed: executedN, Skipped: skippedN, TokensIn: totalIn, TokensOut: totalOut},
 			Kind:  stepNormal, Conv: conv, Specs: specs, Role: role,
-		}, emit) // agent-core S3 — normal tur: boş plan (bayt aynı)
+		}, holdUnreadClaims(emit, holdClaims && nothingRead(append(opPre.seededTools(), calledTools...)))) // agent-core S3 — normal tur: boş plan (bayt aynı)
 		endTurn(turn.InputTokens, turn.OutputTokens, turn.CachedTokens, err)
 		if evm != nil && evm.OnTurn != nil {
 			evm.OnTurn(round, turn, err) // v0.10.1316
@@ -1986,7 +1992,11 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			// v0.10.1324 — yineleme/yankı süzgeci + düşüş, sanitizeAnswerLinks'ten ÖNCE.
 			answerText := honest
 			if honest == "" {
-				answerText = stripServerEchoes(finalAnswerText(turn, loopPrompt, round)) // QA 2026-12-19 — künye / varsayım cümlesi yankısı (chat_answer_echo.go)
+				answerText = stripServerEchoes(finalAnswerText(turn, loopPrompt, round))
+				if lf.On {
+					answerText = resortRankTables(lastUserText(req.Messages), answerText)
+				}
+				// QA 2026-12-19 — künye / varsayım cümlesi yankısı (chat_answer_echo.go)
 			}
 			// v0.10.2331 — B: sınıf tavanı dolduysa son tam cümlede biter (üslup kapalıyken aynen).
 			answerText = answerEndClean(ctx, answerText)
@@ -2479,6 +2489,9 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 				modelText := answerText == ""
 				if modelText {
 					answerText = finalAnswerText(turn2, capPrompt, round)
+					if lf.On {
+						answerText = resortRankTables(lastUserText(req.Messages), answerText)
+					}
 				}
 				// v0.10.2331 — B: sınıf tavanı (üslup kapalıyken aynen).
 				answerText = answerEndClean(ctx, answerText)
