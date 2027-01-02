@@ -36,7 +36,8 @@ import { LazyMount } from '@/components/LazyMount';
 import { DataTable, type ColumnDef } from '@/components/coremetry/DataTable';
 import { DetailsPropsStrip } from '@/pages/service/DetailsPropsStrip';
 import { DetailsMetricsSection, useDetailsMetricPanels } from '@/pages/service/DetailsMetricsSection';
-import { ServiceClusterBreakdown } from '@/pages/service/ServiceClusterBreakdown';
+import { ServiceClusterBreakdown, useServiceClusters } from '@/pages/service/ServiceClusterBreakdown';
+import { clusterHref } from '@/lib/entityHref';
 import { COLLAPSIBLE_SECTIONS } from '@/pages/service/detailsSummaries';
 import { ClosedDetailSections, DbStatements, useDetailSections } from './MetricsSections';
 import { AnomalyWindowTable } from '@/features/anomalies/AnomalyWindowTable';
@@ -72,23 +73,38 @@ export function ServiceMetricsBody({ service, range, from, to, cluster, onZoom, 
   const sec = useDetailSections(COLLAPSIBLE_SECTIONS);
   return (
     <>
-      <div id="dtl-props"><Card title={s('card.props')}><DetailsPropsStrip service={service} range={range} /></Card></div>
-      <Card title={s('card.runtimeSec')}>
-        <Suspense fallback={<Spinner />}><ServiceRuntimeSection service={service} range={range} onZoom={onZoom} onZoomReset={onZoomReset} /></Suspense>
-      </Card>
+      <section className="trio-card">
+        <Suspense fallback={<Spinner />}><ServiceRuntimeSection title={s('card.runtimeSec')} service={service} range={range} onZoom={onZoom} onZoomReset={onZoomReset} /></Suspense>
+      </section>
       {unread && <QueryErrorInline {...unread} />}
       {panels.length > 0 && (
         <div id="dtl-metrics"><Card title={s('card.appMetrics')}>
           <LazyMount minHeight={240}><DetailsMetricsSection service={service} rangeNs={rangeNs} onZoom={onZoom} onZoomReset={onZoomReset} /></LazyMount>
         </Card></div>
       )}
-      <div id="dtl-clusters"><Card title={s('card.clusters')}><LazyMount minHeight={140}><ServiceClusterBreakdown service={service} range={range} /></LazyMount></Card></div>
       <DbStatements service={service} range={range} from={from} to={to} cluster={cluster} title={s('card.dbStmts')} />
+      <div id="dtl-clusters"><LazyMount minHeight={48}><ClustersCard service={service} range={range} /></LazyMount></div>
       <section className="trio-card">
-        <ClosedDetailSections service={service} range={range} from={from} to={to} cluster={cluster} onZoom={onZoom} sec={sec}
+        <ClosedDetailSections service={service} range={range} from={from} to={to} cluster={cluster} onZoom={onZoom} sec={sec} rolloutsFirst
           titles={{ endpoints: s('card.epDetails'), rollouts: s('card.rollouts'), notes: s('card.cosreNotes') }} />
       </section>
+      <div id="dtl-props"><Card title={s('card.props')}><DetailsPropsStrip service={service} range={range} windowNs={rangeNs} /></Card></div>
     </>
+  );
+}
+
+/** Cluster kıyas tablosu iki ve üstü cluster'da; altında kart boş kalmaz, nedeni yazar. */
+function ClustersCard({ service, range }: { service: string; range: TimeRange }) {
+  const s = useS();
+  const q = useServiceClusters(service, range);
+  const cl = q.data?.clusters ?? [];
+  const many = cl.length > 1;
+  if (q.isError || many) return <Card title={s('card.clusters')}><ServiceClusterBreakdown service={service} range={range} /></Card>;
+  const [before, after] = s('cl.one').split('{c}');
+  const only = cl[0] && <Link to={clusterHref(cl[0].cluster, range)} className="mono">{cl[0].cluster}</Link>;
+  const line = q.isPending ? '…' : only ? <>{before}{only}{after}</> : s('cl.none');
+  return (
+    <Card title={s('card.clusters')} badges={<span className="cell-muted" style={{ fontWeight: 400, fontSize: 'var(--fs-sm)' }}>{line}</span>} />
   );
 }
 

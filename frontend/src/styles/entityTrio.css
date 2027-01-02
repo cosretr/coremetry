@@ -112,6 +112,7 @@
 .trio :is(.trio-card, .trio-tb--surface) .dtl-sech:first-child { margin-top: 0; }
 .trio-tb > .dtl-sech { margin: var(--sp-3) 0 0; }
 .trio-golden .ov-kpi-accent { display: none; }
+.trio-card .dtl-sech .sec-head__title { text-transform: none; letter-spacing: normal; }
 .trio-card__h { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; }
 .trio-card__n { font-weight: 400; color: var(--text3); }
 .trio-card__r { margin-left: auto; font-weight: 400; font-size: var(--fs-sm); }

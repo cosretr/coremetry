@@ -142,7 +142,7 @@ describe('RuntimeCharts JVM heap (sınırın yüzdesi + pod görünümü)', () =
     expect(p.thresholds?.[0].value).toBe(30);
     // pod-7 %35 artık eşik üstü (varsayılan %92'de değildi).
     expect(names(p)).toEqual(['Median', 'pod-8', 'pod-7', 'limit']);
-    expect(panel('GC pause, average').thresholds?.[0].value).toBe(1500);
+    expect(panel('GC pause, per pod').thresholds?.[0].value).toBe(1500);
   });
 
   it('v0.10.2464 — tüm JVM kartları düz çizgi: viz=line + plain, tek dolgu pod\'ların çoğu bandı, pod çizgisi kesiksiz', async () => {
@@ -162,7 +162,7 @@ describe('RuntimeCharts JVM heap (sınırın yüzdesi + pod görünümü)', () =
 
   it('ayar yokken GC pause eşiği varsayılan 2000 ms (veri 5 sn: çizilir)', async () => {
     await mount('/service?name=orders&tab=details');
-    expect(panel('GC pause, average').thresholds?.[0].value).toBe(2000);
+    expect(panel('GC pause, per pod').thresholds?.[0].value).toBe(2000);
   });
 
   it('?rtview=lines "Tüm pod\'lar": 45 pod\'un hepsi çizilir (tavan yok), çizgi modu', async () => {
@@ -209,7 +209,7 @@ describe('RuntimeCharts JVM heap (sınırın yüzdesi + pod görünümü)', () =
   it('pod etiketi olmayan seri: tek çizgi + "pod etiketi yok"', async () => {
     m.anonGc = true;
     const el = await mount('/service?name=orders&tab=details');
-    const gc = panel('GC pause, average');
+    const gc = panel('GC pause, per pod');
     expect(names(gc)).toEqual(['gc']);
     const card = el.querySelector('[data-testid="rt-card-gc"]')!;
     expect(card.textContent).toContain('no pod label');

@@ -8,6 +8,7 @@ import { entityHref } from '@/lib/entityHref';
 import type { TimeRange } from '@/lib/types';
 import type { PodRowT } from './columns';
 import { hostStackMode } from './hostStack';
+import { PodCount } from './PodCount';
 import { useClusterRef, type ClusterRef } from './data';
 import { parsePodId } from './model';
 import { ScopeNote } from '@/pages/service/ScopeNote';
@@ -50,8 +51,12 @@ export function ServicePodsCard({ nav, rows: allRows, hosts, pending, error, sco
     </Card>
   );
   const loading = pending || (!!cluster && ref.loading) || (!scoped && allRows.length === 0 && hosts.isPending);
+  const hostRows = rows.filter(r => hostSet.has(r.name)).length;
+  // Çipsiz kartta pod sayısı İlişkiler ve Metrik'le aynı yazı; host satırları ayrıca.
+  const total = loading || error ? null : scoped || mode === 'host' || rows.length === 0 ? rows.length
+    : <><PodCount rows={rows} hosts={hosts.names} />{hostRows > 0 && ` · ${s('pods.hosts', { n: hostRows })}`}</>;
   return (
-    <Card title={title} count={loading || error ? null : rows.length} right={unappliedEnv && <ScopeNote env={unappliedEnv} />}>
+    <Card title={title} count={total} right={unappliedEnv && <ScopeNote env={unappliedEnv} />}>
       <PodTable rows={rows} storageKey="trio-pods" nowMs={nowMs} of={error ? 'k8s' : mode}
         ctx={{
           hrefOf: r => hostSet.has(r.name) ? hostPageHref(r.name, range) : nav.hopHref('pod', r.id),

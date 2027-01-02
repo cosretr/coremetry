@@ -9,7 +9,6 @@ import { STORAGE_KEYS, getRaw, setRaw } from '@/lib/storage';
 import { Spinner } from '@/components/Spinner';
 import { LazyMount } from '@/components/LazyMount';
 import { CollapsedSection } from '@/components/coremetry/CollapsedSection';
-import { SectionHead } from '@/components/coremetry/SectionHead';
 import { ClusterModeToggle } from '@/components/ClusterModeToggle';
 import { DBQueriesPanel } from '@/components/DBQueriesPanel';
 import { DeployHistoryPanel } from '@/components/DeployHistoryPanel';
@@ -17,6 +16,7 @@ import { DetailsEndpointsSection, useEndpointsHeadParts } from '@/pages/service/
 import { DetailsDeploysSummary } from '@/pages/service/DetailsDeploysSummary';
 import { ENDPOINTS_SUMMARY_KEY, parseOpenSections, serializeOpenSections, sectionForHash, type CollapsibleSection } from '@/pages/service/detailsSummaries';
 import type { TimeRange } from '@/lib/types';
+import { Card } from './frame';
 
 const ServiceCosreNotes = lazy(() => import('@/pages/service/ServiceCosreNotes'));
 
@@ -61,40 +61,45 @@ export function DbStatements({ service, range, from, to, cluster, title, note }:
   const byCluster = sp.get('dbmode') === 'cluster';
   const setByCluster = (on: boolean) => setSp(prev => { const n = new URLSearchParams(prev); if (on) n.set('dbmode', 'cluster'); else n.delete('dbmode'); return n; }, { replace: true });
   return (
-    <section className="trio-card">
-      <SectionHead id="dtl-db" title={title}
+    <Card id="dtl-db" title={title}
         badges={cluster ? <span className="badge b-info mono">cluster: {cluster}</span> : <ClusterModeToggle value={byCluster} onChange={setByCluster} label={title} />}
-        actions={<Link to="/databases/slow-queries">{tr('stmt.allStatements')} →</Link>} />
+        right={<Link to="/databases/slow-queries">{tr('stmt.allStatements')} →</Link>}>
       {note}
       <LazyMount minHeight={300}>
         <DBQueriesPanel service={service} from={from} to={to} cluster={cluster} env={env} byCluster={byCluster && !cluster} range={range} defaultOpen />
       </LazyMount>
-    </section>
+    </Card>
   );
 }
 
 /** Endpoint ayrıntısı, rollout'lar (#deploys) ve CoSRE notları: kapalı gelir, gövde açılınca okunur. */
-export function ClosedDetailSections({ service, range, from, to, cluster, onZoom, sec, titles }: {
+export function ClosedDetailSections({ service, range, from, to, cluster, onZoom, sec, titles, rolloutsFirst }: {
   service: string; range: TimeRange; from: number; to: number; cluster: string;
   onZoom: (a: number, b: number) => void;
   sec: SectionState<CollapsibleSection>;
   titles: { endpoints: string; rollouts: string; notes: string };
+  rolloutsFirst?: boolean;
 }) {
   const lang = useLang();
   const [env] = useUrlEnv();
   const rangeNs = useMemo(() => ({ from, to }), [from, to]);
   const epHead = useEndpointsHeadParts({ service, range });
+  const endpoints = (
+    <CollapsedSection key="ep" id="dtl-endpoints" title={titles.endpoints} summary={t(ENDPOINTS_SUMMARY_KEY, lang)}
+      source={epHead.source} badges={epHead.badges} meta={epHead.meta} actions={epHead.actions} {...sec('dtl-endpoints')}>
+      <DetailsEndpointsSection service={service} range={range} rangeNs={rangeNs} env={env} />
+    </CollapsedSection>
+  );
+  const rollouts = (
+    <CollapsedSection key="ro" id="dtl-runtime" title={titles.rollouts} summary={<DetailsDeploysSummary service={service} />} {...sec('dtl-runtime')}>
+      <div id="deploys"><LazyMount minHeight={160}>
+        <DeployHistoryPanel service={service} cluster={cluster} range={range} onZoomWindow={tNs => onZoom(tNs / 1e9 - 1800, tNs / 1e9 + 1800)} />
+      </LazyMount></div>
+    </CollapsedSection>
+  );
   return (
     <>
-      <CollapsedSection id="dtl-endpoints" title={titles.endpoints} summary={t(ENDPOINTS_SUMMARY_KEY, lang)}
-        source={epHead.source} badges={epHead.badges} meta={epHead.meta} actions={epHead.actions} {...sec('dtl-endpoints')}>
-        <DetailsEndpointsSection service={service} range={range} rangeNs={rangeNs} env={env} />
-      </CollapsedSection>
-      <CollapsedSection id="dtl-runtime" title={titles.rollouts} summary={<DetailsDeploysSummary service={service} />} {...sec('dtl-runtime')}>
-        <div id="deploys"><LazyMount minHeight={160}>
-          <DeployHistoryPanel service={service} cluster={cluster} range={range} onZoomWindow={tNs => onZoom(tNs / 1e9 - 1800, tNs / 1e9 + 1800)} />
-        </LazyMount></div>
-      </CollapsedSection>
+      {rolloutsFirst ? [rollouts, endpoints] : [endpoints, rollouts]}
       <CollapsedSection id="dtl-cosre-notes" title={titles.notes} {...sec('dtl-cosre-notes')}>
         <Suspense fallback={<Spinner />}><ServiceCosreNotes service={service} /></Suspense>
       </CollapsedSection>

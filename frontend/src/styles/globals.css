@@ -4297,7 +4297,7 @@ tbody td.infra-where-note { color: var(--text2); }
 .rt-head__sub { font-size: var(--fs-sm); color: var(--text2); }
 .rt-cards { display: flex; flex-direction: column; gap: var(--sp-6); }
 /* Service › Metrics runtime kartları: iki sütun; dar içerikte tek, çok geniş ekranda üç. */
-.rt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(400px, 30%)), 1fr)); gap: var(--sp-6); margin-bottom: var(--sp-6); }
+.rt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(300px, 30%)), 1fr)); gap: var(--sp-6); margin-bottom: var(--sp-6); }
 .rt-grid__cells { display: contents; }
 .rt-grid__wide { grid-column: 1 / -1; }
 /* v0.10.2436 — RuntimePodChart üst satırı: pod görünümü özeti + "Tüm pod'lar". */

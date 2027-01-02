@@ -139,6 +139,8 @@ export function DetailsMetricsSection({ service, rangeNs, onZoom, onZoomReset }:
   // de panels boştur: flash yerine sessiz gecikme (RuntimeCharts emsali).
   if (panels.length === 0) return null;
 
+  // İki metrikli panel varsa alt satır iki satırlık yer tutar: yan yana grafikler hizalı kalır.
+  const twoLines = panels.some(p => p.metrics.length > 1);
   return (
     <>
       {/* v0.10.2132 (S1) — başlık Service.tsx'te CollapsedSection (id
@@ -151,9 +153,10 @@ export function DetailsMetricsSection({ service, rangeNs, onZoom, onZoomReset }:
               <CorePanelMultiLazy
                 title={panel.title}
                 // Metrik adları başlıkta değil altında: uzun ad başlığı ve menüyü itmesin.
-                subline={<div className="cell-faint mono dt-trunc" style={{ fontSize: 'var(--fs-xs)' }} title={metricNames(panel)}>{metricNames(panel)}</div>}
+                subline={<div className="cell-faint mono" style={{ overflowWrap: 'anywhere', fontSize: 'var(--fs-xs)', minHeight: twoLines ? '2lh' : undefined }} title={metricNames(panel)}>{metricNames(panel)}</div>}
                 storageKey={`dtl-metric-${panel.key}`}
                 height={200}
+                plain quickLegend
                 unit={panel.unit}
                 xRange={xRange}
                 items={items}

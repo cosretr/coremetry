@@ -135,7 +135,7 @@ const RULES: readonly Rule[] = [
     agg: 'avg',
     instrument: ['gauge', 'sum'],
     rank: n => rankIn(INFLIGHT_TAILS, n.split('.').slice(-1)[0]),
-    label: (n, lang) => t(n.endsWith('active_requests') ? 'rt.line.dbActive' : 'ui.g.queued', lang),
+    label: (n, lang) => t(n.endsWith('active_requests') ? 'dtm.req.active' : 'dtm.req.queued', lang),
   },
   // 4 — DB bağlantı havuzu. groupBy='state' TEK burada: semconv
   // db.client.connections.usage'ın state attr'ı (used|idle) sabit ve
@@ -147,7 +147,7 @@ const RULES: readonly Rule[] = [
     agg: 'avg',
     groupBy: 'state',
     rank: n => rankIn(DB_POOL_TAILS, afterPrefix(n, 'db.client.connections.')),
-    label: n => n.split('.').slice(-1)[0],
+    label: (n, lang) => t(`dtm.pool.${n.split('.').slice(-1)[0]}`, lang),
   },
   // 5 — Süreç belleği. `process.` ile başlayıp `memory` SEGMENTİ taşıyan
   // adlar: process.runtime.memory.rss, process.memory.usage. Go'nun
@@ -166,7 +166,8 @@ const RULES: readonly Rule[] = [
     label: n => {
       const segs = n.split('.');
       const i = segs.indexOf('memory');
-      return segs.slice(i + 1).join('.') || 'memory';
+      const tail = segs.slice(i + 1).join('.');
+      return tail === 'rss' ? 'RSS' : tail || 'memory';
     },
   },
   // 6 — CPU kullanımı. Değer 0-1 aralığında gelir; ×100 ELLE YAPILMAZ —
@@ -178,7 +179,7 @@ const RULES: readonly Rule[] = [
     agg: 'avg',
     unitOverride: 'percentunit',
     rank: n => (n === 'cpu.utilization' || n.endsWith('.cpu.utilization') ? 0 : null),
-    label: n => n.replace(/\.?cpu\.utilization$/, '') || 'cpu',
+    label: (n, lang) => (n === 'process.runtime.cpu.utilization' || n === 'process.cpu.utilization' ? t('dtm.cpu.process', lang) : n === 'system.cpu.utilization' ? t('dtm.cpu.system', lang) : n.replace(/\.?cpu\.utilization$/, '') || 'cpu'),
   },
   // 7a — Goroutine sayısı. İKİ adlandırma stili de eşlenir.
   {
@@ -186,7 +187,7 @@ const RULES: readonly Rule[] = [
     title: 'ui.g.goroutineCount',
     agg: 'avg',
     rank: n => rankIn(GOROUTINE_NAMES, n),
-    label: () => 'goroutines',
+    label: n => n.replace(/^process\./, ''),
   },
   // 7b — GC duraklaması. Goroutine'den AYRI panel: biri adet, diğeri
   // süre; tek kartta birleştirmek birim karıştırma olurdu (ev kuralı).
@@ -197,7 +198,7 @@ const RULES: readonly Rule[] = [
     title: 'ui.g.gcPauseAvg',
     agg: 'avg',
     rank: gcPauseRank,
-    label: () => 'gc pause',
+    label: (_, lang) => t('dtm.avg', lang),
     unitOf: (n, info) => (n.endsWith('_ns') ? 'ns' : otlpUnitToGrafana(info.unit)),
   },
 ];

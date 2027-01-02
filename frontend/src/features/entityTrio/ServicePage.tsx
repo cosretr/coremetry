@@ -34,7 +34,8 @@ import { ServiceInfraTab } from '@/pages/service/ServiceInfraTab';
 import { useServiceHosts } from '@/pages/service/ServiceHostInfra';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { clusterHref } from '@/lib/entityHref';
-import { hostStackMode, k8sInstanceCount } from './hostStack';
+import { hostStackMode } from './hostStack';
+import { PodCount, podStates } from './PodCount';
 import { useMetricsLayout } from './metricsLayout';
 import { ServiceGitOpsTab } from '@/pages/service/ServiceGitOpsTab';
 import { ServiceHttpMetricsTab } from '@/pages/service/ServiceHttpMetricsTab';
@@ -208,7 +209,7 @@ export default function ServicePage({ nav: pageNav }: { nav: TrioNav }) {
         <span className="trio-faint">{' ('}{clusters.slice(1).map((c, i) => <span key={c}>{i > 0 && ', '}{clusterLink(c)}</span>)}{')'}</span></>}</span> },
     { kind: 'node', label: s('stack.node'), value: s('stack.unknown') },
     { kind: 'workload', label: s('stack.workload'), value: meta.data?.deployment ? <span className="mono">{meta.data.deployment}</span> : s('stack.unknown') },
-    { kind: 'pod', label: s('stack.pod'), value: podKey ? <Link to={nav.hopHref('pod', podScope!)} className="mono">{podKey.pod}</Link> : pods.isError && !pods.data ? s('stack.unknown') : s('stack.nPods', { n: k8sInstanceCount(instNames, svcHosts.names) }) },
+    { kind: 'pod', label: s('stack.pod'), value: podKey ? <Link to={nav.hopHref('pod', podScope!)} className="mono">{podKey.pod}</Link> : pods.isError && !pods.data ? s('stack.unknown') : <PodCount rows={podStates(pods.data?.pods ?? [])} hosts={svcHosts.names} /> },
   ];
   const stack: StackLine[] = [
     ...(stackMode === 'host' ? hostStack : stackMode === 'mixed' ? [...k8sStack, hostLine] : k8sStack),

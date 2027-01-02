@@ -99,6 +99,8 @@ function PodResourcesFallback({ service, range, onZoom, onZoomReset }: {
 }
 
 interface SectionProps {
+  /** Kart başlığı; verilmezse bölüm başlığı ("Runtime"). */
+  title?: string;
   service: string;
   range: TimeRange;
   onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
@@ -124,7 +126,7 @@ function PinnedPod() {
   );
 }
 
-function RuntimeSectionBody({ service, range, onZoom, onZoomReset }: SectionProps) {
+function RuntimeSectionBody({ title, service, range, onZoom, onZoomReset }: SectionProps) {
   const tr = useT();
   const lang = useLang();
   // Sayfanın çözülmüş penceresi (unix ns) — RQ anahtarları hizalı; bare JSX'te değil.
@@ -156,18 +158,21 @@ function RuntimeSectionBody({ service, range, onZoom, onZoomReset }: SectionProp
     </Suspense>
   ) : undefined;
   const unread = unreadParts([[t('svc.unread.runtime', lang), famUnread ?? profQ]], lang);
+  const source = (
+    <>
+      {family && <span className="cell-muted">{FAMILY_LABEL[family]}</span>}
+      <HelpTip testId="rt-source" text={[
+        panelRuntime ? 'OTel runtime · VM / metric_points' : 'OTel · metric_points',
+        language, surf.dotnet && gen ? `${genName} (${tr('rt.gen.hint')})` : '',
+        t('ui.t.sourceSectionOtelRuntime', lang),
+      ].filter(Boolean).join(' · ')} />
+    </>
+  );
   return (
     <>
-      <SectionHead id="runtime-sec" title="Runtime" 
-        badges={<>
-          {family && <span className="cell-muted">{FAMILY_LABEL[family]}</span>}
-          <HelpTip testId="rt-source" text={[
-            panelRuntime ? 'OTel runtime · VM / metric_points' : 'OTel · metric_points',
-            language, surf.dotnet && gen ? `${genName} (${tr('rt.gen.hint')})` : '',
-            t('ui.t.sourceSectionOtelRuntime', lang),
-          ].filter(Boolean).join(' · ')} />
-        </>}
-        actions={<PinnedPod />} />
+      {title
+        ? <h2 id="runtime-sec" className="trio-card__h">{title}<span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--sp-2)', fontWeight: 400, fontSize: 'var(--fs-sm)' }}>{source}</span><span className="trio-card__r"><PinnedPod /></span></h2>
+        : <SectionHead id="runtime-sec" title="Runtime" badges={source} actions={<PinnedPod />} />}
       {unread && <QueryErrorInline {...unread} />}
       {scopeNote && <div className="kc-line" data-testid="rt-scope-note">◌ {scopeNote}</div>}
       {missing && family && (

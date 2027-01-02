@@ -80,7 +80,7 @@ describe('başlık ve bağlantı — pod / host / karışık', () => {
   const link = (el: HTMLElement, name: string) => [...el.querySelectorAll('a')].find(a => a.textContent === name)?.getAttribute('href');
   it('K8s serviste Pod\'lar, ad pod sayfasına', () => {
     const el = card([pod({})]);
-    expect(title(el)).toBe("Pod'lar1");
+    expect(title(el)).toBe("Pod'lararalıkta 1 görüldü");
     expect(link(el, 'api-1')).toMatch(/^\/hop\/pod\//);
   });
   it('K8s dışı serviste Host\'lar, ad host sayfasına, aynı sekiz sütun', () => {
@@ -91,7 +91,7 @@ describe('başlık ve bağlantı — pod / host / karışık', () => {
   });
   it('karışık: ikisi de; her ad kendi sayfasına', () => {
     const el = card([pod({}), pod({ pod: 'app-win-01' })], { hosts: { names: ['app-win-01'], isPending: false } });
-    expect(title(el)).toBe("Pod'lar ve host'lar2");
+    expect(title(el)).toBe("Pod'lar ve host'lararalıkta 1 görüldü · 1 host");
     expect(link(el, 'api-1')).toMatch(/^\/hop\/pod\//);
     expect(link(el, 'app-win-01')).toContain('host');
   });
@@ -119,7 +119,7 @@ describe('kapsam (H8) — cluster süzülür, ortam uygulanamadığını söyler
   it('?cluster=c2: yalnız o cluster\'ın pod\'ları, sayı da ona göre', () => {
     const el = card(two, { cluster: 'c2' });
     expect(names(el)).toEqual(['api-2']);
-    expect(el.querySelector('h2')!.textContent).toBe("Pod'lar1");
+    expect(el.querySelector('h2')!.textContent).toBe("Pod'lararalıkta 1 görüldü");
   });
   it('kaydın ikinci span değeri seçiliyse birleşmiş satır düşmez', () => {
     layer.clusters = [{ id: 'cid', name: 'prod', spanClusterValue: 'c1', spanClusterValues: ['c1', 'c1-eski'] }];

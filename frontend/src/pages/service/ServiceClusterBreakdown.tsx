@@ -41,21 +41,23 @@ const PODS_COL: DataTableColumn<ServiceClusterStat> = { id: 'pods', label: 'Pod'
 const CLUSTER_DEFAULT_HIDDEN = ['trend', 'avg', 'p50', 'p95'];
 const FOLD_METRICS = [(r: ServiceClusterStat) => r.errorRate, (r: ServiceClusterStat) => r.p99DurationMs];
 
-export function ServiceClusterBreakdown({ service, range }: {
-  service: string;
-  range: import('@/lib/types').TimeRange;
-}) {
-  const lang = useLang();
+/** Servisin cluster kırılımı; anahtar ısı haritasının cluster seçicisiyle ortak (v0.8.116). */
+export function useServiceClusters(service: string, range: import('@/lib/types').TimeRange) {
   const { from, to } = useMemo(() => timeRangeToNs(range), [range]);
-  // v0.8.116 — fetch via React Query under a key shared with
-  // ServiceLatencyHeatmap's cluster dropdown, so the two collapse into one
-  // round trip instead of issuing the same serviceClusters call twice.
-  const q = useQuery({
+  return useQuery({
     queryKey: ['service-clusters', service, from, to],
     queryFn: () => api.serviceClusters(service, from, to),
     enabled: !!service && from > 0,
     staleTime: 30_000,
   });
+}
+
+export function ServiceClusterBreakdown({ service, range }: {
+  service: string;
+  range: import('@/lib/types').TimeRange;
+}) {
+  const lang = useLang();
+  const q = useServiceClusters(service, range);
   const clusters = useMemo(() => q.data?.clusters ?? [], [q.data]);
 
   // v0.8.579 — Databases-tarzı pivot (audit §7.5): cluster adı

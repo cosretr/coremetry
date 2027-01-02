@@ -14,3 +14,14 @@ export function newestRollout(rows: WorkloadRollout[]): WorkloadRollout | null {
   return rows.reduce<WorkloadRollout | null>((a, r) => (!a || r.startedAt > a.startedAt ? r : a), null);
 }
 
+
+/** İş yükünün SON rollout'u takılıysa; eskisi takılmış, yenisi bitmişse söylenmez (SAF). */
+export function stuckRollouts(rows: WorkloadRollout[]): WorkloadRollout[] {
+  const last = new Map<string, WorkloadRollout>();
+  for (const r of rows) {
+    const k = `${r.clusterId}|${r.namespace}|${r.workload}`;
+    const cur = last.get(k);
+    if (!cur || r.startedAt > cur.startedAt) last.set(k, r);
+  }
+  return [...last.values()].filter(r => r.status === 'stalled');
+}

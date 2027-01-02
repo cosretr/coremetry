@@ -120,6 +120,8 @@ export interface KeyValueProps extends HTMLAttributes<HTMLDListElement> {
   items?: readonly KeyValueItem[];
   /** Kompozisyon biçimi: `<KeyValueRow>` çocukları (koşullu satırlar için). */
   children?: ReactNode;
+  /** Tek satırda yan yana (etiket üstte, değer altta); yalnız `items` ile. */
+  inline?: boolean;
   /** Etiket sütunu: `default` 150px, `wide` uzun OTel anahtarları için. */
   labelWidth?: KeyValueLabelWidth;
 }
@@ -133,7 +135,19 @@ export interface KeyValueProps extends HTMLAttributes<HTMLDListElement> {
  *     { k: 'Trace ID', v: traceId, mono: true, actions: <IconButton … /> },
  *   ]} />
  */
-export function KeyValue({ items, children, labelWidth = 'default', className, ...rest }: KeyValueProps) {
+export function KeyValue({ items, children, labelWidth = 'default', inline, className, ...rest }: KeyValueProps) {
+  if (inline) {
+    return (
+      <dl className={`flex flex-wrap gap-x-6 gap-y-2 m-0 text-xs${className ? ` ${className}` : ''}`} {...rest}>
+        {items?.map((it, i) => (
+          <div key={it.id ?? i} className="min-w-0">
+            <dt className="text-(--text2)">{it.k}</dt>
+            <dd className={`m-0 mt-0.5 break-words${it.mono ? ' mono' : ''}`} title={it.title}>{isEmptyValue(it.v) ? '—' : it.v}</dd>
+          </div>
+        ))}
+      </dl>
+    );
+  }
   const classes = [
     'keyval',
     labelWidthClass[labelWidth],

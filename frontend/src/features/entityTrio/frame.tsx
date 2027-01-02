@@ -55,10 +55,10 @@ export function KindIcon({ kind }: { kind: keyof typeof ICO }) {
   return <svg className="trio-ic" viewBox="0 0 16 16" aria-hidden="true"><path d={ICO[kind]} /></svg>;
 }
 
-export function Card({ title, count, right, children }: { title: string; count?: number | string | null; right?: ReactNode; children: ReactNode }) {
+export function Card({ id, title, count, badges, right, children }: { id?: string; title: string; count?: ReactNode; /** Başlığın hemen sağı. */ badges?: ReactNode; right?: ReactNode; children?: ReactNode }) {
   return (
     <section className="trio-card">
-      <h2 className="trio-card__h">{title}{count != null && <span className="trio-card__n">{count}</span>}{right && <span className="trio-card__r">{right}</span>}</h2>
+      <h2 id={id} className="trio-card__h" style={badges ? { flexWrap: 'wrap' } : undefined}>{title}{count != null && <span className="trio-card__n">{count}</span>}{badges}{right && <span className="trio-card__r">{right}</span>}</h2>
       {children}
     </section>
   );
@@ -382,19 +382,19 @@ export function RedMetricPanels({ nav, red, regions, syncKey, xRange, emptyText,
       <div className={withRate ? 'ov-grid ov-charts-3' : 'trio-grid2'}>
         <Suspense fallback={<Spinner />}>
           <div {...pick.wrap}>
-            <CorePanelMulti title={s('mt.pct')} bridgeNullRuns={red.bridge} storageKey="trio-mt-pct" height={220} unit="ms" syncKey={syncKey} xRange={xRange} regions={regs} onRegionClick={onRegionClick}
+            <CorePanelMulti quickLegend={withRate} plain={withRate} title={s('mt.pct')} bridgeNullRuns={red.bridge} storageKey="trio-mt-pct" height={220} unit="ms" syncKey={syncKey} xRange={xRange} regions={regs} onRegionClick={onRegionClick}
               loading={red.state === 'pending'} emptyReason={empty} onCursorTime={pick.onCursorTime} onZoom={onZoom} onZoomReset={onZoomReset}
               items={red.source === 'pod-seen' ? [{ series: red.p50, name: s('l.avg') }] : [{ series: red.p95, name: s('l.p95') }, { series: red.p50, name: s('l.p50'), role: 'muted' }]} />
           </div>
           {withRate && (
             <div {...pick.wrap}>
-              <CorePanelMulti title={s('s.req')} storageKey="trio-mt-req" height={220} unit="reqps" syncKey={syncKey} xRange={xRange} regions={regs} onRegionClick={onRegionClick}
+              <CorePanelMulti quickLegend={withRate} plain={withRate} title={s('s.req')} storageKey="trio-mt-req" height={220} unit="reqps" syncKey={syncKey} xRange={xRange} regions={regs} onRegionClick={onRegionClick}
                 loading={red.state === 'pending'} emptyReason={empty} onCursorTime={pick.onCursorTime} onZoom={onZoom} onZoomReset={onZoomReset}
                 items={[{ series: red.rps, name: s('s.req') }]} />
             </div>
           )}
           <div {...pick.wrap}>
-            <CorePanelMulti title={s('mt.err5')} storageKey="trio-mt-err" height={220} unit="percent" syncKey={syncKey} xRange={xRange} regions={regs} onRegionClick={onRegionClick}
+            <CorePanelMulti quickLegend={withRate} plain={withRate} title={s('mt.err5')} storageKey="trio-mt-err" height={220} unit="percent" syncKey={syncKey} xRange={xRange} regions={regs} onRegionClick={onRegionClick}
               loading={red.state === 'pending'} emptyReason={empty} onCursorTime={pick.onCursorTime} onZoom={onZoom} onZoomReset={onZoomReset}
               items={[{ series: red.errPct, name: s('s.err'), role: 'error' }]} />
           </div>

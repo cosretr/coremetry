@@ -4,7 +4,7 @@
 .rtp-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .rtp-value { margin-left: auto; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .rtp-sub { margin-top: -4px; font-size: var(--fs-sm); color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rtp-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--sp-6); font-size: var(--fs-sm); }
+.rtp-legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 0 var(--sp-6); font-size: var(--fs-sm); }
 .rtp-key { display: flex; align-items: center; justify-content: flex-start; gap: var(--sp-3); min-width: 0; height: 24px; padding: 0 var(--sp-2); font-size: var(--fs-sm); font-weight: 400; color: var(--text); }
 .rtp-key[data-active], .rtp-key[aria-pressed="true"] { background: var(--bg3); color: var(--text); }
 .rtp-key b { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }

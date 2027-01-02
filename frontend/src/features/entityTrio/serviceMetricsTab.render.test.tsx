@@ -15,7 +15,7 @@ const m = vi.hoisted(() => {
     addListener: () => {}, removeListener: () => {},
     addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
   })) as unknown as typeof window.matchMedia;
-  return { stub: {} as Record<string, Stub>, calls: [] as { k: string; a: unknown[] }[] };
+  return { stub: {} as Record<string, Stub>, calls: [] as { k: string; a: unknown[] }[], clusters: {} as object };
 });
 vi.mock('@/lib/api', async orig => ({
   ...(await orig<typeof import('@/lib/api')>()),
@@ -33,7 +33,7 @@ vi.mock('@/pages/service/ServiceRuntimeSection', () => ({ default: () => <i data
 vi.mock('@/pages/service/DetailsMetricsSection', () => ({
   useDetailsMetricPanels: () => ({ panels: [{}], isLoading: false }), DetailsMetricsSection: () => <i data-testid="b-metrics" />,
 }));
-vi.mock('@/pages/service/ServiceClusterBreakdown', () => ({ ServiceClusterBreakdown: () => <i data-testid="b-clusters" /> }));
+vi.mock('@/pages/service/ServiceClusterBreakdown', () => ({ ServiceClusterBreakdown: () => <i data-testid="b-clusters" />, useServiceClusters: () => m.clusters }));
 vi.mock('@/components/DBQueriesPanel', () => ({ DBQueriesPanel: () => <i data-testid="b-db" /> }));
 vi.mock('@/components/DeployHistoryPanel', () => ({ DeployHistoryPanel: () => <i data-testid="b-deploys" /> }));
 vi.mock('@/components/ServiceCatalogPill', () => ({ ServiceCatalogPill: () => null }));
@@ -91,14 +91,16 @@ async function mount(extra = ''): Promise<HTMLElement> {
 const SECTIONS = '[data-testid="b-red"], [id^="dtl-"], [data-testid="b-runtime"], [data-testid="svcwin-iis"], [data-testid="svcwin-events"], [data-testid="svcwin-host"]';
 const order = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>(SECTIONS)].map(x => x.dataset.testid ?? x.id);
 const reads = (k: string) => m.calls.filter(c => c.k === k).map(c => c.a[0]);
+// 2027-01-02 onaylı örnek: Özellikler en altta, Rollout'lar kapalı bölümlerin ilki.
 // Örnek: istek hızı paneli klasik düzende de var (karoda vardı, çizgisi yoktu).
-const CLASSIC = ['b-red', 'b-red', 'b-red', 'dtl-props', 'b-runtime', 'dtl-metrics', 'dtl-clusters', 'dtl-db', 'dtl-endpoints', 'dtl-runtime', 'dtl-cosre-notes'];
+const CLASSIC = ['b-red', 'b-red', 'b-red', 'b-runtime', 'dtl-metrics', 'dtl-db', 'dtl-clusters', 'dtl-runtime', 'dtl-endpoints', 'dtl-cosre-notes', 'dtl-props'];
 const WINDOWS = ['b-red', 'b-red', 'b-red', 'svcwin-iis', 'svcwin-events', 'b-runtime', 'svcwin-host', 'dtl-db', 'dtl-props', 'dtl-metrics', 'dtl-endpoints', 'dtl-runtime', 'dtl-cosre-notes'];
 
 beforeEach(() => {
   window.localStorage.clear();
   Element.prototype.scrollIntoView = () => {};
   m.calls = [];
+  m.clusters = { data: { clusters: [] } };
   m.stub = {
     serviceServers: () => ({ service: 'demo-web', hosts: [], total: 0 }),
     serviceBundle: () => ({ service: { name: 'demo-web', spanCount: 1, errorRate: 0 }, problems: [], operations: [], deploys: [], endpoints: [] }),
@@ -111,7 +113,7 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root?.unmount()); host?.remove(); host = null; root = null; });
 
-describe('klasik düzen aynen', () => {
+describe('Kubernetes düzeni', () => {
   it.each<[string, () => void]>([
     ['Kubernetes', () => on([], 'linux', ['demo-web-7c9'])],
     ['Linux sunucusu', () => on(['lin-demo-01'], 'linux')],
@@ -122,6 +124,26 @@ describe('klasik düzen aynen', () => {
     expect(order(el)).toEqual(CLASSIC);
     expect(el.querySelector('[data-testid="svcwin-servers"]')).toBeNull();
     expect([...reads('hostStack'), ...reads('hostDetail'), ...reads('windowsEvents')]).toEqual([]);
+  });
+});
+
+describe('Cluster kartı boş kalmaz', () => {
+  const text = async (q: object) => {
+    on([], 'linux', ['demo-web-7c9']);
+    m.clusters = q;
+    return (await mount()).querySelector<HTMLElement>('#dtl-clusters')!;
+  };
+  it('tek cluster: cümle ve bağlantı, tablo yok', async () => {
+    const el = await text({ data: { clusters: [{ cluster: 'c-demo' }] } });
+    expect(el.textContent).toContain("Servis tek cluster'da çalışıyor: c-demo.");
+    expect(el.querySelector('a')?.getAttribute('href')).toContain('c-demo');
+    expect(el.querySelector('[data-testid="b-clusters"]')).toBeNull();
+  });
+  it('cluster bilgisi yok: nedeni yazar', async () => {
+    expect((await text({ data: { clusters: [] } })).textContent).toContain('cluster bilgisi yok');
+  });
+  it.each([['iki cluster', { data: { clusters: [{ cluster: 'a' }, { cluster: 'b' }] } }], ['okuma hatası', { isError: true }]])('%s: tablo', async (_n, q) => {
+    expect((await text(q)).querySelector('[data-testid="b-clusters"]')).not.toBeNull();
   });
 });
 

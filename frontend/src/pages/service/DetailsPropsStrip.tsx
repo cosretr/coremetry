@@ -10,13 +10,15 @@ import { LIVE_META } from '@/lib/autoRefresh';
 import { tsRel, rangeToSince, fmtDateTime, timeRangeToNs } from '@/lib/utils';
 import { serviceHref } from '@/lib/serviceHref';
 import type { TimeRange } from '@/lib/types';
-import { KeyValue, KeyValueRow } from '@/components/coremetry/KeyValue';
+import { KeyValue, type KeyValueItem } from '@/components/coremetry/KeyValue';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
-import { useT, useLang, t, uiT } from '@/lib/i18n';
+import { useT, useLang, t, tf, uiT } from '@/lib/i18n';
 import { percent } from '@/lib/format/percent';
 import { bytes } from '@/lib/format/bytes';
 import { useServiceHosts } from './ServiceHostInfra';
 import { k8sInstanceCount } from '@/features/entityTrio/hostStack';
+import { PodCount, podStates, podTally } from '@/features/entityTrio/PodCount';
+import { useServicePods } from '@/features/entityTrio/data';
 import { QueryErrorInline } from '@/components/QueryError';
 import { unreadParts } from '@/lib/unreadParts';
 
@@ -31,8 +33,11 @@ import { unreadParts } from '@/lib/unreadParts';
 
 const STALE = 60_000;
 
-export function DetailsPropsStrip({ service, range }: { service: string; range: TimeRange }) {
-
+export function DetailsPropsStrip({ service, range, windowNs }: {
+  service: string; range: TimeRange;
+  /** Sayfanın çözülmüş penceresi: pod okuması Genel ve İlişkiler'le aynı istek olur. */
+  windowNs?: { from: number; to: number };
+}) {
   const runtimeQ = useQuery({
     queryKey: ['svc-runtime', service],
     queryFn: () => api.serviceRuntime(service),
@@ -66,7 +71,7 @@ export function DetailsPropsStrip({ service, range }: { service: string; range: 
   const tech = rt?.language
     ? `${runtimeLabel(rt.language, rt.runtimeName, rt.runtimeVersion)}${rt.sdkVersion ? ' · otel ' + rt.sdkVersion : ''}`
     : null;
-  const lastRollout = useMemo(() => newestRollout(gitopsQ.data?.rollouts.rows ?? []), [gitopsQ.data]);
+  const lastRollout = useMemo(() => newestRollout(gitopsQ.data?.rollouts?.rows ?? []), [gitopsQ.data]);
   const image = lastRollout ? imageRef(lastRollout.image, lastRollout.imageTag) : '';
   const rollouts = rolloutsQ.data?.rollouts ?? [];
   // v0.8.405 — the header chip means "the new code shipped": key it
@@ -74,16 +79,18 @@ export function DetailsPropsStrip({ service, range }: { service: string; range: 
   const deploys = rollouts.filter(r => r.kind !== 'restart' && r.versionAfter);
   const last = deploys.length ? deploys[deploys.length - 1] : null;
   const version = last?.versionAfter || null;
-  // v0.9.374 — "Pods" ŞU AN yaşayanlar: strip'te 28 okuyan operatör güncel
-  // replika sayısı anlar; 7g penceresinde bu "hafta boyunca var olmuş her
-  // pod"du (günlük deploy'lu 4-replika servis 28+ gösteriyordu). `up`
-  // (2dk tazelik) zaten wire'da — sıfır yeni sorgu.
+  // Pod sayısı Genel ve İlişkiler'le aynı okuma ve aynı yazı (PodCount). Örnek okuması (metrik
+  // gönderen örnekler) host süreci için kalır; span'i olmayan serviste pod sayısı da ondan.
+  const ownWin = useMemo(() => timeRangeToNs(range), [range]);
+  const podsQ = useServicePods(service, windowNs ?? ownWin);
   // K8s dışı servis (fikstür bulgusu: Windows servisinde "Pods 1" yazıyordu —
   // o örnek host'tu): entity modelinin host'ları pod sayılmaz; yerine Host /
   // OS / süreç (servisin o host'taki süreç CPU / belleği) satırları.
   const svcHosts = useServiceHosts(service);
   const upInst = instancesQ.data?.filter(i => i.up) ?? [];
-  const pods = k8sInstanceCount(upInst.map(i => i.id), svcHosts.names);
+  const metricPods = k8sInstanceCount(upInst.map(i => i.id), svcHosts.names);
+  const podRows = podStates(podsQ.data?.pods ?? []);
+  const podsSeen = podTally(podRows, svcHosts.names).seen;
   const hostSet = new Set(svcHosts.names);
   const hostInst = upInst.filter(i => hostSet.has(i.id));
   const hosts = svcHosts.names;
@@ -95,54 +102,42 @@ export function DetailsPropsStrip({ service, range }: { service: string; range: 
     : '';
 
   // Okunamayan parça satırını kaybeder; "yok" sanılmasın.
-  const unread = unreadParts([[tl('svc.unread.runtime'), runtimeQ], [tl('svc.unread.deploys'), rolloutsQ], [tl('svc.unread.deploys'), gitopsQ], [tl('svc.unread.pods'), instancesQ]], lang);
+  const unread = unreadParts([[tl('svc.unread.runtime'), runtimeQ], [tl('svc.unread.deploys'), rolloutsQ], [tl('svc.unread.deploys'), gitopsQ], [tl('svc.unread.pods'), podsQ], [tl('svc.unread.pods'), instancesQ]], lang);
   const note = unread && <QueryErrorInline {...unread} />;
-  if (!tech && !version && !lastRollout && pods === 0 && hosts.length === 0) return note;
+  if (!tech && !version && !lastRollout && podsSeen === 0 && metricPods === 0 && hosts.length === 0) return note;
 
-  // v0.10.2133 (servis sekmeleri S2, mockup operatör onayı 2026-11-13) —
-  // çerçeveli çip şeridi yerine DÜZ etiket-değer (coremetry/KeyValue);
-  // içerik ve kaynaklar aynı (K5, v0.10.1257), satır içi stil yok.
+  const items: (KeyValueItem | false)[] = [
+    !!tech && { k: uiT('ui.m.technology2'), v: tech },
+    !!version && { k: uiT('ui.m.version'), v: <>
+      <span className="mono">{version}</span>
+      {last && <>
+        {' · '}
+        <a href="#deploys" title={uiT('ui.m.recentRolloutsPanel')} onClick={reopenDeploys}>
+          {uiT('ui.m.deployed')} {tsRel(last.timeUnixNs)}
+        </a>
+      </>}
+    </> },
+    !!image && image !== '—' && { k: 'Image', mono: true, title: image, v: image.length > 60 ? '…' + image.slice(-60) : image },
+    !!lastRollout && { k: tl('svcprops.lastDeploy'), v: (
+      <Link to={serviceHref(service, { tab: 'gitops' })} title={tf('svcprops.lastDeployTip', lang, { t: fmtDateTime(new Date(lastRollout.startedAt)) })}>
+        {tsRel(lastRollout.startedAt * 1e6)}
+      </Link>
+    ) },
+    podsSeen > 0 ? { k: tl('svcprops.pods'), v: <PodCount rows={podRows} hosts={svcHosts.names} /> }
+      : podsQ.isSuccess && metricPods > 0 && { k: tl('svcprops.pods'), v: tf('svcprops.metricPods', lang, { n: metricPods }) },
+    hosts.length > 0 && { k: tl('svcprops.host'), v: <>
+      {hosts.slice(0, 3).map((h, i) => (
+        <span key={h}>{i > 0 && ', '}
+          <EntityLink to={{ kind: 'record', rec: { type: 'host', id: `host:${h}`, name: h, clusterId: '(host)' }, opts: { range } }} className="mono">{h}</EntityLink>
+        </span>
+      ))}
+      {hosts.length > 3 && ` +${hosts.length - 3}`}
+    </> },
+    hosts.length > 0 && !!rt?.os && { k: tl('svcprops.os'), v: rt.os },
+    !!procText && { k: tl('svcprops.process'), v: procText },
+  ];
   return (<>
-    <KeyValue className="ov-mb" aria-label={t('ui.t.serviceProperties', lang)}>
-      {tech && <KeyValueRow k={uiT('ui.m.technology2')} v={tech} />}
-      {version && (
-        <KeyValueRow k={uiT('ui.m.version')} v={<>
-          <span className="mono">{version}</span>
-          {last && (
-            <>
-              {' · '}
-              <a href="#deploys" title={uiT('ui.m.recentRolloutsPanel')} onClick={reopenDeploys}>
-                {uiT('ui.m.deployed')} {tsRel(last.timeUnixNs)}
-              </a>
-            </>
-          )}
-        </>} />
-      )}
-      {image && image !== '—' && (
-        <KeyValueRow k="Image" mono title={image} v={image.length > 60 ? '…' + image.slice(-60) : image} />
-      )}
-      {lastRollout && (
-        <KeyValueRow k="Son deploy" v={
-          <Link to={serviceHref(service, { tab: 'gitops' })}
-            title={`${fmtDateTime(new Date(lastRollout.startedAt))} — GitOps sekmesinde rollout'lar`}>
-            {tsRel(lastRollout.startedAt * 1e6)}
-          </Link>
-        } />
-      )}
-      {pods > 0 && <KeyValueRow k="Pods" v={pods} />}
-      {hosts.length > 0 && (
-        <KeyValueRow k={tl('svcprops.host')} v={<>
-          {hosts.slice(0, 3).map((h, i) => (
-            <span key={h}>{i > 0 && ', '}
-              <EntityLink to={{ kind: 'record', rec: { type: 'host', id: `host:${h}`, name: h, clusterId: '(host)' }, opts: { range } }} className="mono">{h}</EntityLink>
-            </span>
-          ))}
-          {hosts.length > 3 && ` +${hosts.length - 3}`}
-        </>} />
-      )}
-      {hosts.length > 0 && rt?.os && <KeyValueRow k={tl('svcprops.os')} v={rt.os} />}
-      {procText && <KeyValueRow k={tl('svcprops.process')} v={procText} />}
-    </KeyValue>
+    <KeyValue inline items={items.filter(i => i !== false)} aria-label={t('ui.t.serviceProperties', lang)} />
     {note}
   </>);
 }
