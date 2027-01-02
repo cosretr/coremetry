@@ -122,6 +122,8 @@ func renderSLOStatusTR(set guidedSLOSet, service string) string {
 			if fc := r.Forecast; fc != nil {
 				fmt.Fprintf(&b, " · yanma %.1f× (1 sa)", fc.BurnRate)
 				switch {
+				case fc.WillBreachWithin24h && fc.HoursToExhaust <= 0:
+					b.WriteString(" · bütçe zaten bitti")
 				case fc.WillBreachWithin24h:
 					fmt.Fprintf(&b, " · tükenme ~%.0f sa — 24 SA İÇİNDE", fc.HoursToExhaust)
 				case !fc.SafeBurn:

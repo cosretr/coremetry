@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -75,6 +76,9 @@ func (s *Server) guidedPodHealthBundle(ctx context.Context, emit func(string, an
 		th = s.guidedThanosPods(ctx, service)
 		tev := renderThanosPodsTR(th, service)
 		emitGuidedStepResult(emit, nTh, "thanos_pods", tev, nil)
+		if cosreV2Marked(ctx) && len(th.Rows) > 0 {
+			ev = appPodMemoryTR(ev)
+		}
 		if tev != "" && cosreV2Marked(ctx) && time.Since(to) > pastWindowSlack {
 			tev = "Aşağıdaki envanter ŞU ANKİ pod'lardır, sorulan geçmiş pencerenin değil; bellek konteynerin toplamıdır (JVM heap ayrı ölçüdür).\n" + tev
 		} else if tev != "" && cosreV2Marked(ctx) {
@@ -95,6 +99,16 @@ func (s *Server) guidedPodHealthBundle(ctx context.Context, emit func(string, an
 	stateTurnFrom(ctx).noteRows(podHealthRows(data, th)) // v0.10.2473 — "ikincisini aç" (chat_turn_rows.go)
 	return ev, src, rerr
 }
+
+// appPodMemoryTR — SAF: konteyner envanteri okunduysa OTel satırlarındaki bellek
+// uygulamanın kendi ölçüsüdür ve restart notu düşer (sayılar aşağıda var).
+// Gerçek model iki ölçüyü aynı podun iki "konteyner toplamı" diye yazmıştı.
+func appPodMemoryTR(ev string) string {
+	ev = strings.Replace(ev, guidedPodRestartNoteTR, "", 1)
+	return appPodMemRe.ReplaceAllString(ev, "${1} (uygulamanın kendi ölçüsü; bellek sorusunda aşağıdaki konteyner değerini yaz)")
+}
+
+var appPodMemRe = regexp.MustCompile(`(?m)^(- .*, cpu %\d+, bellek \d+MB)$`)
 
 // podHealthRows — SAF (v0.10.2473): kanıtta İLK listelenen pod'lar, aynı
 // sırayla. Servis modu: OTel envanteri; o boşsa Thanos'un sıralı listesi

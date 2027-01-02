@@ -273,6 +273,11 @@ func getCorrelatedChangesTool(d Deps) mcp.Tool {
 				out["baseline_gap"] = note
 			}
 			out["window_s"], out["baseline_s"], out["at_iso"] = window, baseline, at.UTC().Format(time.RFC3339)
+			if chat { // gerçek model tabanı "dünün aynı saati" diye anlattı; taban bitişik dönemdir
+				out["baseline_from_iso"] = at.Add(-time.Duration(baseline) * time.Second).UTC().Format(time.RFC3339)
+				out["baseline_to_iso"] = at.UTC().Format(time.RFC3339)
+				out["baseline_note"] = "baseline = the whole period right before the window (baseline_from_iso to baseline_to_iso), not the same hours yesterday"
+			}
 			return out, nil
 		},
 	}
