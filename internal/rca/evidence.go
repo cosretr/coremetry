@@ -171,7 +171,9 @@ func BuildEvidenceCatalog(h *chstore.RootCauseHypothesis) EvidenceCatalog {
 		if v := h.RecentDeploy.Version; v != "" {
 			txt = fmt.Sprintf("deploy: %s sürümü, problem açılmadan %d sn önce", v, h.RecentDeploy.AgeSeconds)
 		}
-		if imp := h.RecentDeploy.Impact; imp != nil {
+		if imp := h.RecentDeploy.Impact; imp != nil && imp.NoComparisonTR() != "" {
+			txt += fmt.Sprintf(" — etki (±%ddk): %s", imp.WindowSec/60, imp.NoComparisonTR())
+		} else if imp != nil {
 			txt += fmt.Sprintf(" — etki (±%ddk): p99 %.0f→%.0fms (%+.0f%%), hata %%%.2f→%%%.2f, rps %.1f→%.1f",
 				imp.WindowSec/60,
 				imp.Before.P99Ms, imp.After.P99Ms, imp.P99DeltaPct,

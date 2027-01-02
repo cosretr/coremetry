@@ -1025,6 +1025,8 @@ func listServicesTool(d Deps) mcp.Tool {
 					case len(cands) > 0:
 						res["matched_by"], res["candidates"] = "fuzzy", cands
 						res["hint"] = "name_contains birden çok servise oturuyor — operatöre hangisini kastettiğini sor ya da tam adla yeniden çağır"
+					case ChatReadsOn(ctx):
+						res["hint"] = rankWithoutNameHint
 					}
 				}
 			}
@@ -1145,7 +1147,7 @@ func getProblemRootCauseTool(d Deps) mcp.Tool {
 			var prob *chstore.Problem
 			if p, perr := d.Store.GetProblem(ctx, pid); perr == nil {
 				if p == nil && h == nil {
-					return problemNotFound(a.ProblemID), nil
+					return problemNotFound(ctx, d, a.ProblemID), nil
 				}
 				prob = p
 			}

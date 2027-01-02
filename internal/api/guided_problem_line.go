@@ -3,7 +3,9 @@ package api
 import (
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 )
@@ -85,4 +87,29 @@ func priorityReasonTR(p chstore.Problem) string {
 		return "bilgi"
 	}
 	return p.PriorityReason
+}
+
+// problemClockSlackH — iki yaşın aynı sayılacağı fark (saat): öncelik
+// zenginleştirmesi ile kanıt metni ayrı anlarda hesaplanır.
+const problemClockSlackH = 0.2
+
+// problemTwoClocksTR — SAF: "critical open 11.1h" gerçek şimdiye, satırın yaşı
+// sorulan pencerenin sonuna göre hesaplanır. Geçmiş pencerede ikisi ayrışır;
+// etiketsiz iki süre modele çelişki gibi görünüyordu. Ayrışmıyorsa aynen döner.
+func problemTwoClocksTR(p chstore.Problem, asOf time.Time, ago, reason string) (string, string) {
+	m := p.PriorityReasonMsg
+	if m == nil || m.K != "prio.stale" || p.StartedAt <= 0 {
+		return ago, reason
+	}
+	h, err := strconv.ParseFloat(fmt.Sprint(m.A["h"]), 64)
+	if err != nil {
+		return ago, reason
+	}
+	if d := h - float64(asOf.UnixNano()-p.StartedAt)/float64(time.Hour); d < problemClockSlackH && d > -problemClockSlackH {
+		return ago, reason
+	}
+	if s, ok := strings.CutPrefix(ago, ", "); ok {
+		ago = ", sorulan pencerenin sonundan " + s
+	}
+	return ago, strings.Replace(reason, "kritik, ", "kritik, şu an itibarıyla ", 1)
 }

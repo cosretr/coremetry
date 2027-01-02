@@ -583,7 +583,7 @@ func (t *chatStateTurn) noteTool(name string, args json.RawMessage, content stri
 	if v := argStr(m, "trace_id"); v != "" {
 		c = withContextTrace(c, v)
 	}
-	if v := argStr(m, "problem_id"); v != "" && chatProblemIDRe.MatchString(v) {
+	if v := argStr(m, "problem_id"); v != "" && chatProblemIDRe.MatchString(v) && !toolFoundNothing(content) {
 		c.Problem = v
 	}
 	if f, ok := m["range_s"].(float64); ok && f >= 60 && c.RangeS == 0 {
@@ -610,6 +610,20 @@ func (t *chatStateTurn) noteTool(name string, args json.RawMessage, content stri
 		}
 		t.facts = append(t.facts, f)
 	}
+}
+
+// toolFoundNothing — SAF: araç verilen kimlikte kayıt bulamadı ("found": false).
+// Uydurma kimlik konuşmanın Problem'i olarak saklanınca sonraki tur "Çözülen:
+// Problem P-00001" diye onu gerçek sanıyordu.
+func toolFoundNothing(content string) bool {
+	var r struct {
+		Found *bool `json:"found"`
+	}
+	if json.Unmarshal([]byte(content), &r) == nil {
+		return r.Found != nil && !*r.Found
+	}
+	// Kırpılmış sonuç çözülmez; alan yine baştadır.
+	return strings.Contains(content, `"found":false`) || strings.Contains(content, `"found": false`)
 }
 
 // noteFacts — v0.10.2327 (E1): kademenin sunucu olguları (guided özet sayıları)

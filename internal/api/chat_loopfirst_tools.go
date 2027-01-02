@@ -277,6 +277,10 @@ func lfPlanCompareWindows(a mcptools.LFCompareWindowsArgs) (lfCall, error) {
 		return lfCall{}, err
 	}
 	base := strings.TrimSpace(a.Baseline)
+	if base == "custom" { // compare_periods'un değeri; buradaki küme onu tanımaz
+		return lfCall{}, lfBadArgs(`baseline="custom"`, "geçerli değerler: "+strings.Join(mcptools.LFBaselines, ", ")+
+			". İki özel aralık için compare_periods kullan: from_iso + to_iso birinci aralık, ref_from_iso + ref_to_iso ikinci aralık (RFC3339, saat dilimiyle)")
+	}
 	if _, ok := compareShift(base); !ok { // serbest kaymayı yalnız sunucu yazar (chat_compare_ask.go)
 		if base, err = lfPick("baseline", a.Baseline, "previous", mcptools.LFBaselines); err != nil {
 			return lfCall{}, err

@@ -66,7 +66,7 @@ import { currentLang, t as tl, uiT } from './i18n'; // v0.10.2292 — akış hat
 // which has no day unit; see the type's comment in utils.ts.
 import type { GoDuration } from './utils';
 import { decodeBundle, SERIES_ENC, type CompactSeries } from './seriesCompact';
-import { withTzQuery } from './browserTz'; // v0.10.745 — kanıt damgaları operatör diliminde
+import { browserTz, withTzQuery } from './browserTz'; // v0.10.745 — kanıt damgaları operatör diliminde
 import { buildCopilotChatContext } from './copilotChatContext'; // v0.10.1648 — v1/v2 ortak sohbet bağlamı
 
 // Empty base = same origin (works in production where Go serves both UI and API).
@@ -4910,14 +4910,14 @@ export const api = {
   copilotNLToQuery: (prompt: string) =>
     request<{
       filters: { k: string; op: string; v: string[] }[];
-      range: { preset: string };
+      range: { preset: string; fromMs?: number; toMs?: number; label?: string };
       explain: string;
       warning?: string;
       raw?: string;
     }>(`/api/copilot/nl-to-query`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt }),
+      body: JSON.stringify({ prompt, ...browserTz() }),
     }),
 
   // v0.6.8 — admin-only CH query AI optimizer. Operator pastes

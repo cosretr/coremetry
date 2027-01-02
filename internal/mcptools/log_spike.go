@@ -1270,6 +1270,9 @@ func explainLogSpikeTool(d Deps) mcp.Tool {
 				res.Error = cerr
 				return res, nil
 			}
+			if h := yearSlipHint(ctx, d, "spike_start_iso", req.SpikeFrom, wallNow()); h != "" {
+				warnings = append(warnings, h)
+			}
 			res, body, err := logSpikeExec(ctx, d, req, warnings)
 			if err != nil {
 				return nil, err

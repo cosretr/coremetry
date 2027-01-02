@@ -3,6 +3,7 @@ package mcptools
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/cilcenk/coremetry/internal/entity"
@@ -90,5 +91,24 @@ func TestResolveEntityToolArgs(t *testing.T) {
 	}
 	if tool.InputSchema["required"].([]string)[0] != "text" {
 		t.Error("text zorunlu")
+	}
+}
+
+// "kredi tarafında en yavaş 3 ne": alan sözcüğü servis adı değildir; ipucu ad
+// istemek yerine süzgeçsiz sıralamaya yollar. Dış istemcinin metni değişmez.
+func TestResolveEntityRankHint(t *testing.T) {
+	hint := func(ctx context.Context) string {
+		out, err := resolveEntityTool(Deps{}).Handler(ctx, json.RawMessage(`{"text":"kredi tarafı"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, _ := out.(map[string]any)["hint"].(string)
+		return s
+	}
+	if got := hint(WithChatReads(context.Background())); !strings.Contains(got, "name_contains VERMEDEN") {
+		t.Errorf("sohbet ipucu: %s", got)
+	}
+	if got := hint(context.Background()); strings.Contains(got, "name_contains") {
+		t.Errorf("dış ipucu değişti: %s", got)
 	}
 }

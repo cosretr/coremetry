@@ -135,7 +135,13 @@ func toolWindowLocalLabel(raw string, window func(rangeS int) (time.Time, time.T
 	// "19.12 00:14–00:14" modele günü tahmin ettiriyordu (QA 2026-12-20 tur 5d:
 	// "son 1 gün" 18.12–19.12 diye yazıldı, doğrusu 19.12–20.12).
 	if lf, lt := from.In(loc), to.In(loc); lf.YearDay() != lt.YearDay() || lf.Year() != lt.Year() {
+		if y := now.In(loc).Year(); lf.Year() != y || lt.Year() != y { // yılsız "31 Aralık" bu yıl sanılıyordu
+			return withZoneTR(dayMonYearClockTR(lf)+" – "+dayMonYearClockTR(lt), loc)
+		}
 		return withZoneTR(dayMonClockTR(lf)+" – "+dayMonClockTR(lt), loc)
+	}
+	if lf := from.In(loc); lf.Year() != now.In(loc).Year() {
+		return withZoneTR(dayMonYearClockTR(lf)+"–"+to.In(loc).Format("15:04"), loc)
 	}
 	return withZoneTR(clockStampTR(from, now, loc)+"–"+clockStampTR(to, now, loc), loc)
 }
@@ -146,6 +152,11 @@ func toolWindowLocalLabel(raw string, window func(rangeS int) (time.Time, time.T
 // dayMonClockTR — SAF: "19 Aralık 23:14".
 func dayMonClockTR(t time.Time) string {
 	return fmt.Sprintf("%d %s %s", t.Day(), trMonthNames[t.Month()], t.Format("15:04"))
+}
+
+// dayMonYearClockTR — SAF: "31 Aralık 2026 23:14".
+func dayMonYearClockTR(t time.Time) string {
+	return fmt.Sprintf("%d %s %d %s", t.Day(), trMonthNames[t.Month()], t.Year(), t.Format("15:04"))
 }
 
 // prependWindowLocal — SAF: etiketi JSON nesnenin İLK alanı yapar (kırpma

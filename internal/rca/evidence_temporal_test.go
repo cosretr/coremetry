@@ -33,3 +33,11 @@ func TestEvidenceCatalogCarriesTemporalReason(t *testing.T) {
 		t.Error("gerekçesiz adaya ayraç eklenmemeli")
 	}
 }
+
+func TestEvidenceDeployWithoutBaseline(t *testing.T) {
+	h := &chstore.RootCauseHypothesis{Service: "checkout", RecentDeploy: &chstore.RecentDeploy{Version: "rel-42", AgeSeconds: 300,
+		Impact: &chstore.DeployImpact{WindowSec: 600, After: chstore.DeployImpactStats{Count: 50, RPS: 0.1, P99Ms: 324}}}}
+	if out := RenderEvidenceCatalog(BuildEvidenceCatalog(h)); !strings.Contains(out, "öncesinde trafik yok") || strings.Contains(out, "0→324") {
+		t.Errorf("boş önceki pencere:\n%s", out)
+	}
+}

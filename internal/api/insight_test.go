@@ -469,7 +469,8 @@ func TestProblemEvidenceProjection(t *testing.T) {
 		// Hipotez yolunun deploy'u ÖLÇÜLMÜŞ etki taşır → listeden geleni
 		// yenmeli (v0.9.1059: Impact'i yalnız bu yol doldurur).
 		RecentDeploy: &chstore.RecentDeploy{Version: "hipotezden", AgeSeconds: 240,
-			Impact: &chstore.DeployImpact{P99DeltaPct: 34, ErrorRateDeltaPct: 2.4}},
+			Impact: &chstore.DeployImpact{Before: chstore.DeployImpactStats{Count: 100}, After: chstore.DeployImpactStats{Count: 100},
+				P99DeltaPct: 34, ErrorRateDeltaPct: 2.4}},
 		Deep: &chstore.DeepEvidence{SlowOps: []chstore.OperationSummary{
 			{Name: "POST /pay", P95Ms: 842, ErrorRate: 6.5},
 		}},

@@ -262,6 +262,34 @@ type DeployImpact struct {
 	ErrorRateDeltaPct float64 `json:"errorRateDeltaPct"` // absolute pct points (after - before) * 100
 }
 
+// DeployDiffMinCalls — iki yanda da bu kadar çağrı yoksa önce/sonra farkı
+// hüküm taşımaz.
+const DeployDiffMinCalls = 20
+
+// EmptySides — SAF: pencerede hiç span yok mu (önce, sonra). Boş yanla fark
+// 0'dan başlar: "p99 0→324ms (+0%)" kıyas değildir.
+func (im *DeployImpact) EmptySides() (before, after bool) {
+	empty := func(w DeployImpactStats) bool { return w.Count == 0 && w.RPS == 0 }
+	return empty(im.Before), empty(im.After)
+}
+
+// NoComparisonTR — SAF: bir yan boşsa kıyas yerine yazılan cümle ("" = iki yan
+// da dolu).
+func (im *DeployImpact) NoComparisonTR() string {
+	side := func(w DeployImpactStats) string {
+		return fmt.Sprintf("%d span, p99 %.0fms, error %%%.2f", w.Count, w.P99Ms, w.ErrorRate*100)
+	}
+	switch before, after := im.EmptySides(); {
+	case before && after:
+		return "öncesinde ve sonrasında trafik yok — kıyas yapılamaz"
+	case before:
+		return "öncesinde trafik yok — kıyas yapılamaz; sonrası " + side(im.After)
+	case after:
+		return "sonrasında trafik yok — kıyas yapılamaz; öncesi " + side(im.Before)
+	}
+	return ""
+}
+
 const deployImpactRawSQL = `
 		SELECT
 		  countIf(time < ?)                                        AS bef_count,

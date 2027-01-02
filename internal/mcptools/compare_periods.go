@@ -489,6 +489,13 @@ func runComparePeriods(ctx context.Context, d Deps, r comparePeriodsReader, a co
 		if cur.To.After(wall.Add(time.Minute)) {
 			return nil, fmt.Errorf("to_iso geçersiz: pencere sonu gelecekte olamaz")
 		}
+		note, err := checkWindowYear(ctx, d, "from_iso", cur.From, wall)
+		if err != nil {
+			return nil, err
+		}
+		if note != "" {
+			problemNotes = append(problemNotes, note)
+		}
 	} else if shifted, note := cpShiftToWall(cur, wall); note != "" {
 		cur = shifted
 		problemNotes = append(problemNotes, note)
@@ -497,6 +504,15 @@ func runComparePeriods(ctx context.Context, d Deps, r comparePeriodsReader, a co
 	ref, refKind, err := cpReferenceWindow(a, cur)
 	if err != nil {
 		return nil, err
+	}
+	if refKind == "custom" {
+		note, err := checkWindowYear(ctx, d, "ref_from_iso", ref.From, wall)
+		if err != nil {
+			return nil, err
+		}
+		if note != "" {
+			problemNotes = append(problemNotes, note)
+		}
 	}
 	refJSON := cpWindowJSON(ref)
 	refJSON["kind"] = refKind

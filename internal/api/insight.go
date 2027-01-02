@@ -303,7 +303,8 @@ func problemEvidence(p *chstore.Problem, hyp *chstore.RootCauseHypothesis,
 	if dep != nil && strings.TrimSpace(dep.Version) != "" {
 		d := insight.DeployRef{Version: dep.Version, AgeSec: dep.AgeSeconds}
 		if im := dep.Impact; im != nil {
-			d.HasImpact = true
+			before, after := im.EmptySides()
+			d.HasImpact = !before && !after
 			d.P99DeltaPct = im.P99DeltaPct
 			d.ErrDeltaPP = im.ErrorRateDeltaPct
 		}

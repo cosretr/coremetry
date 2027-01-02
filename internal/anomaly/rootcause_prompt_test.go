@@ -201,3 +201,13 @@ func TestHypothesisPromptBlockDeployImpact(t *testing.T) {
 		t.Fatalf("yapısal etki satırı yok:\n%s", rich)
 	}
 }
+
+// Önceki pencere boşken "p99 0→324ms (+0%)" kıyas değildir.
+func TestHypothesisPromptBlockDeployWithoutBaseline(t *testing.T) {
+	h := &chstore.RootCauseHypothesis{Service: "checkout", TopSuspect: "checkout", TopScore: 2, Confidence: 0.7,
+		RecentDeploy: &chstore.RecentDeploy{Version: "rel-42", AgeSeconds: 300, Impact: &chstore.DeployImpact{
+			WindowSec: 600, After: chstore.DeployImpactStats{Count: 50, RPS: 0.1, P99Ms: 324}}}}
+	if got := HypothesisPromptBlockTR(h); !strings.Contains(got, "öncesinde trafik yok") || strings.Contains(got, "0→324") {
+		t.Errorf("boş önceki pencere:\n%s", got)
+	}
+}

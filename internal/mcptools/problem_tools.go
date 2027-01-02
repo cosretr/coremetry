@@ -137,9 +137,39 @@ func resolveProblemRef(ctx context.Context, d Deps, ref string) (string, error) 
 
 // problemNotFound — SAF: kimlik yokken "henüz hesaplanmadı, sonra dene" demek
 // modeli aynı çağrıyı tekrarlamaya itiyordu.
-func problemNotFound(id string) map[string]any {
-	return map[string]any{"problemId": id, "found": false, "computed": false,
-		"note": "No problem with this id; do not retry. Get a valid id from list_problems."}
+func problemNotFound(ctx context.Context, d Deps, id string) map[string]any {
+	return withOpenProblemRefs(ctx, d, map[string]any{"problemId": id, "found": false, "computed": false,
+		"note": "No problem with this id; do not retry. Get a valid id from list_problems."})
+}
+
+// openProblemRefsMax — bulunamayan kimliğin yanında dönen geçerli kimlik sayısı.
+const openProblemRefsMax = 10
+
+// openProblemRefs — SAF: açık Problem'lerin kısa kimlikleri, konusuyla.
+func openProblemRefs(rows []chstore.Problem) []map[string]any {
+	out := make([]map[string]any, 0, min(len(rows), openProblemRefsMax))
+	for _, p := range rows {
+		if len(out) == openProblemRefsMax {
+			break
+		}
+		out = append(out, map[string]any{"problem_id": chstore.ProblemDisplayID(p.ID), "service": p.Service, "rule": p.RuleName})
+	}
+	return out
+}
+
+// withOpenProblemRefs — kimlik bulunamadığında geçerli kimlikler aynı sonuçta
+// döner; aksi hâlde model bir kimlik daha uyduruyordu. Okuma düşerse alan yok.
+func withOpenProblemRefs(ctx context.Context, d Deps, out map[string]any) map[string]any {
+	if d.Store == nil {
+		return out
+	}
+	rows, err := d.Store.ListProblems(ctx, chstore.ProblemFilter{Limit: openProblemRefsMax}.Ongoing())
+	if err != nil {
+		return out
+	}
+	out["open_problems"] = openProblemRefs(rows)
+	out["open_problems_note"] = "Valid ids of currently open problems; use one only if it matches what the user means, never invent an id."
+	return out
 }
 
 func getProblemTool(d Deps) mcp.Tool {
@@ -178,7 +208,7 @@ func getProblemTool(d Deps) mcp.Tool {
 				return nil, err
 			}
 			if p == nil || p.ID == "" {
-				return map[string]any{"problemId": a.ProblemID, "found": false, "note": "No problem with this id — it may have been purged, or the id came from another install."}, nil
+				return withOpenProblemRefs(ctx, d, map[string]any{"problemId": a.ProblemID, "found": false, "note": "No problem with this id — it may have been purged, or the id came from another install."}), nil
 			}
 			// v0.10.2163 — birleşen olay sayısı (açık sahip Problem'de; tek hafif okuma).
 			if enriched := d.Store.EnrichProblemsWithEventCounts(ctx, []chstore.Problem{*p}); len(enriched) == 1 {
@@ -333,7 +363,7 @@ func getCorrelationEvidenceTool(d Deps) mcp.Tool {
 			}
 			if h == nil {
 				if p, perr := d.Store.GetProblem(ctx, pid); perr == nil && p == nil {
-					return problemNotFound(a.ProblemID), nil
+					return problemNotFound(ctx, d, a.ProblemID), nil
 				}
 				return map[string]any{"problemId": a.ProblemID, "computed": false, "note": "No hypothesis synthesized yet — the correlator runs shortly after a problem opens; retry later."}, nil
 			}
@@ -404,7 +434,7 @@ func similarProblemsTool(d Deps) mcp.Tool {
 					return nil, err
 				}
 				if p == nil || p.ID == "" {
-					return map[string]any{"problemId": anchor, "found": false, "rows": []any{}, "count": 0}, nil
+					return withOpenProblemRefs(ctx, d, map[string]any{"problemId": anchor, "found": false, "rows": []any{}, "count": 0}), nil
 				}
 				service, ruleID = p.Service, p.RuleID
 			}

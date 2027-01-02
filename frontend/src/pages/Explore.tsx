@@ -1156,13 +1156,13 @@ name ~ checkout`}
           {resultMode === 'metric' && askOpen && (
             <div className="xp-ask">
               <NLQueryBox
-                onApply={(nlFilters, preset) => {
+                onApply={(nlFilters, nlRange) => {
                   setBuilder(b => ({
                     ...b,
                     queries: b.queries.map((q, i) =>
                       i === 0 ? { ...q, filters: nlFilters as FilterExpr[] } : q),
                   }));
-                  setRange({ preset });
+                  setRange(nlRange);
                 }} />
             </div>
           )}

@@ -41,6 +41,15 @@ func runbookSimilarNote(n int, err error) string {
 	return "No past resolutions found — first-principles only."
 }
 
+// runbookMeasuredLine — SAF: kanıttaki ölçü kümesi. Yokluğunda model adıyla
+// sanıyla olmayan bir metrik ("bağlantı havuzu kullanımı") adımına yazdı.
+func runbookMeasuredLine(metric string) string {
+	if metric == "" {
+		return "  Measured: no metric name is recorded for this problem; do not name one.\n"
+	}
+	return fmt.Sprintf("  Measured: only %s and the signals written below. No other metric was read; do not name one.\n", metric)
+}
+
 // buildRunbookExplain — numaralı, uygulanabilir runbook'un girdisi: problem +
 // aynı kuralın aynı servisteki geçmiş çözümleri + deploy + kanıt zinciri.
 // Bulunamayan problem → explainNotFound("problem not found").
@@ -75,6 +84,7 @@ func (s *Server) buildRunbookExplain(ctx context.Context, id string) (explainBui
 	fmt.Fprintf(&sb,
 		"  Service: %s\n  Metric: %s\n  Value: %.2f%s (threshold %.2f%s)\n  Severity: %s\n  Rule: %s\n  Description: %s\n",
 		p.Service, p.Metric, pv, pu, pt, pu, p.Severity, p.RuleName, p.Description)
+	sb.WriteString(runbookMeasuredLine(p.Metric))
 	if p.RecentDeploy != nil {
 		fmt.Fprintf(&sb,
 			"\nRecent deploy%s first seen %d seconds before this problem opened — strong signal that step 1 should be \"check / roll back this deploy\".\n",

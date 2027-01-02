@@ -491,6 +491,8 @@ func searchLogsV2Tool(d Deps) mcp.Tool {
 			if err != nil {
 				return nil, err
 			}
+			// Log deposunun saklama süresi bilinmiyor (dış ES): yalnız not.
+			windowNote = joinNotes(windowNote, yearSlipHint(ctx, d, "from_iso", from, wallNow()))
 			limit := clampLimit(a.Limit, searchLogsDefaultLimit, searchLogsMaxLimit)
 			window := logsWindowISO(from, to)
 

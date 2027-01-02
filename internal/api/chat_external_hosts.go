@@ -71,6 +71,9 @@ func externalHostsTextTR(rows []chstore.ExternalHost, service, env string) strin
 		if len(unknown) == 0 {
 			fmt.Fprintf(&b, "%s: bu aralıkta dış çağrı kaydı yok.\n", scope)
 		}
+		if service != "" {
+			b.WriteString(externalHostsScopeTR)
+		}
 		b.WriteString(externalHostsUnknownTR(service, unknown))
 		return b.String()
 	}
@@ -108,6 +111,11 @@ func externalHostsTextTR(rows []chstore.ExternalHost, service, env string) strin
 	b.WriteString(externalHostsUnknownTR(service, unknown))
 	return b.String()
 }
+
+// externalHostsScopeTR — boş sonuç "servis hiçbir şey çağırmıyor" diye okundu;
+// oysa bu görünüm yalnız izlenmeyen dış host'ları sayar.
+const externalHostsScopeTR = "Bu görünüm yalnız dış host'ları sayar; servisin çağırdığı İÇ servisler, veritabanları ve kuyruklar burada yoktur, " +
+	"onlar için dependencies view=topology çağır. Buradan \"hiçbir şey çağırmıyor\" sonucu çıkmaz.\n"
 
 // externalHostsUnknownTR — SAF: çok çağıranlı hedeflerde servisin çağırıp
 // çağırmadığı bu okumadan bilinmez; susmak "çağırmıyor" diye okunurdu.

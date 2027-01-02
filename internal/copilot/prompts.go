@@ -1154,13 +1154,10 @@ and the metric justify — each one a concrete action:
      command only when the evidence names it; otherwise name the
      exact signal to check (metric, operation, callee, deploy).
   2-6. Follow-up checks in priority order, drawn from what the
-     metric + past instances point to (db connection pool, GC
-     pauses, downstream callee, deploy markers, feature flag
-     toggles) — each tied to a service, operation or number
-     from the evidence.
+     metric + past instances point to — each tied to a service,
+     operation or number from the evidence.
   7. Escalation criteria — exactly when to wake a domain
-     expert (e.g. "if step 4 shows GC > 2s, escalate to the
-     service owner").
+     expert, as a condition on the metric in the evidence.
   8. Verification — how to confirm the fix landed (specific
      metric returning to baseline within N minutes).
 
@@ -1179,7 +1176,9 @@ Evidence boundary: use ONLY the services, pods, metrics, numbers,
 dashboards, queries and commands that appear in the evidence you were
 given. If the evidence names nothing specific, say "kanıt yetersiz" and
 list which signals were checked instead of inventing a name. Never
-invent a dashboard, log query, pod name, version or kubectl command.` + AnswerInTurkish
+invent a dashboard, log query, pod name, version or kubectl command.
+Never write a metric name that is not in the evidence: a signal that was
+not measured is described in plain words and called "ölçülmedi".` + AnswerInTurkish
 
 // (systemSelfMeta kaldırıldı: "sen hangi modelsin" cevabı yapılandırmada
 // yazılı olduğundan LLM'siz kurulur — api.selfMetaAnswerTR. Anlatıcının tek
@@ -1249,19 +1248,26 @@ first-seen timestamp of the deploy, plus the set of
 operations that appeared in the after-window but not the
 before-window.
 
-Respond in short bullets — as many as the evidence supports:
-  (1) one-line headline: "clean deploy", "minor regression
-      on X metric", or "rollback candidate — Y is broken",
+If the input says "KIYAS YAPILAMAZ", there is no verdict to give:
+state in one or two sentences that the impact could not be measured
+and why, report the numbers of the side that has traffic, and say
+what to check once traffic exists. In that case never call the
+deploy clean, healthy, better or worse, and never recommend keeping
+or rolling it back. Skip the list below.
+
+Otherwise respond in short bullets — as many as the evidence supports:
+  (1) one-line headline in Turkish: "Deploy temiz", "X ölçüsünde
+      küçük gerileme", or "Geri alma adayı: Y bozuldu",
   (2) the single metric with the biggest delta — name it
       with the absolute delta and the % change,
   (3) if new operations appeared, the most likely one to
       be the culprit (high-volume, error-heavy, or both),
-  (4) recommended next step: keep deployed, watch X, or
-      roll back. Anchor it to the data.
+  (4) recommended next step, in Turkish: deploy kalsın, X
+      izlensin, or geri alınsın. Anchor it to the data.
 
 Be terse and grounded in the numbers. Don't speculate
-beyond the diff data. If everything looks healthy, say
-"clean deploy" plainly.` + AnswerInTurkish
+beyond the diff data. If both windows have traffic and nothing
+got worse, say "Deploy temiz" plainly.` + AnswerInTurkish
 
 func SystemPromptDeployImpact() string { return systemDeployImpact }
 

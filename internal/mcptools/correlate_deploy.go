@@ -124,7 +124,7 @@ func baselineGapNote(covered, baseline float64) string {
 }
 
 // deployDiffMinCalls — iki yanda da bu kadar çağrı yoksa fark hesaplanmaz.
-const deployDiffMinCalls = 20
+const deployDiffMinCalls = chstore.DeployDiffMinCalls
 
 // deployDiffPayload — SAF: deploy etkisi; oranlar yüzde, farkın birimi adında.
 // Bir yan boşsa (yeni servis, henüz dolmamış pencere) fark YAZILMAZ: 0 → x
@@ -238,16 +238,20 @@ func getCorrelatedChangesTool(d Deps) mcp.Tool {
 				baseline = window * 4
 			}
 			at := nowOrAnchor(ctx).Add(-time.Duration(window) * time.Second)
+			var yearNote string
+			var err error
 			if a.AtISO != "" {
 				t, err := time.Parse(time.RFC3339, a.AtISO)
 				if err != nil {
 					return nil, fmt.Errorf("at_iso RFC3339 değil: %w", err)
 				}
 				at = t
+				if yearNote, err = checkWindowYear(ctx, d, "at_iso", at, wallNow()); err != nil {
+					return nil, err
+				}
 			}
 			chat, covered := ChatReadsOn(ctx), 0.0
 			var changes []chstore.ChangedService
-			var err error
 			slowed := chat && chatReadHintsFrom(ctx).serviceSort == "p99_ms"
 			if chat {
 				top := chstore.ChangedServicesTop
@@ -271,6 +275,9 @@ func getCorrelatedChangesTool(d Deps) mcp.Tool {
 			}
 			if note := baselineGapNote(covered, float64(baseline)); chat && note != "" {
 				out["baseline_gap"] = note
+			}
+			if yearNote != "" {
+				out["window_note"] = yearNote
 			}
 			out["window_s"], out["baseline_s"], out["at_iso"] = window, baseline, at.UTC().Format(time.RFC3339)
 			if chat { // gerçek model tabanı "dünün aynı saati" diye anlattı; taban bitişik dönemdir

@@ -1519,10 +1519,11 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		withAddressee(addressee, loopChatPromptFor(ctx)) + // v0.10.2337 — C: üslup açıkken biçim kuralsız varyant
 		pastedLink + // v0.10.2623 — yapıştırılan Exceptions bağlantısının grubu (chat_link_prefetch.go); yoksa ""
 		lookupLoopPromptTR(lookupAskFor(lastUserText(req.Messages))) + // v0.10.2449 — endpoint / trace-nerede / repo ipucu; eşleşme yoksa ""
+		chatTodayPromptTR(ctx) + // bugünün tarihi (chat_today.go); v1'de ""
 		s.loopFirstSelfMetaLine(ctx, lf) + // v0.10.2497 — self_meta: sunucunun yazdığı kimlik satırı (kip kapalıyken "")
 		stt.promptLine() // v0.10.2324 — konuşma durumu SONDA (değişken blok; kapalıyken "")
 	if lf.promptV2() { // v0.10.2497 — dilim 4: döngü-önce istem varyantı (statik kısım önde, değişken bloklar sonda; chat_loop_first.go)
-		loopPrompt = loopFirstPromptV2(addressee, screenContextPreambleTR(screenCtx), agentctx.PreambleTRIn(pageCtx, pinnedCtx, screenCtx.Loc), chatContextPreambleFor(ctx, promptState), cosreRulesLoopPromptTR(rulesBlock),
+		loopPrompt = loopFirstPromptV2(addressee, chatTodayPromptTR(ctx), screenContextPreambleTR(screenCtx), agentctx.PreambleTRIn(pageCtx, pinnedCtx, screenCtx.Loc), chatContextPreambleFor(ctx, promptState), cosreRulesLoopPromptTR(rulesBlock),
 			traceFollowUpPromptTR(traceFU, req.Context.Explain), chatSourceCodePromptTR(tools), // v0.10.2600 — trace takibi: AKTİF BAĞLAM + önceki açıklama, kaynak kod kuralı (takip değilse / araç yoksa "")
 			opPre.loopFirstAddenda(), explainLoopPromptIf(exLoop, req.Context.Explain, req.Context.Subject, req.Messages), pastedLink, planBlockTR(loopCx.Subs), s.loopFirstSelfMetaLine(ctx, lf), stt.promptLine())
 	}
@@ -1587,7 +1588,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		echoPhrases = append(echoPhrases, chatEchoPhrases(line)...)
 	}
 	xch.verify.addLoopContext(cst, []string{screenContextPreambleTR(screenCtx), agentctx.PreambleTRIn(pageCtx, pinnedCtx, screenCtx.Loc), // v0.10.2327 — döngü önsözleri kanıta
-		cosreRulesLoopPromptTR(rulesBlock), traceFollowUpPromptTR(traceFU, "")}, chatContextPreambleFor(ctx, promptState), stt.promptLine())
+		cosreRulesLoopPromptTR(rulesBlock), traceFollowUpPromptTR(traceFU, "")}, chatContextPreambleFor(ctx, promptState), chatTodayPromptTR(ctx), stt.promptLine())
 	if isTraceFollowUp {
 		// v0.10.948 — sayı denetiminin tohumu: açıklamasız AKTİF BAĞLAM + ekran ve
 		// sayfa önsözleri + operatör turları. Önceki açıklama YOK (ilk cevabın sayı uyarısı

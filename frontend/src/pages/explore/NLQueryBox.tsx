@@ -2,6 +2,8 @@ import { apiErrorText } from '@/lib/apiErrorText';
 import { useState } from 'react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
+import { nlRange } from './nlRange';
+import type { TimeRange } from '@/lib/types';
 import { t as tl, tf, useLang } from '@/lib/i18n';
 
 // NLQueryBox — v0.5.255 natural-language search input.
@@ -16,7 +18,7 @@ import { t as tl, tf, useLang } from '@/lib/i18n';
 export function NLQueryBox({
   onApply,
 }: {
-  onApply: (filters: { k: string; op: string; v: string[] }[], preset: string) => void;
+  onApply: (filters: { k: string; op: string; v: string[] }[], range: TimeRange) => void;
 }) {
   const lang = useLang();
   const [prompt, setPrompt] = useState('');
@@ -43,11 +45,11 @@ export function NLQueryBox({
         setState({ kind: 'warn', msg: tl('exploreP.ask.none', lang) });
         return;
       }
-      onApply(r.filters, r.range.preset);
+      onApply(r.filters, nlRange(r.range));
       setState({
         kind: 'ok',
         explain: r.explain,
-        preset: r.range.preset,
+        preset: r.range.label || r.range.preset,
         filterCount: r.filters.length,
       });
     } catch (e) {

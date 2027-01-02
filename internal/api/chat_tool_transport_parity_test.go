@@ -135,8 +135,12 @@ var transportBodyMasks = []*regexp.Regexp{
 	regexp.MustCompile(`\b1[6-9]\d{8,17}\b`), // unix sn / ms / ns
 }
 
+// transportTodayRe — günün satırı (chat_today.go) her gün değişir; özetten
+// çıkarılır, kalan gövde altınla bayt bayt kıyaslanır.
+var transportTodayRe = regexp.MustCompile(`(?:\\n){2}BUGÜN: .*?bu saat farkını kullan\.`)
+
 func transportBodyDigest(raw []byte) string {
-	s := string(raw)
+	s := transportTodayRe.ReplaceAllString(string(raw), "")
 	for _, re := range transportBodyMasks {
 		s = re.ReplaceAllString(s, "T")
 	}

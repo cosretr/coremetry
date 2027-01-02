@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/cilcenk/coremetry/internal/copilot"
 )
@@ -34,6 +35,11 @@ type nlToQueryResponse struct {
 	Filters []nlToQueryFilter `json:"filters"`
 	Range   struct {
 		Preset string `json:"preset"`
+		// FromMs / ToMs / Label — sunucunun çözdüğü mutlak aralık ("dün akşam");
+		// hazır pencere bunu anlatamaz. Yoksa alanlar yazılmaz.
+		FromMs int64  `json:"fromMs,omitempty"`
+		ToMs   int64  `json:"toMs,omitempty"`
+		Label  string `json:"label,omitempty"`
 	} `json:"range"`
 	Explain string `json:"explain"`
 }
@@ -128,7 +134,9 @@ var allowedPresets = map[string]bool{
 
 func (s *Server) copilotNLToQuery(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Prompt string `json:"prompt"`
+		Prompt      string `json:"prompt"`
+		TZ          string `json:"tz"`
+		TZOffsetMin int    `json:"tzOffsetMin"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		http.Error(w, `{"error":"invalid JSON: `+err.Error()+`"}`, http.StatusBadRequest)
@@ -146,26 +154,25 @@ func (s *Server) copilotNLToQuery(w http.ResponseWriter, r *http.Request) {
 		body.Prompt = body.Prompt[:1024]
 	}
 
-	out, err := s.copilotExplainJSON(r, copilot.SystemPromptNLToQuery(), body.Prompt, nlToQuerySchema())
+	win := nlPromptWindow(body.Prompt, time.Now(), chatLocationNamed(body.TZ, body.TZOffsetMin))
+	user := body.Prompt + win.promptLine()
+	ask := func(u string) (string, error) {
+		return s.copilotExplainJSON(r, copilot.SystemPromptNLToQuery(), u, nlToQuerySchema())
+	}
+	out, err := ask(user)
 	if err != nil {
 		writeErr(w, err)
 		return
 	}
-
-	// Strip a fenced code block if the model ignored the instruction
-	// and wrapped its output in ```. Common enough to be worth the
-	// belt-and-suspenders parse step.
-	out = strings.TrimSpace(out)
-	// v0.10.399 (CoSRE denetimi P3) — gevezelik küçük modelde beklenen
-	// hâl ("İşte JSON: {…} umarım yardımcı olur"); çit kırpmak yetmez.
-	// Kardeş yüzeylerle aynı ayıklayıcı: ilk `{` … son `}`.
-	if obj, ok := salvageJSONObject(out); ok {
-		out = obj
+	parsed, ok := parseNLQuery(out)
+	if !ok { // tek yeniden deneme; düşerse ilk çıktı gösterilir
+		if again, aerr := ask(user + nlRetryLine); aerr == nil {
+			if p, pok := parseNLQuery(again); pok {
+				parsed, ok = p, true
+			}
+		}
 	}
-	out = strings.TrimSpace(out)
-
-	var parsed nlToQueryResponse
-	if err := json.Unmarshal([]byte(out), &parsed); err != nil {
+	if !ok {
 		// Surface the raw output so the operator can see what the
 		// model produced — useful for "why didn't this parse?".
 		writeJSON(w, map[string]any{
@@ -173,7 +180,7 @@ func (s *Server) copilotNLToQuery(w http.ResponseWriter, r *http.Request) {
 			"range":   map[string]any{"preset": "1h"},
 			"explain": "",
 			"warning": "model output was not valid JSON",
-			"raw":     out,
+			"raw":     strings.TrimSpace(out),
 		})
 		return
 	}
@@ -188,6 +195,7 @@ func (s *Server) copilotNLToQuery(w http.ResponseWriter, r *http.Request) {
 		clean.Explain = strings.TrimSpace(clean.Explain + " (" + note + ")")
 	}
 	clean.Filters = cleanNLFilters(parsed.Filters)
+	win.apply(&clean)
 
 	writeJSON(w, clean)
 }

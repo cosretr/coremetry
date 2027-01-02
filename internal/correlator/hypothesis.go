@@ -285,6 +285,12 @@ type SignalEvidence struct {
 // üretir. p99 her zaman yazılır; hata oranı yalnız kıpırdadıysa
 // (|Δ| ≥ 0.1 puan) eklenir — "err %0.0→%0.0" gürültüsü basılmaz.
 func deployImpactSummary(imp *chstore.DeployImpact) string {
+	switch before, after := imp.EmptySides(); {
+	case before:
+		return "no traffic before it, impact cannot be compared"
+	case after:
+		return "no traffic after it, impact cannot be compared"
+	}
 	s := fmt.Sprintf("after it p99 %.0f→%.0fms (%+.0f%%)",
 		imp.Before.P99Ms, imp.After.P99Ms, imp.P99DeltaPct)
 	if imp.ErrorRateDeltaPct >= 0.1 || imp.ErrorRateDeltaPct <= -0.1 {

@@ -156,3 +156,10 @@ func flowCompareTR(prev, cur []mfTopic) []string {
 	}
 	return out
 }
+
+// rankWithoutNameHint — "kredi tarafında en yavaş 3 ne" gibi sıralama
+// sorusunda alan sözcüğü servis adı değildir: katalogda yakın ad çıkmayınca
+// model ad isteyip duruyordu, elindeki sıralı listeyi hiç okumuyordu.
+const rankWithoutNameHint = "Soru \"en yavaş / en hatalı N\" gibi bir SIRALAMA ise ad isteme: list_services'i name_contains VERMEDEN çağır " +
+	"(sorted_by sıralamanın ölçüsüdür) ve listeyi ver; sorudaki alan sözcüğüyle eşleşen servis bulunamadığını bir cümleyle söyle. " +
+	"Kullanıcı batch'leri istemiyorsa adında batch geçenleri atla. Soru tek bir servisi soruyorsa tam adı iste."

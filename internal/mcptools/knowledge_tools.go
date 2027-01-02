@@ -262,7 +262,7 @@ func getRunbookTool(d Deps) mcp.Tool {
 						return nil, err
 					}
 					if p == nil || p.ID == "" {
-						return map[string]any{"found": false, "note": "problem not found"}, nil
+						return withOpenProblemRefs(ctx, d, map[string]any{"found": false, "note": "problem not found"}), nil
 					}
 					ruleID, service = p.RuleID, p.Service
 					if p.RunbookURL != "" {

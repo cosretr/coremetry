@@ -74,7 +74,9 @@ func HypothesisPromptBlockTR(h *chstore.RootCauseHypothesis) string {
 		// v0.9.1206 (Faz 6.2) — yapısal önce/sonra RED. Impact hipotezde
 		// v0.9.1059'dan beri saklıydı ama bu blok yalnız sürüm+yaş
 		// basıyordu; ölçüm tek cümlelik Reason'ın içinde kayboluyordu.
-		if imp := h.RecentDeploy.Impact; imp != nil {
+		if imp := h.RecentDeploy.Impact; imp != nil && imp.NoComparisonTR() != "" {
+			fmt.Fprintf(&sb, "  Deploy etkisi (±%ddk): %s\n", imp.WindowSec/60, imp.NoComparisonTR())
+		} else if imp != nil {
 			fmt.Fprintf(&sb, "  Deploy etkisi (±%ddk): p99 %.0f→%.0fms (%+.0f%%), hata %%%.2f→%%%.2f, rps %.1f→%.1f\n",
 				imp.WindowSec/60,
 				imp.Before.P99Ms, imp.After.P99Ms, imp.P99DeltaPct,

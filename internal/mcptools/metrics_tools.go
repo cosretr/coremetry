@@ -550,6 +550,7 @@ func (a queryMetricInvArgs) roleValues() map[string]string {
 
 // mtQuery — bir query_metric çağrısının çözülmüş hâli.
 type mtQuery struct {
+	yearNote  string // pencerenin yılı yanlış görünüyorsa (window_year.go)
 	name, agg string
 	from, to  time.Time
 	step      int
@@ -628,6 +629,8 @@ func queryMetricInvestigateTool(d Deps) mcp.Tool {
 			if err != nil {
 				return nil, err
 			}
+			// Metrik deposunun saklama süresi bilinmiyor (dış VM): yalnız not.
+			q.yearNote = yearSlipHint(ctx, d, "from_iso", q.from, wallNow())
 			src := mtSource(d)
 			if src == nil {
 				st := sourcestate.FromError(mtSourceMetrics, "", sourcestate.ErrNotConfigured).WithWindow(q.from, q.to)
@@ -698,6 +701,7 @@ type mtQueryOut struct {
 }
 
 func mtQueryResult(q mtQuery, series []mtSeries, total int, mapping map[string]string, applied []string, st sourcestate.Status, unit, note string) mtQueryOut {
+	note = joinNotes(note, q.yearNote)
 	if series == nil {
 		series = []mtSeries{}
 	}

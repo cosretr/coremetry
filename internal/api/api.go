@@ -6439,13 +6439,6 @@ func (s *Server) copilotDeployImpact(w http.ResponseWriter, r *http.Request) {
 	beforeStart := deployT.Add(-time.Duration(body.WindowSec) * time.Second)
 	afterEnd := deployT.Add(time.Duration(body.WindowSec) * time.Second)
 
-	type stats struct {
-		Count     uint64  `json:"count"`
-		RPS       float64 `json:"rps"`
-		ErrorRate float64 `json:"errorRate"`
-		P99Ms     float64 `json:"p99Ms"`
-		AvgMs     float64 `json:"avgMs"`
-	}
 	// One CH pass with quantileIf gates so we get before +
 	// after side-by-side without two scans.
 	row := s.store.Conn().QueryRow(r.Context(), `
@@ -6475,20 +6468,8 @@ func (s *Server) copilotDeployImpact(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	mkStats := func(c, e uint64, p99, avg float64) stats {
-		out := stats{
-			Count: c,
-			RPS:   float64(c) / float64(body.WindowSec),
-			P99Ms: p99,
-			AvgMs: avg,
-		}
-		if c > 0 {
-			out.ErrorRate = float64(e) / float64(c) * 100
-		}
-		return out
-	}
-	before := mkStats(befCount, befErr, befP99, befAvg)
-	after := mkStats(aftCount, aftErr, aftP99, aftAvg)
+	before := newDeployExplainStats(befCount, befErr, befP99, befAvg, body.WindowSec)
+	after := newDeployExplainStats(aftCount, aftErr, aftP99, aftAvg, body.WindowSec)
 
 	// New operations — the set that appeared in `after` but
 	// not in `before`. Capped at 10 for the prompt; the chip
@@ -6519,42 +6500,12 @@ func (s *Server) copilotDeployImpact(w http.ResponseWriter, r *http.Request) {
 			_ = opsRows.Scan(&newOps)
 		}
 	}
-	if len(newOps) > 10 {
-		newOps = newOps[:10]
-	}
-
-	var sb strings.Builder
-	fmt.Fprintf(&sb, "Service: %s\n", body.Service)
-	if body.Version != "" {
-		fmt.Fprintf(&sb, "Deploy version: %s\n", body.Version)
-	}
-	fmt.Fprintf(&sb, "Deploy time: %s (windows ±%ds)\n\n",
-		deployT.UTC().Format(time.RFC3339), body.WindowSec)
-	fmt.Fprintf(&sb,
-		"Before: %d spans @ %.2f rps, %.2f%% errors, p99 %.0fms, avg %.0fms\n",
-		before.Count, before.RPS, before.ErrorRate, before.P99Ms, before.AvgMs)
-	fmt.Fprintf(&sb,
-		"After:  %d spans @ %.2f rps, %.2f%% errors, p99 %.0fms, avg %.0fms\n",
-		after.Count, after.RPS, after.ErrorRate, after.P99Ms, after.AvgMs)
-	if before.P99Ms > 0 {
-		fmt.Fprintf(&sb, "P99 delta: %+.0fms (%+.1f%%)\n",
-			after.P99Ms-before.P99Ms,
-			(after.P99Ms-before.P99Ms)/before.P99Ms*100)
-	}
-	if before.ErrorRate > 0 || after.ErrorRate > 0 {
-		fmt.Fprintf(&sb, "Error-rate delta: %+.2f pp\n",
-			after.ErrorRate-before.ErrorRate)
-	}
-	if len(newOps) > 0 {
-		sb.WriteString("New operations (after only):\n")
-		for _, op := range newOps {
-			fmt.Fprintf(&sb, "  • %s\n", op)
-		}
-	}
+	newOps = deployNewOps(newOps, before)
+	prompt := deployImpactPromptTR(body.Service, body.Version, deployT, body.WindowSec, before, after, newOps)
 
 	r, xid := withExchange(r)
 	out, err := s.copilotExplain(r,
-		copilot.SystemPromptDeployImpact(), sb.String())
+		copilot.SystemPromptDeployImpact(), prompt)
 	if err != nil {
 		writeErr(w, err)
 		return

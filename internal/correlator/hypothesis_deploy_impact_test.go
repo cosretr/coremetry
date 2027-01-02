@@ -62,3 +62,10 @@ func TestDeployImpactSummaryQuietError(t *testing.T) {
 		t.Fatalf("sessiz hata oranı yazıldı: %q", s)
 	}
 }
+
+func TestDeployImpactSummaryWithoutBaseline(t *testing.T) {
+	got := deployImpactSummary(&chstore.DeployImpact{After: chstore.DeployImpactStats{Count: 50, RPS: 0.1, P99Ms: 324}})
+	if strings.Contains(got, "0→324") || !strings.Contains(got, "cannot be compared") {
+		t.Errorf("boş önceki pencere: %s", got)
+	}
+}

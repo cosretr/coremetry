@@ -4753,8 +4753,15 @@ func renderProblemsEvidenceTR(probs []chstore.Problem, service, env string, now 
 		if d := now.UnixNano() - p.StartedAt; d >= 0 {
 			ago = ", " + fmtAgoTR(d/1e9) + " önce"
 		}
+		reason := priorityReasonTR(p)
+		if v2 { // iki ayrı saat aynı satırda çelişiyordu (guided_problem_line.go)
+			ago, reason = problemTwoClocksTR(p, now, ago, reason)
+		}
 		fmt.Fprintf(&b, "- [%s] %s — %s (%s%s): %s",
 			p.Priority, p.Service, name, severityTR(p.Severity), ago, problemValuePairTR(p))
+		if id := chstore.ProblemDisplayID(p.ID); v2 && id != "" {
+			b.WriteString(" | kimlik: " + id) // kimlik yokken model sıra numarasından "P-00001" uyduruyordu
+		}
 		if p.Status == "acknowledged" {
 			b.WriteString(" | üstlenildi, sürüyor")
 		}
@@ -4762,8 +4769,8 @@ func renderProblemsEvidenceTR(probs []chstore.Problem, service, env string, now 
 			fmt.Fprintf(&b, " | kök-neden şüphelisi: %s (güven %.2f)",
 				p.RootCause.TopSuspect, p.RootCause.Confidence)
 		}
-		if r := priorityReasonTR(p); r != "" {
-			fmt.Fprintf(&b, " | öncelik nedeni: %s", r)
+		if reason != "" {
+			fmt.Fprintf(&b, " | öncelik nedeni: %s", reason)
 		}
 		for _, n := range notes { // v2: sahibi takım, monitörün son sonucu (chat_problem_notes.go)
 			if n[p.ID] != "" {
@@ -4831,18 +4838,8 @@ func renderDeployEvidenceTR(refs []guidedDeployRef, impacts []*chstore.DeployImp
 // deployImpactNoTrafficTR — SAF: önce ya da sonra penceresinde hiç span
 // yoksa kıyas satırı yerine o pencerenin "trafik yok" olduğu yazılır.
 func deployImpactNoTrafficTR(imp *chstore.DeployImpact) (string, bool) {
-	empty := func(w chstore.DeployImpactStats) bool { return w.Count == 0 && w.RPS == 0 }
-	switch {
-	case empty(imp.Before) && empty(imp.After):
-		return " | etki (±10dk): öncesinde ve sonrasında trafik yok — kıyas yapılamaz", true
-	case empty(imp.Before):
-		return fmt.Sprintf(" | etki (±10dk): öncesinde trafik yok — kıyas yapılamaz; sonrası %d span, p99 %.0fms, error %%%.2f",
-			imp.After.Count, imp.After.P99Ms, imp.After.ErrorRate*100), true
-	case empty(imp.After):
-		return fmt.Sprintf(" | etki (±10dk): sonrasında trafik yok — kıyas yapılamaz; öncesi %d span, p99 %.0fms, error %%%.2f",
-			imp.Before.Count, imp.Before.P99Ms, imp.Before.ErrorRate*100), true
-	}
-	return "", false
+	line := imp.NoComparisonTR()
+	return " | etki (±10dk): " + line, line != ""
 }
 
 // guidedSeverityOrder pins the histogram render order worst-first so
