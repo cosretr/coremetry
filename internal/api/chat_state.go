@@ -573,7 +573,7 @@ func (t *chatStateTurn) topicMoved(cur, read string) bool {
 // modelin baktığı servis konuşmanın servisi değildir.
 func (t *chatStateTurn) fleetAsk() bool {
 	toks := guidedTokens(normalizeGuidedMsg(t.question))
-	least := leastAsk(toks) && tokenHasPrefix(toks, "endpoint", "servisler")
+	least := (leastAsk(toks) || minAmountAsk(toks)) && tokenHasPrefix(toks, "endpoint", "servisler")
 	if chatLoopCue(t.question) != loopCueRank && fleetEndpointSort(t.question) == "" && !fleetSlowedAsk(t.question) && !least {
 		return false
 	}

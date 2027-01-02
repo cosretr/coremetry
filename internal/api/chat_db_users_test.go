@@ -23,6 +23,13 @@ func TestDBUserAsk(t *testing.T) {
 		{"which users connect to the SHOPDB database", "", true},
 		{"Coremetry'ye kullanıcı nasıl eklerim?", "", false},
 		{"kaç kullanıcı etkilendi?", "", false},
+		{"kullanıcı APP_USER en son ne zaman hata aldı", "APP_USER", true},
+		{"SHOP_DB veritabanında APP_USER kullanıcısı hata alıyor mu", "APP_USER", true},
+		{"oracle'a APP_USER ile hangi servisler bağlanıyor, kullanıcı hata alıyor mu", "APP_USER", true},
+		{"kullanıcılar PAYMENT_TIMEOUT hatası alıyor, neden?", "", false},
+		{"Kullanıcılar giriş yaparken LOGIN_FAILED alıyor", "", false},
+		{"kullanıcı CARD_BLOCKED hatası alıyor", "", false},
+		{"kullanıcılar oracle'a bağlanırken LOGIN_FAILED alıyor", "", true},
 		{"SHOPDB veritabanı nasıl?", "", false},
 		{"APP_USER tablosuna hangi servisler yazıyor?", "", false},
 	} {
@@ -65,21 +72,34 @@ func TestRenderDBUsers(t *testing.T) {
 	noName.Users = []chstore.DBUserRow{{User: "", Calls: 1000, Errors: 30}}
 	failed := base
 	failed.CallsErr, failed.ErrorsErr = errors.New("timeout"), errors.New("timeout")
+	short := base
+	short.ErrorsFrom = to.Add(-3 * time.Hour)
+	short.Users = []chstore.DBUserRow{{User: "APP_CORE", Calls: 5000, Errors: 40, Services: []string{"orders-api"}}, {User: "RPT_USER", Calls: 10, Services: []string{"orders-api"}}}
+	cutGroups := short
+	cutGroups.ErrorsFrom, cutGroups.GroupsCut = base.ErrorsFrom, true
+	cutServices, cutUsers := full, full
+	cutServices.ServicesCut, cutUsers.UsersCut = true, true
 	for _, c := range []struct {
 		name string
 		user string
 		a    chstore.DBUserActivity
 		want []string
 		not  []string
+		past time.Duration // şimdi, pencere sonundan bu kadar sonra
 	}{
-		{"tam", "", full, []string{"APP_USER: 100 çağrı, 10 hata", "İlk hata 2026-11-01T09:00:00Z", "son hata 2026-11-01T10:00:00Z", `"insufficient funds"`, "Kullanıcı adı taşımayan çağrıların payı %90"}, nil},
-		{"tek kullanıcı", "app_user", full, []string{"APP_USER: 100 çağrı"}, nil},
-		{"kullanıcı görülmedi", "RPT_USER", full, []string{"RPT_USER adıyla çağrı görülmedi", "APP_USER"}, nil},
-		{"ad hiç gelmiyor", "", noName, []string{"uygulama bu bilgiyi göndermiyor", "servis adlarıdır, kullanıcı değildir"}, []string{"kullanıcı yok"}},
-		{"okunamadı", "", failed, []string{"okunamadı"}, []string{"göndermiyor", "görülmedi", "hata yok"}},
-		{"çağrı yok", "", chstore.DBUserActivity{To: to}, []string{"çağrı görülmedi"}, []string{"göndermiyor"}},
+		{"tam", "", full, []string{"APP_USER: 100 çağrı, 10 hata", "İlk hata 2026-11-01T09:00:00Z", "son hata 2026-11-01T10:00:00Z", `"insufficient funds"`, "Kullanıcı adı taşımayan çağrıların payı %90"}, nil, 0},
+		{"tek kullanıcı", "app_user", full, []string{"APP_USER: 100 çağrı"}, nil, 0},
+		{"kullanıcı görülmedi", "RPT_USER", full, []string{"RPT_USER adıyla çağrı görülmedi", "APP_USER"}, nil, 0},
+		{"ad hiç gelmiyor", "", noName, []string{"uygulama bu bilgiyi göndermiyor", "servis adlarıdır, kullanıcı değildir"}, []string{"kullanıcı yok"}, 0},
+		{"okunamadı", "", failed, []string{"okunamadı"}, []string{"göndermiyor", "görülmedi", "hata yok"}, 0},
+		{"çağrı yok", "", chstore.DBUserActivity{To: to}, []string{"çağrı görülmedi"}, []string{"göndermiyor"}, 0},
+		{"hata okuması kısa", "", short, []string{"APP_CORE: 5.000 çağrı, 40 hata", "son hatanın saati bilinmiyor", "RPT_USER: 10 çağrı, 0 hata", "son 3sa içinde hata almadı; daha öncesinin"}, []string{"Bu pencerede hata almadı"}, 0},
+		{"hata listesi kesik", "", cutGroups, []string{"liste kesildi"}, []string{"hata almadı"}, 0},
+		{"servis listesi kesik", "APP_RARE", cutServices, []string{"APP_RARE adı okunan 2 servisin", "bağlanmıyor deme"}, []string{"çağrı görülmedi"}, 0},
+		{"kullanıcı listesi kesik", "", cutUsers, []string{"en çok çağıran 50 kullanıcı"}, nil, 0},
+		{"geçmiş pencere", "", short, []string{"31/10", "01/11"}, []string{"son 1gün", "son 3sa"}, 48 * time.Hour},
 	} {
-		got := renderDBUsersTR("SHOPDB", c.user, c.a, 86400)
+		got := renderDBUsersTR("SHOPDB", c.user, c.a, to.Add(-24*time.Hour), testWinLabel(to.Add(c.past)))
 		for _, w := range c.want {
 			if !strings.Contains(got, w) {
 				t.Errorf("%s: %q yok\n%s", c.name, w, got)

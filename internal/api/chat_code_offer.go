@@ -45,6 +45,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/cilcenk/coremetry/internal/auth"
 	"github.com/cilcenk/coremetry/internal/chstore"
@@ -165,9 +166,23 @@ var (
 	}
 	codeAskVerbs = []string{"incele", "bak", "oku", "göz", "goz", "kontrol", "gözden", "gozden"}
 	// codeAskNegVerbs — olumsuz / ad hâli ("koda bakma", "kodu okumayın").
-	codeAskNegVerbs = []string{"bakma", "inceleme", "okuma", "bakmay", "incelemey", "okumay"}
+	// ve edilgen ("kodu okunuyor mu": istek değil soru).
+	codeAskNegVerbs = []string{"bakma", "inceleme", "okuma", "bakmay", "incelemey", "okumay", "bakıl", "incelen", "okun", "kontrolü", "kontrolu"}
+	// codeAskVoidNext — fiilden sonra gelip isteği bozan sözcükler: "kontrol
+	// etme", "kontrol ediliyor mu", "gözden geçirmeden".
+	codeAskVoidNext = []string{"etme", "edil", "yapma", "yapıl", "geçirme", "geçiril"}
 	// codeAskEN — İngilizce kalıp (fiil + isteğe bağlı belirleyici + nesne).
 	codeAskEN = regexp.MustCompile(`\b(review|check|read|inspect|look at|look into|go through)\s+(the\s+|its\s+|this\s+|that\s+)?(source\s+)?(code|codebase|repo|repository)\b`)
+)
+
+// codeAskENNeg — İngilizce ret, aynı cümlecikte isteğin önünde; "why don't
+// you check the code" rettir değil istektir.
+var (
+	codeAskENNeg     = regexp.MustCompile(`\b(don['’]?t|do not|doesn['’]?t|never|without|no need|not|avoid|stop|skip)\b`)
+	codeAskENPolite  = regexp.MustCompile(`\bwhy (don['’]?t|do not|not)\b`)
+	codeAskClauseEnd = regexp.MustCompile(`[.?!;,:]+(?:\s|$)|\n`)
+	codeAskCamel     = regexp.MustCompile(`\p{Ll}\p{Lu}`)
+	codeAskTicketID  = regexp.MustCompile(`^\pL+-\d+$`)
 )
 
 // codeAskCodeID — "bqrz001", "500": kaynak kod değil, kod adı.
@@ -180,22 +195,68 @@ func codeAskNotSource(prev string) bool {
 		tokenHasPrefix([]string{prev}, "hata", "fonksiyon", "kanal", "durum", "statü", "status", "error", "http", "işlem", "dönüş", "cevap", "yanıt")
 }
 
-// isExplicitCodeAsk — SAF, tablo-testli: kullanıcı açıkça kod okumayı mı
-// istiyor ("kodu incele", "koda bak", "repoyu incele", "review the code").
-// Nesne sözcüğünden sonraki en çok iki sözcükte ("da", "de", "bir" geçilir)
-// fiil kökü aranır; olumsuz / ad hâli eşleşmez.
-func isExplicitCodeAsk(q string) bool {
-	norm := normalizeGuidedMsg(strings.TrimSpace(q))
-	if norm == "" {
+// codeAskOwnerStems / codeAskLeadWords — "kodu" / "kodunu" sözcüğünün önünde
+// gelebilenler: kodun sahibi yazılım ya da ada bağlanmayan sözcük. Bunların
+// dışındaki ad ("şube", "ürün", "para birimi") iş kodudur; eşleşme onay
+// sayıldığı için tanınmayan ad kabul edilmez (kullanıcı hapı açabilir).
+var (
+	codeAskOwnerStems = []string{"servis", "service", "uygulama", "proje", "modül", "sınıf", "metod", "metot", "class", "repo", "depo", "backend", "frontend", "java", "kaynak"}
+	codeAskLeadWords  = []string{"lütfen", "bir", "de", "da", "şimdi", "önce", "sonra", "ayrıca", "için", "bu", "şu", "o", "bunun", "onun", "şunun", "ve", "hemen", "git", "gidip", "ilgili",
+		"tüm", "bütün", "kendi", "sen", "bana", "gerekirse", "direkt", "doğrudan", "artık", "tekrar", "yeniden", "hadi", "evet", "tamam", "olur", "istersen"}
+	codeAskSuffixes = []string{"in", "ın", "un", "ün", "nin", "nın", "nun", "nün"} // kesme işaretinden ayrılan ek
+)
+
+// codeAskOwnerOK — SAF: toks[i] nesnesinin öncesi kaynak kodu mu gösteriyor.
+// Yalın yönelme ("koda", "repoya") ad tamlaması kuramaz, öncesine bakılmaz.
+func codeAskOwnerOK(toks []string, i int, clause string) bool {
+	if hasTok(toks[i:i+1], "koda", "repoya", "depoya", "repoyu", "depoyu", "kaynak") || i == 0 {
+		return true
+	}
+	p := i - 1
+	if p > 0 && hasTok(toks[p:p+1], codeAskSuffixes...) {
+		p--
+	}
+	prev := toks[p : p+1]
+	if hasTok(prev, codeAskLeadWords...) || tokenHasPrefix(prev, codeAskOwnerStems...) {
+		return true
+	}
+	if codeAskTicketID.MatchString(prev[0]) {
 		return false
 	}
-	if codeAskEN.MatchString(norm) {
+	if namesIdentifier(prev[0]) {
 		return true
+	}
+	for _, w := range strings.FieldsFunc(clause, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		if codeAskCamel.MatchString(w) && normalizeGuidedMsg(w) == prev[0] { // "LoanService kodunu"
+			return true
+		}
+	}
+	return false
+}
+
+// isExplicitCodeAsk — SAF, tablo-testli: kullanıcı açıkça kod okumayı mı
+// istiyor ("kodu incele", "koda bak", "repoyu incele", "review the code").
+// Cümlecik cümlecik bakılır; açık ret ("don't read the code") istek değildir.
+func isExplicitCodeAsk(q string) bool {
+	for _, clause := range codeAskClauseEnd.Split(strings.TrimSpace(q), -1) {
+		if codeAskClause(clause) {
+			return true
+		}
+	}
+	return false
+}
+
+// codeAskClause — SAF: nesne sözcüğünden sonraki en çok iki sözcükte ("da",
+// "de", "bir" geçilir) fiil kökü aranır; olumsuz / ad hâli eşleşmez.
+func codeAskClause(clause string) bool {
+	norm := normalizeGuidedMsg(clause)
+	if at := codeAskEN.FindStringIndex(norm); at != nil {
+		return !codeAskENNeg.MatchString(codeAskENPolite.ReplaceAllString(norm[:at[0]], " "))
 	}
 	toks := guidedTokens(norm)
 	for i, t := range toks {
 		obj := codeAskObjects[t] || (t == "kaynak" && i+1 < len(toks) && strings.HasPrefix(toks[i+1], "kod"))
-		if !obj || i > 0 && codeAskNotSource(toks[i-1]) {
+		if !obj || i > 0 && codeAskNotSource(toks[i-1]) || !codeAskOwnerOK(toks, i, clause) {
 			continue
 		}
 		start := i + 1
@@ -211,7 +272,7 @@ func isExplicitCodeAsk(q string) bool {
 				return false
 			}
 			if tokenHasPrefix([]string{w}, codeAskVerbs...) {
-				return true
+				return j+1 >= len(toks) || !tokenHasPrefix(toks[j+1:j+2], codeAskVoidNext...)
 			}
 			break
 		}

@@ -99,5 +99,6 @@ func searchPath(ctx context.Context, hop func(context.Context, []string) ([]chst
 		}
 		frontier = next
 	}
+	res.Truncated = res.Truncated || len(frontier) > 0 // derinlik tavanı: bakılmayan düğüm kaldı
 	return res, nil
 }

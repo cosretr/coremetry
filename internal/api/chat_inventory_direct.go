@@ -28,8 +28,13 @@ var (
 		"veritabani", "database", "db", "ortam", "env", "environment", "namespace", "cluster", "node", "pod", "ad", "adi", "name", "kodu", "kod",
 		"durum", "status", "aciklama", "not", "tarih", "url", "host", "endpoint", "surum", "version", "grup", "sistemi", "sistem", "bilgi"}
 	inventoryResourceWords = []string{"cpu", "bellek", "memory", "ram", "disk"}
-	// inventoryStateWords — sunucunun şu anki hâli: canlı ölçüm sorusu.
-	inventoryStateWords = []string{"nasil", "durum", "sorun", "dolu", "dolm", "doldu", "kullanim", "yuzde", "ayakta", "kapali", "erisil", "cevap ver"}
+	// inventoryStateWords — sunucunun şu anki hâli ya da başına gelen olay:
+	// canlı ölçüm sorusu. Pod ve node Kubernetes'in, tablonun değil.
+	inventoryStateWords = []string{"nasil", "durum", "sorun", "dolu", "dolm", "doldu", "kullanim", "yuzde", "ayakta", "kapali", "erisil",
+		"restart", "reboot", "yeniden", "basladi", "baslat", "kapan", "kapat", "coktu", "coken", "cokm", "dustu", "down", "uptime", "calismiyor", "baglan", "trafik",
+		"pod", "node", "container", "konteyner", "kubernetes", "k8s"}
+	// inventoryStatePhrases — aynı anlamda iki sözcük.
+	inventoryStatePhrases = []string{"cevap ver", "yanit ver", "calisiyor mu"}
 )
 
 // inventoryDirectAsk — SAF: soru açıkça envanter sorusu mu. cols yalnız sunucu
@@ -44,6 +49,11 @@ func inventoryDirectAsk(q string, now time.Time, cols func() []string) bool {
 	words := docWords(q)
 	if docAnyStem(words, inventoryStateWords) {
 		return false
+	}
+	for _, p := range inventoryStatePhrases {
+		if strings.Contains(strings.Join(words, " "), p) {
+			return false
+		}
 	}
 	bounds, _ := docBounds(q, now)
 	if docAnyStem(words, inventoryResourceWords) && len(bounds) == 0 {

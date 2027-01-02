@@ -25,6 +25,18 @@ func TestInventoryDirectAsk(t *testing.T) {
 		"FRAUDAPP hangi veritabanını kullanıyor, nöbetçi grubu kim?":           true,
 		"ledger-service'in kritikliği ne, hangi ekip bakıyor?":                 true,
 
+		"srv01 sunucusu hangi cluster'da": true,
+
+		// canlı durum, olay ve pod soruları durağan tablodan cevaplanmaz
+		"loan-service pod'ları hangi sunucuda çalışıyor": false,
+		"loan-service hangi node sunucusunda":            false,
+		"sunucu kaç kere restart oldu":                   false,
+		"srv01 yeniden başladı mı sunucu":                false,
+		"dün hangi sunucular kapandı":                    false,
+		"10.20.4.15 kime bağlanıyor":                     false,
+		"srv01 sunucusu çalışıyor mu":                    false,
+		"srv01 sunucusu cevap vermiyor":                  false,
+
 		"lending ekibi":                               false, // çıplak ad
 		"lending ekibinin servisleri":                 false,
 		"loan-service hangi ekipte":                   false, // katalog da cevaplar

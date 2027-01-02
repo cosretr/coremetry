@@ -208,6 +208,13 @@ func slowWindowTR(from, to, now time.Time, loc *time.Location) string {
 	return clockLabel(from, to, loc)
 }
 
+// chatWindowLabel — turun saati ve dilimiyle slowWindowTR: kanıt metinleri
+// geçmişte biten pencereyi "son 24 saat" diye yazmasın.
+func chatWindowLabel(ctx context.Context) func(from, to time.Time) string {
+	now, loc := chatClockNow(ctx, chatStateNow), chatLoc(ctx)
+	return func(from, to time.Time) string { return slowWindowTR(from, to, now, loc) }
+}
+
 // slowServiceTextTR — SAF: okumanın tam metni. window: slowWindowTR.
 func slowServiceTextTR(service, window string, traces []slowTrace, listErr error, db []chstore.SlowQueryRow, dbErr error) string {
 	var b strings.Builder

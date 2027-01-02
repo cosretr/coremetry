@@ -164,10 +164,47 @@ func TestMergeScopedAttrs(t *testing.T) {
 func TestTraceLogWindowNote(t *testing.T) {
 	out := map[string]any{"rows": []slRow{}, "reasons": []string{"widen"}, "query": "trace_id='x'"}
 	lo := time.Date(2026, 11, 1, 9, 55, 0, 0, time.UTC)
-	stampTraceLogWindow(out, lo, lo.Add(10*time.Minute), 0)
+	stampTraceLogWindow(out, lo, lo.Add(10*time.Minute), 0, searchLogsPlan{TraceID: "x", Severity: qlSeverityAny}, false)
 	r := strings.Join(out["reasons"].([]string), " ")
 	if !strings.Contains(r, "trace'in kendi saatleri") || strings.Contains(r, "widen") || out["from_iso"] != "2026-11-01T09:55:00Z" {
 		t.Fatalf("%v", out)
+	}
+}
+
+// Süzgeçli ya da kısmi okumada "trace'e bağlı log yok" hükmü verilmez.
+func TestTraceLogWindowVerdict(t *testing.T) {
+	lo := time.Date(2026, 11, 1, 9, 55, 0, 0, time.UTC)
+	plan := func(a cosreSearchLogsArgs) searchLogsPlan {
+		a.TraceID = strings.Repeat("ab", 16)
+		p, err := planSearchLogs(a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	const none = "ona bağlı log satırı yok"
+	for _, c := range []struct {
+		name    string
+		a       cosreSearchLogsArgs
+		partial bool
+		rows    int
+		want    string
+		verdict bool
+	}{
+		{"süzgeçsiz", cosreSearchLogsArgs{}, false, 0, none, true},
+		{"seviye ve kelime", cosreSearchLogsArgs{Severity: "error", Words: "timeout"}, false, 0, "severity=error, words=timeout", false},
+		{"hariç", cosreSearchLogsArgs{Exclude: "health"}, false, 0, "exclude=health", false},
+		{"pod", cosreSearchLogsArgs{Pod: "orders-api-1"}, false, 0, "pod=orders-api-1", false},
+		{"ip", cosreSearchLogsArgs{ClientIP: "10.20.4.15"}, false, 0, "client_ip=10.20.4.15", false},
+		{"kısmi", cosreSearchLogsArgs{}, true, 0, "bilinmiyor", false},
+		{"kısmi ve süzgeçli", cosreSearchLogsArgs{Words: "timeout"}, true, 0, "bilinmiyor", false},
+	} {
+		out := map[string]any{"reasons": []string{"widen"}}
+		stampTraceLogWindow(out, lo, lo.Add(time.Minute), c.rows, plan(c.a), c.partial)
+		r := strings.Join(out["reasons"].([]string), " ")
+		if !strings.Contains(r, c.want) || strings.Contains(r, none) != c.verdict {
+			t.Errorf("%s: %s", c.name, r)
+		}
 	}
 }
 

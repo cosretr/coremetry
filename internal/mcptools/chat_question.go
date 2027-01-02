@@ -239,12 +239,42 @@ func mergeScopedAttrs(sets [][]chstore.ServiceAttrRow, top int) []chstore.Servic
 // ── trace'in logları ─────────────────────────────────────────────────
 
 // stampTraceLogWindow — SAF: trace'in logları kendi saatlerinde arandı; boşsa
-// aralığı büyütmek yeni satır getirmez.
-func stampTraceLogWindow(out map[string]any, from, to time.Time, rows int) {
+// aralığı büyütmek yeni satır getirmez. "Bağlı log yok" hükmü yalnız süzgeçsiz
+// ve tam okumada verilir.
+func stampTraceLogWindow(out map[string]any, from, to time.Time, rows int, p searchLogsPlan, partial bool) {
 	out["from_iso"], out["to_iso"] = iso(from), iso(to)
-	if rows == 0 {
-		out["reasons"] = []string{"bu trace'in kendi saatleri arandı (span saatlerinin 5 dakika öncesi ve sonrası), ona bağlı log satırı yok; aralığı genişletmek sonucu değiştirmez. Servis log yazmıyor ya da satıra trace kimliği koymuyor olabilir"}
+	if rows > 0 {
+		return
 	}
+	const own = "bu trace'in kendi saatleri arandı (span saatlerinin 5 dakika öncesi ve sonrası)"
+	filters := traceLogFilters(p)
+	switch {
+	case partial:
+		out["reasons"] = []string{own + "; log deposu kısmi yanıt verdi ve satır gelmedi. Log olup olmadığı bilinmiyor; yok deme"}
+	case len(filters) > 0:
+		out["reasons"] = []string{own + "; süzgece uyan satır yok (" + strings.Join(filters, ", ") + "). Trace'in başka logları olabilir: süzgeci bırakıp yeniden ara. Aralığı genişletmek sonucu değiştirmez"}
+	default:
+		out["reasons"] = []string{own + ", ona bağlı log satırı yok; aralığı genişletmek sonucu değiştirmez. Servis log yazmıyor ya da satıra trace kimliği koymuyor olabilir"}
+	}
+}
+
+// traceLogFilters — SAF: trace kapsamını daraltan süzgeçlerin adları.
+func traceLogFilters(p searchLogsPlan) []string {
+	var out []string
+	add := func(name, v string) {
+		if v != "" {
+			out = append(out, name+"="+v)
+		}
+	}
+	if p.SevMin > 0 {
+		add("severity", p.Severity)
+	}
+	add("words", p.Words)
+	add("exclude", p.Exclude)
+	add("client_ip", p.ClientIP)
+	add("pod", p.Pod)
+	add("env", p.Env)
+	return out
 }
 
 // ── iş kuralı reddi ──────────────────────────────────────────────────

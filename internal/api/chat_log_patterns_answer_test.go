@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -40,9 +41,13 @@ func TestRenderLogPatterns(t *testing.T) {
 		{"kesik", logPatternsView{Res: cut}, []string{"en yeni 2.000", "2026-11-01T11:40:00Z"}, []string{"önceki"}},
 		{"taban okunamadı", logPatternsView{Res: full, BaseErr: errors.New("x")}, []string{"Önceki eşit süre okunamadı"}, []string{"sürede yok"}},
 		{"hata yok", logPatternsView{Res: &logstore.PatternsResult{Cap: 2000}}, []string{"hata seviyesinde log satırı yok"}, nil},
+		{"kısmi ve boş", logPatternsView{Res: &logstore.PatternsResult{Cap: 2000, Partial: true, ShardsFailed: 3}}, []string{"bilinmiyor"}, []string{"satırı yok", "düzeyde de yok"}},
+		{"hata okuması kısmi, sonra boş", logPatternsView{Res: &logstore.PatternsResult{Cap: 2000}, ErrorsPartial: true}, []string{"bilinmiyor"}, []string{"düzeyde de yok"}},
+		{"hata okuması kısmi, düzey düştü", logPatternsView{Res: full, AllLevels: true, ErrorsPartial: true}, []string{"hata logu yok deme"}, []string{"hata seviyesinde log yok;"}},
+		{"taban listesi kesik", logPatternsView{Res: full, HasBase: true, BaseCut: true}, []string{"önceki eşit süre 60", "yeni deme"}, []string{"sürede yok"}},
 		{"düzey düştü", logPatternsView{Res: full, AllLevels: true}, []string{"hata seviyesinde log yok; bütün düzeyler okundu"}, nil},
 	} {
-		c.v.Service, c.v.From, c.v.To = "orders-api", from, to
+		c.v.Service, c.v.From, c.v.To, c.v.Window = "orders-api", from, to, slowWindowTR(from, to, to, time.UTC)
 		got := renderFrequentPatternsTR(c.v)
 		if i, j := strings.Index(got, "insufficient"), strings.Index(got, "ORA-00060"); i > j {
 			t.Errorf("%s: en sık desen önce gelmeli\n%s", c.name, got)
@@ -59,6 +64,54 @@ func TestRenderLogPatterns(t *testing.T) {
 		}
 		if len(got) > logPatternsMaxBytes {
 			t.Errorf("%s: %d B", c.name, len(got))
+		}
+	}
+}
+
+// fakePatternLogs — pencere başına satır veren sahte depo.
+type fakePatternLogs struct {
+	logstore.Store
+	split       time.Time // öncesi = önceki pencere
+	cur, prev   []string
+	prevPartial bool
+}
+
+func (f *fakePatternLogs) Search(_ context.Context, q logstore.Filter) (*logstore.Page, error) {
+	rows, p := f.cur, &logstore.Page{}
+	if q.From.Before(f.split) {
+		rows, p.Partial = f.prev, f.prevPartial
+	}
+	for _, m := range rows {
+		p.Logs = append(p.Logs, &logstore.LogRecord{Timestamp: q.From.UnixNano() + 1, Severity: 17, Body: m})
+	}
+	return p, nil
+}
+
+// Önceki pencerede 50'den çok desen varsa 51. desen "yok" sayılmaz; kısmi
+// önceki okuma kıyaslanmaz; geçmiş pencere "son" diye yazılmaz.
+func TestLogPatternsBaselineReadsEveryPattern(t *testing.T) {
+	from := time.Date(2026, 11, 1, 11, 0, 0, 0, time.UTC)
+	word := func(i int) string { return "failure " + strings.Repeat(string(rune('a'+i%26)), 4+i/26) }
+	var prev []string
+	for i := 0; i < 60; i++ {
+		prev = append(prev, word(i), word(i), word(i))
+	}
+	prev = append(prev, "rare pattern", "rare pattern")
+	for _, c := range []struct {
+		name      string
+		partial   bool
+		want, not string
+	}{
+		{"tam", false, "önceki eşit süre 2", "sürede yok"},
+		{"kısmi", true, "Önceki eşit süre okunamadı", "sürede yok"},
+	} {
+		s := &Server{logs: &fakePatternLogs{split: from, cur: []string{"rare pattern"}, prev: prev, prevPartial: c.partial}}
+		cp := &lfRecorder{}
+		if ok, err := s.lfLogPatterns(context.Background(), cp, "orders-api", from, from.Add(time.Hour)); !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+		if !strings.Contains(cp.text, c.want) || strings.Contains(cp.text, c.not) || strings.Contains(cp.text, "son 1sa") {
+			t.Errorf("%s: %s", c.name, cp.text)
 		}
 	}
 }
