@@ -86,10 +86,6 @@ const hostBody = (el: HTMLElement) => vi.waitFor(async () => {
 const nameOf = (b: Element) => { const c = b.cloneNode(true) as Element; c.querySelectorAll('.tab-count').forEach(x => x.remove()); return c.textContent; };
 const tabs = (el: HTMLElement) => [...el.querySelectorAll('[role="tab"]')].map(nameOf);
 const selected = (el: HTMLElement) => { const t = el.querySelector('[role="tab"][aria-selected="true"]'); return t ? nameOf(t) : undefined; };
-const viewBtns = (el: HTMLElement) => [...el.querySelectorAll('.trio-views [role="radio"]')] as HTMLElement[];
-const views = (el: HTMLElement) => viewBtns(el).map(nameOf);
-const view = (el: HTMLElement) => viewBtns(el).filter(b => b.getAttribute('aria-checked') === 'true').map(nameOf)[0];
-const clickView = async (el: HTMLElement, name: string) => { await act(async () => { viewBtns(el).find(b => nameOf(b) === name)!.click(); }); await wait(); };
 const clickTab = async (el: HTMLElement, name: string) => {
   const t = [...el.querySelectorAll('[role="tab"]')].find(b => nameOf(b) === name) as HTMLElement;
   await act(async () => { t.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })); t.click(); });
@@ -123,24 +119,22 @@ describe('Sunucu sekmesi (H1)', () => {
   it('sıradan servis: sekme yok, Genel açılır', async () => {
     const el = await mount('/service?name=branch-web');
     expect(el.textContent).not.toContain('classic');
-    expect(tabs(el)).toEqual(['Genel', 'Operasyonlar', 'Metrik', 'Log', 'Problemler', 'İlişkiler', 'Altyapı']);
+    expect(tabs(el)).toEqual(['Genel', 'Operasyonlar', 'Metrik', 'Log', 'Problemler', 'HTTP/GRPC', 'Mesajlaşma', 'İlişkiler', 'Topoloji', 'Backtrace', 'Altyapı', 'GitOps']);
     expect(selected(el)).toBe('Genel');
     expect(el.querySelector('[data-testid="golden"]')).toBeTruthy();
-    await clickTab(el, 'Altyapı');
-    expect(views(el)).toEqual(["Pod'lar", 'GitOps']);
   });
   it('sunucu olmayan serviste ?tab=server Genel e düşer', async () => {
     m.stub.serviceBundle = () => EMPTY;
     const el = await mount('/service?name=branch-web&tab=server');
-    expect(views(el)).not.toContain('Sunucu');
+    expect(tabs(el)).not.toContain('Sunucu');
     expect(selected(el)).toBe('Genel');
   });
   it('trace i olmayan sunucu servisi Sunucu sekmesinde açılır; Genel seçimi adrese yazılır', async () => {
     m.stub.serviceServers = () => srv('win-host-01');
     m.stub.serviceBundle = () => EMPTY;
     const el = await mount('/service?name=branch-web');
-    expect(views(el).at(-1)).toBe('Sunucu');
-    expect([selected(el), view(el)]).toEqual(['Altyapı', 'Sunucu']);
+    expect(tabs(el).at(-1)).toBe('Sunucu');
+    expect(selected(el)).toBe('Sunucu');
     expect((await hostBody(el)).textContent).toBe('win-host-01');
     expect(el.querySelector('[data-testid="host-page"]')!.closest('.trio-tb--surface')).toBeTruthy(); // sayfa grisinde çıplak kalmaz
     expect(el.querySelector('[data-testid="service-no-traces"]')).toBeNull();
@@ -154,8 +148,7 @@ describe('Sunucu sekmesi (H1)', () => {
     m.stub.serviceServers = () => srv('win-host-01');
     const el = await mount('/service?name=branch-web');
     expect(selected(el)).toBe('Genel');
-    await clickTab(el, 'Altyapı');
-    await clickView(el, 'Sunucu');
+    await clickTab(el, 'Sunucu');
     expect(window.location.search).toContain('tab=server');
     expect(await hostBody(el)).toBeTruthy();
   });
@@ -164,37 +157,39 @@ describe('Sunucu sekmesi (H1)', () => {
     m.stub.serviceBundle = () => EMPTY;
     const el = await mount('/service?name=branch-web');
     expect(selected(el)).toBe('Genel');
-    expect(views(el)).not.toContain('Sunucu');
+    expect(tabs(el)).not.toContain('Sunucu');
   });
 });
 
-describe('Yedi sekme + alt görünümler', () => {
+describe('Her görünüm kendi sekmesinde (operatör 2027-01-02)', () => {
   const q = () => new URLSearchParams(window.location.search);
-  const click = async (b: HTMLElement) => { await act(async () => { b.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })); b.click(); }); await wait(); };
 
-  it.each([
-    ['', 'Genel', undefined], ['overview', 'Genel', undefined], ['bilinmeyen', 'Genel', undefined], ['operations', 'Operasyonlar', undefined],
-    ['problems', 'Problemler', undefined], ['details', 'Metrik', 'Servis'], ['metrics', 'Metrik', 'Servis'], ['http', 'Metrik', 'HTTP/GRPC'],
-    ['messaging', 'Metrik', 'Mesajlaşma'], ['logs', 'Log', undefined], ['relations', 'İlişkiler', 'Liste'], ['topology', 'İlişkiler', 'Topoloji'],
-    ['backtrace', 'İlişkiler', 'Backtrace'], ['infra', 'Altyapı', "Pod'lar"], ['pods', 'Altyapı', "Pod'lar"], ['gitops', 'Altyapı', 'GitOps'],
-  ])('eski ?tab=%s → %s · %s', async (tab, main, sub) => {
-    const el = await mount(`/service?name=branch-web${tab ? `&tab=${tab}` : ''}`);
-    expect([selected(el), view(el)]).toEqual([main, sub]);
+  it('sıra: Operasyonlar, Metrik, Log yan yana; hiçbir görünüm kaybolmadı', async () => {
+    const el = await mount('/service?name=branch-web');
+    expect(tabs(el)).toEqual(['Genel', 'Operasyonlar', 'Metrik', 'Log', 'Problemler', 'HTTP/GRPC', 'Mesajlaşma', 'İlişkiler', 'Topoloji', 'Backtrace', 'Altyapı', 'GitOps']);
   });
-  it('L1: ?op= süzgeci açıkken Metrik ve alt görünümleri açılır; yenilenen adres Metrik te kalır, dönüşte süzgeç geri gelir', async () => {
+  it.each([
+    ['', 'Genel'], ['overview', 'Genel'], ['bilinmeyen', 'Genel'], ['operations', 'Operasyonlar'], ['problems', 'Problemler'],
+    ['details', 'Metrik'], ['metrics', 'Metrik'], ['http', 'HTTP/GRPC'], ['messaging', 'Mesajlaşma'], ['logs', 'Log'], ['relations', 'İlişkiler'],
+    ['topology', 'Topoloji'], ['backtrace', 'Backtrace'], ['infra', 'Altyapı'], ['pods', 'Altyapı'], ['gitops', 'GitOps'],
+  ])('adres ?tab=%s → %s', async (tab, main) => {
+    const el = await mount(`/service?name=branch-web${tab ? `&tab=${tab}` : ''}`);
+    expect(selected(el)).toBe(main);
+  });
+  it('L1: ?op= süzgeci açıkken Metrik ve HTTP/GRPC açılır; yenilenen adres Metrik te kalır, dönüşte süzgeç geri gelir', async () => {
     const el = await mount('/service?name=branch-web&tab=operations&op=POST%20%2Forders');
     await clickTab(el, 'Metrik');
-    expect([selected(el), view(el), q().get('tab'), q().get('op')]).toEqual(['Metrik', 'Servis', 'details', null]);
+    expect([selected(el), q().get('tab'), q().get('op')]).toEqual(['Metrik', 'details', null]);
     const copied = window.location.pathname + window.location.search;
-    await clickView(el, 'HTTP/GRPC');
-    expect([selected(el), q().get('tab')]).toEqual(['Metrik', 'http']);
-    await clickView(el, 'Mesajlaşma');
-    expect(view(el)).toBe('Mesajlaşma');
+    await clickTab(el, 'HTTP/GRPC');
+    expect([selected(el), q().get('tab')]).toEqual(['HTTP/GRPC', 'http']);
+    await clickTab(el, 'Mesajlaşma');
+    expect(selected(el)).toBe('Mesajlaşma');
     await clickTab(el, 'Operasyonlar');
     expect([selected(el), q().get('op'), q().get('opkeep')]).toEqual(['Operasyonlar', 'POST /orders', null]);
     act(() => root?.unmount()); host?.remove();
     const again = await mount(copied);
-    expect([selected(again), view(again)]).toEqual(['Metrik', 'Servis']);
+    expect(selected(again)).toBe('Metrik');
     await clickTab(again, 'Operasyonlar');
     expect(q().get('op')).toBe('POST /orders');
   });
@@ -202,15 +197,7 @@ describe('Yedi sekme + alt görünümler', () => {
     const el = await mount('/service?name=branch-web&tab=details&op=POST%20%2Forders');
     expect([selected(el), q().get('tab')]).toEqual(['Operasyonlar', 'operations']);
     await clickTab(el, 'Metrik');
-    expect([selected(el), view(el)]).toEqual(['Metrik', 'Servis']);
-  });
-  it('L2: etkin ana sekmeye tık ilk alt görünüme döner; zaten oradaysa adres değişmez', async () => {
-    const el = await mount('/service?name=branch-web&tab=gitops');
-    await clickTab(el, 'Altyapı');
-    expect([view(el), q().get('tab')]).toEqual(["Pod'lar", 'infra']);
-    const n = window.history.length;
-    await clickTab(el, 'Altyapı');
-    expect(window.history.length).toBe(n);
+    expect(selected(el)).toBe('Metrik');
   });
   it('L3: operasyon sayısı her sekmeden görünür; Problem sayacı kırmızı kalır', async () => {
     m.stub.problems = () => ({ items: [{ id: 'p', ruleId: 'r', ruleName: 'Kural', severity: 'critical', service: 'branch-web', status: 'open', metric: 'error_rate', value: 6, threshold: 5, startedAt: Date.now() * 1e6 }], total: 1 });
@@ -219,77 +206,6 @@ describe('Yedi sekme + alt görünümler', () => {
     const counted = [...el.querySelectorAll('.tab-count')];
     expect(counted.map(c => [nameOf(c.closest('[role="tab"]')!), c.textContent])).toEqual([['Operasyonlar', '1']]);
     expect(el.querySelector('[role="tab"] .trio-cnt')?.textContent).toBe('1');
-  });
-  it('alt görünüm: geçmişe yazılır, ok tuşu yalnız odağı taşır, yalnız seçilen çizilir', async () => {
-    const el = await mount('/service?name=branch-web&tab=relations');
-    const before = window.history.length;
-    await act(async () => { viewBtns(el)[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); });
-    expect([view(el), window.history.length]).toEqual(['Liste', before]);
-    await click(viewBtns(el)[1]);
-    expect([view(el), window.history.length]).toEqual(['Topoloji', before + 1]);
-    expect(el.querySelector('[data-testid="golden"]')).toBeNull();
-  });
-
-  // Operatör 2027-01-01: sağ uçtaki düğmeler fark edilmedi; şeridin hemen altında. Görünümsüz sekmede boş satır yok.
-  it('alt görünümler sekme şeridinin hemen altında; görünümü olmayan sekmede satır yok', async () => {
-    const el = await mount('/service?name=branch-web&tab=gitops');
-    expect(el.querySelector('.trio-tabs')!.nextElementSibling!.className).toBe('trio-views');
-    expect([selected(el), view(el)]).toEqual(['Altyapı', 'GitOps']);
-    await clickTab(el, 'Problemler');
-    expect(el.querySelector('.trio-views')).toBeNull();
-  });
-});
-
-describe('Sekme üstündeki görünüm listesi (operatör 2027-01-02)', () => {
-  const tab = (el: HTMLElement, name: string) => [...el.querySelectorAll('[role="tab"]')].find(b => nameOf(b) === name) as HTMLElement;
-  const menus = () => [...document.querySelectorAll('[role="menu"]')] as HTMLElement[];
-  const items = () => [...document.querySelectorAll('[role="menuitemradio"]')] as HTMLElement[];
-  const pass = (ms: number) => act(async () => { await new Promise(r => setTimeout(r, ms)); });
-  // React pointerenter'ı pointerover'dan üretir; jsdom'da PointerEvent olmayabilir.
-  const hover = async (e: HTMLElement, pointerType = 'mouse') => {
-    const ev = new MouseEvent('pointerover', { bubbles: true, relatedTarget: document.body });
-    Object.defineProperty(ev, 'pointerType', { value: pointerType });
-    await act(async () => { e.dispatchEvent(ev); });
-    await pass(180);
-  };
-  const key = (e: HTMLElement, k: string) => act(async () => { e.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); });
-
-  it('üç sekme listelenir, tek tıkla alt görünüm açılır, açık olan işaretlidir', async () => {
-    const el = await mount('/service?name=branch-web');
-    expect([...el.querySelectorAll('[role="tab"][aria-haspopup="menu"]')].map(nameOf)).toEqual(['Metrik', 'İlişkiler', 'Altyapı']);
-    const want: Record<string, string[]> = { Metrik: ['Servis', 'HTTP/GRPC', 'Mesajlaşma'], 'İlişkiler': ['Liste', 'Topoloji', 'Backtrace'], 'Altyapı': ["Pod'lar", 'GitOps'] };
-    for (const [name, list] of Object.entries(want)) {
-      await hover(tab(el, name));
-      expect(menus()).toHaveLength(1);
-      expect(items().map(i => i.textContent)).toEqual(list);
-    }
-    await hover(tab(el, 'İlişkiler'));
-    const n = window.history.length;
-    await act(async () => { items()[2].click(); });
-    await wait();
-    expect([selected(el), view(el), window.history.length, menus().length]).toEqual(['İlişkiler', 'Backtrace', n + 1, 0]);
-    await hover(tab(el, 'İlişkiler'));
-    expect(items().map(i => i.getAttribute('aria-checked'))).toEqual(['false', 'false', 'true']);
-  });
-  it('dokunmada liste açılmaz; sekmeye tık eskisi gibi ilk görünümü açar', async () => {
-    const el = await mount('/service?name=branch-web');
-    await hover(tab(el, 'Metrik'), 'touch');
-    expect(menus()).toHaveLength(0);
-    await clickTab(el, 'Metrik');
-    expect([selected(el), view(el)]).toEqual(['Metrik', 'Servis']);
-  });
-  it('klavye: Aşağı ok açar ve listeye girer, Esc kapatıp sekmeye döner', async () => {
-    const el = await mount('/service?name=branch-web&tab=infra');
-    const t = tab(el, 'Altyapı');
-    await act(async () => { t.focus(); });
-    await key(t, 'ArrowDown');
-    await pass(20);
-    expect(document.activeElement?.textContent).toBe("Pod'lar");
-    await key(document.activeElement as HTMLElement, 'ArrowDown');
-    expect(document.activeElement?.textContent).toBe('GitOps');
-    await key(document.activeElement as HTMLElement, 'Escape');
-    await pass(20);
-    expect([menus().length, document.activeElement === t, view(el)]).toEqual([0, true, "Pod'lar"]);
   });
 });
 

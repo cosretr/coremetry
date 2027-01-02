@@ -169,7 +169,7 @@ describe('Messaging / topic / servis Messaging sekmesi — Türkçe arayüzde me
       'Son poll', 'VictoriaMetrics · pencere sonu', 'Liste okunamadı.', 'Bu linkte topic yok', 'Adres ', 'Messaging listesine dön →',
       ' › topic detayı', 'Trace tarafı (span)', 'Tüketiciler · span · 1 servis, 1 pod', ' · diğer istemci ', '◌ Seri tek kovada', '4 korele çift',
       'Operasyonlar · 1 satır', 'Operasyon adı yok', 'Span adları · 2 satır', '(boş)', 'sınır 10.000',
-      "etiketli Kafka istemci metrikleri. Bağlantı, broker gecikmesi ve rebalance topic'e değil istemciye aittir — servis satırından Servis › Metrik › Mesajlaşma görünümünde.",
+      "etiketli Kafka istemci metrikleri. Bağlantı, broker gecikmesi ve rebalance topic'e değil istemciye aittir — servis satırından Servis › Mesajlaşma sekmesinde.",
       'Kafka istemci metriği yok', 'Bu servis için Kafka istemci metriği yok', 'Genel bakış', 'Sağlık', 'En yüksek consumer lag',
       'Producer buffer doluluğu %', 'Grafikler istemci (client_id) başınadır',
     ]) expect(r.text, tr).toContain(tr);
