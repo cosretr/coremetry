@@ -2841,6 +2841,14 @@ const systemChatRoundCapAddendum = `
 TUR TAVANI: tool çağrı hakkın bitti. Artık tool ÇAĞIRMA; şu ana kadar
 topladığın veriyle şimdi cevap ver. Toplayamadığın kısmı açıkça belirt.`
 
+const chatNarrateOnlyAddendum = `
+
+OKUMA HAZIR: Bu sorunun okumasını sunucu yaptı, sonucu konuşmanın sonunda.
+Yeni araç çağırmadan cevabı ondan yaz; orada olmayanı söyleme.`
+
+// ChatNarrateOnlyAddendum — hazır sorunun ilk turu (api chat_fixed_questions.go).
+func ChatNarrateOnlyAddendum() string { return chatNarrateOnlyAddendum }
+
 // ChatRoundCapAddendum — yalnız tavan eki (systemChat'siz).
 func ChatRoundCapAddendum() string { return systemChatRoundCapAddendum }
 
@@ -3942,8 +3950,8 @@ const chatUserScopeAskTeamAddendum = `
 
 KULLANICI KAPSAMI YOK: Kullanıcının takımı çözülemedi. Soru kullanıcının
 KENDİ servislerini gerektiriyorsa ("benim servislerim", "takımım") araç
-çağırmadan önce tek cümleyle "Hangi takım?" diye sor ve dur; takım UYDURMA.
-Arayüz cevabın altında aramalı bir takım seçici gösterir: list_teams çağırma,
+çağırmadan önce tek cümleyle "Hangi takım ya da servis?" diye sor ve dur;
+ikisini de UYDURMA. Arayüz cevabın altında takım ve servis araması gösterir: list_teams çağırma,
 takım listesi yazma, örnek takım adı sayma. Soru belirli bir servisi ya da
 tüm sistemi soruyorsa sormadan kapsamsız devam et.`
 

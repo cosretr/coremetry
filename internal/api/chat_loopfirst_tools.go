@@ -176,11 +176,9 @@ func lfPlanTeamOverview(a mcptools.LFTeamOverviewArgs) (lfCall, error) {
 		c.Route.Intent = own[view]
 		return c, nil
 	}
-	in, ok := named[view]
-	if !ok {
-		return lfCall{}, lfBadArgs("view=problems yalnız çağıranın kendi takımı için", "adlandırılmış takımda önce view=services ile servisleri al, sonra problems(service=…) çağır")
+	if c.Route.Intent = named[view]; view == "problems" {
+		c.Route.Intent = guidedMyProblems // takımı rotadan okur (guidedMyTeamBundle)
 	}
-	c.Route.Intent = in
 	return c, nil
 }
 

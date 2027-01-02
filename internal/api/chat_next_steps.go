@@ -44,6 +44,7 @@ const (
 	nsDeploys          = "next_deploys"
 	nsProblems         = "next_problems"
 	nsTopErrors        = "next_top_errors"
+	nsTeamTopErrors    = "next_team_top_errors"
 	nsTraceLogs        = "next_trace_logs"
 	// Servis dışı özne (chat_focus.go) — konuşulan şeyin takibi.
 	nsQueueErrors    = "next_queue_errors"
@@ -63,6 +64,7 @@ const (
 	nsSubjectService = "service"
 	nsSubjectTrace   = "trace"
 	nsSubjectFocus   = "focus"
+	nsSubjectTeam    = "team"
 	nsSubjectNone    = ""
 )
 
@@ -87,6 +89,7 @@ var nextStepRules = map[string]nextStepRule{
 	nsDeploys:          {nsDeploys, "Son deploy'lara bak", "{subject} son deploy'larına bak", mcptools.LFCompareWindowsName, nsSubjectService},
 	nsProblems:         {nsProblems, "Açık problemler", "{subject} açık problemlerini göster", mcptools.LFProblemsName, nsSubjectService},
 	nsTopErrors:        {nsTopErrors, "En çok hata verenler", "en çok hata veren servisler hangileri?", mcptools.LFTopErrorsName, nsSubjectNone},
+	nsTeamTopErrors:    {nsTeamTopErrors, "En çok hata verenler", "{subject} takımının en çok hata veren servisleri hangileri?", mcptools.LFTopErrorsName, nsSubjectTeam},
 	nsTraceLogs:        {nsTraceLogs, "Bu trace'in logları", "{subject} trace'inin loglarını göster", mcptools.SearchLogsV2Name, nsSubjectTrace},
 	nsQueueErrors:      {nsQueueErrors, "Bu kuyruğun hataları", "{subject} kuyruğunda hata veren tüketici var mı?", mcptools.FindTracesName, nsSubjectFocus},
 	nsDBQueries:        {nsDBQueries, "En yavaş sorgular", "{subject} veritabanının en yavaş sorguları hangileri?", mcptools.SearchLogsV2Name, nsSubjectFocus},
@@ -114,7 +117,7 @@ const (
 // nextStepRows — tetikleyici alan → adaylar, öncelik sırasıyla.
 var nextStepRows = map[string][]string{
 	nsRowHealth:   {nsCompareYesterday, nsFailingTraces, nsDependencies},
-	nsRowTeam:     {nsTopErrors, nsProblems},
+	nsRowTeam:     {nsTeamTopErrors, nsTopErrors, nsProblems},
 	nsRowErrors:   {nsFailingTraces, nsErrorLogs, nsDeploys},
 	nsRowProblems: {nsErrorLogs, nsDeploys, nsDependencies},
 	nsRowTraces:   {nsTraceLogs, nsErrorLogs, nsDependencies},
@@ -166,6 +169,7 @@ func nextStepRowOf(tool string) string {
 type nextStepIn struct {
 	Called  []string // bu alışverişte başarıyla yürüyen araçlar, sırayla
 	Service string   // konuşma durumundaki servis
+	Team    string   // konuşmanın takımı
 	Trace   string   // konuşma durumundaki trace kimliği
 	Asked   []string // konuşmadaki kullanıcı metinleri
 	Focus   *chatFocus
@@ -199,6 +203,9 @@ func nextStepChips(in nextStepIn) []chatFollowup {
 	}
 	for _, kind := range kinds {
 		r := nextStepRules[kind]
+		if kind == nsTopErrors && in.Team != "" {
+			continue // takım biliniyor: aynı çip takımlı yazıldı
+		}
 		if called[r.Tool] || (containsString(in.Prior, r.Tool) && r.Tool == mcptools.LFCompareWindowsName && kind == nsCompareYesterday) {
 			continue // bu alışverişte zaten bakıldı
 		}
@@ -210,6 +217,8 @@ func nextStepChips(in nextStepIn) []chatFollowup {
 			subject = trace
 		case nsSubjectFocus:
 			subject = in.Focus.Name
+		case nsSubjectTeam:
+			subject = in.Team
 		}
 		if r.Subject != nsSubjectNone && subject == "" {
 			continue // özne durumda yok: çip tahmin etmez
@@ -259,6 +268,21 @@ func isQuestionChip(c chatFollowup) bool {
 	return c.Action == nil && c.Href == "" && c.ExplainAsk == nil && c.Pick == nil && !c.LongWait
 }
 
+// withTeamName — SAF: "Takımımın …" çipleri konuşmanın takımıyla yazılır; tık,
+// hesaptaki takıma değil ekrandaki cevabın takımına gider.
+func withTeamName(chips []chatFollowup, team string) []chatFollowup {
+	if team == "" {
+		return chips
+	}
+	out := append([]chatFollowup(nil), chips...)
+	for i, c := range out {
+		if rest, ok := strings.CutPrefix(c.Text, "Takımımın "); ok && isQuestionChip(c) {
+			out[i].Text = team + " takımının " + rest
+		}
+	}
+	return out
+}
+
 // apply — cevap olayına sonraki adım çipleri: kural çipleri önce, soru
 // olmayan mevcut çipler aynen, boş kalan yer mevcut soru çipleriyle (toplam
 // soru çipi ≤ 3). Kural çipi yoksa olay AYNEN.
@@ -269,6 +293,7 @@ func (n *nextSteps) apply(ans map[string]any, asked []string) {
 	in := nextStepIn{Called: n.called, Asked: asked}
 	if n.stt != nil && n.stt.st != nil {
 		in.Service, in.Trace = n.stt.st.ctx.Service, n.stt.st.ctx.Trace
+		in.Team = n.stt.st.ctx.Team
 		in.Focus = n.stt.st.ctx.Focus
 		in.Prior = okStepTools(n.stt.st.ctx.Steps)
 	}
@@ -277,6 +302,7 @@ func (n *nextSteps) apply(ans map[string]any, asked []string) {
 		return
 	}
 	existing, _ := ans["followups"].([]chatFollowup)
+	existing = withTeamName(existing, in.Team)
 	questions := len(chips)
 	seen := map[string]bool{}
 	for _, c := range chips {

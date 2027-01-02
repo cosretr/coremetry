@@ -76,6 +76,9 @@ type LogExceptionQuery struct {
 	TeamValues []string
 	Env        string
 	From, To   time.Time
+	// MaxWindow — pencere tavanı (0 = LogExceptionsMaxWindow). Yalnız CoSRE
+	// sorusu büyütür; en çok LogExceptionsAskWindow.
+	MaxWindow time.Duration
 }
 
 // LogExceptionGroup — bir (sınıf, maskeli mesaj) grubu.
@@ -114,14 +117,26 @@ type LogExceptionResult struct {
 // LogExceptionWindow — SAF: to sıfır → now; from sıfır / sonra → to − 15 dk;
 // genişlik tavanı aşarsa from = to − 1 sa.
 func LogExceptionWindow(from, to, now time.Time) (time.Time, time.Time) {
+	return LogExceptionWindowMax(from, to, now, 0)
+}
+
+// LogExceptionsAskWindow — sorulan pencerenin tavanı (uç noktaların tavanı 1 saat kalır).
+const LogExceptionsAskWindow = 24 * time.Hour
+
+// LogExceptionWindowMax — SAF: LogExceptionWindow, verilen tavanla (0 = 1 saat).
+func LogExceptionWindowMax(from, to, now time.Time, ceiling time.Duration) (time.Time, time.Time) {
+	if ceiling <= 0 {
+		ceiling = LogExceptionsMaxWindow
+	}
+	ceiling = min(ceiling, LogExceptionsAskWindow)
 	if to.IsZero() {
 		to = now
 	}
 	if from.IsZero() || !from.Before(to) {
 		from = to.Add(-LogExceptionsDefaultWindow)
 	}
-	if to.Sub(from) > LogExceptionsMaxWindow {
-		from = to.Add(-LogExceptionsMaxWindow)
+	if to.Sub(from) > ceiling {
+		from = to.Add(-ceiling)
 	}
 	return from, to
 }
@@ -139,7 +154,7 @@ func normalizeLogExcQuery(q LogExceptionQuery, now time.Time) (LogExceptionQuery
 		return q, ErrLogExceptionsScope
 	}
 	q.Env = strings.TrimSpace(q.Env)
-	q.From, q.To = LogExceptionWindow(q.From, q.To, now)
+	q.From, q.To = LogExceptionWindowMax(q.From, q.To, now, q.MaxWindow)
 	return q, nil
 }
 

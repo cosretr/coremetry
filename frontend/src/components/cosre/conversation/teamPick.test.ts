@@ -32,6 +32,9 @@ describe('withTeamPick', () => {
   it('kapsamsız bayrağı', () => {
     expect(withTeamPick({ env: 'prod' }, { unscoped: true })).toEqual({ env: 'prod', unscoped: true });
   });
+  it('servis seçimi: soru o servisle, takım sorulmadan', () => {
+    expect(withTeamPick({ env: 'prod' }, { service: ' orders-api ' })).toEqual({ env: 'prod', service: 'orders-api', unscoped: true });
+  });
   it('boş seçim / seçim yok → base aynen', () => {
     const base = { env: 'prod' };
     expect(withTeamPick(base, { userTeam: '  ' })).toBe(base);

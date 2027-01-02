@@ -35,8 +35,8 @@ export const COSRE_V2_STRINGS = {
   questionChosen: 'seçildi',
   /** v0.10.2101 — özet kartının link grubu (ekran okuyucu). */
   linkCardLinks: 'İlgili sayfalar',
-  teamPickTitle: 'Takımını seç',
-  teamPickSubtitle: 'Seçimin hatırlanır, karşılama ekranındaki takımla aynıdır',
+  teamPickTitle: 'Takım ya da servis seç',
+  teamPickSubtitle: 'Takım seçimin hatırlanır; servis yalnız bu soru için seçilir',
   teamPickSearch: 'Takım ara…',
   teamPickLoading: 'Aranıyor…',
   teamPickError: 'Takımlar okunamadı',
@@ -45,6 +45,12 @@ export const COSRE_V2_STRINGS = {
   teamPickSubmit: 'Seç ve yeniden sor',
   teamPickSelected: '(seçili)',
   teamPickHeading: 'Takımlar',
+  teamPickKind: 'Neye göre',
+  teamPickKindTeam: 'Takım',
+  teamPickKindService: 'Servis',
+  teamPickSearchService: 'Servis ara…',
+  teamPickHeadingService: 'Servisler',
+  teamPickErrorService: 'Servisler okunamadı',
   // v0.10.1737 — "Endpoint seç" kartı (EndpointPickCard).
   endpointPickTitle: 'Endpoint seç',
   endpointPickSubtitle: 'Hata oranı ve p95\'e göre sıralı. Arama sunucuda.',

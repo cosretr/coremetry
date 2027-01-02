@@ -2406,6 +2406,8 @@ export const TR: Record<string, string> = {
   'cosre.next.problems.ask': '{subject} açık problemlerini göster',
   'cosre.next.top_errors': 'En çok hata verenler',
   'cosre.next.top_errors.ask': 'en çok hata veren servisler hangileri?',
+  'cosre.next.team_top_errors': 'En çok hata verenler',
+  'cosre.next.team_top_errors.ask': '{subject} takımının en çok hata veren servisleri hangileri?',
   'cosre.next.trace_logs': 'Bu trace\'in logları',
   'cosre.next.trace_logs.ask': '{subject} trace\'inin loglarını göster',
   'cosre.next.queue_errors': 'Bu kuyruğun hataları',

@@ -457,7 +457,7 @@ func TestLoopFirstFailAnswerNeedsTail(t *testing.T) {
 
 // ── gösterim fikstürü (F) ──────────────────────────────────────────────
 
-var volatileTeam = regexp.MustCompile(`"(winFromMs|winToMs|fromMs|toMs|from_ms|to_ms|ts|tsMs)":[0-9]+`)
+var volatileTeam = regexp.MustCompile(`"(winFromMs|winToMs|fromMs|toMs|from_ms|to_ms|ts|tsMs|updatedAt)":[0-9]+`)
 
 // volatileRange — bağlantıların mutlak penceresi (range=custom:<ms>-<ms>).
 var volatileRange = regexp.MustCompile(`range=custom:[0-9]+-[0-9]+`)

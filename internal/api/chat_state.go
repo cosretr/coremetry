@@ -1013,6 +1013,10 @@ type chatStateWire struct {
 	Offer        *chatStateWireOff `json:"offer,omitempty"`
 	UpdatedAt    int64             `json:"updatedAt,omitempty"` // unix ms
 	ClientIP     string            `json:"clientIp,omitempty"`  // v0.10.2356 — S2 (yankı IP biçimine doğrulanır)
+	// Konuşmanın takımı; katalog doğrulaması resolveTeamTurn'de.
+	Team     string `json:"team,omitempty"`
+	TeamOwn  bool   `json:"teamOwn,omitempty"`
+	TeamPick string `json:"teamPick,omitempty"`
 }
 
 type chatStateWireWin struct {
@@ -1041,7 +1045,7 @@ func validateStateEcho(in chatStateWire, svcs, envs []string, now time.Time) (ch
 	if in.UpdatedAt <= 0 || now.Sub(time.UnixMilli(in.UpdatedAt)) > chatStateTTL || time.UnixMilli(in.UpdatedAt).After(now.Add(time.Minute)) {
 		return chatStateWire{}, false
 	}
-	out := chatStateWire{UpdatedAt: in.UpdatedAt}
+	out := chatStateWire{UpdatedAt: in.UpdatedAt, Team: requestUserTeam(in.Team), TeamOwn: in.TeamOwn, TeamPick: requestUserTeam(in.TeamPick)}
 	if v := canonicalIn(svcs, in.Service); v != "" {
 		out.Service = v
 	}
@@ -1109,6 +1113,7 @@ func mergeStateEcho(c ChatContext, e chatStateWire) ChatContext {
 	}
 	c.ChannelCode, c.FunctionCode, c.Problem, c.Trace, c.Address = e.ChannelCode, e.FunctionCode, e.Problem, e.Trace, e.Address
 	c.ClientIP = e.ClientIP // v0.10.2356
+	c.Team, c.TeamOwn, c.TeamPick = e.Team, e.TeamOwn, e.TeamPick
 	if o := e.Offer; o != nil {
 		c.Offer = &chatOffer{Kind: o.Kind, Service: e.Service, Label: e.Service + " " + offerKinds[o.Kind], At: o.At, RangeS: o.RangeS, ToMs: o.ToMs}
 		if o.Kind == offerKindWindow {
@@ -1124,7 +1129,8 @@ func mergeStateEcho(c ChatContext, e chatStateWire) ChatContext {
 func chatStateWireOf(c ChatContext, now time.Time, loc *time.Location) chatStateWire {
 	w := chatStateWire{Service: c.Service, Services: c.Services, Env: c.Env, Cluster: c.Cluster,
 		ChannelCode: c.ChannelCode, FunctionCode: c.FunctionCode, Problem: c.Problem, Trace: c.Trace,
-		Operation: c.Operation, Address: c.Address, UpdatedAt: now.UnixMilli(), ClientIP: c.ClientIP}
+		Operation: c.Operation, Address: c.Address, UpdatedAt: now.UnixMilli(), ClientIP: c.ClientIP,
+		Team: c.Team, TeamOwn: c.TeamOwn, TeamPick: c.TeamPick}
 	if c.RangeS > 0 {
 		w.Window = &chatStateWireWin{RangeS: c.RangeS, ToMs: c.WinToMs, Label: stateWindowLabel(c, loc), Explicit: c.RangeExplicit}
 	}
@@ -1137,7 +1143,7 @@ func chatStateWireOf(c ChatContext, now time.Time, loc *time.Location) chatState
 // stateWireEmpty — data-state yayınlanmaz (kapsam yok).
 func stateWireEmpty(w chatStateWire) bool {
 	return w.Service == "" && w.Env == "" && w.Cluster == "" && w.Window == nil && w.ChannelCode == "" &&
-		w.FunctionCode == "" && w.Problem == "" && w.Trace == "" && w.Operation == "" && w.Offer == nil && w.ClientIP == ""
+		w.FunctionCode == "" && w.Problem == "" && w.Trace == "" && w.Operation == "" && w.Offer == nil && w.ClientIP == "" && w.Team == ""
 }
 
 // chatStateEventKind — v0.10.2325: data-state olayı (yalnız v2 yazıcısına

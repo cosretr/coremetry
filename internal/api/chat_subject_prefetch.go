@@ -18,6 +18,7 @@ import (
 	"time"
 	"unicode"
 
+	agentctx "github.com/cilcenk/coremetry/internal/ai/agent/context"
 	agenttools "github.com/cilcenk/coremetry/internal/ai/agent/tools"
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/copilot"
@@ -248,6 +249,25 @@ type subjectPrefetchIn struct {
 	// Pod / PodService — pod sayfasının pod'u ve sahibi.
 	Pod, PodService string
 	Offered         func(tool string) bool
+	// Team / Env — turun çözülmüş takım kapsamı ve somut ortamı; Page — açık sayfa.
+	Team, Env string
+	Page      *agentctx.PageContext
+}
+
+// scope — SAF: okumanın servisi ve penceresi.
+func (in subjectPrefetchIn) scope() (service string, rangeS int64) {
+	rangeS = in.RangeS
+	if rs, explicit := guidedRangeSExplicit(normalizeGuidedMsg(in.Question)); explicit && !in.WindowStated {
+		rangeS = rs
+	}
+	if rangeS <= 0 {
+		rangeS = subjectPrefetchDefault
+	}
+	service = in.Service
+	if service == "" && !namesIdentifier(in.Question) { // tanınmayan bir ad yazıldıysa sayfanın servisi onun yerine geçmez
+		service = in.PageService
+	}
+	return service, rangeS
 }
 
 // subjectPrefetchPlan — SAF: koşulacak tek çağrı (ok=false → koşmaz).
@@ -256,16 +276,10 @@ func subjectPrefetchPlan(in subjectPrefetchIn) (tool string, args json.RawMessag
 	if in.Blocked || in.Offered == nil || strings.TrimSpace(in.Question) == "" || pastedErrorAsk(in.Question) || smallTalkAsk(in.Question) {
 		return "", nil, false
 	}
-	rangeS := in.RangeS
-	if rs, explicit := guidedRangeSExplicit(normalizeGuidedMsg(in.Question)); explicit && !in.WindowStated {
-		rangeS = rs
-	}
-	if rangeS <= 0 {
-		rangeS = subjectPrefetchDefault
-	}
-	service := in.Service
-	if service == "" && !namesIdentifier(in.Question) { // tanınmayan bir ad yazıldıysa sayfanın servisi onun yerine geçmez
-		service = in.PageService
+	service, rangeS := in.scope()
+	if f, ok := fixedQuestionPlan(in, service, rangeS); ok && in.Offered(f.Tool) { // chat_fixed_questions.go
+		args, _ = json.Marshal(f.Args)
+		return f.Tool, args, true
 	}
 	pageTool, pageArgs := pageFocusCall(in, rangeS)
 	var v any
@@ -400,5 +414,15 @@ func (s *Server) runSubjectPrefetch(ctx context.Context, emit func(string, any),
 		_ = json.Unmarshal(args, &a)
 		ctx = mcptools.WithFlowBaseline(ctx, flowBaselineShift(in.Baseline, a.RangeS))
 	}
-	return s.runSeededLoopCall(ctx, emit, exec, tool, subjectPrefetchCallID, args, conv, func(string) bool { return true })
+	fixed, isFixed := fixedQuestion{}, false
+	if service, rangeS := in.scope(); !pastedErrorAsk(in.Question) {
+		if fixed, isFixed = fixedQuestionPlan(in, service, rangeS); isFixed && fixed.Tool == tool {
+			ctx = withFixedQuestion(ctx, in.Page, fixed)
+		}
+	}
+	run := s.runSeededLoopCall(ctx, emit, exec, tool, subjectPrefetchCallID, args, conv, func(string) bool { return true })
+	if p := v2LoopPlanFrom(ctx); p != nil && isFixed && fixed.Narrate && fixed.Tool == tool && len(run.tools) > 0 {
+		p.NarrateOnly = true
+	}
+	return run
 }

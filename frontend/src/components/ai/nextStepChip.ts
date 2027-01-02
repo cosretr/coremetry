@@ -16,7 +16,7 @@ const SUBJECT = '{subject}';
 /** Sunucudaki nextStepRules ile aynı kimlikler. */
 export const NEXT_STEP_KINDS: readonly string[] = [
   'next_compare_yesterday', 'next_failing_traces', 'next_dependencies', 'next_error_logs',
-  'next_deploys', 'next_problems', 'next_top_errors', 'next_trace_logs',
+  'next_deploys', 'next_problems', 'next_top_errors', 'next_team_top_errors', 'next_trace_logs',
   'next_queue_errors', 'next_db_queries', 'next_external_traces', 'next_exception_where',
 ];
 

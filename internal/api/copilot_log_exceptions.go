@@ -19,6 +19,7 @@ package api
 // okuma ve adım çipi yok.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -30,7 +31,10 @@ import (
 )
 
 const (
-	logExcCoSREWait    = 6 * time.Second
+	logExcCoSREWait = 6 * time.Second
+	// Saatten geniş soru önce bütün penceresiyle okunur; yetişmezse son bir saat.
+	logExcWideWait     = 5 * time.Second
+	logExcTotalWait    = 9 * time.Second
 	logExcSectionTop   = 5
 	logExcBriefTop     = 3
 	logExcSectionTitle = "Loglardaki exception grupları (log kaynaklı"
@@ -41,6 +45,7 @@ const (
 
 // logExcPending — arka planda koşan okuma.
 type logExcPending struct {
+	clockLoc *time.Location
 	ch       chan logExcOutcome
 	deadline time.Time
 	from, to time.Time
@@ -48,13 +53,18 @@ type logExcPending struct {
 	step     int
 }
 
-// logExcCoSREWindow — SAF: turun penceresi → ≤ 1 sa (bitiş korunur), dakikaya oturtulmuş.
-func logExcCoSREWindow(from, to time.Time) (time.Time, time.Time) {
+// logExcCoSREWindow — SAF: turun penceresi → tavan (v2 sohbetinde 24 saat,
+// değilse 1 saat); bitiş korunur, dakikaya oturtulmuş.
+func logExcCoSREWindow(from, to time.Time, v2 bool) (time.Time, time.Time) {
 	to = to.Truncate(time.Minute)
 	if !from.Before(to) {
 		from = time.Time{}
 	}
-	return logstore.LogExceptionWindow(from, to, to)
+	ceiling := logstore.LogExceptionsMaxWindow
+	if v2 {
+		ceiling = logstore.LogExceptionsAskWindow
+	}
+	return logstore.LogExceptionWindowMax(from, to, to, ceiling)
 }
 
 // startLogExc — yetenek varsa okumayı başlatır (adım çipiyle); yoksa nil.
@@ -65,22 +75,62 @@ func (s *Server) startLogExc(ctx context.Context, emit func(string, any), sc log
 	if emit == nil {
 		emit = func(string, any) {}
 	}
-	sc.From, sc.To = logExcCoSREWindow(sc.From, sc.To)
-	args, _ := json.Marshal(map[string]any{"service": sc.Service, "team": sc.Team, "env": sc.Env, "window_s": int64(sc.To.Sub(sc.From).Seconds())})
+	asked := sc.From
+	sc.From, sc.To = logExcCoSREWindow(sc.From, sc.To, cosreV2Marked(ctx))
+	var clock *time.Location
+	if cosreV2Marked(ctx) {
+		clock = chatLoc(ctx)
+	}
+	wide, total := sc.To.Sub(sc.From) > logstore.LogExceptionsMaxWindow, logExcCoSREWait
+	if wide {
+		sc.MaxWindow, total = logstore.LogExceptionsAskWindow, logExcTotalWait
+	}
+	a := map[string]any{"service": sc.Service, "team": sc.Team, "env": sc.Env, "window_s": int64(sc.To.Sub(sc.From).Seconds())}
+	if team := scopedTeamName(ctx); sc.Team == "" && len(sc.Services) > 0 { // takım etiketi yok: katalogdaki servisleriyle
+		a["team"], a["services"] = cmp.Or(sc.TeamLabel, team), len(sc.Services)
+	}
+	args, _ := json.Marshal(a)
 	n := emitGuidedStep(emit, logExcTool, string(args))
-	p := &logExcPending{ch: make(chan logExcOutcome, 1), deadline: time.Now().Add(logExcCoSREWait), from: sc.From, to: sc.To, emit: emit, step: n}
+	p := &logExcPending{ch: make(chan logExcOutcome, 1), deadline: time.Now().Add(total), from: sc.From, to: sc.To, emit: emit, step: n, clockLoc: clock}
 	cfg := s.teamLogsCfgDigest()
 	go func() {
-		c, cancel := context.WithTimeout(ctx, logExcCoSREWait)
+		c, cancel := context.WithTimeout(ctx, total)
 		defer cancel()
-		p.ch <- s.logExcCached(c, cfg, sc)
+		p.ch <- s.readAskedLogExc(c, cfg, sc, asked, wide)
 	}()
 	return p
 }
 
+// readAskedLogExc — sorulan pencere; geniş okuma yetişmezse son bir saat ve
+// sonuç yalnız o parçanın okunduğunu söyler.
+func (s *Server) readAskedLogExc(ctx context.Context, cfg string, sc logExcScope, asked time.Time, wide bool) logExcOutcome {
+	mark := func(o logExcOutcome) logExcOutcome {
+		if !asked.IsZero() && o.FromMs-asked.UnixMilli() > int64(time.Minute/time.Millisecond) {
+			o.AskedFromMs = asked.UnixMilli()
+		}
+		return o
+	}
+	if !wide {
+		return mark(s.logExcCached(ctx, cfg, sc))
+	}
+	wctx, cancel := context.WithTimeout(ctx, logExcWideWait)
+	o := s.logExcCached(wctx, cfg, sc)
+	cancel()
+	if o.State != logExcTimedOut || ctx.Err() != nil {
+		return mark(o)
+	}
+	narrow := sc
+	narrow.MaxWindow = 0
+	narrow.From, narrow.To = logstore.LogExceptionWindow(sc.From, sc.To, sc.To)
+	if n := s.logExcCached(ctx, cfg, narrow); n.State == logExcOK {
+		return mark(n)
+	}
+	return mark(o)
+}
+
 // logExcCached — önbellek → okuma; yalnız ok / unsupported yazılır.
 func (s *Server) logExcCached(ctx context.Context, cfg string, sc logExcScope) logExcOutcome {
-	key := logExcKey("copilot:logexc:v1:", cfg, sc)
+	key := logExcKey("copilot:logexc:v2:", cfg, sc)
 	if s.cache != nil {
 		if b, ok, _ := s.cache.Get(ctx, key); ok && len(b) > 0 {
 			var o logExcOutcome
@@ -105,6 +155,7 @@ func (p *logExcPending) wait() logExcOutcome {
 		return logExcOutcome{}
 	}
 	o := p.waitRaw()
+	o.clockLoc = p.clockLoc
 	emitGuidedStepResult(p.emit, p.step, logExcTool, renderLogExcSectionTR(o, nil), nil)
 	return o
 }
@@ -158,26 +209,39 @@ func clipTR(s string, n int) string {
 	return string(r[:n]) + "…"
 }
 
+// logExcWindowTR — SAF: okunan pencere. Geçmişte bittiyse saatleriyle; sorulan
+// pencerenin yalnız bir kısmı okunduysa bu yazılır.
+func logExcWindowTR(o logExcOutcome) string {
+	win := "son " + fmtAgoTR((o.ToMs-o.FromMs)/1000)
+	if o.clockLoc != nil {
+		win = slowWindowTR(time.UnixMilli(o.FromMs), time.UnixMilli(o.ToMs), time.Now(), o.clockLoc)
+	}
+	if o.AskedFromMs > 0 {
+		win += "; sorulan " + fmtAgoTR((o.ToMs-o.AskedFromMs)/1000) + " penceresinin yalnız bu kısmı okundu"
+	}
+	return win
+}
+
 // renderLogExcSectionTR — SAF: bölüm metni. Boş durum (okuma yok) → "".
 // loc nil → zaman damgası yazılmaz (adım çipi kanıtı).
 func renderLogExcSectionTR(o logExcOutcome, loc *time.Location) string {
-	win := fmtAgoTR((o.ToMs - o.FromMs) / 1000)
+	win := logExcWindowTR(o)
 	switch o.State {
 	case "":
 		return ""
 	case logExcUnsupported:
 		return fmt.Sprintf("%s): bu log backend'inde okunamıyor (%s) — log exception'ı 'yok' DEME.\n", logExcSectionTitle, o.Reason)
 	case logExcTimedOut:
-		return fmt.Sprintf("%s, son %s): okuma zaman aşımına düştü — okunamadı, 'yok' DEME.\n", logExcSectionTitle, win)
+		return fmt.Sprintf("%s, %s): okuma zaman aşımına düştü — okunamadı, 'yok' DEME.\n", logExcSectionTitle, win)
 	case logExcFailed:
-		return fmt.Sprintf("%s, son %s): okunamadı (%s) — 'yok' DEME.\n", logExcSectionTitle, win, clipTR(o.Reason, 120))
+		return fmt.Sprintf("%s, %s): okunamadı (%s) — 'yok' DEME.\n", logExcSectionTitle, win, clipTR(o.Reason, 120))
 	}
 	r := o.Res
 	if r == nil || len(r.Groups) == 0 {
-		return fmt.Sprintf("%s, son %s): bu pencerede log exception'ı yok.\n", logExcSectionTitle, win)
+		return fmt.Sprintf("%s, %s): bu pencerede log exception'ı yok.\n", logExcSectionTitle, win)
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s, son %s): %d grup, toplam %d satır; teknik önce", logExcSectionTitle, win, len(r.Groups), r.Total)
+	fmt.Fprintf(&b, "%s, %s): %d grup, toplam %d satır; teknik önce", logExcSectionTitle, win, len(r.Groups), r.Total)
 	if r.Partial {
 		b.WriteString(" (kısmi sonuç)")
 	}
@@ -221,8 +285,8 @@ func renderLogExcBriefTR(o logExcOutcome) string {
 	if len(parts) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("Log kaynaklı teknik exception'lar (son %s, ilk %d): %s.\n",
-		fmtAgoTR((o.ToMs-o.FromMs)/1000), len(parts), strings.Join(parts, "; "))
+	return fmt.Sprintf("Log kaynaklı teknik exception'lar (%s, ilk %d): %s.\n",
+		logExcWindowTR(o), len(parts), strings.Join(parts, "; "))
 }
 
 // teamLogExcScope — SAF: takım kapsamı. Takım log alanı ayarlı ve etiket
@@ -234,7 +298,7 @@ func teamLogExcScope(teamFields, values []string, team string, svcs []string, en
 		sc.TeamValues = values
 		return sc
 	}
-	sc.Team, sc.Service = "", ""
+	sc.Team, sc.Service, sc.TeamLabel = "", "", team
 	sc.TeamValues = nil
 	sc.Services = append([]string(nil), svcs...)
 	return sc

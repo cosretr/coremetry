@@ -86,7 +86,8 @@ var promptVersionRegistry = map[string]string{
 	"WikiNotInPageSentinel":         WikiNotInPageSentinel,        // v0.10.1134 — takip "sayfada yok" işareti
 	"systemChat":                    systemChat,
 	"systemChatRoundCap":            systemChatRoundCap,
-	"systemChatRoundCapAddendum":    systemChatRoundCapAddendum,    // v0.10.806
+	"systemChatRoundCapAddendum":    systemChatRoundCapAddendum, // v0.10.806
+	"chatNarrateOnlyAddendum":       chatNarrateOnlyAddendum,
 	"chatDegenRetryAddendum":        chatDegenRetryAddendum,        // v0.10.1324 — yineleme sonrası araçsız deneme
 	"chatGeneralQuestionAddendum":   chatGeneralQuestionAddendum,   // v0.10.2123 — v2 döngüsü genel soru eki
 	"systemChatInvestigateAddendum": systemChatInvestigateAddendum, // v0.10.2361 — S4 araştırma turu bölümü

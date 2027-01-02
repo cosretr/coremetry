@@ -151,7 +151,8 @@ func freshChatState(c ChatContext, now time.Time) (ChatContext, bool) {
 // unscopedState — SAF: kapsamı (servis, pencere, özne, okunanlar) düşmüş durum;
 // kalıcı işaretler kalır.
 func unscopedState(c ChatContext) ChatContext {
-	return ChatContext{CodeSticky: c.CodeSticky, Pending: c.Pending, Address: c.Address, CodeOffer: c.CodeOffer, CodeTargets: c.CodeTargets}
+	return ChatContext{CodeSticky: c.CodeSticky, Pending: c.Pending, Address: c.Address, CodeOffer: c.CodeOffer, CodeTargets: c.CodeTargets,
+		Team: c.Team, TeamOwn: c.TeamOwn, TeamPick: c.TeamPick}
 }
 
 // dropsSubjectRe — konuşulanı bırakma sözü.

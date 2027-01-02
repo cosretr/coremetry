@@ -50,7 +50,7 @@ func (s *Server) guidedServiceExceptionsBundle(ctx context.Context, emit func(st
 	if loc == nil {
 		loc = time.UTC
 	}
-	ev := renderServiceExceptionsAt(service, exs, int64(to.Sub(from).Seconds()), loc) // v0.10.2587 — ilk / son görülme
+	ev := renderServiceExceptionsIn(service, exs, excWindowTR(ctx, from, to), loc) // v0.10.2587 — ilk / son görülme
 	emitGuidedStepResult(emit, n, "list_exceptions", ev, nil)
 	if logExc != nil {
 		ev += renderLogExcSectionTR(logExc.wait(), loc)
@@ -72,7 +72,7 @@ func (s *Server) guidedServiceExceptionsBundle(ctx context.Context, emit func(st
 		route.ExcSampleLinks = excSampleLinks(rows)
 		ev += "\n" + excSampleEvidenceTR(rows)
 	}
-	return ev, fmt.Sprintf("%s exception grupları (teknik hatalar, son %s)", service, fmtAgoTR(int64(to.Sub(from).Seconds()))), nil
+	return ev, fmt.Sprintf("%s exception grupları (teknik hatalar, %s)", service, excWindowTR(ctx, from, to)), nil
 }
 
 // noExceptionScopeNoteTR — QA 2026-12-19: exception grubu olmaması hatasızlık
@@ -90,9 +90,21 @@ func renderServiceExceptionsTR(service string, exs []chstore.ExceptionRow, range
 // (görüntüleyenin saat dilimi) eklenir. "İlk" = PENCERE İÇİNDEKİ ilk; daha
 // eskisi için pencere (range_s, ≤ 7 gün) genişletilir.
 func renderServiceExceptionsAt(service string, exs []chstore.ExceptionRow, rangeS int64, loc *time.Location) string {
+	return renderServiceExceptionsIn(service, exs, "son "+fmtAgoTR(rangeS), loc)
+}
+
+// excWindowTR — okunan pencere: v2'de geçmişte bittiyse saatleriyle ("dün" için "son 1gün" yazılmaz).
+func excWindowTR(ctx context.Context, from, to time.Time) string {
+	if cosreV2Marked(ctx) {
+		return slowWindowTR(from, to, time.Now(), viewerLocFrom(ctx))
+	}
+	return "son " + fmtAgoTR(int64(to.Sub(from).Seconds()))
+}
+
+func renderServiceExceptionsIn(service string, exs []chstore.ExceptionRow, window string, loc *time.Location) string {
 	var b strings.Builder
 	if len(exs) == 0 {
-		fmt.Fprintf(&b, "%s servisinde son %s içinde teknik hata (exception) yok.\n", service, fmtAgoTR(rangeS))
+		fmt.Fprintf(&b, "%s servisinde %s içinde teknik hata (exception) yok.\n", service, window)
 		b.WriteString(noExceptionScopeNoteTR)
 		return b.String()
 	}
@@ -100,7 +112,7 @@ func renderServiceExceptionsAt(service string, exs []chstore.ExceptionRow, range
 	for _, e := range exs {
 		total += uint64(e.Count)
 	}
-	fmt.Fprintf(&b, "%s teknik hataları (exception grupları, son %s): %d grup, toplam %d kez; en çok görülen önce:\n", service, fmtAgoTR(rangeS), len(exs), total)
+	fmt.Fprintf(&b, "%s teknik hataları (exception grupları, %s): %d grup, toplam %d kez; en çok görülen önce:\n", service, window, len(exs), total)
 	for i, e := range exs {
 		if i >= 15 {
 			fmt.Fprintf(&b, "… ve %d grup daha.\n", len(exs)-15)

@@ -2356,6 +2356,8 @@ export const EN: Record<string, string> = {
   'cosre.next.problems.ask': 'Show the open problems of {subject}',
   'cosre.next.top_errors': 'Top error sources',
   'cosre.next.top_errors.ask': 'Which services have the most errors?',
+  'cosre.next.team_top_errors': 'Top error sources',
+  'cosre.next.team_top_errors.ask': 'Which services of team {subject} have the most errors?',
   'cosre.next.trace_logs': 'Logs of this trace',
   'cosre.next.trace_logs.ask': 'Show the logs of trace {subject}',
   'cosre.next.queue_errors': 'Errors of this queue',

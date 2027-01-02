@@ -218,7 +218,7 @@ func LoopFirstNewTools(h func(name string) mcp.ToolHandler) []mcp.Tool {
 			WhenNot:   "One named service; use service_health.",
 			InputSchema: lfObject(nil, map[string]any{
 				"team":    lfStr("Team name. Empty = the caller's own team."),
-				"view":    lfEnum(LFTeamViews, "Default services. problems needs the caller's own team."),
+				"view":    lfEnum(LFTeamViews, "Default services."),
 				"env":     lfStr("Environment. Empty = all."),
 				"range_s": lfRange(),
 			}),

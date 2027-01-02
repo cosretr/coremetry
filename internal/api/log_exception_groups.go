@@ -50,9 +50,11 @@ type logExcScope struct {
 	Service    string
 	Services   []string // takım alanı ayarsız takım kapsamı: çözülen servisler
 	Team       string
+	TeamLabel  string // adım metninde gösterilen ad; okumayı değiştirmez
 	TeamValues []string
 	Env        string
 	From, To   time.Time
+	MaxWindow  time.Duration // 0 = 1 saat (logstore)
 }
 
 // logExcOutcome — okumanın sonucu (CoSRE önbelleğine yalnız ok / unsupported girer).
@@ -62,6 +64,10 @@ type logExcOutcome struct {
 	Reason string                       `json:"reason,omitempty"`
 	FromMs int64                        `json:"fromMs"`
 	ToMs   int64                        `json:"toMs"`
+	// AskedFromMs — sorulan pencerenin başı; 0 = okunan pencere sorulanla aynı.
+	AskedFromMs int64 `json:"askedFromMs,omitempty"`
+	// clockLoc — v2 sohbeti: geçmişte biten pencere bu dilimin saatleriyle yazılır.
+	clockLoc *time.Location
 }
 
 // logExcKey — SAF (hash-all-inputs): ayrı alanlar fnvStr ayırıcılı; takım
@@ -137,7 +143,7 @@ func (s *Server) readLogExceptions(ctx context.Context, sc logExcScope) logExcOu
 		return o
 	}
 	res, err := g.LogExceptionGroups(ctx, logstore.LogExceptionQuery{
-		Service: sc.Service, Services: sc.Services, Team: sc.Team, TeamValues: sc.TeamValues, Env: sc.Env, From: sc.From, To: sc.To,
+		Service: sc.Service, Services: sc.Services, Team: sc.Team, TeamValues: sc.TeamValues, Env: sc.Env, From: sc.From, To: sc.To, MaxWindow: sc.MaxWindow,
 	})
 	switch {
 	case err != nil:

@@ -487,6 +487,29 @@ describe('CosreChatV2 × v1 paylaşılan karşılama + composer (plan §10)', ()
     expect(calls[1].body.messages).toEqual(calls[0].body.messages);
   });
 
+  it('Takımını seç: servis sekmesi → aynı soru o servisle', async () => {
+    vi.spyOn(api, 'copilotScopeNames').mockResolvedValue({ names: ['payments'], services: [12] });
+    const names = vi.spyOn(api, 'serviceNames').mockResolvedValue({ names: ['orders-api'], total: 1 } as Awaited<ReturnType<typeof api.serviceNames>>);
+    v2Body = cosreFixture('ui-stream-v1').replace(TEAM_SCOPE, PICK_SCOPE);
+    await render({ defaultOpen: true }, '/');
+    await typeAndSend('servis sağlığı nasıl?');
+    const card = await pickCard();
+    await act(async () => { btnIn(card, '[data-teampick-kind="service"]').click(); });
+    const row = await vi.waitFor(() => {
+      const r = card.querySelector<HTMLElement>('[data-item="orders-api"]');
+      if (!r) throw new Error('satır yok');
+      return r;
+    });
+    expect(names).toHaveBeenCalled();
+    await act(async () => { row.click(); });
+    v2Body = cosreFixture('ui-stream-v1').replace('01M62F9N000000000000000000', '01M62F9N000000000000000001');
+    await act(async () => { btnIn(card, '[data-teampick-submit]').click(); });
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    expect(calls[1].body.context).toMatchObject({ service: 'orders-api' });
+    expect(calls[1].body.context?.userTeam).toBeUndefined();
+    expect(store.has('coremetry.cosre.team')).toBe(false);
+  });
+
   it('Takımını seç: Kapsamsız devam et → aynı soru unscoped bayrağıyla, takım yazılmaz', async () => {
     vi.spyOn(api, 'copilotScopeNames').mockResolvedValue({ names: ['payments'], services: [12] });
     v2Body = cosreFixture('ui-stream-v1').replace(TEAM_SCOPE, PICK_SCOPE);

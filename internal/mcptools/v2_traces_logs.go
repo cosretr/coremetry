@@ -196,6 +196,8 @@ type findTracesArgs struct {
 	Filters  []SearchFilter `json:"filters,omitempty"`
 	// endpointRes — handler'ın Deps.ResolveEndpoint sonucu (plan saf kalsın diye).
 	endpointRes *EndpointResolution
+	// pageScoped — kapsam açık Traces sayfasıdır (page_traces.go).
+	pageScoped bool
 }
 
 var errFindTracesNoScope error = &scopeError{"no scope: pass service (exact name), a channel_code / function_code, or let the server inject the user's services; if the user has no team, ask which team they are on (or which service they mean) — never search the whole fleet, never guess one"} // v0.10.2603 — operatör 2026-12-07: takımsız kullanıcıda filo araması yok, takım sorulur
@@ -289,7 +291,7 @@ func planFindTraces(a findTracesArgs, kvh bool) (findTracesPlan, error) {
 			coded = true
 		}
 	}
-	if p.Service == "" && len(p.Services) == 0 && !coded {
+	if p.Service == "" && len(p.Services) == 0 && !coded && !a.pageScoped {
 		return p, errFindTracesNoScope
 	}
 	st, _ := coerceEnum("status", a.Status, qtStatusEnum, qtStatusSynonyms, qtStatusAny)
@@ -587,6 +589,8 @@ func findTracesTool(d Deps) mcp.Tool {
 				}
 				a.endpointRes = &r
 			}
+			pg := pageTracesFrom(ctx)
+			a.pageScoped = pg != nil
 			p, err := planFindTraces(a, chstore.AttrIndexAvailable())
 			if err != nil {
 				return nil, err
@@ -614,6 +618,9 @@ func findTracesTool(d Deps) mcp.Tool {
 			if chat {
 				key += ":chat"
 			}
+			if pg != nil {
+				key += ":page:" + fnvHex(pg.NotApplied...)
+			}
 			return v2Memo(ctx, d, key, ftCacheTTL, func(c context.Context) (map[string]any, error) {
 				rctx, cancel := context.WithTimeout(c, cosreBudget)
 				defer cancel()
@@ -623,9 +630,9 @@ func findTracesTool(d Deps) mcp.Tool {
 					return nil, err
 				}
 				if !chat {
-					return findTracesPayloadScaled(p, f, rows, hasMore, from, to, scale), nil
+					return addPageTraces(findTracesPayloadScaled(p, f, rows, hasMore, from, to, scale), pg, rows, p.Limit), nil
 				}
-				return findTracesChatPayload(p, f, rows, hasMore, from, to, scale), nil
+				return addPageTraces(findTracesChatPayload(p, f, rows, hasMore, from, to, scale), pg, rows, p.Limit), nil
 			})
 		},
 	}

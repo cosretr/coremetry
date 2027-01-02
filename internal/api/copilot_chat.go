@@ -1542,13 +1542,13 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	// v1'de işaret yok → dal koşmaz, akış bayt bayt eski.
 	var routeChips []chatFollowup // v0.10.1738 — rota turunun takip çipleri (cevaba önce girer)
 	if cosreV2Marked(ctx) {
-		// v0.10.1725 — "Takımını seç" kartının seçimi (context.userTeam) evalset
-		// fikstürü gibi users okumasının yerine geçer; fikstür önceliklidir.
-		teamOverride := requestUserTeam(req.Context.UserTeam)
-		if evm != nil && evm.UserTeam != "" {
-			teamOverride = evm.UserTeam
+		// Takım: yazılan / kartta seçilen / konuşmanın takımı, yoksa hesabınki
+		// (chat_team_state.go); değerlendirme fikstürü önceliklidir.
+		fixtureTeam := ""
+		if evm != nil {
+			fixtureTeam = evm.UserTeam
 		}
-		us := s.resolveUserScope(ctx, requestScopeEscape(req.Context.Scope, req.Context.Command), teamOverride)
+		us := s.chatTeamScope(ctx, &req, stt, fixtureTeam)
 		// v0.10.2471 — konuşmanın servis adı kalıbı kümesi takım kapsamının yerine geçer (chat_service_set.go).
 		us = activeServicePatternScope(us, cst, requestScopeEscape(req.Context.Scope, req.Context.Command), time.Now())
 		if evm != nil && evm.OnScope != nil {
@@ -1558,7 +1558,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		tsc := teamScopeCtxFrom(req.Context.Trace, req.Context.Service,
 			req.Context.Explain != "" || req.Context.Subject != "" || req.Context.ExplainAsk != nil,
 			req.Context.BriefingID, req.Context.Page, req.Context.PinnedPage)
-		need := needsTeamScope(tsc, lastUserText(req.Messages))
+		need := needsTeamScope(tsc, lastUserText(req.Messages)) && !servicePicked(tsc, req.Context.Unscoped)
 		emit(chatScopeEventKind, scopeEventFor(us, need, req.Context.Unscoped)) // v0.10.1725 teamPick
 		v2p := &v2LoopPlan{Scope: us, Addendum: scopeAddendumFor(us, req.Messages, need, req.Context.Unscoped) +
 			s.briefingAskAddendum(ctx, us, req.Context.Env, req.Context.BriefingID, req.Context.BriefingLine) +
@@ -1826,7 +1826,8 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			readIn.Explained = explainFocus(req.Context.Subject)
 		}
 		readIn = subjectPrefetchIn{Explained: readIn.Explained, WindowStated: stt.windowStated(), Blocked: emIn.Blocked, Question: emIn.Question, Topic: stt.topicAsked(), Service: subjSvc, PageService: toolScope.Service, RangeS: toolScope.RangeS,
-			Baseline: toolScope.CompareBaseline, Operation: toolScope.StateOperation, Focus: stt.focus(), PageFocus: pageFocus(pageCtx), Pod: toolScope.Pod, PodService: toolScope.PodService, Offered: func(n string) bool { return byName[n] != nil }}
+			Baseline: toolScope.CompareBaseline, Operation: toolScope.StateOperation, Focus: stt.focus(), PageFocus: pageFocus(pageCtx), Pod: toolScope.Pod, PodService: toolScope.PodService, Offered: func(n string) bool { return byName[n] != nil },
+			Team: scopedTeamName(ctx), Env: toolScope.Env, Page: pageCtx}
 		if svc := cmp.Or(toolScope.Service, toolScope.StateService); dm.problemScope && !dm.On && !ct.On && !isTraceFollowUp && req.Context.ExplainAsk == nil && opPre == nil && guidedEsc == nil && problemSlowFollowUp(emIn.Question, svc) {
 			readIn.Blocked, readIn.Service = false, svc // problem sayfasında "neden yavaş peki": öznenin süre kanıtı okunur
 		}

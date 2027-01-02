@@ -28,6 +28,8 @@ type teamScopeCtx struct {
 	Explain    bool   // context.explain / subject / explainAsk dolu
 	Problem    string // page.problemId / page.exceptionId (Explain bağlamı)
 	BriefingID string // brifing "Sor" satırı — takım biçimli
+	// Page — açık sayfa; sayfanın kendi listesini soran soru çapalıdır (pageOwnAsk).
+	Page *agentctx.PageContext
 }
 
 // teamShapedMarkers — katlanmış (Türkçe küçük harf) soru metninde takım
@@ -62,8 +64,14 @@ func needsTeamScope(ctx teamScopeCtx, question string) bool {
 	anchored := ctx.Explain ||
 		strings.TrimSpace(ctx.Trace) != "" ||
 		strings.TrimSpace(ctx.Service) != "" ||
-		strings.TrimSpace(ctx.Problem) != ""
+		strings.TrimSpace(ctx.Problem) != "" || pageOwnAsk(ctx.Page, question)
 	return !anchored
+}
+
+// servicePicked — SAF: seçim kartında takım yerine servis seçildi; soru takım
+// biçimli yazılmış olsa da kapsamı o servistir.
+func servicePicked(ctx teamScopeCtx, unscoped bool) bool {
+	return unscoped && strings.TrimSpace(ctx.Service) != ""
 }
 
 // teamScopeCtxFrom — isteğin bağlam alanlarından çapa girdisi (okuma yok).
@@ -72,6 +80,9 @@ func teamScopeCtxFrom(trace, service string, explain bool, briefingID string, pa
 	for _, p := range pages {
 		if p == nil {
 			continue
+		}
+		if c.Page == nil {
+			c.Page = p
 		}
 		if c.Trace == "" {
 			c.Trace = p.TraceID

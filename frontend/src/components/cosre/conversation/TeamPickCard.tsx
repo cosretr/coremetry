@@ -28,23 +28,35 @@ function searchTeams(q: string): Promise<{ items: TeamRow[]; total: number }> {
   });
 }
 
+type PickKind = 'team' | 'service';
+const SERVICE_LIMIT = 50;
+
+function searchServices(q: string): Promise<{ items: TeamRow[]; total: number }> {
+  return api.serviceNames(q.trim(), SERVICE_LIMIT).then(r => ({ items: r.names.map(name => ({ name })), total: r.total }));
+}
+
 export interface TeamPickCardProps {
   /** Ön seçim (karşılamada seçilmiş takım varsa). */
   initial?: string;
   disabled?: boolean;
   onPick(team: string): void;
+  /** Aynı soru yalnız bu servis için yeniden sorulur. */
+  onPickService(service: string): void;
   onUnscoped(): void;
 }
 
-export function TeamPickCard({ initial = '', disabled = false, onPick, onUnscoped }: TeamPickCardProps) {
+export function TeamPickCard({ initial = '', disabled = false, onPick, onPickService, onUnscoped }: TeamPickCardProps) {
+  const [kind, setKind] = useState<PickKind>('team');
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(initial);
-  const search = usePickerSearch(q, 'cosre-teampick', searchTeams);
+  const team = kind === 'team';
+  const search = usePickerSearch(q, `cosre-teampick:${kind}`, team ? searchTeams : searchServices);
+  const switchKind = (k: PickKind) => { if (k !== kind) { setKind(k); setQ(''); setSel(k === 'team' ? initial : ''); } };
   const names = useMemo(() => search.items.map(t => t.name), [search.items]);
   const counts = useMemo(() => new Map(search.items.map(t => [t.name, t.services])), [search.items]);
   const stateKind = search.status ?? 'empty';
   const stateText = stateKind === 'loading' ? T.teamPickLoading
-    : stateKind === 'error' ? T.teamPickError : T.teamPickEmpty;
+    : stateKind === 'error' ? (team ? T.teamPickError : T.teamPickErrorService) : T.teamPickEmpty;
   return (
     <div className="cm-msg cm-msg--ai" data-cosre-teampick="">
       <div className="rounded-md border border-border bg-card text-sm" role="group" aria-label={T.teamPickTitle}>
@@ -55,8 +67,16 @@ export function TeamPickCard({ initial = '', disabled = false, onPick, onUnscope
             <p className="text-muted-foreground">{T.teamPickSubtitle}</p>
           </div>
         </div>
-        <SearchCommand data-search="teampick" query={q} onQueryChange={setQ} placeholder={T.teamPickSearch}
-          heading={T.teamPickHeading} items={names} stateText={stateText} stateKind={stateKind}
+        <div className="flex gap-1 px-3 pb-2" role="group" aria-label={T.teamPickKind}>
+          {(['team', 'service'] as const).map(k => (
+            <Button key={k} size="sm" variant={kind === k ? 'default' : 'secondary'} aria-pressed={kind === k}
+              disabled={disabled} onClick={() => switchKind(k)} data-teampick-kind={k}>
+              {k === 'team' ? T.teamPickKindTeam : T.teamPickKindService}
+            </Button>
+          ))}
+        </div>
+        <SearchCommand data-search="teampick" query={q} onQueryChange={setQ} placeholder={team ? T.teamPickSearch : T.teamPickSearchService}
+          heading={team ? T.teamPickHeading : T.teamPickHeadingService} items={names} stateText={stateText} stateKind={stateKind}
           onPick={setSel} selected={sel} selectedLabel={T.teamPickSelected}
           meta={name => teamServicesLabel(counts.get(name))} disabled={disabled}
           className="rounded-none border-t border-border bg-transparent" />
@@ -64,7 +84,7 @@ export function TeamPickCard({ initial = '', disabled = false, onPick, onUnscope
           <Button size="sm" variant="secondary" disabled={disabled} onClick={onUnscoped} data-teampick-unscoped="">
             {T.teamPickUnscoped}
           </Button>
-          <Button size="sm" disabled={disabled || !sel} onClick={() => sel && onPick(sel)} data-teampick-submit="">
+          <Button size="sm" disabled={disabled || !sel} onClick={() => sel && (team ? onPick : onPickService)(sel)} data-teampick-submit="">
             {T.teamPickSubmit}
           </Button>
         </div>

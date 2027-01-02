@@ -100,16 +100,21 @@ type ChatContext struct {
 	// durumu: YALNIZ v2 + cosre_conversation.state açıkken yazılır; v1'de hep
 	// boş → JSON bayt bayt eski (D5 emsali). Pencere = RangeS + WinToMs (0 =
 	// şimdiye göreli) + WinLabel + RangeExplicit.
-	Services     []string   `json:"services,omitempty"`
-	Env          string     `json:"env,omitempty"`
-	WinToMs      int64      `json:"winToMs,omitempty"`
-	WinLabel     string     `json:"winLabel,omitempty"`
-	ChannelCode  string     `json:"channelCode,omitempty"`
-	FunctionCode string     `json:"functionCode,omitempty"`
-	Problem      string     `json:"problem,omitempty"`
-	Address      string     `json:"address,omitempty"` // sen | siz
-	Offer        *chatOffer `json:"offer,omitempty"`   // sunucunun/asistanın önerdiği sonraki adım
-	Ledger       []chatFact `json:"ledger,omitempty"`  // son turun ≤5 olgusu (kanıt defteri)
+	Services     []string `json:"services,omitempty"`
+	Env          string   `json:"env,omitempty"`
+	WinToMs      int64    `json:"winToMs,omitempty"`
+	WinLabel     string   `json:"winLabel,omitempty"`
+	ChannelCode  string   `json:"channelCode,omitempty"`
+	FunctionCode string   `json:"functionCode,omitempty"`
+	Problem      string   `json:"problem,omitempty"`
+	Address      string   `json:"address,omitempty"` // sen | siz
+	// Team — konuşmanın takımı (chat_team_state.go); TeamOwn: kullanıcının kendi
+	// takımı; TeamPick: kartta son görülen seçim (aynı seçim yazılanı ezmez).
+	Team     string     `json:"team,omitempty"`
+	TeamOwn  bool       `json:"teamOwn,omitempty"`
+	TeamPick string     `json:"teamPick,omitempty"`
+	Offer    *chatOffer `json:"offer,omitempty"`  // sunucunun/asistanın önerdiği sonraki adım
+	Ledger   []chatFact `json:"ledger,omitempty"` // son turun ≤5 olgusu (kanıt defteri)
 	// Grounded — QA 2026-12-19 (answer_verify_carry.go): önceki turların
 	// cevabında doğrulayıcıdan geçmiş ölçümler ve adlar ("443 ms", "%8,68"; en yenisi
 	// başta, ≤ verifyGroundedMax). Sonraki turda aynı değer yeniden yazılınca

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -3288,7 +3289,7 @@ func (s *Server) guidedServiceHealthBundle(ctx context.Context, emit func(string
 		facts.REDKnown, facts.ErrorRatePct, facts.P99Ms = true, cx.Current.ErrorRate, cx.Current.P99Ms
 	}
 	atSnap := b.Len()
-	b.WriteString(renderServiceSnapshot(cx))
+	b.WriteString(pastSnapshotTR(renderServiceSnapshot(cx), cosreV2Marked(ctx), from, to, time.Now(), viewerLocFrom(ctx)))
 	if cx.curErr == nil && cx.Current.Spans == 0 { // v0.10.944 — hata "veri yok" değil
 		b.WriteString("Bu pencerede span verisi yok.\n")
 	}
@@ -3525,75 +3526,71 @@ func servicesForUserTeam(ta chstore.TeamAliases, mds map[string]chstore.ServiceM
 // mode: "health" | "problems" | "exceptions"
 func (s *Server) guidedMyTeamBundle(ctx context.Context, emit func(string, any), mode string, route *guidedRoute, from, to time.Time, rangeS int64) (string, string, guidedSummaryFacts, error) {
 	env := route.Env
-	meta := copilot.MetaFromContext(ctx)
-	if meta.UserID == "" {
-		// v0.9.1134 — eskiden burada ÇIKMAZ vardı ("yanıtlanamıyor").
-		// Artık takımı SORUYORUZ ve canlı takım listesini çip olarak
-		// sunuyoruz; operatör tıklayınca guidedTeamServices devralıyor.
-		ev, src, aerr := s.guidedAskTeamEvidence(ctx, route,
-			"Oturum kimliği yok (auth kapalı ya da token kullanıcıya bağlı değil), bu yüzden kullanıcının takımını KENDİM okuyamıyorum.\n",
-			"Oturum kimliğini okuyamadığım için takımını bilemiyorum. ")
-		return ev, src, guidedSummaryFacts{}, aerr
+	// Konuşmanın takımı (chat_team_state.go) ya da rotada yazılı takım hesabın
+	// takımından önce gelir; model takım parametresini unutsa da sorulmaz.
+	nTeam, teamStep := 0, "resolve_user_team"
+	var t ownTeam
+	if cosreV2Marked(ctx) {
+		t.Name = cmp.Or(strings.TrimSpace(route.Team), scopedTeamName(ctx))
 	}
-	nTeam := emitGuidedStep(emit, "resolve_user_team", "")
-	u, uerr := s.store.GetUserByID(ctx, meta.UserID)
-	if uerr != nil || u == nil {
-		err := fmt.Errorf("user lookup: %w", uerr)
-		emitGuidedStepResult(emit, nTeam, "resolve_user_team", "", err)
-		return "", "", guidedSummaryFacts{}, err
+	if t.Name != "" {
+		teamStep = "resolve_team_services"
+		nTeam = emitGuidedStep(emit, teamStep, `{"team":`+jsonStr(t.Name)+`}`)
+	} else {
+		meta := copilot.MetaFromContext(ctx)
+		if meta.UserID == "" {
+			// v0.9.1134 — eskiden burada ÇIKMAZ vardı ("yanıtlanamıyor").
+			// Artık takımı SORUYORUZ ve canlı takım listesini çip olarak
+			// sunuyoruz; operatör tıklayınca guidedTeamServices devralıyor.
+			ev, src, aerr := s.guidedAskTeamEvidence(ctx, route,
+				"Oturum kimliği yok (auth kapalı ya da token kullanıcıya bağlı değil), bu yüzden kullanıcının takımını KENDİM okuyamıyorum.\n",
+				"Oturum kimliğini okuyamadığım için takımını bilemiyorum. ")
+			return ev, src, guidedSummaryFacts{}, aerr
+		}
+		nTeam = emitGuidedStep(emit, "resolve_user_team", "")
+		u, uerr := s.store.GetUserByID(ctx, meta.UserID)
+		if uerr != nil || u == nil {
+			err := fmt.Errorf("user lookup: %w", uerr)
+			emitGuidedStepResult(emit, nTeam, "resolve_user_team", "", err)
+			return "", "", guidedSummaryFacts{}, err
+		}
+		if u.Team == "" {
+			ev, src, aerr := s.guidedAskTeamEvidence(ctx, route,
+				fmt.Sprintf("Kullanıcının (%s) hesabına takım atanmamış (admin Settings → Users → Team alanı bunu kalıcı çözer).\n", u.Email),
+				fmt.Sprintf("Hesabına (%s) takım atanmamış — admin Settings → Users → Team alanından atayabilir. ", u.Email))
+			emitGuidedStepResult(emit, nTeam, "resolve_user_team", ev, aerr)
+			return ev, src, guidedSummaryFacts{}, aerr
+		}
+		t.Name, t.FromAccount = u.Team, true
 	}
-	if u.Team == "" {
-		ev, src, aerr := s.guidedAskTeamEvidence(ctx, route,
-			fmt.Sprintf("Kullanıcının (%s) hesabına takım atanmamış (admin Settings → Users → Team alanı bunu kalıcı çözer).\n", u.Email),
-			fmt.Sprintf("Hesabına (%s) takım atanmamış — admin Settings → Users → Team alanından atayabilir. ", u.Email))
-		emitGuidedStepResult(emit, nTeam, "resolve_user_team", ev, aerr)
-		return ev, src, guidedSummaryFacts{}, aerr
+	if terr := s.readOwnTeamServices(ctx, &t); terr != nil {
+		emitGuidedStepResult(emit, nTeam, teamStep, "", terr)
+		return "", "", guidedSummaryFacts{}, terr
 	}
-	mds, merr := s.store.ListServiceMetadata(ctx)
-	if merr != nil {
-		emitGuidedStepResult(emit, nTeam, "resolve_user_team", "", merr)
-		return "", "", guidedSummaryFacts{}, merr
-	}
-	ta := s.teamAliasesCtx(ctx)
-	svcs := servicesForUserTeam(ta, mds, u.Team)
+	svcs, trimmed := t.Services, t.Trimmed
 	if len(svcs) == 0 {
-		ev := fmt.Sprintf("%q takımı hiçbir serviste ownerTeam/sreTeam olarak geçmiyor (Service Catalog). Kullanıcıya söyle: katalogda takım ataması yapılmalı.\n", u.Team)
-		emitGuidedStepResult(emit, nTeam, "resolve_user_team", ev, nil)
-		return ev, fmt.Sprintf("servis kataloğu (takım: %s)", u.Team), guidedSummaryFacts{}, nil
-	}
-	trimmed := 0
-	if len(svcs) > maxTeamServices {
-		trimmed = len(svcs) - maxTeamServices
-		svcs = svcs[:maxTeamServices]
+		ev := fmt.Sprintf("%q takımı hiçbir serviste ownerTeam/sreTeam olarak geçmiyor (Service Catalog). Kullanıcıya söyle: katalogda takım ataması yapılmalı.\n", t.Name)
+		emitGuidedStepResult(emit, nTeam, teamStep, ev, nil)
+		return ev, fmt.Sprintf("servis kataloğu (takım: %s)", t.Name), guidedSummaryFacts{}, nil
 	}
 	// v0.9.651 — çözülen liste rotaya yazılıyor; guidedSuggestions
 	// buradan servis-adlı çipler üretiyor.
 	route.TeamServices = svcs
-	// v0.9.1246 — KİMLİK burada çözülüyor, LİNKTE değil: "takımımın
-	// exception'ları" cevabının altındaki derin link
-	// takımın adını yazacak (v0.10.1397: /problems?owner|sre=<AD>), yani URL paylaşılabilir
-	// olmalı ve "benim" kelimesini TAŞIYAMAZ (başkasının açtığı link
-	// onun takımını gösterirdi — kimlik URL'e girmez).
-	//
-	// Yazım KATALOGDAN (TeamDisplayName): users tablosunda "sy" yazıyor
-	// olabilir ama katalogda "SY" geçiyorsa çipte kataloğun yazımı
-	// görünmeli. Eşleşme zaten katlamalı (TeamEqual), yani fark
-	// yalnızca operatörün GÖRDÜĞÜ metinde — ve orada iki yazım iki ayrı
-	// takım gibi okunuyor.
-	//
-	// Servissiz takımda (yukarıdaki erken dönüş) bilerek YAZILMIYOR:
-	// cevabın kendisi "bu takım hiçbir serviste geçmiyor" diyorken
-	// takım-filtreli boş bir sayfaya link vermek, cevabı tekrar eden
-	// bir çıkmaz olurdu.
-	route.Team = mcptools.TeamDisplayName(ta, mds, u.Team)
-	header := fmt.Sprintf("Kullanıcının takımı: %s — %d servis (owner/SRE eşleşmesi).\n", u.Team, len(svcs)+trimmed)
+	// v0.9.1246 — takım ADI linke gider (paylaşılabilir URL "benim" taşıyamaz);
+	// servissiz takımda bilerek yazılmaz (boş sayfaya link çıkmaz olurdu).
+	route.Team = t.Display
+	whose := "Takım"
+	if t.FromAccount {
+		whose = "Kullanıcının takımı"
+	}
+	header := fmt.Sprintf("%s: %s — %d servis (owner/SRE eşleşmesi).\n", whose, t.Name, len(svcs)+trimmed)
 	if trimmed > 0 {
 		header += fmt.Sprintf("Not: ilk %d servis okundu, %d servis dışarıda kaldı.\n", maxTeamServices, trimmed)
 	}
 	// v0.9.1229 — çözümün kanıtı: takım satırı + ÇÖZÜLEN servis adları.
 	// Adlar prompt'a liste olarak girmiyor ama okumanın çıktısı tam olarak
 	// bu; "hangi servisleri benim saydı" operatörün ilk sorusu.
-	emitGuidedStepResult(emit, nTeam, "resolve_user_team",
+	emitGuidedStepResult(emit, nTeam, teamStep,
 		header+"Çözülen servisler:\n- "+strings.Join(svcs, "\n- ")+"\n", nil)
 	if mode == "problems" {
 		nProb := emitGuidedStep(emit, "list_problems", fmt.Sprintf(`{"status":"open","teamServices":%d}`, len(svcs)))
@@ -3616,7 +3613,7 @@ func (s *Server) guidedMyTeamBundle(ctx context.Context, emit func(string, any),
 			b.WriteString(renderProblemsEvidenceTR(probs, "", env, evidenceAsOf(to), probTotal, problemClockNotes(ctx, probs, evidenceAsOf(to))))
 		}
 		emitGuidedStepResult(emit, nRC, "root_cause_hypotheses", guidedStepSegment(&b, atProb), nil)
-		src := fmt.Sprintf("takım: %s (%d servis) — açık problemler + triage önceliği + kök-neden hipotezleri", u.Team, len(svcs)+trimmed)
+		src := fmt.Sprintf("takım: %s (%d servis) — açık problemler + triage önceliği + kök-neden hipotezleri", t.Name, len(svcs)+trimmed)
 		return b.String(), src, guidedSummaryFacts{}, nil
 	}
 	if mode == "top_errors" { // v0.10.1256
@@ -3630,7 +3627,7 @@ func (s *Server) guidedMyTeamBundle(ctx context.Context, emit func(string, any),
 		emitGuidedStepResult(emit, n, "top_error_services", ev, nil)
 		route.TeamServices = errorRankNames(rows)                        // takip çipleri için sıralı
 		ev += s.rankTail(ctx, route, rows, route.Team, from, to, rangeS) // v0.10.2550 — v2 sıralama tablosu (v1: "")
-		return header + ev, fmt.Sprintf("takım: %s — servis hata sıralaması (service_summary_5m)", u.Team), guidedSummaryFacts{}, nil
+		return header + ev, fmt.Sprintf("takım: %s — servis hata sıralaması (service_summary_5m)", t.Name), guidedSummaryFacts{}, nil
 	}
 	if mode == "exceptions" {
 		// v0.9.650 (operatör: "Takımıma ait servislerin hataları
@@ -3640,8 +3637,15 @@ func (s *Server) guidedMyTeamBundle(ctx context.Context, emit func(string, any),
 		// okuma artık Exceptions KUTUSU (span + Oracle grupları, durum, son
 		// görülme, öncelik), en son görülen önce; ham GetExceptions
 		// gruplaması kaldırıldı (copilot_team_exceptions.go).
-		blk := s.teamExceptionsBlock(ctx, emit, route, teamExcInput{Team: route.Team, Services: svcs, Axis: teamExceptionsAxis(ta, mds, u.Team)}, from, to)
-		src := fmt.Sprintf("takım: %s (%d servis) — Exceptions kutusu (açık gruplar, en son görülen önce)", u.Team, len(svcs)+trimmed)
+		var logExc *logExcPending
+		if cosreV2Marked(ctx) { // adı yazılan takımın cevabıyla aynı okumalar
+			logExc = s.startLogExc(ctx, emit, teamLogExcScope(s.teamLogFields(), t.LogValues, route.Team, svcs, route.Env, from, to))
+		}
+		blk := s.teamExceptionsBlock(ctx, emit, route, teamExcInput{Team: route.Team, Services: svcs, Axis: t.Axis}, from, to)
+		if logExc != nil {
+			blk += renderLogExcSectionTR(logExc.wait(), chatLoc(ctx))
+		}
+		src := fmt.Sprintf("takım: %s (%d servis) — Exceptions kutusu (açık gruplar, en son görülen önce)", t.Name, len(svcs)+trimmed)
 		return header + blk, src, guidedSummaryFacts{}, nil
 	}
 	// v0.10.1397 (operatör: "bir takım seçtim veya 'takımımın servisleri
@@ -3656,7 +3660,7 @@ func (s *Server) guidedMyTeamBundle(ctx context.Context, emit func(string, any),
 	if err != nil {
 		return "", "", guidedSummaryFacts{}, err
 	}
-	return header + evidence, fmt.Sprintf("takım: %s — %s", u.Team, src), facts, nil
+	return header + evidence, fmt.Sprintf("takım: %s — %s", t.Name, src), facts, nil
 }
 
 // guidedTeamAskMax — "hangi takım?" turunda sunulan çip sayısı. 8, çip
@@ -4480,7 +4484,7 @@ type guidedLogParts struct {
 func (s *Server) guidedLogErrorsRead(ctx context.Context, emit func(string, any), service, env string, from, to time.Time, rangeS int64) (guidedLogParts, error) {
 	// v0.10.2666 — log kaynaklı exception grupları: tek sınırlı okuma, diğer
 	// log okumalarıyla paralel; yalnız ilk 3 teknik grup demete girer.
-	logExc := s.startLogExc(ctx, emit, logExcScope{Service: service, From: from, To: to})
+	logExc := s.startLogExc(ctx, emit, logExcScope{Service: service, Env: env, From: from, To: to})
 	nHist := emitGuidedStep(emit, "log_severity_histogram", `{"service":"`+service+`"}`)
 	bucketSec := int(rangeS / 30)
 	if bucketSec < 60 {

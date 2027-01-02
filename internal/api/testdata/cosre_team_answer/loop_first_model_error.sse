@@ -2,7 +2,7 @@ data: {"messageId":"<messageId>","type":"start"}
 
 data: {"type":"start-step"}
 
-data: {"data":{"count":0,"reason":"no_identity","unscoped":true},"id":"scope","type":"data-scope"}
+data: {"data":{"count":0,"reason":"no_services","team":"team-orion","unscoped":true},"id":"scope","type":"data-scope"}
 
 data: {"data":{"i":1,"label":"araştırma bütçesi: 8 araç · 5 tur"},"id":"s1","type":"data-step"}
 
@@ -64,11 +64,13 @@ data: {"id":"t1","type":"text-end"}
 
 data: {"data":{"links":[{"href":"/services?ownerTeam=team-orion\u0026range=custom:0-0","label":"Servisler · team-orion"},{"href":"/service?name=svc-01\u0026range=custom:0-0","label":"svc-01 · Overview"},{"href":"/problems?owner=team-orion\u0026s_exception-inbox-v2=lastSeen.desc","label":"Exceptions'ta aç (takım süzgeçli · team-orion)"}]},"id":"links","type":"data-links"}
 
-data: {"data":{"followups":[{"kind":"next_top_errors","label":"En çok hata verenler","text":"en çok hata veren servisler hangileri?"},{"kind":"team_pick_health","label":"Bir servisin sağlığını analiz et","pick":{"kind":"service","services":["svc-01","svc-02","svc-03","svc-04","svc-05","svc-06","svc-07","svc-08","svc-09","svc-10","svc-11","svc-12","svc-13","svc-14","svc-15"],"template":"{service} sağlığı nasıl?"},"text":"Bir servisin sağlığını analiz et"},{"kind":"team_pick_exceptions","label":"Bir servisin exception'ları","pick":{"kind":"service","services":["svc-01","svc-02","svc-03","svc-04","svc-05","svc-06","svc-07","svc-08","svc-09","svc-10","svc-11","svc-12","svc-13","svc-14","svc-15"],"template":"{service} teknik hataları?"},"text":"Bir servisin exception'ları"}],"suggestions":["en çok hata veren servisler hangileri?"]},"id":"followups","type":"data-followups"}
+data: {"data":{"followups":[{"kind":"next_team_top_errors","label":"En çok hata verenler","subject":"team-orion","text":"team-orion takımının en çok hata veren servisleri hangileri?"},{"kind":"team_pick_health","label":"Bir servisin sağlığını analiz et","pick":{"kind":"service","services":["svc-01","svc-02","svc-03","svc-04","svc-05","svc-06","svc-07","svc-08","svc-09","svc-10","svc-11","svc-12","svc-13","svc-14","svc-15"],"template":"{service} sağlığı nasıl?"},"text":"Bir servisin sağlığını analiz et"},{"kind":"team_pick_exceptions","label":"Bir servisin exception'ları","pick":{"kind":"service","services":["svc-01","svc-02","svc-03","svc-04","svc-05","svc-06","svc-07","svc-08","svc-09","svc-10","svc-11","svc-12","svc-13","svc-14","svc-15"],"template":"{service} teknik hataları?"},"text":"Bir servisin exception'ları"}],"suggestions":["team-orion takımının en çok hata veren servisleri hangileri?"]},"id":"followups","type":"data-followups"}
 
 data: {"messageMetadata":{"exchangeId":"<exchangeId>"},"type":"message-metadata"}
 
 data: {"data":{"calls":1,"elapsed_ms":0,"reason":"error","rounds":2},"id":"stop","type":"data-stop"}
+
+data: {"data":{"address":"sen","team":"team-orion","updatedAt":0},"id":"state","type":"data-state"}
 
 data: {"type":"finish-step"}
 

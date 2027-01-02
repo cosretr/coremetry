@@ -136,13 +136,14 @@ func pastWindowLabelTR(rangeS, toMs int64, now time.Time, loc *time.Location) st
 	to := time.UnixMilli(toMs).In(loc)
 	from := to.Add(-time.Duration(rangeS) * time.Second)
 	n := now.In(loc)
-	stamp := func(t time.Time) string {
-		if t.Year() != n.Year() || t.YearDay() != n.YearDay() {
-			return t.Format("02.01 15:04")
-		}
-		return t.Format("15:04")
+	// Uçlar ayrı günlerdeyse ikisi de tarihli: "01.01 00:00 → 00:00" bitişin
+	// hangi gün olduğunu söylemiyordu.
+	dated := to.Year() != n.Year() || to.YearDay() != n.YearDay() || from.Year() != to.Year() || from.YearDay() != to.YearDay()
+	layout := "15:04"
+	if dated {
+		layout = "02.01 15:04"
 	}
-	return stamp(from) + " → " + stamp(to)
+	return from.Format(layout) + " → " + to.Format(layout)
 }
 
 // ── C: Problem türü → ilk araçlar ────────────────────────────────────────

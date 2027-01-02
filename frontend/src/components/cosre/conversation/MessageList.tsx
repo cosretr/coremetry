@@ -99,7 +99,7 @@ export interface MessageListProps {
   /** agent-core S5 — onay kartı cevabı (son mesaj, akış yokken). Yoksa kart salt-okur. */
   onApproval?: (a: CosreApprovalAnswer) => void;
   /** v0.10.1725 — "Takımını seç" kartı (son cevap, data-scope teamPick, akış yokken). Yoksa kart çizilmez. */
-  teamPick?: { initial?: string; onPick(team: string): void; onUnscoped(): void };
+  teamPick?: { initial?: string; onPick(team: string): void; onPickService(service: string): void; onUnscoped(): void };
   /** v0.10.1737 — "Endpoint seç" kartı (son cevap, data-pick, akış yokken). Yoksa kart çizilmez. */
   endpointPick?: { onInspect(pick: CosreEndpointPick, route: string): void; onSummarize(): void };
   /** v0.10.1787 — /cosre v2 tam sayfası: adımlar katlı tek satır (StepList compact). Sheet vermez. */
@@ -306,7 +306,7 @@ function AssistantMessage({ m, visibleParts, live, error, followups, followupFal
       {/* v0.10.2543 — hatayla biten turda kart çizilmez: "Yeniden dene" ile "Seç ve yeniden sor" yan
           yana iki ayrı çare gibi duruyordu, oysa takım seçmek model / bağlantı hatasını gidermez. */}
       {teamPick && !turn.error && showTeamPick(scopeOf(m.parts)) && (
-        <TeamPickCard initial={teamPick.initial} onPick={teamPick.onPick} onUnscoped={teamPick.onUnscoped} />
+        <TeamPickCard initial={teamPick.initial} onPick={teamPick.onPick} onPickService={teamPick.onPickService} onUnscoped={teamPick.onUnscoped} />
       )}
       {endpointPick && showEndpointPick(epPick) && (
         <EndpointPickCard pick={epPick} onInspect={route => endpointPick.onInspect(epPick, route)} onSummarize={endpointPick.onSummarize} />

@@ -11,7 +11,7 @@ export function showTeamPick(scope: CosreScope | null | undefined): boolean {
 }
 
 /** Kartın yeniden-sor isteği: seçilen takım ya da açık kapsamsız bayrağı. */
-export type TeamPickResend = { userTeam: string } | { unscoped: true };
+export type TeamPickResend = { userTeam: string } | { service: string } | { unscoped: true };
 
 /** Gönderim bağlamına kart seçimini ekler (base bayt bayt korunur). */
 export function withTeamPick(base: Record<string, unknown> | undefined, r: TeamPickResend | undefined): Record<string, unknown> | undefined {
@@ -19,6 +19,10 @@ export function withTeamPick(base: Record<string, unknown> | undefined, r: TeamP
   if ('userTeam' in r) {
     const t = r.userTeam.trim();
     return t ? { ...(base ?? {}), userTeam: t } : base;
+  }
+  if ('service' in r) { // takım sorulmaz: sorunun kapsamı seçilen servis
+    const s = r.service.trim();
+    return s ? { ...(base ?? {}), service: s, unscoped: true } : base;
   }
   return { ...(base ?? {}), unscoped: true };
 }

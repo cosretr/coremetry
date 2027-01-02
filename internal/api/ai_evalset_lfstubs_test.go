@@ -246,7 +246,6 @@ func TestEvalLFDefaultStubsMirrorRealTool(t *testing.T) {
 		mcptools.LFDependenciesName:   `{"service":"checkout","view":"fanout"}`,
 		mcptools.LFMetricChartName:    `{"service":"checkout"}`,
 		mcptools.LFTopErrorsName:      `{"breakdown":"operations"}`,
-		mcptools.LFTeamOverviewName:   `{"team":"takim-z","view":"problems"}`,
 	} {
 		_, err := lfStubCall(t, &evalConvTurn{}, name, args)
 		var te mcp.ToolErrorer

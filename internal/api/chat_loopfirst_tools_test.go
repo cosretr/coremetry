@@ -263,7 +263,6 @@ func TestLoopFirstPlanRejectsOpenValues(t *testing.T) {
 		"aspect":            second(lfPlanServiceHealth(mcptools.LFServiceHealthArgs{Service: "a", Aspect: "everything"})),
 		"servis yok":        second(lfPlanServiceHealth(mcptools.LFServiceHealthArgs{})),
 		"others + aspect":   second(lfPlanServiceHealth(mcptools.LFServiceHealthArgs{Service: "a", Others: []string{"b"}, Aspect: "pods"})),
-		"takım problemleri": second(lfPlanTeamOverview(mcptools.LFTeamOverviewArgs{Team: "platform", View: "problems"})),
 		"view":              second(lfPlanProblems(mcptools.LFProblemsArgs{View: "closed"})),
 		"operations servis": second(lfPlanTopErrors(mcptools.LFTopErrorsArgs{Breakdown: "operations"})),
 		"metric":            second(lfPlanMetricChart(mcptools.LFMetricChartArgs{Metric: "disk"})),

@@ -295,6 +295,7 @@ export function CosreChatV2({ defaultOpen = false, variant = 'sheet' }: CosreCha
   const teamPick = {
     initial: teamScope.picked,
     onPick: (name: string) => { teamScope.choose(name); openTeamServices(name); resendTeamPick({ userTeam: name }); },
+    onPickService: (name: string) => resendTeamPick({ service: name }),
     onUnscoped: () => resendTeamPick({ unscoped: true }),
   };
   // v0.10.1737 — "Endpoint seç" kartı: İncele → seçilen route aynı sohbette YENİ

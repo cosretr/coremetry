@@ -321,7 +321,7 @@ export function parseDataState(p: { type: string; data?: unknown }): CosreConvSt
   const at = finiteNum(d.updatedAt);
   if (at === undefined) return null;
   const out: CosreConvState = { updatedAt: at };
-  for (const k of ['service', 'env', 'cluster', 'channelCode', 'functionCode', 'problem', 'trace', 'operation', 'clientIp'] as const) { // v0.10.2356 — clientIp
+  for (const k of ['service', 'env', 'cluster', 'channelCode', 'functionCode', 'problem', 'trace', 'operation', 'clientIp', 'team', 'teamPick'] as const) { // v0.10.2356 — clientIp
     const v = optStr(d[k]);
     if (v) out[k] = v;
   }
@@ -329,6 +329,7 @@ export function parseDataState(p: { type: string; data?: unknown }): CosreConvSt
     const s = d.services.filter((x): x is string => typeof x === 'string' && x !== '');
     if (s.length) out.services = s;
   }
+  if (d.teamOwn === true) out.teamOwn = true;
   if (d.address === 'sen' || d.address === 'siz') out.address = d.address;
   if (d.window !== undefined) {
     if (!isRecord(d.window)) return null;

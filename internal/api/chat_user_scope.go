@@ -256,6 +256,8 @@ type v2LoopPlan struct {
 	MetricAsk bool
 	// Periods — soruda iki gün dilimi varsa çözülmüş hâlleri (chat_two_periods.go).
 	Periods []askedPeriod
+	// NarrateOnly — hazır sorunun okuması bitti (chat_fixed_questions.go).
+	NarrateOnly bool
 }
 
 func withV2LoopPlan(ctx context.Context, p *v2LoopPlan) context.Context {
@@ -290,7 +292,7 @@ func v2SubsetPlan(in stepInput, p stepPlan) stepPlan {
 }
 
 // v2Prepare — v2 zinciri: alt küme + ek önce, sonra tavan / yineleme ayarları.
-var v2Prepare = prepareChain(v2SubsetPlan, loopFirstPlan, redirectFamilyPlan, capTurnPlan, degenRetryPlan) // v0.10.2368 — I2 aile daraltması; v0.10.2497 — döngü-önce turun listesi (kapalıyken aynen)
+var v2Prepare = prepareChain(v2SubsetPlan, loopFirstPlan, redirectFamilyPlan, narrateOnlyPlan, capTurnPlan, degenRetryPlan) // v0.10.2368 — I2 aile daraltması; v0.10.2497 — döngü-önce turun listesi (kapalıyken aynen)
 
 // applyUserScope — SAF: v2 çağrı argümanı. (1) v2'de düşen argümanlar
 // silinir; (2) kapsamlıysa ve şema `services` (dizi) alıyorsa ve model boş
