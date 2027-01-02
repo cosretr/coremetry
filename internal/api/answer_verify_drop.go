@@ -15,7 +15,9 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 )
@@ -69,6 +71,69 @@ func evidenceMagnitudes(s string) []float64 {
 	return out
 }
 
+var (
+	evDMYRe   = regexp.MustCompile(`\b(\d{1,2})([./])(\d{1,2})[./](20\d{2}|\d{2})\b`)
+	evYMDRe   = regexp.MustCompile(`\b(20\d{2})(?:([/.])(\d{2})[/.](\d{2})|(\d{2})(\d{2}))(?:\b|[T_])`)
+	evDMonRe  = regexp.MustCompile(`(?i)\b(\d{1,2})[/ -](jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[/ -](\d{4}|\d{2})\b`)
+	evMonDRe  = regexp.MustCompile(`(?i)\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{1,2})(?:,?(?:\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)?\s+(20\d{2}))?\b`)
+	evRangeRe = regexp.MustCompile(`(?i)\b(\d{1,2})\s*(?:-|–|ile|ila|ve)\s*\d{1,2}\s+(ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık)(\s+\d{4})?`)
+	askedDMRe = regexp.MustCompile(`(?:^|\s)(\d{1,2})[./](\d{1,2})(?:$|[\s,;?!'’])`)
+
+	evMonths = map[string]int{"jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6, "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12}
+)
+
+// evidenceDates — SAF: log, sertifika ve erişim kaydındaki tarih yazımları.
+// Tanınmayan yazım kanıtlı cümleyi sildirir. Yılsız tarih en son geçendir.
+func evidenceDates(s string, now time.Time) []verifyDate {
+	var out []verifyDate
+	add := func(y, m, d int) {
+		if m < 1 || m > 12 || d < 1 || d > 31 {
+			return
+		}
+		switch {
+		case y == 0:
+			y = verifyYearOf(m, d, now)
+		case y < 100:
+			y += 2000
+		}
+		out = append(out, verifyDate{y: y, m: m, d: d})
+	}
+	n := func(s string) int { return atoiOr(strings.TrimSpace(s), 0) }
+	for _, m := range evDMYRe.FindAllStringSubmatch(s, -1) {
+		if n(m[3]) > 12 && m[2] == "/" { // 12/27/2026
+			m[1], m[3] = m[3], m[1]
+		}
+		add(n(m[4]), n(m[3]), n(m[1]))
+	}
+	for _, m := range evYMDRe.FindAllStringSubmatch(s, -1) {
+		add(n(m[1]), n(m[3]+m[5]), n(m[4]+m[6]))
+	}
+	for _, m := range evDMonRe.FindAllStringSubmatch(s, -1) {
+		add(n(m[3]), evMonths[strings.ToLower(m[2])], n(m[1]))
+	}
+	for _, m := range evMonDRe.FindAllStringSubmatch(s, -1) {
+		add(n(m[3]), evMonths[strings.ToLower(m[1])], n(m[2]))
+	}
+	for _, m := range evRangeRe.FindAllStringSubmatch(s, -1) {
+		add(n(m[3]), verifyMonths[strings.ToLower(m[2])], n(m[1]))
+	}
+	return out
+}
+
+// askedDates — SAF: kullanıcının saatsiz "27.12" yazımı, kanıt metni olarak. Yalnız
+// kullanıcı sözünde: araç çıktısında aynı biçim ondalık sayıdır.
+func askedDates(s string) string {
+	var out []string
+	for _, m := range askedDMRe.FindAllStringSubmatch(s, -1) {
+		for name, mo := range verifyMonths {
+			if d := atoiOr(m[1], 0); mo == atoiOr(m[2], 0) && d >= 1 && d <= 31 {
+				out = append(out, m[1]+" "+name)
+			}
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
 // permilleBefore — sayının önündeki binde işareti: "‰", "binde " ya da "".
 // "10 binde 3" gibi bir büyüklüğün kuyruğu binde değildir.
 func permilleBefore(rs []rune, start int) string {
@@ -89,13 +154,26 @@ func permilleBefore(rs []rune, start int) string {
 	if i >= 0 && unicode.IsDigit(rs[i]) {
 		return ""
 	}
+	end := i + 1
+	for i >= 0 && unicode.IsLetter(rs[i]) {
+		i--
+	}
+	switch p := strings.ToLower(string(rs[i+1 : end])); {
+	case p == "on" || p == "yüz": // "on binde 61"
+		return string(rs[i+1 : start])
+	case verifyNumberWords[p] > 1 || p == "yirmi" || p == "otuz" || p == "kırk" || p == "elli":
+		return ""
+	}
 	return string(rs[start-len(w) : start])
 }
 
 var (
 	verifyCountNounRe = regexp.MustCompile(`^(?i:çağrı|istek|isteğ|hata|span|trace|mesaj|kayıt|kayd|log|işlem)`)
 	verifySumWordRe   = regexp.MustCompile(`(?i)(toplam|birlikte|hepsi|ikisi)`)
-	verifyDiffWordRe  = regexp.MustCompile(`(?i)(fark|azal|art[ıtm]|fazla|eksi|daha az|düş|yüksel|kalan|geri kalan)`)
+	verifyDiffWordRe  = regexp.MustCompile(`(?i)(fark|azal|art[ıtm]|fazla|eksi|daha az|düş|yüksel|kalan|geri kalan|başarılı|hatasız|sorunsuz)`)
+	// verifyRateRe — sayının hemen önündeki birim zaman; "son 1 saatte" süre, oran değil.
+	verifyRateRe = regexp.MustCompile(`(?i)(?:^|[^\d\s]\s+|[^\p{L}\d\s]\s*)(saniyede|dakikada|saatte|günde)\s+(?:ortalama\s+|yaklaşık\s+)*$`)
+	verifySpanRe = regexp.MustCompile(`(?i)(?:son|bir|yarım|iki|üç|her|ilk|o|bu)\s+\p{L}+\s+(?:ortalama\s+|yaklaşık\s+)*$`)
 )
 
 // noteCount — sayı bir adet mi, cümlesi toplam ya da fark mı söylüyor.
@@ -116,6 +194,11 @@ func (n *verifyNum) noteCount(rs []rune, start, end int) {
 		hi++
 	}
 	clause := string(rs[lo:hi])
+	if before := string(rs[lo:start]); !verifySpanRe.MatchString(before) {
+		if m := verifyRateRe.FindStringSubmatch(before); m != nil {
+			n.rate = map[string]float64{"saniyede": 1, "dakikada": 60, "saatte": 3600, "günde": 86400}[strings.ToLower(m[1])]
+		}
+	}
 	n.count, n.sum, n.diff = true, verifySumWordRe.MatchString(clause), verifyDiffWordRe.MatchString(clause)
 }
 
@@ -131,7 +214,9 @@ func (v *answerVerifyTurn) noteToolRead() {
 // Olumsuz ("kesik değil"), koşul ("kesilirse") ve olasılık biçimi iddia değildir.
 var (
 	outageClaimRe = regexp.MustCompile(`(?i)(telemetri|veri|span|trace|metrik|log)(ler|lar)?[iıuü]?n?\s+(akış\p{L}*\s+)?(kesik|kesil\p{L}*|kopuk|kopmuş|koptu|durmuş|durdu|gelmiyor|akmıyor)`)
-	outageHedgeRe = regexp.MustCompile(`(?i)(değil|kesilme|kesilir|kesilse|kesikse|kopuksa|gelmiyorsa|akmıyorsa|durduysa|olabilir|belki|muhtemel|galiba|\?)`)
+	outageHedgeRe = regexp.MustCompile(`(?i)(değil|kesilme|kesilir|kesilse|kesikse|kopuksa|gelmiyorsa|akmıyorsa|durduysa|olabilir|belki|muhtemel|galiba|\?|(?:^|\s)m[ıi](?:\s|[.,]|$)|bilmiyor|söyleyeme|diyeme|söylenemez|denemez|iken(?:\s|,)|yken(?:\s|,)|[ıiuü]rken(?:\s|,)|[ıiuü]n[cç][ae](?:\s|,))`)
+	// outageBackRe — kanıtın kendi kesinti yazımı; yasak cümlesi ("veri yok deme") değil.
+	outageBackRe = regexp.MustCompile(`(?i)toplama boşluğu|son veri\s*:?\s*\d|veri göndermemiş|(?:veri|kayıt)\s+yok(?:\s*[.;,:)]|\s*$|\s*\n)`)
 )
 
 func outageClaim(s string) bool { return outageClaimRe.MatchString(s) && !outageHedgeRe.MatchString(s) }
@@ -144,11 +229,16 @@ func (v *answerVerifyTurn) unreadOutage(answer string) bool {
 	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if v.tier != verifyTierLoop || v.toolRead {
+	return v.unreadOutageLocked(v.tier)
+}
+
+// unreadOutageLocked — bu kademede kesinti iddiasının dayanağı yok (v.mu tutulurken).
+func (v *answerVerifyTurn) unreadOutageLocked(tier string) bool {
+	if tier != verifyTierLoop || v.toolRead {
 		return false
 	}
 	for _, t := range v.texts {
-		if outageClaimRe.MatchString(t) {
+		if outageClaimRe.MatchString(t) || outageBackRe.MatchString(t) {
 			return false
 		}
 	}
@@ -181,7 +271,7 @@ func dropUnbackedSentences(s string, mm []verifyClaim, outage bool) (string, []v
 				return false
 			}
 		}
-		if !seamSentenceOK(s[i:j]) || strings.HasPrefix(strings.TrimSpace(s[i:j]), "#") {
+		if !seamSentenceOK(s[i:j]) || keepLine(s, i, j) {
 			return false
 		}
 		for _, t := range toks {
@@ -200,20 +290,29 @@ func dropUnbackedSentences(s string, mm []verifyClaim, outage bool) (string, []v
 	}
 	var b strings.Builder
 	n, last := 0, 0
-	for _, sp := range seamSentences(s) {
+	for _, sp := range dropSentences(s) {
 		out := s[sp[0]:sp[1]]
 		switch {
 		case hit(sp[0], sp[1]):
 			out = ""
-		case outage && outageClaim(out) && seamSentenceOK(out):
+		case outage && outageClaim(out) && seamSentenceOK(out) && !keepLine(s, sp[0], sp[1]):
 			out = dropOutageClause(out)
 		default:
 			continue
 		}
 		n++
-		b.WriteString(s[last:sp[0]])
-		b.WriteString(out)
+		before := s[last:sp[0]]
 		last = sp[1]
+		if out == "" && strings.Count(s[sp[0]:sp[1]], "**")%2 == 1 { // kalının yarısı gitti: eşi yerinde kalır
+			out = "**"
+			if line := s[strings.LastIndexByte(s[:sp[0]], '\n')+1 : sp[0]]; strings.Count(line, "**")%2 == 1 {
+				before = strings.TrimRight(before, " ")
+			} else {
+				last += len(s[last:]) - len(strings.TrimLeft(s[last:], " "))
+			}
+		}
+		b.WriteString(before)
+		b.WriteString(out)
 	}
 	if n == 0 {
 		return s, mm, 0
@@ -230,6 +329,37 @@ func dropUnbackedSentences(s string, mm []verifyClaim, outage bool) (string, []v
 		}
 	}
 	return text, kept, n
+}
+
+// dropSentences — SAF: cümle aralıkları; kısaltma noktası ("ör. 30 Aralık") ve
+// küçük harfle süren nokta ("3. denemede") cümle sonu değildir.
+func dropSentences(s string) [][2]int {
+	var out [][2]int
+	for _, sp := range seamSentences(s) {
+		if n := len(out); n > 0 && !strings.Contains(s[out[n-1][1]:sp[0]], "\n") {
+			next, _ := utf8.DecodeRuneInString(s[sp[0]:])
+			if prev := s[out[n-1][0]:out[n-1][1]]; abbrevEndRe.MatchString(prev) || strings.HasSuffix(prev, ".") && unicode.IsLower(next) {
+				out[n-1][1] = sp[1]
+				continue
+			}
+		}
+		out = append(out, sp)
+	}
+	return out
+}
+
+// keepLine — SAF: cümlenin satırı başlık ya da tablo satırı; silinirse altındaki
+// değerler başka başlığın sanılır. İşaretli kalır.
+func keepLine(s string, i, j int) bool {
+	a, b := strings.LastIndexByte(s[:i], '\n')+1, len(s)
+	if k := strings.IndexByte(s[j:], '\n'); k >= 0 {
+		b = j + k
+	}
+	line := strings.TrimSpace(s[a:b])
+	if strings.HasPrefix(line, "#") || strings.Contains(line, "|") || strings.HasSuffix(strings.Trim(line, "* "), ":") && strings.TrimSpace(s[j:b]) == "" {
+		return true
+	}
+	return strings.HasPrefix(line, "**") && strings.HasSuffix(line, "**") && !strings.ContainsAny(line, ".!?…")
 }
 
 // dropOutageClause — cümlenin yalnız kesinti iddiası taşıyan ";" parçası çıkar.
@@ -249,12 +379,13 @@ func dropOutageClause(s string) string {
 
 var (
 	emptyBulletRe = regexp.MustCompile(`(?m)^[ \t]*(?:[-*•]|\d+[.)])?[ \t]*$`)
+	abbrevEndRe   = regexp.MustCompile(`(?i)(?:^|[\s(])(?:ör|örn|bkz|yakl)\.$`)
 	blankLinesRe  = regexp.MustCompile(`\n{3,}`)
 )
 
 // tidyDropped — boşalan madde satırı ve üst üste boş satır.
 func tidyDropped(s string) string {
-	s = emptyBulletRe.ReplaceAllString(s, "")
+	s = emptyBulletRe.ReplaceAllString(strings.ReplaceAll(s, "****", ""), "")
 	return strings.TrimSpace(blankLinesRe.ReplaceAllString(s, "\n\n"))
 }
 

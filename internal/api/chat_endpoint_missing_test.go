@@ -34,6 +34,11 @@ func TestEndpointMissingNote(t *testing.T) {
 	if got := run(true, "/var/log/app dosyasındaki loglar", nil, nil); got != "" {
 		t.Errorf("log sorusuna uç nokta notu: %s", got)
 	}
+	for _, q := range []string{"web podunda /tmp doldu neden", "diskte /var/lib dolu mu", "web servisi neden yavaş, /problems sayfasında göremedim"} {
+		if got := run(true, q, nil, nil); got != "" {
+			t.Errorf("%q uç nokta sayıldı: %s", q, got)
+		}
+	}
 	p := &opPrefetch{Operation: "/mobile/transfer", endpoint: true, searchText: "/mobile/transfer", missing: endpointMissingTR("/mobile/transfer", nil)}
 	wantAll(t, p.summary(), []string{"arasında bulunamadı"}, nil)
 	p.Traces = []opTraceRow{{TraceID: "a"}}

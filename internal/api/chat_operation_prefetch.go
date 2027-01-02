@@ -1164,7 +1164,7 @@ func (s *Server) resolveEndpointMention(pctx, ctx context.Context, emit func(str
 	cands, err := s.opCatalogCandidates(pctx, toks, opCandidateLimit)
 	emitCatalogStep(emit, toks, len(cands), err) // v0.10.1373 — gözlemlenebilirlik
 	missing := func(readErr error) {
-		if cosreV2Marked(ctx) && endpointPathOnlyAllowed(raw) {
+		if cosreV2Marked(ctx) && endpointPathOnlyAllowed(raw) && (method != "" || !notEndpointPath(raw, path)) {
 			outboundSlotFrom(ctx).setMissing(endpointMissingTR(strings.TrimSpace(method+" "+path), readErr))
 		}
 	}

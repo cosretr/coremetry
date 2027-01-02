@@ -338,8 +338,15 @@ func prepareVerifyEvidence(ev verifyEvidence) *verifyPrepared {
 	for _, sm := range verifyDayMonRe.FindAllStringSubmatch(masked, -1) { // "19 Aralık 23:14" (pencere etiketi)
 		if mo := verifyMonths[strings.ToLower(sm[2])]; mo > 0 {
 			d, _ := strconv.Atoi(sm[1])
-			p.addDate(verifyYearOf(mo, d, time.Now().In(loc)), mo, d)
+			y := atoiOr(strings.TrimSpace(sm[3]), 0)
+			if y == 0 {
+				y = verifyYearOf(mo, d, time.Now().In(loc))
+			}
+			p.addDate(y, mo, d)
 		}
+	}
+	for _, d := range evidenceDates(masked, time.Now().In(loc)) {
+		p.addDate(d.y, d.m, d.d)
 	}
 	for _, sm := range verifyDMClockRe.FindAllStringSubmatch(masked, -1) {
 		d, _ := strconv.Atoi(sm[1])
@@ -606,6 +613,8 @@ type verifyNum struct {
 	// fark yalnız cümle öyle söylüyorsa (sum / diff). Eskiden hiçbir aracın
 	// okumadığı pencerenin adedi iki ilgisiz sayının farkına denk gelip geçiyordu.
 	count, sum, diff bool
+	// rate — "saniyede N istek": oranla türetilir; per saniyeden o birime çarpan.
+	rate float64
 }
 
 type verifyVal struct{ v, half float64 }
@@ -787,6 +796,12 @@ func verifyNumberClaims(s string, general bool) []verifyNum {
 		perMille := permilleBefore(rs, start)
 		if perMille != "" && !(hasUnit && u.kind == verifyKindDuration) {
 			kind, factor = verifyKindPercent, 0.1 // binde 3 = %0,3
+			switch strings.ToLower(strings.Fields(perMille)[0]) {
+			case "on":
+				factor = 0.01
+			case "yüz":
+				factor = 0.001
+			}
 		} else {
 			perMille = ""
 		}
@@ -943,6 +958,9 @@ func verifyDerivedMatch(c verifyNum, pool []float64) bool {
 				continue
 			}
 			if (!c.count || c.sum) && try(a+b) || (!c.count || c.diff) && try(math.Abs(a-b)) {
+				return true
+			}
+			if b != 0 && c.rate > 0 && try(a/b*c.rate) {
 				return true
 			}
 			if b != 0 && !c.count {

@@ -759,6 +759,18 @@ func endpointMissingTR(name string, readErr error) string {
 	return "NOT: " + name + " uç noktası bu pencerede gelen istekler arasında bulunamadı. Bunu cevabın ilk cümlesinde yaz; hızı ve hatası hakkında hüküm verme. Servis düzeyindeki sayıları verirsen servisin geneli olduğunu söyle.\n"
 }
 
+var filePathRe = regexp.MustCompile(`^/(?:tmp|var|etc|opt|home|proc|usr|mnt)(?:/|$)`)
+
+// notEndpointPath — SAF: dosya yolu ya da ürünün kendi sayfası ("/problems
+// sayfasında"); uç nokta bulunamadı denmez.
+func notEndpointPath(raw, path string) bool {
+	if filePathRe.MatchString(path) {
+		return true
+	}
+	_, after, ok := strings.Cut(normalizeGuidedMsg(raw), strings.ToLower(path))
+	return ok && (strings.HasPrefix(strings.TrimSpace(after), "sayfa") || strings.HasPrefix(strings.TrimSpace(after), "ekran"))
+}
+
 func (o *outboundSlot) setMissing(note string) {
 	if o == nil {
 		return

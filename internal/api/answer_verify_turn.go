@@ -202,7 +202,7 @@ func (v *answerVerifyTurn) noteAsked(msgs []copilot.ChatMessage) {
 	}
 	for _, m := range msgs {
 		if m.Role == "user" {
-			v.addText(m.Text)
+			v.addText(m.Text, askedDates(m.Text))
 		}
 	}
 }
@@ -385,7 +385,11 @@ func (v *answerVerifyTurn) draftPasses(tier, sentence string) bool {
 	v.mu.Lock()
 	ev := v.evidenceLocked()
 	catalog := v.catalog
+	cut := outageClaim(sentence) && v.unreadOutageLocked(tier)
 	v.mu.Unlock()
+	if cut { // son cevapta çıkarılacak cümle taslakta gösterilmez
+		return false
+	}
 	for _, c := range verifyAnswer(tier, sentence, ev, catalog).Claims {
 		if c.Status != verifyVerified {
 			return false
