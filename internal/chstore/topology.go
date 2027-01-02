@@ -849,7 +849,12 @@ func (s *Store) WriteTopologyBucket(ctx context.Context, bucketStart time.Time) 
 					-- (hizmet + ext:hizmet). Çıkış geçidi istisna: geçit cevaplar
 					-- ama gerçek hedef url yolundadır, o kenar kalır.
 					peer_service != '' AND kind = 'client'
-						AND (unanswered OR `+gatewayExtExpr("peer_service")+` != peer_service),
+						AND (unanswered OR `+gatewayExtExpr("peer_service")+` != peer_service
+							-- cevaplayan ara geçitse hedef servis değildir, kenar kalır
+							OR peer_service GLOBAL NOT IN (
+								SELECT DISTINCT service_name FROM service_summary_5m
+								WHERE time_bucket >= toDateTime(?, 'UTC')
+							)),
 						concat('ext:', `+gatewayExtExpr("peer_service")+`),
 					-- v0.8.448 — semconv fallback: hedefini yalnız
 					-- server.address / net.peer.name ile adlandıran HTTP/RPC
@@ -914,10 +919,11 @@ func (s *Store) WriteTopologyBucket(ctx context.Context, bucketStart time.Time) 
 		         distributed_product_mode = 'global'`),
 		// v0.9.186 — arg sırası restructure ile değişti: DIŞ SELECT önce
 		// (time_bucket, version), sonra İÇ SELECT (unanswered penceresi,
-		// bilinen-servis lookback'i, iç WHERE penceresi).
+		// iki bilinen-servis lookback'i, iç WHERE penceresi).
 		bucketStart.Unix(),
 		uint64(time.Now().UnixNano()),
 		bucketStart.Unix(), end.Add(5*time.Minute).Unix(),
+		bucketStart.Add(-time.Hour).Unix(),
 		bucketStart.Add(-time.Hour).Unix(),
 		bucketStart.Unix(), end.Unix(),
 	); err != nil {

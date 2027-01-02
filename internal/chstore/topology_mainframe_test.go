@@ -59,7 +59,7 @@ func TestTopologyInfraPassKeepsMainframeAndMQBranches(t *testing.T) {
 		// Yalnız cevapsız çağrı (ya da çıkış geçidi): cevaplananı cross-service
 		// pass yazar, ikisi birden yazılınca çağrı iki kat sayılıyordu.
 		"peer_service != '' AND kind = 'client' AND (unanswered OR if(",
-		"!= peer_service), concat('ext:',",
+		"!= peer_service OR peer_service GLOBAL NOT IN ( SELECT DISTINCT service_name FROM service_summary_5m WHERE time_bucket >= toDateTime(?, 'UTC') )), concat('ext:',",
 		// IBM MQ via JMS after the converter: msg_system=ibmmq, per queue.
 		"msg_system != '' AND kind != 'consumer' AND msg_dest != '', concat('queue:', msg_system, ':', msg_dest)",
 		"startsWith(child, 'ext:'), 'external'",
