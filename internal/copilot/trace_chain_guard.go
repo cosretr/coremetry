@@ -8,6 +8,7 @@ package copilot
 import (
 	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -23,7 +24,16 @@ type TraceChainGuard struct {
 const traceGuardHoldRunes = 40
 
 var (
-	tcSaysOKRe = regexp.MustCompile(`(?i)başarı(?:lı|yla)`)
+	// Başarı sözü ve ondan sonraki yan cümle; olumsuzu başarı sayılmaz.
+	tcSaysOKRe  = regexp.MustCompile(`(?i)başarı(?:lı|yla)[^.,;:(\n]*`)
+	tcNegatedRe = regexp.MustCompile(`(?i)değil|\p{L}m[ae](?:d[ıi]|m[ıi]ş|z(?:\P{L}|$)|yan|yen)|\p{L}[ae]m[ae]d|\p{L}m[ıiuü]yor`)
+	// "TÜR: …", "TÜR (sunucu saptadı): …" — kanıttaki satırın kopyası da.
+	tcLabelHeadRe   = regexp.MustCompile(`(?i)^\s*(?:[*_#>-]+\s*)*(?:tür|tur|type|etiket)\s*(?:\([^)]*\))?\s*(?:\*\*|__)?\s*:`)
+	tcInlineKararRe = regexp.MustCompile(`(?:\*\*|__)?KARAR[ \t]*(?:\*\*|__)?[ \t]*:`)
+	// Sonraki adım'ın tanınmayan yazımları; sabitlenen bölümü onlar da bitirir.
+	tcNextLooseRe = regexp.MustCompile(`(?i)^[ \t]*(?:[*_#>-]+[ \t]*)*(?:(?:önerilen[ \t]+)?(?:sonraki[ \t]+)?ad[ıi]m(?:lar)?|öneri(?:ler)?|aksiyon(?:lar)?|yapılacaklar)[ \t]*(?:\*\*|__)?[ \t]*(?::|$)`)
+	// Tek başına duran başlık: "Kontrol listesi:" ya da "**Yapılacaklar**".
+	tcLoneHeadRe = regexp.MustCompile(`^\s*(?:#{1,6}\s*\S.*|(?:\*\*|__)[^*_]+(?:\*\*|__)\s*:?|[^-*•\s][^:]*:)\s*$`)
 	// Metnin TÜR'ü başka söylediği kalıp: "Bu bir bağımlılık hatasıdır".
 	tcOtherKindRe = regexp.MustCompile(`Bu bir (?:(?:bağımlılık|altyapı|uygulama|yetki|zaman aşımı) (hatası\p{L}*)|zaman aşımı|arıza(?:dır)?[;:.])`)
 )
@@ -47,6 +57,32 @@ func (g TraceChainGuard) fixKind(s string) string {
 	return s
 }
 
+// tcSaysOK — SAF: metin başarıyı olumlu söylüyor mu ("başarılı olmadı" değil).
+func tcSaysOK(s string) bool {
+	for _, m := range tcSaysOKRe.FindAllString(s, -1) {
+		if !tcNegatedRe.MatchString(m) {
+			return true
+		}
+	}
+	return false
+}
+
+// tcLooseLabel — SAF: satır bir türle başlıyor ve ardından en çok üç söz
+// geliyor ("Bağımlılık hatası - arıza"); daha uzunu cümledir.
+func tcLooseLabel(line string) bool {
+	s := strings.ToLower(tnPlain(line))
+	for _, lab := range TraceNarrativeLabels {
+		rest, ok := strings.CutPrefix(s, strings.ToLower(lab))
+		if !ok {
+			continue
+		}
+		if r, _ := utf8.DecodeRuneInString(rest); rest == "" || !unicode.IsLetter(r) {
+			return len(strings.FieldsFunc(rest, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })) <= 3
+		}
+	}
+	return false
+}
+
 // Apply — SAF: bitmiş cevaba uygular.
 func (g TraceChainGuard) Apply(answer string) string {
 	if g == (TraceChainGuard{}) {
@@ -61,6 +97,10 @@ func (g TraceChainGuard) Apply(answer string) string {
 	if karar == nil { // biçimsiz (odaklı soruya düz) cevap
 		return out
 	}
+	if g.Label != "" && ParseTraceChain(out).Label != g.Label { // uzun giriş sözü akmış
+		out = g.Label + "\n" + out
+		karar = tnKararRe.FindStringIndex(out)
+	}
 	if g.NoLogs != "" && !tcLogsRe.MatchString(out) {
 		at := len(out)
 		for _, re := range []*regexp.Regexp{tcRefsRe, tnCodeRe, tnFixRe, tnNextRe} {
@@ -71,7 +111,7 @@ func (g TraceChainGuard) Apply(answer string) string {
 		out = strings.TrimRight(out[:at], "\n") + "\nLOGLAR: " + g.NoLogs + "\n" + out[at:]
 	}
 	out = g.fixKind(out)
-	if g.Lead != "" && !tcSaysOKRe.MatchString(ParseTraceChain(out).Karar) {
+	if g.Lead != "" && !tcSaysOK(ParseTraceChain(out).Karar) {
 		out = out[:karar[1]] + g.Lead + " " + strings.TrimLeft(out[karar[1]:], " \t")
 	}
 	return out
@@ -93,7 +133,13 @@ type traceGuardStream struct {
 	decided   bool   // satırın ne olduğu belli
 	drop      bool   // satırın kalanı atılır
 	labelDone bool
+	// held — türe uymayan ilk satır ve ardındaki boşlar. KARAR gelirse türe
+	// çevrilir, gelmezse (biçimsiz cevap) aynen yazılır.
+	held      string
+	heldLabel bool // held tür satırının bozuk hâli: yerine TÜR yazılır
+	final     bool // cevap bitti, ardından satır gelmez
 	skip      bool // sabitlenen bölümün içi: sonraki başlığa dek at
+	refs      bool // skip, Belirleyici satır bölümünde
 	logsDone  bool
 	fence     bool
 }
@@ -116,7 +162,40 @@ func (s *traceGuardStream) write(d string) {
 	}
 }
 
-func (s *traceGuardStream) done() { s.flush(true) }
+func (s *traceGuardStream) done() {
+	s.final = true
+	if s.held != "" && strings.TrimSpace(s.cur) == "" { // ardından satır gelmedi
+		s.emit(s.held + s.cur)
+		s.held, s.cur = "", ""
+		return
+	}
+	s.flush(true)
+}
+
+// decideHeld — bekletilen ilk satırdan sonraki satır; false = daha çok harf gerek.
+func (s *traceGuardStream) decideHeld(line string, end, short bool) bool {
+	if end && strings.TrimSpace(line) == "" {
+		s.held += line + "\n"
+		s.drop = true
+		return true
+	}
+	isKarar, isLabel := tnKararRe.MatchString(line), MatchTraceNarrativeLabel(line) != ""
+	if short && !isKarar {
+		return false
+	}
+	held := s.held
+	s.held = ""
+	if isKarar || (isLabel && end) {
+		if s.heldLabel {
+			held = held[strings.IndexByte(held, '\n')+1:]
+		}
+		s.emit(s.g.Label + "\n" + held)
+		s.drop = !isKarar
+		return true
+	}
+	s.emit(held)
+	return s.decideBody(line, end, short)
+}
 
 // flush — end: satır bitti. Karar verilmişse bekleyen kısmı yazar ya da atar.
 func (s *traceGuardStream) flush(end bool) {
@@ -134,6 +213,9 @@ func (s *traceGuardStream) flush(end bool) {
 func (s *traceGuardStream) decide(end bool) bool {
 	line := s.cur
 	short := !end && utf8.RuneCountInString(line) < traceGuardHoldRunes
+	if s.held != "" {
+		return s.decideHeld(line, end, short)
+	}
 	if !s.labelDone {
 		if tnWaitRe.MatchString(line) || (end && strings.TrimSpace(line) == "") {
 			return true
@@ -151,8 +233,26 @@ func (s *traceGuardStream) decide(end bool) bool {
 				s.emit(s.g.Label + "\n")
 				return true
 			}
+			head := tcLabelHeadRe.MatchString(line)
+			if s.heldLabel = head || tcLooseLabel(line); s.heldLabel && !end {
+				s.labelDone = false
+				return false
+			}
+			if at := tcInlineKararRe.FindStringIndex(line); head && at != nil {
+				s.cur = s.g.Label + "\n" + line[at[0]:]
+				return true
+			}
+			if end && !s.final && !tcLogsRe.MatchString(line) && !tcRefsRe.MatchString(line) && !isFenceLine(line) {
+				s.held, s.drop = line+"\n", true
+				return true
+			}
 		}
 	}
+	return s.decideBody(line, end, short)
+}
+
+// decideBody — tür satırından sonraki satırlar: log yokken LOGLAR sabitlenir.
+func (s *traceGuardStream) decideBody(line string, end, short bool) bool {
 	if s.g.NoLogs == "" {
 		return true
 	}
@@ -168,12 +268,14 @@ func (s *traceGuardStream) decide(end bool) bool {
 		if !s.logsDone {
 			s.emit("LOGLAR: " + s.g.NoLogs + "\n")
 		}
-		s.logsDone, s.skip, s.drop = true, true, true
+		s.logsDone, s.skip, s.refs, s.drop = true, true, false, true
 	case tcRefsRe.MatchString(line):
 		s.emit("Belirleyici satır: yok")
-		s.skip, s.drop = true, true
+		s.skip, s.refs, s.drop = true, true, true
 		s.emit("\n")
 	case tnKararRe.MatchString(line), tnCodeRe.MatchString(line), tnFixRe.MatchString(line), tnNextRe.MatchString(line):
+		s.skip = false
+	case s.skip && (end || !short) && tcNextLooseRe.MatchString(line), s.skip && s.refs && end && tcLoneHeadRe.MatchString(line):
 		s.skip = false
 	case short:
 		return false

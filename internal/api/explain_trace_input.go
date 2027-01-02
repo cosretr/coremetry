@@ -486,7 +486,7 @@ func (s *Server) buildTraceExplainInputNear(ctx context.Context, id string, hint
 	serverLines := traceOkUnderFailLine(flow)
 	if traceExplainChainOn() { // TÜR ve süre çelişkisi (trace_explain_verdict.go)
 		serverLines += traceVerdictLines(traceVerdictSrc{Spans: allSpans, Chain: chain, Logs: logsRead, Oracle: oracleRowsRead,
-			LogEx: chainLogEx, OkUnderFail: serverLines != "", Partial: res.Partial != nil})
+			LogEx: chainLogEx, OkUnderFail: serverLines != "", Partial: res.Partial != nil, LogsUnread: traceLogsUnread(logOutcome)})
 	}
 	// v0.10.2505 — kanıt bayt bütçesi (trace_explain_budget.go): toplam
 	// traceExplainEvidenceBudgetBytes'ı aşarsa span listesi, loglar, event ve

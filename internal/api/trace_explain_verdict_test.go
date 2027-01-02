@@ -102,6 +102,123 @@ func TestTraceServerVerdictLabel(t *testing.T) {
 	}
 }
 
+// İnceleme bulguları: iş reddi kararı kara listeye değil, mesajdaki açık iş
+// nedenine dayanır. Kalan her mesajda satır yoktur.
+func TestTraceVerdictBusinessNeedsReason(t *testing.T) {
+	label := func(src traceVerdictSrc) string {
+		src.Chain = tracechain.Of(src.Spans)
+		return traceChainGuardFrom(traceVerdictLines(src) + "Trace x with 1 spans").Label
+	}
+	http422 := func(msg string) traceVerdictSrc {
+		s := vTrace(422, 422, msg, nil)
+		s[2].HTTPStatus = 422
+		return traceVerdictSrc{Spans: s}
+	}
+	for _, m := range []string{
+		"Karşı sistem yanıt vermiyor", "limit servisi cevap vermedi", "Servis şu anda hizmet veremiyor", "teknik bir arıza oluştu",
+		"ledger service is down", "dial tcp: lookup ledger: no such host", "java.net.UnknownHostException: ledger-api",
+		"could not extend file: No space left on device", `pq: relation "accounts" does not exist`,
+		"SİSTEM HATASI: hesap kapalı okunamadı", "card pool closed", "memory limit exceeded", "account schema invalid", "işlem tamamlanamadı, tekrar deneyin",
+	} {
+		if g := label(http422(m)); g != "" {
+			t.Errorf("422 %q: TÜR %q, satır beklenmiyordu", m, g)
+		}
+	}
+	for _, m := range []string{"Yetersiz bakiye", "GÜNLÜK LİMİT AŞILDI", "Hesap kapalı", "card expired", "daily limit exceeded for customer", "invalid IBAN", "tutar sıfırdan büyük olmalı"} {
+		if g := label(http422(m)); g != "Business hata" {
+			t.Errorf("422 %q: TÜR %q", m, g)
+		}
+	}
+	ora := func(msg string) traceVerdictSrc { return traceVerdictSrc{Spans: vTrace(0, 0, msg, nil)} }
+	for _, m := range []string{"ORA-20001: Genel hata olustu", "ORA-20999: islem sirasinda teknik hata", "ORA-20001: no data found", "ORA-20010: tablespace full", "ORA-20005"} {
+		if g := label(ora(m)); g != "" {
+			t.Errorf("%q: TÜR %q, satır beklenmiyordu", m, g)
+		}
+	}
+	if g := label(ora("ORA-20012: Musteri limiti asildi")); g != "Business hata" {
+		t.Errorf("açık ORA iş kuralı: %q", g)
+	}
+	// Yeni semconv adıyla gelen gRPC arızası.
+	s := vTrace(422, 422, "amount rejected by ledger", map[string]string{"rpc.response.status_code": "UNAVAILABLE"})
+	s[2].HTTPStatus = 422
+	if g := label(traceVerdictSrc{Spans: s}); g != "" {
+		t.Errorf("rpc.response.status_code=UNAVAILABLE: %q", g)
+	}
+	// Loglar okunamadıysa arıza izi yokmuş gibi davranılmaz.
+	src := http422("insufficient funds")
+	src.LogsUnread = true
+	if g := label(src); g != "" {
+		t.Errorf("loglar okunamadı: %q", g)
+	}
+	for o, want := range map[traceLogOutcome]bool{{State: traceLogFailed, Reason: "timeout"}: true, {State: traceLogFailed, Reason: "error"}: true,
+		{State: traceLogFailed, Reason: "nostore"}: false, {State: traceLogNone}: false} {
+		if traceLogsUnread(o) != want {
+			t.Errorf("%+v: %v beklendi", o, want)
+		}
+	}
+}
+
+// Kökün başarısı kanıtlı değilse "Başarılı" dayatılmaz.
+func TestTraceVerdictToleratedNeedsProof(t *testing.T) {
+	type res struct{ label, lead, lines string }
+	run := func(src traceVerdictSrc) res {
+		src.Chain = tracechain.Of(src.Spans)
+		lines := traceVerdictLines(src)
+		g := traceChainGuardFrom(lines + "Trace x with 1 spans")
+		return res{g.Label, g.Lead, lines}
+	}
+	root := func(code uint16, attrs map[string]string) []chstore.SpanRow {
+		s := vTrace(200, 0, "ledger posting failed", nil)
+		s[0].HTTPStatus, s[0].Attributes = code, attrs
+		return s
+	}
+	async := []chstore.SpanRow{func() chstore.SpanRow {
+		r := czSpan("r", "", "web-bff", "POST /transfers", "server", 0, 30, nil)
+		r.HTTPStatus = 202
+		return r
+	}(), czSpan("p", "r", "web-bff", "transfers publish", "producer", 5, 5, nil),
+		vErr(czSpan("c", "p", "transfer-worker", "transfers process", "consumer", 40, 200, nil)),
+		czFail(czSpan("d", "c", "transfer-worker", "INSERT transfers", "client", 50, 100, nil), 0, "ORA-00060: deadlock")}
+	// Zincir eşzamanlı bir çağrıda, tüketicinin hatası zincirin dışında.
+	both := append(slices.Clone(async[:3]), vErr(czSpan("x", "r", "web-bff", "GET marks", "client", 2, 3, nil)),
+		vErr(czSpan("y", "x", "marks", "GET /m", "server", 2, 3, nil)), vErr(czSpan("z", "y", "marks", "SELECT m", "client", 2, 3, nil)))
+	late := root(202, nil) // kök bittikten sonra başlayan iş
+	for i := 1; i < 3; i++ {
+		late[i].StartTime, late[i].EndTime = late[i].StartTime+6e8, late[i].EndTime+6e8
+	}
+	for name, spans := range map[string][]chstore.SpanRow{
+		"kuyruk": async, "kuyruk, zincir dışında": both, "kökten sonra başlayan iş": late,
+		"kökte kod yok": root(0, nil), "kök gRPC UNAVAILABLE, yeni ad": root(0, map[string]string{"rpc.response.status_code": "UNAVAILABLE"}),
+	} {
+		if r := run(traceVerdictSrc{Spans: spans}); r.lines != "" {
+			t.Errorf("%s: satır beklenmiyordu: %q", name, r.lines)
+		}
+	}
+	if r := run(traceVerdictSrc{Spans: root(0, map[string]string{"rpc.response.status_code": "OK"})}); r.label != "Başarılı" {
+		t.Errorf("kök gRPC OK: %+v", r)
+	}
+	log := func(span, body string) []*logstore.LogRecord {
+		return []*logstore.LogRecord{{Severity: 17, SeverityText: "ERROR", SpanID: span, Body: body}}
+	}
+	withEx := root(200, nil)
+	withEx[0].Events = []any{map[string]any{"name": "exception", "attributes": map[string]any{"exception.type": "java.lang.NullPointerException"}}}
+	for name, src := range map[string]traceVerdictSrc{
+		"kökün ERROR logu":      {Spans: root(200, nil), Logs: log("r", "transfer rolled back success=false")},
+		"span'i belirsiz ERROR": {Spans: root(200, nil), Logs: log("", "transfer rolled back success=false")},
+		"kısmi trace":           {Spans: root(200, nil), Partial: true},
+		"kökte exception":       {Spans: withEx},
+		"loglar okunamadı":      {Spans: root(200, nil), LogsUnread: true},
+	} {
+		if r := run(src); r.label != "" || r.lead != "" || !strings.Contains(r.lines, "HTTP 200 döndü") {
+			t.Errorf("%s: %+v", name, r)
+		}
+	}
+	// Hatalı alt çağrının kendi ERROR logu başarıyı kuşkulu yapmaz.
+	if r := run(traceVerdictSrc{Spans: root(200, nil), Logs: log("d", "ledger posting failed")}); r.label != "Başarılı" {
+		t.Errorf("alt çağrının kendi logu: %+v", r)
+	}
+}
+
 func TestTraceVerdictTolerated(t *testing.T) {
 	s := vTrace(200, 0, "valuation timed out waiting for FX marks", nil)
 	got := traceVerdictLines(traceVerdictSrc{Spans: s, Chain: tracechain.Of(s)})
