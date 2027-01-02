@@ -77,6 +77,11 @@ describe('TraceChainBody sade', () => {
     expect(host.textContent).not.toContain('hatanın kaynağı');
   });
 
+  it('Hata satırı "Ne oldu" çizgisiyle aynı servisi yazar; çıplak 503 yinelenmez', () => {
+    draw(TEXT, { ...FAIL, origin: { service: 'web' }, identity: { ...FAIL.identity!, errorMsg: '503' } } as TraceEvidenceView);
+    expect(q('[data-tc-fact="error"]')!.textContent).toBe('core');
+  });
+
   it('metin gelmeden: istek bilgisi, başlık ve bekleme yazısı var, kutu boş değil', () => {
     draw('', FAIL, true);
     expect(q('[data-tc-fact="result"]')).not.toBeNull();

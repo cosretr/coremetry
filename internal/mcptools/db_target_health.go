@@ -70,11 +70,27 @@ func ParseDBTarget(raw string) (DBTarget, bool) {
 	return t, t.Instance != "" && t.Instance != "*"
 }
 
+// dbTargetFromEntity — SAF: resolve_entity'nin verdiği ad (`sistem@instance`,
+// başında `db:` olabilir) → `sistem://instance`. "@" katalogdaki bir sistemden
+// sonra gelmiyorsa adın kendisindendir, dokunulmaz.
+func dbTargetFromEntity(rows []DBHealthRow, raw string) string {
+	sys, inst, ok := strings.Cut(strings.TrimPrefix(raw, "db:"), "@")
+	if !ok || inst == "" || strings.Contains(raw, "://") {
+		return raw
+	}
+	for _, r := range rows {
+		if strings.EqualFold(r.System, sys) {
+			return sys + "://" + inst
+		}
+	}
+	return raw
+}
+
 // MatchDBTargets — SAF: metnin katalogdaki karşılıkları (harfe duyarsız, tam
 // ad). Düz ad DB adı ya da instance olabilir; instance adı o instance'ın bütün
 // DB'lerini TEK hedefte toplar.
 func MatchDBTargets(rows []DBHealthRow, raw string) []DBTarget {
-	raw = strings.TrimSpace(raw)
+	raw = dbTargetFromEntity(rows, strings.TrimSpace(raw))
 	sys, rest, has := strings.Cut(raw, "://")
 	if !has {
 		sys, rest = "", raw

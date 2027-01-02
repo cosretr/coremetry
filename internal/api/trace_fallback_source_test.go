@@ -34,3 +34,27 @@ func TestTraceWideErrorLineIsRead(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// Kutuda "mobile · 503" yerine çağrılanın kendi mesajı.
+func TestTraceIdentityTakesCalleeMessage(t *testing.T) {
+	flow := []traceEvFlow{{From: "web-bff", To: "core-api", ErrOrigin: true}}
+	sp := func(svc, msg string) chstore.SpanRow {
+		return chstore.SpanRow{ServiceName: svc, StatusCode: "error", StatusMessage: msg}
+	}
+	for _, c := range []struct {
+		name, had string
+		spans     []chstore.SpanRow
+		want      string
+	}{
+		{"çıplak kod", "503", []chstore.SpanRow{sp("web-bff", "503"), sp("core-api", "mainframe link down")}, "mainframe link down"},
+		{"mesaj var", "timeout", []chstore.SpanRow{sp("core-api", "x")}, "timeout"},
+		{"çelişen iki mesaj", "503", []chstore.SpanRow{sp("core-api", "a"), sp("core-api", "b")}, "503"},
+		{"çağrılan sessiz", "503", []chstore.SpanRow{sp("web-bff", "x")}, "503"},
+	} {
+		id := &traceIdentity{ErrorMsg: c.had}
+		traceIdentityCalleeMsg(id, flow, c.spans)
+		if id.ErrorMsg != c.want {
+			t.Errorf("%s: %q", c.name, id.ErrorMsg)
+		}
+	}
+}

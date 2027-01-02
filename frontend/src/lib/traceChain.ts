@@ -183,9 +183,11 @@ export function traceFactRows(v: TraceEvidenceView | null | undefined, fmtMs: (m
   ]);
   if (res) add('result', [{ v: res.value, strong: true, bad: res.bad }, { v: res.extra ?? '' }]);
   const origin = v.flow?.find(f => f.errOrigin);
-  const svc = v.origin?.service || origin?.to || '';
+  // "Ne oldu" çizgisiyle aynı servis: kaynak çağıranın istemci span'iyse hatayı veren, çağrılandır.
+  const svc = origin?.to || v.origin?.service || '';
   if (err || svc) {
-    const msg = err?.extra || (err?.value ? '' : v.chain?.find(h => h.spanId === origin?.spanId)?.error) || '';
+    const said = (m?: string) => (m && !(id.http && /^\d{3}$/.test(m)) ? m : ''); // çıplak "503" Sonuç satırında zaten var
+    const msg = said(err?.extra) || (err?.value ? '' : said(v.chain?.find(h => h.spanId === origin?.spanId)?.error));
     // Kutu başında tek kırmızı öğe: HTTP kodu kırmızı değilse başarısız isteğin hata kodu (yoksa mesajı).
     const red = !ok && !!id.failed && !res?.bad;
     add(ok ? 'sideError' : 'error', [{ v: svc, strong: true }, { v: err?.value ?? '', mono: true, bad: red }, { v: msg, bad: red && !err?.value }]);

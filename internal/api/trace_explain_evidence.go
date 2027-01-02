@@ -28,6 +28,7 @@ package api
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -370,6 +371,41 @@ func pickTraceEvOracle(rows []chstore.OracleErrorRow) []traceEvOracle {
 		out = append(out, e)
 	}
 	return out
+}
+
+var traceBareCodeRe = regexp.MustCompile(`^\d{0,3}$`)
+
+// traceIdentityCalleeMsg — hata mesajı çağıranın gördüğü çıplak koddan ("503")
+// ibaretse, hatanın kaynağı olan çağrılan servisin kendi hatalı span'inin mesajı
+// yazılır (çağrılanın span'i çağıranın altına bağlanmamış olabilir). Mesajlar
+// birbirini tutmuyorsa dokunulmaz.
+func traceIdentityCalleeMsg(id *traceIdentity, flow []traceEvFlow, spans []chstore.SpanRow) {
+	if id == nil || id.ErrorCode != "" || !traceBareCodeRe.MatchString(strings.TrimSpace(id.ErrorMsg)) {
+		return
+	}
+	for _, r := range flow {
+		if !r.ErrOrigin || r.To == "" {
+			continue
+		}
+		found := ""
+		for _, sp := range spans {
+			if sp.ServiceName != r.To || sp.StatusCode != "error" {
+				continue
+			}
+			m := strings.TrimSpace(logOneLine(tracechain.SpanFailure(sp).ExMsg))
+			if traceBareCodeRe.MatchString(m) || len([]rune(m)) > traceIdentityMsgRunes {
+				continue
+			}
+			if found != "" && found != m {
+				return
+			}
+			found = m
+		}
+		if found != "" {
+			id.ErrorMsg, id.ErrorSrc = found, traceErrSrcEx
+		}
+		return
+	}
 }
 
 // traceFallbackAtSource — SAF: "Ne oldu" çizgisi hatanın kaynağını çağrılan serviste
