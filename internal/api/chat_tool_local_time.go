@@ -19,7 +19,8 @@ package api
 // "Z" damgaları turun diliminde AÇIK ofsetle yazılır (aynı an, bayt değişir:
 // "2026-12-19T20:57:26+03:00"); `window_s` taşıyan JSON sonucun başına
 // yerel pencere etiketi eklenir ("window_local": "22:14–23:14
-// (Europe/Istanbul)"). Epoch ms / ns alanları, URL içindeki damgalar
+// (Europe/Istanbul)"). `*_unix_ns` alanının yanına yerel saati yazılır
+// (localizeToolUnixNs); değeri değişmez. URL içindeki damgalar
 // (`=`/`/` sonrası) ve araçların kendi verisi dokunulmaz; dilim bilinmiyorsa
 // (v2 dışı sohbet, v2Loc nil) bayt aynı.
 
@@ -28,6 +29,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -209,7 +211,7 @@ func localizeToolResultForModel(ctx context.Context, raw, content string, isErr 
 		}
 		content = prependWindowLocal(content, label)
 	}
-	return markOtherDayTR(localizeToolISOClocks(content, loc), time.Now(), loc)
+	return markOtherDayTR(localizeToolUnixNs(localizeToolISOClocks(content, loc), time.Now(), loc), time.Now(), loc)
 }
 
 // otherDayRe — cümle içindeki olay damgası ("ilk …", "son …", "başladı …").
@@ -230,5 +232,30 @@ func markOtherDayTR(s string, now time.Time, loc *time.Location) string {
 			return m + " (dün)"
 		}
 		return fmt.Sprintf("%s (%d %s)", m, t.Day(), trMonthNames[t.Month()])
+	})
+}
+
+// toolUnixNsRe — "started_at_unix_ns":1798828966000000000
+var toolUnixNsRe = regexp.MustCompile(`"([a-z_]+)_unix_ns":\s*(\d{19})\b`)
+
+// localizeToolUnixNs — SAF: ham nanosaniyenin ÖNÜNE yerel saatini yazar.
+// Model 19 haneyi kafadan saate çeviriyordu: 13:21'de açılan Problem'e
+// "17:41'de açılıyor" dedi. Sayı kalır, başka araç argüman olarak ister.
+func localizeToolUnixNs(s string, now time.Time, loc *time.Location) string {
+	if loc == nil || !strings.Contains(s, "_unix_ns") {
+		return s
+	}
+	return toolUnixNsRe.ReplaceAllStringFunc(s, func(m string) string {
+		g := toolUnixNsRe.FindStringSubmatch(m)
+		ns, err := strconv.ParseInt(g[2], 10, 64)
+		if err != nil {
+			return m
+		}
+		t := time.Unix(0, ns).In(loc)
+		at := dayMonClockTR(t)
+		if t.Year() != now.In(loc).Year() {
+			at = dayMonYearClockTR(t)
+		}
+		return fmt.Sprintf(`"%s_local":"%s",%s`, g[1], at, m)
 	})
 }

@@ -1,0 +1,64 @@
+package api
+
+// chat_operation_causes.go — endpoint / operasyon kartında hatalı örneklerin
+// nedenleri, sayılarıyla (v2 sohbet). Kart yalnız en yavaş iki hatayı açıyordu;
+// ikisi de "insufficient funds" çıkınca "hatalar iş kuralı, arıza değil"
+// dendi, oysa hataların %43'ü "cassette jam" idi.
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/sourcestate"
+)
+
+const (
+	opCausePad   = 5 * time.Minute // uzun trace'in alt span'i pencerenin dışına taşabilir
+	opCausesShow = 5
+)
+
+func failedTraceIDs(rows []chstore.TraceRow) []string {
+	var ids []string
+	for _, r := range rows {
+		if r.HasError {
+			ids = append(ids, r.TraceID)
+		}
+	}
+	return ids
+}
+
+// errCausesTR — SAF: nedenler çok görülenden aza. Okunamadıysa bunu yazar.
+func errCausesTR(causes []chstore.TraceErrorCause, read, asked int, err error) string {
+	if err != nil {
+		return fmt.Sprintf("Hatalı trace'lerin nedenleri OKUNAMADI (%s); tek örnekten genelleme yapma.\n", sourcestate.Classify(err))
+	}
+	if read == 0 {
+		return ""
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "Hatalı %d trace'in nedeni (son hatalı kayıtlar; trace başına en derin hata):\n", read)
+	for i, c := range causes {
+		if i == opCausesShow {
+			rest := 0
+			for _, r := range causes[i:] {
+				rest += r.Traces
+			}
+			fmt.Fprintf(&b, "- diğer %d neden: %d trace\n", len(causes)-i, rest)
+			break
+		}
+		msg := c.Message
+		if msg == "" {
+			msg = "mesaj yok"
+		}
+		fmt.Fprintf(&b, "- %d/%d: %s · %s: %s (örnek %s)\n", c.Traces, read, c.Service, c.Name, clipBytes(msg, 160), c.TraceID)
+	}
+	if read < asked {
+		fmt.Fprintf(&b, "%d trace'in hatalı adımı okunamadı.\n", asked-read)
+	}
+	if len(causes) > 1 {
+		b.WriteString("Birden çok neden var: HEPSİNİ payıyla yaz, tek örneği bütün hataların nedeni diye anlatma; iş reddi ile teknik arızayı ayır.\n")
+	}
+	return b.String()
+}

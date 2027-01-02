@@ -388,6 +388,7 @@ type opPrefetch struct {
 	explainPool  []exGroupLine
 	prevLabel    string // kıyas penceresinin adı ("" = önceki eşit pencere)
 	errMessages  string // operasyonun hata mesajları, sayılarıyla ("" = sorulmadı)
+	errCauses    string // gösterilen hatalı trace'lerin nedenleri, sayılarıyla
 	drillSampled bool   // kırılan trace'ler son kayıtlardan; pencerenin tamamı okunmadı
 }
 
@@ -534,6 +535,7 @@ func (p *opPrefetch) summary() string {
 		}
 	}
 	b.WriteString(p.errMessages)
+	b.WriteString(p.errCauses)
 	fmt.Fprintf(&b, "Trace: %d (%d hatalı). İlk hatalılar:\n", len(p.Traces), errN)
 	shown := 0
 	for _, t := range p.Traces {
@@ -1000,6 +1002,10 @@ func (s *Server) opPrefetchForTarget(pctx context.Context, emit func(string, any
 	for _, r := range merged {
 		p.Traces = append(p.Traces, opTraceRow{TraceID: r.TraceID, Service: r.ServiceName, DurationMs: r.DurationMs, Error: r.HasError, StartTime: r.StartTime, RootName: r.RootName})
 		ids = append(ids, r.TraceID)
+	}
+	if errIDs := failedTraceIDs(merged); len(errIDs) > 1 && cosreV2Marked(pctx) {
+		causes, read, cerr := s.store.TraceErrorCauses(pctx, errIDs, tFrom.Add(-opCausePad), to.Add(opCausePad))
+		p.errCauses = errCausesTR(causes, read, len(errIDs), cerr)
 	}
 	if sc.Enabled {
 		p.Oracle, _ = s.store.OracleErrorsForTraces(pctx, ids, tFrom, to)

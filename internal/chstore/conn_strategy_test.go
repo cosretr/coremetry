@@ -189,9 +189,10 @@ func TestTelemetryReadConnCallSurface(t *testing.T) {
 		// FAZ 1 sorgu güvenilirliği — SAF telemetri: iki aşamalı ilk-N, spanmetric.go'nun
 		// kaynaklarıyla aynı (servis/operasyon MV + spans telemetri havuzunda; dar
 		// rollup bugünkü gibi ana bağlantıda, sourceConn). State tablosu okumaz.
-		"spanmetric_topn.go": true,
-		"spans_by_trace.go":  true, // spans — trace_id IN (...) özetleri (Influx D4, v0.10.229)
-		"trace_services.go":  true, // spans — trace id → servis (Oracle test özeti, v0.10.768)
+		"spanmetric_topn.go":    true,
+		"trace_error_causes.go": true, // spans — hatalı trace nedenleri (trace_id IN, ≤50)
+		"spans_by_trace.go":     true, // spans — trace_id IN (...) özetleri (Influx D4, v0.10.229)
+		"trace_services.go":     true, // spans — trace id → servis (Oracle test özeti, v0.10.768)
 		// v0.10.1010 — SAF telemetri: tek FROM'u spans (çip ∩ hata trace kesişimi,
 		// tavanlı sayım + GLOBAL IN). Liste sorgusuyla aynı havuz.
 		"trace_error_tracelevel.go": true,
