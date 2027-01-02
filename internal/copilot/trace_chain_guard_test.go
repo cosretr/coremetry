@@ -135,3 +135,31 @@ func TestDropTraceStepsAbout(t *testing.T) {
 		t.Errorf("alıntısız: %q", got)
 	}
 }
+
+func TestFixTraceSingleClaim(t *testing.T) {
+	const fact = "Hata yaygın: 84 hatalı çağrı / 836 çağrı."
+	for _, c := range []struct{ in, want string }{
+		{"Çağrı 1.15 s sürdü. Hata yaygın değil tekil görünüyor olsa da log var. Son.", "Çağrı 1.15 s sürdü. " + fact + " Son."},
+		{"Sorun tekil değil, yaygın (84/836).", "Sorun tekil değil, yaygın (84/836)."},
+		{"Sorunun tekil olmadığı görülüyor.", "Sorunun tekil olmadığı görülüyor."},
+		{"Bu tekil bir hata değil.", "Bu tekil bir hata değil."},
+	} {
+		if got := FixTraceSingleClaim(c.in, fact); got != c.want {
+			t.Errorf("%q\n got %q\nwant %q", c.in, got, c.want)
+		}
+	}
+	if in := "Hata tekil."; FixTraceSingleClaim(in, "") != in {
+		t.Error("sayım yokken metin değişti")
+	}
+}
+
+func TestTraceChainCheckNotRepeated(t *testing.T) {
+	g := TraceChainGuard{Label: "Başarılı", Check: "Kontrol reddetti ama istek başarılı döndü (HTTP 200); bu beklenen mi, doğrulanmalı."}
+	in := "Başarılı\nKARAR: İstek başarılı bitti. Bu durum beklenen akış mı doğrulanmalı; ret geldi.\nSonraki adım:\n- x"
+	if got := g.Apply(in); strings.Contains(got, g.Check) {
+		t.Errorf("iki kez: %q", got)
+	}
+	if got := g.Apply("Başarılı\nKARAR: İstek başarılı bitti.\nSonraki adım:\n- x"); !strings.Contains(got, g.Check) {
+		t.Errorf("eksik: %q", got)
+	}
+}

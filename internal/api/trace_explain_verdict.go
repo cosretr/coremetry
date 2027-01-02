@@ -371,8 +371,11 @@ var (
 	traceControlRe     = regexp.MustCompile(`(?m)^(?:` + regexp.QuoteMeta(traceVerdictHead) + `Başarılı\. )?İstek .* (Kontrol reddetti ama istek başarılı döndü \([^)\n]*\); bu beklenen mi, doğrulanmalı\.)`)
 	traceLogRelRe      = regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(traceLogRelHead) + `(.+ ` + regexp.QuoteMeta(traceLogRelNone) + `)` + regexp.QuoteMeta(traceLogRelOnly))
 	traceLogMaybeRe    = regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(traceLogRelHead) + `(.+) hatayla bağı kesin değil:`)
-	traceNoLogsRe      = regexp.MustCompile(`(?m)^LOGLAR: bu trace için log bulunamadı`)
-	traceLogsUnreadRe  = regexp.MustCompile(`(?m)^LOGLAR: (?:log deposu|loglar) okunamadı`)
+	// Bütün kayıtlar bağı kesin olmayan türden: model "bir cümle" sözünü tutmayıp
+	// yorum kuruyordu; kaydın metni ve kuşku sunucunun cümlesiyle aynen yazılır.
+	traceLogMaybeOnlyRe = regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(traceLogRelHead) + `(.+ hatayla bağı kesin değil: [^.\n]+)\. LOGLAR'a yalnız bunu yaz;`)
+	traceNoLogsRe       = regexp.MustCompile(`(?m)^LOGLAR: bu trace için log bulunamadı`)
+	traceLogsUnreadRe   = regexp.MustCompile(`(?m)^LOGLAR: (?:log deposu|loglar) okunamadı`)
 )
 
 // traceChainGuardFrom — SAF: modele giden kanıt → cevaba işlenecek kesin
@@ -400,6 +403,8 @@ func traceChainGuardFrom(evidence string) copilot.TraceChainGuard {
 	default:
 		if m := traceLogRelRe.FindStringSubmatch(head); m != nil {
 			g.NoLogs = m[1]
+		} else if m := traceLogMaybeOnlyRe.FindStringSubmatch(head); m != nil {
+			g.NoLogs = m[1] + "."
 		}
 	}
 	return g
@@ -412,8 +417,14 @@ func finishTraceChainAnswer(evidence, answer string) string {
 	out = copilot.TidyTraceChainLogIDs(out, traceChainLogRowNames(evidence))
 	out = copilot.TidyTraceChainFaultDenial(out) // TÜR'le çelişen "arıza değil," girişi
 	out = copilot.DropTraceStepsAbout(out, traceUncertainLogQuotes(evidence))
+	if m := traceWideErrRe.FindStringSubmatch(evidence); m != nil {
+		out = copilot.FixTraceSingleClaim(out, "Hata yaygın: son bir saatte "+m[1]+".")
+	}
 	return copilot.TidyTraceChainInternalNames(out)
 }
+
+// traceWideErrRe — tracePrevalenceLine'ın "yaygın" hata satırı.
+var traceWideErrRe = regexp.MustCompile(`(?m)^YAYGINLIK \(sunucu hesapladı[^\n]* — (\d+ hatalı çağrı / \d+ çağrı) → yaygın \(eşik`)
 
 var traceQuotedRe = regexp.MustCompile(`\("([^"\n]+)"\)`)
 

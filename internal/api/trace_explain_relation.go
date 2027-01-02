@@ -297,6 +297,9 @@ func traceLogRelationLine(src traceVerdictSrc) string {
 		return traceLogRelHead + say(no) + " " + traceLogRelNone + traceLogRelOnly + " kaydı KARAR'da ve Sonraki adım'da anma.\n\n"
 	case len(no) > 0:
 		return traceLogRelHead + say(no) + " hatayla bağı görünmüyor; yorumlama, KARAR'da ve Sonraki adım'da anma.\n\n"
+	case len(maybe) > 0 && len(maybe) == len(groups):
+		return traceLogRelHead + say(maybe) + " hatayla bağı kesin değil: hatanın çıktığı serviste yazılmış ama başka bir olayı anlatıyor." +
+			traceLogRelOnly + " neden ya da Sonraki adım yapma.\n\n"
 	case len(maybe) > 0:
 		return traceLogRelHead + say(maybe) + " hatayla bağı kesin değil: hatanın çıktığı serviste yazılmış ama başka bir olayı anlatıyor. " +
 			"LOGLAR'da bir cümleyle aktar; neden ya da Sonraki adım yapma.\n\n"

@@ -114,7 +114,7 @@ func (g TraceChainGuard) Apply(answer string) string {
 	if g.Lead != "" && !tcSaysOK(ParseTraceChain(out).Karar) {
 		out = out[:karar[1]] + g.Lead + " " + strings.TrimLeft(out[karar[1]:], " \t")
 	}
-	if g.Check != "" && !strings.Contains(ParseTraceChain(out).Karar, g.Check) {
+	if g.Check != "" && !tcAsksCheck(ParseTraceChain(out).Karar, g.Check) {
 		at := tcKararEnd(out, karar[1])
 		body := strings.TrimRight(out[:at], " \t\n")
 		tail, sep := out[len(body):], " "
@@ -438,4 +438,47 @@ func tcLongWords(s string) []string {
 		}
 	}
 	return out
+}
+
+var tcAsksCheckRe = regexp.MustCompile(`(?i)beklen[^.\n]*doğrulan|doğrulan[^.\n]*beklen`)
+
+// tcAsksCheck — SAF: KARAR doğrulama gereğini söylüyor mu (kendi sözüyle de
+// olsa); söylüyorsa sunucu cümlesi ikinci kez eklenmez.
+func tcAsksCheck(karar, check string) bool {
+	return strings.Contains(karar, check) || (strings.Contains(check, "beklenen") && tcAsksCheckRe.MatchString(karar))
+}
+
+var (
+	tcSentenceRe   = regexp.MustCompile(`[^.!?\n]+(?:[.!?](?:\p{L}|\d)[^.!?\n]*)*[.!?]*`)
+	tcSaysSingleRe = regexp.MustCompile(`(?i)yaygın değil|(?:^|[^\p{L}])tekil(?:dir)?(?:[^\p{L}]|$)`)
+	tcNotSingleRe  = regexp.MustCompile(`(?i)tekil (?:bir \p{L}+ )?(?:değil|olma)`)
+)
+
+// FixTraceSingleClaim — SAF: çağrı sayımı "yaygın" derken cevap "tekil" diyorsa
+// o cümlenin yerine sayım yazılır. fact "" ise metin aynen kalır.
+func FixTraceSingleClaim(answer, fact string) string {
+	if fact == "" {
+		return answer
+	}
+	lines, fence, said := strings.Split(answer, "\n"), false, false
+	for i, ln := range lines {
+		if isFenceLine(ln) {
+			fence = !fence
+			continue
+		}
+		if fence || !tcSaysSingleRe.MatchString(ln) {
+			continue
+		}
+		lines[i] = strings.TrimRight(tcSentenceRe.ReplaceAllStringFunc(ln, func(m string) string {
+			if !tcSaysSingleRe.MatchString(m) || tcNotSingleRe.MatchString(m) {
+				return m
+			}
+			if said {
+				return ""
+			}
+			said = true
+			return m[:len(m)-len(strings.TrimLeft(m, " "))] + fact
+		}), " ")
+	}
+	return strings.Join(lines, "\n")
 }

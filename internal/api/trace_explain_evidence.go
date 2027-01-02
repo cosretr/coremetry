@@ -375,16 +375,22 @@ func pickTraceEvOracle(rows []chstore.OracleErrorRow) []traceEvOracle {
 // traceFallbackAtSource — SAF: "Ne oldu" çizgisi hatanın kaynağını çağrılan serviste
 // gösteriyorsa özet de onu söyler; ilk başarısız uç çağıranın CLIENT span'i olunca
 // zincir çağıranı yazıyordu.
+// Uçtaki istek başarılı bittiyse "yansıdı" da denmez.
 func traceFallbackAtSource(text string, c tracechain.Chain, flow []traceEvFlow) string {
 	if !c.OK || len(c.Hops) == 0 {
 		return text
+	}
+	root := c.Hops[len(c.Hops)-1].Span.ServiceName
+	tail := strings.Index(text, " Hata "+root+" · ")
+	if tail >= 0 && len(c.Hops) > 1 && len(flow) > 0 && !flow[0].Failed {
+		text = text[:tail] + " İstek yine de başarılı bitti (" + flow[0].Result + ")."
 	}
 	was := "Hata kaynağı: " + c.Origin.Span.ServiceName + " · "
 	for _, r := range flow {
 		if r.ErrOrigin && r.To != "" && r.To != c.Origin.Span.ServiceName && strings.HasPrefix(text, was) {
 			s := fmt.Sprintf("Hata kaynağı: %s · %s — %s.", r.To, r.Op, r.Result)
-			if at := strings.Index(text, " Hata "+c.Hops[len(c.Hops)-1].Span.ServiceName+" · "); at >= 0 && len(c.Hops) > 1 {
-				s += text[at:]
+			if tail >= 0 && len(c.Hops) > 1 {
+				s += text[tail:]
 			}
 			return truncRunesN(s, 2*traceEvTextRunes)
 		}

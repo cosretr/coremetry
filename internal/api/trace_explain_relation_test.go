@@ -127,7 +127,8 @@ func TestTraceLogRelationRealCauseKept(t *testing.T) {
 }
 
 // Kayıt hatalı çağrının kendisinde yazılmış ama başka bir olayı anlatıyor:
-// ilgisiz denmez, LOGLAR da sabitlenmez; yalnız "kesin değil" satırı girer.
+// ilgisiz denmez; tek kayıt buysa LOGLAR kaydın metni ve "kesin değil" sözüyle
+// sabitlenir (model bir cümle yerine yorum kuruyordu).
 func TestTraceLogRelationSameSpanIsUncertain(t *testing.T) {
 	spans := []chstore.SpanRow{
 		czSpan("r", "", "hook-sender", "orders.settled process", "consumer", 0, 109, nil),
@@ -138,8 +139,13 @@ func TestTraceLogRelationSameSpanIsUncertain(t *testing.T) {
 	if !strings.Contains(lines, "hatayla bağı kesin değil") || strings.Contains(lines, "bağı görünmüyor") {
 		t.Fatalf("%q", lines)
 	}
-	if g := traceChainGuardFrom(lines + "Trace x with 2 spans"); g.NoLogs != "" {
+	if g := traceChainGuardFrom(lines + "Trace x with 2 spans"); !strings.Contains(g.NoLogs, "fraud decision DECLINE") || !strings.HasSuffix(g.NoLogs, "başka bir olayı anlatıyor.") {
 		t.Fatalf("%+v", g)
+	}
+	// Yanında başka kayıt varsa sabitlenmez: onu model anlatır.
+	two := relLines(traceVerdictSrc{Spans: spans, Logs: []*logstore.LogRecord{relLog("p", "hook-sender", body), relLog("p", "hook-sender", "POST partner-two failed: 502")}})
+	if g := traceChainGuardFrom(two + "Trace x with 2 spans"); g.NoLogs != "" || !strings.Contains(two, "kesin değil") {
+		t.Fatalf("%q %+v", two, g)
 	}
 	// Dolandırıcılık kontrolü trace'te çağrılmışsa ret isteğin parçasıdır.
 	spans = append(spans, czSpan("f", "r", "hook-sender", "POST fraud-check", "client", 1, 2, nil))
