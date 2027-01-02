@@ -12793,6 +12793,7 @@ export const TR: Record<string, string> = {
   'ui.m.openARunFromARunbooks': "Runbook'un Çalışmalar sekmesinden birini aç.",
   'ui.m.openCommandPalette': "Komut paletini aç",
   'ui.m.openCoremetryAccount': "Coremetry hesabını aç",
+  'ui.m.orgMoreAccounts': "+{n} hesap",
   'ui.m.openCosre': "CoSRE'yi aç",
   'ui.m.openEditFormWithTheSuggested': "Önerilen değerler dolu düzenleme formunu aç",
   'ui.m.openErrorTracesForThisService': "Bu servisin artış penceresindeki hatalı trace'lerini aç",

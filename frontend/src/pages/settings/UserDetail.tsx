@@ -226,6 +226,11 @@ function OrgCard({ id }: { id: string }) {
               <span className="font-normal text-(--text3)">
                 {[r.p.title, r.p.employeeId].filter(Boolean).join(' · ')}
               </span>
+              {!!r.p.otherAccounts?.length && (
+                <span className="text-xs font-normal text-(--text3)" title={r.p.otherAccounts.join('\n')}>
+                  {uiT('ui.m.orgMoreAccounts', { n: r.p.otherAccounts.length })}
+                </span>
+              )}
             </li>
           ))}
         </ol>

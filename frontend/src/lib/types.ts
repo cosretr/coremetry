@@ -8437,6 +8437,7 @@ export interface UserOrgPerson {
   username?: string;
   employeeId?: string;
   accountId?: string;  // eşleşen Coremetry hesabı → /users/:accountId
+  otherAccounts?: string[]; // aynı kişinin dizindeki öteki hesapları
 }
 export interface UserOrgChart {
   self: UserOrgPerson;

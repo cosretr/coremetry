@@ -12903,6 +12903,7 @@ export const EN: Record<string, string> = {
   'ui.m.openARunFromARunbooks': "Open a run from a runbook's Executions tab.",
   'ui.m.openCommandPalette': "Open command palette",
   'ui.m.openCoremetryAccount': "Open Coremetry account",
+  'ui.m.orgMoreAccounts': "+{n} accounts",
   'ui.m.openCosre': "Open CoSRE",
   'ui.m.openEditFormWithTheSuggested': "Open edit form with the suggested dampening values pre-filled",
   'ui.m.openErrorTracesForThisService': "Open error traces for this service, scoped to the spike window",

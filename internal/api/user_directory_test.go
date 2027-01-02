@@ -73,7 +73,12 @@ func TestLinkOrgAccounts(t *testing.T) {
 		{ID: "m", Email: "mdemir@example.com"},
 		{ID: "x", Email: "ckaya@example.com", Disabled: true},
 	}
+	chart.Reports = append(chart.Reports, ldap.DirectoryPerson{Name: "Ece Su", Username: "adm-ece", OtherAccounts: []string{"Esu"}})
+	users = append(users, chstore.User{ID: "e", Email: "ece@example.com", LdapUsername: "esu"})
 	got := linkOrgAccounts(chart, users)
+	if got.Reports[1].AccountID != "e" {
+		t.Fatal("öteki hesabın adı Coremetry hesabına bağlanmalı")
+	}
 	if got.Self.AccountID != "a" || got.Managers[0].AccountID != "m" || got.Managers[1].AccountID != "" {
 		t.Fatalf("bağlama: %+v", got)
 	}
