@@ -143,7 +143,8 @@ func TestProjectDisabledAndNotReady(t *testing.T) {
 
 // Anlık görüntü zehirli olsa bile (bozuk Redis blob'u) ham kimlikler çıkmaz.
 func TestProjectPoisonedSnapshotNeverEmitsRawIdentifiers(t *testing.T) {
-	now := time.Now()
+	// Sabit saat: gerçek saatin ms damgası aranan "9092"yi içerebiliyor (CI 2027-01-02).
+	now := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
 	snap := baseSnapshot(now)
 	snap.Topo = &SnapTopology{WindowS: 900, Nodes: []SnapNode{
 		{ID: "aaaaaaaaaa", Name: "orders-api", Tier: "svc", Weight: 0.5},
