@@ -1589,6 +1589,9 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		}
 		v2p.Periods = twoPeriodsOf(lastUserText(req.Messages), chatClockNow(ctx, chatStateNow), chatLoc(ctx))
 		v2p.Addendum += twoPeriodsPromptTR(v2p.Periods, chatLoc(ctx))
+		if opPre == nil { // ön okuma varsa not onun özetinde
+			v2p.Addendum += outboundSlotFrom(ctx).missingTR()
+		}
 		if v2p.Addendum != "" {
 			echoPhrases = chatEchoPhrases(append(chatLoopPreambles(screenCtx, pageCtx, pinnedCtx, cst.ctx),
 				copilot.ChatRoundCapAddendum(), copilot.ChatDegenRetryAddendum(), v2p.Addendum)...)

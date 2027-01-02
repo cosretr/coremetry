@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -378,6 +379,8 @@ type opPrefetch struct {
 	// searchText — v0.10.1373: yol-yalnız hedefin trace arama metni
 	// (pathSearchText); "" = katalog hedefi.
 	searchText string
+	// missing — v2: aranan uç nokta bulunamadı ya da okunamadı notu.
+	missing string
 	// screen — v0.10.1572 (chat_clarify_synth.go): ekrandaki trace; Oracle
 	// açıklamasının sentez sorusu önce bunu seçer (sıfır değer = ekran yok).
 	screen   opScreenTrace
@@ -533,6 +536,9 @@ func (p *opPrefetch) summary() string {
 	}
 	if p.searchText != "" { // v0.10.1373 — yol-yalnız hedef
 		fmt.Fprintf(&b, "RED ölçülemedi (rota katalogda yok; url.path üzerinden arandı: %q).\n", p.searchText)
+		if p.missing != "" && len(p.Traces) == 0 {
+			b.WriteString(p.missing)
+		}
 	} else if p.Current.Measured {
 		c, pr := p.Current, p.Previous
 		note := ""
@@ -1035,6 +1041,9 @@ func (s *Server) opPrefetchForTarget(pctx context.Context, emit func(string, any
 		})
 	}
 	opParallel(opPrefetchParallel, jobs...)
+	if p.missing = outboundSlotFrom(pctx).missingTR(); p.missing != "" && !slices.Contains(okSet, true) {
+		p.missing = endpointMissingTR(strings.TrimSpace(t.Method+" "+t.Name), errEndpointTraces)
+	}
 	var sets [][]chstore.TraceRow
 	for i, rows := range found {
 		if okSet[i] {
@@ -1154,7 +1163,13 @@ func (s *Server) resolveEndpointMention(pctx, ctx context.Context, emit func(str
 	toks := endpointCatalogTokens(path)
 	cands, err := s.opCatalogCandidates(pctx, toks, opCandidateLimit)
 	emitCatalogStep(emit, toks, len(cands), err) // v0.10.1373 — gözlemlenebilirlik
+	missing := func(readErr error) {
+		if cosreV2Marked(ctx) && endpointPathOnlyAllowed(raw) {
+			outboundSlotFrom(ctx).setMissing(endpointMissingTR(strings.TrimSpace(method+" "+path), readErr))
+		}
+	}
 	if err != nil || len(cands) == 0 {
+		missing(err)
 		return pathOnly()
 	}
 	m := matchEndpoint(method, path, cands, endpointServiceHint(raw, path, cands))
@@ -1179,6 +1194,7 @@ func (s *Server) resolveEndpointMention(pctx, ctx context.Context, emit func(str
 		return t, "", true, false
 	}
 	// v0.10.1373 — adaylar var ama hiçbiri yolu eşlemedi: yol katalogda yok.
+	missing(nil)
 	return pathOnly()
 }
 

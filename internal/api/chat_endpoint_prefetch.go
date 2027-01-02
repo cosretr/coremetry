@@ -24,6 +24,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -742,4 +743,37 @@ func resolveEndpointCore(method, path, service string, cands []chstore.CatalogOp
 		}
 	}
 	return out
+}
+
+// ── bulunamayan uç nokta ─────────────────────────────────────────────
+
+var errEndpointTraces = errors.New("trace araması okunamadı")
+
+// endpointMissingTR — SAF: katalogda olmayan uç noktanın modele notu. Sohbet
+// sessizce servis geneline geçiyor, sayıları sorulan adresinmiş gibi
+// okunuyordu. Okuma hatası "bulunamadı" değildir.
+func endpointMissingTR(name string, readErr error) string {
+	if readErr != nil {
+		return "NOT: " + name + " uç noktasının kaydı okunamadı; \"bulunamadı\" ya da \"çağrı yok\" deme, okunamadığını cevabın başında yaz. Servis düzeyindeki sayılar servisindir, bu uç noktanın değildir.\n"
+	}
+	return "NOT: " + name + " uç noktası bu pencerede gelen istekler arasında bulunamadı. Bunu cevabın ilk cümlesinde yaz; hızı ve hatası hakkında hüküm verme. Servis düzeyindeki sayıları verirsen servisin geneli olduğunu söyle.\n"
+}
+
+func (o *outboundSlot) setMissing(note string) {
+	if o == nil {
+		return
+	}
+	o.mu.Lock()
+	o.missing = note
+	o.mu.Unlock()
+}
+
+// missingTR — nil-güvenli.
+func (o *outboundSlot) missingTR() string {
+	if o == nil {
+		return ""
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.missing
 }

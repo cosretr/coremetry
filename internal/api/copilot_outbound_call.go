@@ -81,6 +81,7 @@ type outboundSlot struct {
 	rangeS  int64
 	anchor  time.Time
 	hit     *outboundHit
+	missing string // sorulan uç noktanın kayıt durumu (endpointMissingTR); "" = bulundu
 }
 
 type outboundSlotKey struct{}
