@@ -13,6 +13,7 @@
 // saatiyle (aynı biçim, izleyicinin dilimi) BİREBİR eşleşirse bağlantı olur.
 import type { TraceEvidenceHop, TraceEvidencePrevalence, TraceEvidenceView } from './types';
 import { formatTraceClock } from './traceAiContext';
+import { trPoss } from './trSuffix';
 import { FIX_HEAD, liftFences, splitFences, unliftFlat, type CodeBlockText } from './codeAnswer';
 
 /** Kapalı TÜR kümesi (Go copilot.TraceNarrativeLabels ile aynı sıra). */
@@ -111,6 +112,9 @@ export function parseTraceNarrative(text: string, streaming = false): TraceNarra
   const paras = paragraphs(k ? head.slice(k.index + k[0].length) : head).map(p => unliftFlat(p, blocks));
   return { label, verdict: paras.join('\n\n'), paras, code: flat(code.prose), codeBlock: code.block, fix: flat(fix.prose), fixBlock: fix.block, next };
 }
+
+/** "kök süresinin %62'si" cümlesinin değişkenleri: EN {n}, TR {poss} (ek sayının okunuşuna uyar). */
+export const shareVars = (pct: number) => ({ n: pct, poss: trPoss(pct) });
 
 /** "6.6 ms" / "50 ms" / "2.30 s" — Go tracechain.FmtMs aynası. */
 export function fmtTraceMs(ms: number): string {

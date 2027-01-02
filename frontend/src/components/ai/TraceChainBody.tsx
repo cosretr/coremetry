@@ -5,8 +5,8 @@
 //   1. İSTEK KİMLİĞİ — KOD (trace_evidence.identity): Operasyon (+N), Fonksiyon,
 //      Kanal, Hata kodu (+ kısa mesaj), Sonuç. Model metninden ayrıştırılmaz.
 //   2. KARAR — model, mavi kutu (.cx-verdict, bölümlü kartın kutusu), TÜR hapı.
-//   3. NE OLDU — KOD (trace_evidence.flow): ≤5 "çağıran → çağrılan" satırı,
-//      hatanın kaynağı işaretli; en yavaş adım yalnız yavaşlık / zaman aşımı ya
+//   3. NE OLDU — KOD (trace_evidence.flow): ≤5 çağrı tek durak çizgisinde
+//      (coremetry/ai/TraceCallChain), hatanın kaynağı işaretli; en yavaş adım yalnız yavaşlık / zaman aşımı ya
 //      da pay ≥%50 iken.
 //   4. LOGLAR NE DİYOR — modelin 1-2 cümlesi + modelin KİMLİKLE seçtiği en çok
 //      iki satır; satır gerçek veriden (logIndex) basılır, model metni değil.
@@ -25,9 +25,10 @@ import { HlText } from './HlText';
 import { LinkButton } from '@/components/ui/LinkButton';
 import { traceHref } from '@/lib/traceHref';
 import { formatTraceClock } from '@/lib/traceAiContext';
-import type { AICodeContext, TraceEvidenceFlow, TraceEvidenceLogRef, TraceEvidenceView } from '@/lib/types';
-import { TRACE_LABEL_KEY, fmtTraceMs, traceLogsNote, traceOtherEvidence } from '@/lib/traceNarrative';
+import type { AICodeContext, TraceEvidenceLogRef, TraceEvidenceView } from '@/lib/types';
+import { TRACE_LABEL_KEY, fmtTraceMs, shareVars, traceLogsNote, traceOtherEvidence } from '@/lib/traceNarrative';
 import { dropRepeatedLogService, inlineCodeParts, parseTraceChain, replaceTraceLogIds, resolveTraceLogRefs, traceIdentityRows, traceShowSlowest } from '@/lib/traceChain';
+import { TraceCallChain } from '@/components/coremetry/ai/TraceCallChain';
 import { CodeFinding } from './CodeFinding';
 import { ChainBlock, CriticalBlock, PrevalenceLine, TraceOtherEvidenceRows } from './TraceNarrativeBody';
 
@@ -38,39 +39,8 @@ const LIST = { margin: '4px 0 0', paddingLeft: 20 } as const;
 // yazısının fontunda") — bölüm gövdeleri .cx-evidence'ın küçük (fs-xs, soluk) yazısını değil, karar
 // metninin boyutunu ve rengini kullanır. Bölüm etiketi küçük kalır.
 const SECTION = { fontSize: 'inherit', color: 'inherit' } as const;
-// v0.10.2519 (operatör: satır "core-host… → /APP/rest/for…" diye kesiliyordu) — sunucu tam yolu verir
-// (yalnız ≥160 karakterde ortadan keser); boşluksuz uzun yol kartta sarar.
-
-// v0.10.2520 (operatör: "mockup'ta Ne oldu kısmını ekteki gibi gösteriyordun; prod'da --> şeklinde
-// yazıyorsun") — onaylı mockup'ın satırı: no · kalın "kim → kime" + altında mono işlem · sağda sonuç ve
-// süre (hata kırmızı, başarı yeşil); hatanın kaynağı satırı renkli zeminde. Çerçeveli tek kutu.
-const FLOW_BOX = { border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', overflow: 'hidden', marginTop: 6 } as const;
-const FLOW_ROW = { display: 'grid', gridTemplateColumns: '20px minmax(0, 1fr) auto', columnGap: 10, alignItems: 'baseline', padding: '8px 12px' } as const;
-const FLOW_SUB = { fontSize: 'var(--fs-sm)', color: 'var(--text3)', overflowWrap: 'anywhere' } as const;
-// v0.10.2523 (operatör: "hatanın / kaynağı" iki satıra bölündü) — etiket bölünmez; başlık uzunsa bütün olarak alt satıra iner.
-const FLOW_TAG = { fontSize: 'var(--fs-xs)', fontWeight: 600, marginLeft: 8, whiteSpace: 'nowrap', display: 'inline-block' } as const;
 const HEAD = { fontWeight: 600, margin: '2px 0 0' } as const;
 const LOG_BOX = { padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', background: 'var(--bg2)', fontSize: 'var(--fs-sm)', overflowWrap: 'anywhere', marginTop: 6 } as const;
-
-function FlowRow({ r, no, first, tag, tr }: { r: TraceEvidenceFlow; no: number; first: boolean; tag?: string; tr: (k: string) => string }) {
-  const bad = r.failed || !!r.errOrigin;
-  return (
-    <div style={{ ...FLOW_ROW, ...(first ? null : { borderTop: '1px solid var(--border)' }), ...(r.errOrigin ? { background: 'var(--err-bg)' } : null) }}>
-      <span style={{ fontSize: 'var(--fs-sm)', color: r.errOrigin ? 'var(--err)' : 'var(--text3)', fontWeight: r.errOrigin ? 700 : 400 }}>{no}</span>
-      <div style={{ minWidth: 0 }}>
-        <div>
-          <b>{r.from || tr('ai.tc.flow.client')}</b>
-          {r.to && r.to !== r.from ? <> → <b>{r.to}</b></> : null}
-          {r.errOrigin && <span style={{ ...FLOW_TAG, color: 'var(--err)' }} data-tc-origin="">{tr('ai.tc.flow.origin')}</span>}
-          {tag && <span style={{ ...FLOW_TAG, color: 'var(--text3)' }} data-tc-slowtag="">{tag}</span>}
-        </div>
-        <div className="mono" style={FLOW_SUB} data-tc-op="">{r.op}</div>
-        {r.okUnderFail && <div className="field-hint" data-tc-okunder="">{fill(tr('ai.tc.flow.okUnderFail'), { result: r.result })}</div>}
-      </div>
-      <span style={{ fontSize: 'var(--fs-sm)', fontWeight: 600, whiteSpace: 'nowrap', color: bad ? 'var(--err)' : 'var(--ok)' }} data-tc-result="">{r.result} · {fmtTraceMs(r.durMs)}</span>
-    </div>
-  );
-}
 
 /**
  * v0.10.2523 (operatör: ekranda ham ters tırnak) — modelin yazdığı metin: eşli ters tırnak satır içi kod
@@ -157,7 +127,7 @@ export function TraceChainBody({ text, busy, view, traceId, code }: {
   const ids = useMemo(() => traceIdentityRows(view, fmtTraceMs), [view]);
   const decisive = useMemo(() => resolveTraceLogRefs(view, c.logRefs), [view, c.logRefs]);
   const slow = traceShowSlowest(view, c.label);
-  const slowTag = slow ? fill(tr('ai.tc.flow.slowest'), { n: slow.step.sharePct ?? 0 }) : undefined;
+  const slowTag = slow ? fill(tr('ai.tc.flow.slowest'), shareVars(slow.step.sharePct ?? 0)) : undefined;
   const slowest = slow && slow.row < 0 ? slow.step : null; // zincirde değilse ek satır
   const fallback = !busy && !c.paras.length && !!view?.fallback;
   const logsHref = traceHref(traceId, { tab: 'logs' });
@@ -205,17 +175,8 @@ export function TraceChainBody({ text, busy, view, traceId, code }: {
       {(!!flow.length || !!slowest) && (
         <div className="cx-evidence" data-tc-flow="" style={SECTION}>
           <div style={HEAD}>{tr('ai.tc.flow')}</div>
-          <div style={FLOW_BOX} data-tc-flowbox="">
-            {flow.map((r, i) => (
-              <div key={`${r.spanId}${i}`} data-tc-flowrow={i + 1}>
-                {r.skip ? <div className="field-hint" style={{ padding: '4px 12px 0' }}>{fill(tr('ai.tc.flow.skipped'), { n: r.skip })}</div> : null}
-                <FlowRow r={r} no={i + 1} first={i === 0 && !r.skip} tr={tr} tag={slow?.row === i ? slowTag : undefined} />
-              </div>
-            ))}
-            {slowest && (
-              <div data-tc-slowest=""><FlowRow r={slowest} no={flow.length + 1} first={!flow.length} tr={tr} tag={slowTag} /></div>
-            )}
-          </div>
+          <TraceCallChain rows={slowest ? [...flow, slowest] : flow} slowestRow={slowest ? flow.length : slow?.row ?? -1}
+            slowTag={slowTag} separateSlowest={!!slowest} tr={tr} />
         </div>
       )}
       {(!!c.logs || !!decisive.length || !!view) && (

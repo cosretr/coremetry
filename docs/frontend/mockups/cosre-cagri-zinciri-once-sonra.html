@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="tr" data-theme="legacy"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ne oldu: önce ve sonra</title><style>
+/* globals.css ve tokens.css değerleri: koyu = :root, açık = [data-theme="legacy"] */
+:root{--bg0:#09090b;--bg1:#18181b;--bg2:#212125;--border:#3f3f46;--border-control:#52525b;--border-strong:#71717a;--text:#fafafa;--text2:#d4d4d8;--text3:#a6a6ae;--ok:#4db96b;--err:#fe7f73;--err-bg:#3e3234;
+--radius-sm:6px;--radius:8px;--sp-2:4px;--sp-4:8px;--sp-6:12px;--sp-7:16px;--sp-8:24px;--fs-sm:12px;--fs-md:13px;--fs-lg:14px;--fs-xl:18px;
+--font-mono-fallback:ui-monospace,SFMono-Regular,Menlo,monospace;--font-mono:'JetBrains Mono Variable',var(--font-mono-fallback);--font-sans:'Inter Variable','Inter Fallback',-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;color-scheme:dark}
+[data-theme="legacy"]{--bg0:#f3f4f5;--bg1:#fff;--bg2:#f7f8f9;--border:#dfe2e5;--border-control:#b2b6ba;--border-strong:#868c94;--text:#17191c;--text2:#43474d;--text3:#585d64;--ok:#0f783a;--err:#b3182a;--err-bg:#fbe4e4;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;padding:var(--sp-8) var(--sp-7);background:var(--bg0);color:var(--text);font:13px/1.5 var(--font-sans)}
+main{max-width:920px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-6);margin-bottom:var(--sp-7)}
+h1{font-size:var(--fs-xl);margin:0}h2{font-size:var(--fs-lg);margin:0 0 var(--sp-4)}
+button{font:600 var(--fs-md)/1 var(--font-sans);height:32px;padding:0 12px;color:var(--text);background:var(--bg1);border:1px solid var(--border-control);border-radius:var(--radius-sm);cursor:pointer}
+.cols{display:flex;flex-wrap:wrap;gap:var(--sp-8) 40px;align-items:flex-start}
+section{width:440px;max-width:100%}
+.card{background:var(--bg1);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.title{font-weight:600;margin:2px 0 0}
+.mono{font-family:var(--font-mono);font-size:12px}
+.hint{font-size:12px;color:var(--text3);margin-top:2px}
+.bad{color:var(--err)}.ok{color:var(--ok)}.mut{color:var(--text3)}
+.res{font-size:var(--fs-sm);font-weight:600;white-space:nowrap}
+/* Önce */
+.box{border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden;margin-top:6px}
+.row{display:grid;grid-template-columns:20px minmax(0,1fr) auto;column-gap:10px;align-items:baseline;padding:8px 12px;border-top:1px solid var(--border)}
+.row.first{border-top:0}.row.origin{background:var(--err-bg)}
+.no{font-size:12px;color:var(--text3)}.origin .no{color:var(--err);font-weight:700}
+.mid{min-width:0;overflow-wrap:anywhere}.sub{color:var(--text3);overflow-wrap:anywhere}
+.tag{font-size:12px;font-weight:600;margin-left:8px;white-space:nowrap;display:inline-block}
+/* Sonra */
+ol{list-style:none;margin:0;padding:0}.flow{margin-top:6px}
+.flow li:not(.arm){display:grid;grid-template-columns:36px minmax(0,1fr);padding-right:8px}
+.rail{position:relative;align-self:stretch;--c:var(--border-strong)}
+.rail i{position:absolute;--c:var(--border-strong)}.rail i.r{--c:var(--err)}
+.line{left:22px;top:0;bottom:0;border-left:2px solid var(--c)}
+.line.in{bottom:auto;height:8px}.line.out{top:20px}.line.dash{border:0;width:2px;background:repeating-linear-gradient(var(--c) 0 3px,transparent 3px 6px)}
+.line.in.dash{height:10px}
+.head{left:18px;top:4px;border:5px solid transparent;border-top:7px solid var(--c);border-bottom:0}
+.head.right{left:11px;top:10px;border:5px solid transparent;border-left:7px solid var(--c);border-right:0}
+.dot{left:18px;top:10px;width:10px;height:10px;border-radius:50%;border:2px solid var(--c);background:var(--bg1)}
+.dot.r{background:var(--c)}
+.side{left:4px;top:0;bottom:0;border-left:2px solid var(--c)}
+.fork{left:4px;top:14px;bottom:0;width:15px;border:solid var(--c);border-width:2px 0 0 2px;border-top-left-radius:8px}
+.join{left:4px;top:0;height:16px;width:10px;border:solid var(--c);border-width:0 0 2px 2px;border-bottom-left-radius:8px}
+.name{padding:5px 0;line-height:20px;overflow-wrap:anywhere;font-size:var(--fs-md)}
+.call{padding:4px 0 8px;min-width:0}
+.top{display:grid;grid-template-columns:14px minmax(0,1fr) auto;column-gap:6px;align-items:baseline}
+.n{font-size:12px;color:var(--text3)}.n.r{color:var(--err)}
+.op{color:var(--text2);overflow-wrap:anywhere}.call .hint{padding-left:20px}
+.skip .hint{margin:0;padding:6px 0}
+.end{padding-bottom:8px}.end .side{bottom:-8px}
+.arm{background:var(--err-bg);border-radius:0 var(--radius-sm) var(--radius-sm) 0}
+.arm .from .hint{padding:8px 0 2px;margin:0;color:var(--text2)}
+.arm .mut{color:var(--text2)}
+.tags{grid-column:2;display:flex;flex-wrap:wrap;gap:0 12px;font-size:12px;font-weight:600;padding-bottom:8px}
+</style></head>
+<body><main><header><h1>Ne oldu</h1><button type="button" id="t">Koyu tema</button></header>
+<div class="cols">
+<section><h2>Önce</h2><div class="card"><div class="title">Ne oldu</div><div class="box">
+<div class="row first"><span class="no">1</span><div class="mid"><div><b>istemci</b> → <b>sube-web</b></div><div class="mono sub">POST /siparis/onay</div></div><span class="res bad">HTTP 500 · 4.85 s</span></div>
+<div class="row"><span class="no">2</span><div class="mid"><div><b>sube-web</b> → <b>siparis-api</b></div><div class="mono sub">POST /api/v1/siparisler/onayla</div></div><span class="res bad">HTTP 500 · 4.79 s</span></div>
+<div class="row"><span class="no">3</span><div class="mid"><div><b>siparis-api</b> → <b>kampanya-ve-stok-dogrulama-servisi.magaza-hizmetleri.svc.ornek.local</b></div><div class="mono sub">POST /kampanya/rest/for/siparis/dogrulama/updateKampanyaStokDogrulamaExecute</div><div class=hint>yanıt başarılı (HTTP 200) ama üstteki istek hata döndü</div></div><span class="res ok">HTTP 200 · 1.62 s</span></div>
+<div class="hint" style="padding:4px 12px 0">… 2 adım daha</div><div class="row"><span class="no">4</span><div class="mid"><div><b>stok-ara-katman</b> → <b>stok-api</b></div><div class="mono sub">POST /stok/rezervasyon</div></div><span class="res bad">İş hatası STK-104 · 38 ms</span></div>
+<div class="row origin"><span class="no">5</span><div class="mid"><div><b>siparis-api</b> → <b>odeme-api</b><span class="tag bad">hatanın kaynağı</span><span class="tag mut">en yavaş adım · kök süresinin %62'i</span></div><div class="mono sub">POST /odeme/tahsilat</div></div><span class="res bad">Zaman aşımı · 3.01 s</span></div>
+</div></div></section>
+<section><h2>Sonra</h2><div class="card"><div class="title">Ne oldu</div><ol class="flow">
+<li class="stop "><span class="rail"><i class="line out r"></i><i class="dot"></i></span><b class="name">istemci</b></li>
+<li class="edge"><span class="rail"><i class="line r"></i></span><div class="call"><div class="top"><span class="n r">1</span><span class="mono op">POST /siparis/onay</span><span class="res bad">HTTP 500 · 4.85 s</span></div></div></li>
+<li class="stop "><span class="rail"><i class="line in r"></i><i class="head r"></i><i class="line out r"></i><i class="dot r"></i></span><b class="name">sube-web</b></li>
+<li class="edge"><span class="rail"><i class="line r"></i></span><div class="call"><div class="top"><span class="n r">2</span><span class="mono op">POST /api/v1/siparisler/onayla</span><span class="res bad">HTTP 500 · 4.79 s</span></div></div></li>
+<li class="stop "><span class="rail"><i class="line in r"></i><i class="head r"></i><i class="line out "></i><i class="fork r"></i><i class="dot r"></i></span><b class="name">siparis-api</b></li>
+<li class="edge"><span class="rail"><i class="line "></i><i class="side r"></i></span><div class="call"><div class="top"><span class="n">3</span><span class="mono op">POST /kampanya/rest/for/siparis/dogrulama/updateKampanyaStokDogrulamaExecute</span><span class="res ok">HTTP 200 · 1.62 s</span></div><div class="hint">yanıt başarılı (HTTP 200) ama üstteki istek hata döndü</div></div></li>
+<li class="stop "><span class="rail"><i class="line in "></i><i class="head "></i><i class="line out dash"></i><i class="side r"></i><i class="dot"></i></span><b class="name">kampanya-ve-stok-dogrulama-servisi.magaza-hizmetleri.svc.ornek.local</b></li>
+<li class="skip"><span class="rail"><i class="line dash"></i><i class="side r"></i></span><span class="hint">… 2 adım daha</span></li>
+<li class="stop "><span class="rail"><i class="line in dash"></i><i class="line out r"></i><i class="side r"></i><i class="dot"></i></span><b class="name">stok-ara-katman</b></li>
+<li class="edge"><span class="rail"><i class="line r"></i><i class="side r"></i></span><div class="call"><div class="top"><span class="n r">4</span><span class="mono op">POST /stok/rezervasyon</span><span class="res bad">İş hatası STK-104 · 38 ms</span></div></div></li>
+<li class="stop end"><span class="rail"><i class="line in r"></i><i class="head r"></i><i class="side r"></i><i class="dot r"></i></span><b class="name">stok-api</b></li>
+<li class="arm"><ol><li class="from"><span class="rail"><i class="side r"></i></span><span class="hint">Ayrı kol · <b>siparis-api</b></span></li>
+<li class="edge"><span class="rail"><i class="side r"></i></span><div class="call"><div class="top"><span class="n r">5</span><span class="mono op">POST /odeme/tahsilat</span><span class="res bad">Zaman aşımı · 3.01 s</span></div></div></li>
+<li class="stop "><span class="rail"><i class="join r"></i><i class="head right r"></i><i class="dot r"></i></span><b class="name">odeme-api</b><span class="tags"><span class="bad">hatanın kaynağı</span><span class="mut">en yavaş adım · kök süresinin %62'si</span></span></li>
+</ol></li></ol></div></section>
+</div></main>
+<script>t.onclick=()=>{const r=document.documentElement,l=r.dataset.theme==='legacy';r.dataset.theme=l?'dark':'legacy';t.textContent=l?'Açık tema':'Koyu tema'}</script>
+</body></html>

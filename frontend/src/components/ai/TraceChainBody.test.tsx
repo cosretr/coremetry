@@ -3,9 +3,11 @@
 // (model özeti + kimlikle seçilen satır, veriden basılır) → Sonraki adım →
 // KAPALI "Kanıt ve teknik ayrıntı" → dipnot.
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { TraceChainBody } from './TraceChainBody';
+import { t } from '@/lib/i18n';
 import { formatTraceClock } from '@/lib/traceAiContext';
 import { dropRepeatedLogService, inlineCodeParts, parseTraceChain, replaceTraceLogIds, resolveTraceLogRefs, traceIdentityRows, traceShowSlowest } from '@/lib/traceChain';
 import type { TraceEvidenceView } from '@/lib/types';
@@ -82,13 +84,13 @@ describe('TraceChainBody', () => {
 
   it('NE OLDU: çağıran → çağrılan, kaynak işaretli, en yavaş adım yalnız koşulda', () => {
     const h = html(TEXT, VIEW);
-    // v0.10.2520 — onaylı mockup'ın satırı: çerçeveli kutu; kalın "kim → kime", altında mono işlem, sağda sonuç · süre.
-    expect(h).toContain('data-tc-flowbox');
-    expect(h).toContain('<b>istemci</b> → <b>orders-bff</b>');
-    expect(h).toMatch(/<b>orders-bff<\/b> → <b>payments-api<\/b><span [^>]*data-tc-origin="">hatanın kaynağı<\/span>/);
-    expect(h).toMatch(/data-tc-op="">POST \/charge<\/div>/);
-    expect(h).toMatch(/data-tc-result="">HTTP 400 · 30 ms<\/span>/);
-    expect(h.slice(h.indexOf('data-tc-flow='), h.indexOf('data-tc-logs='))).not.toMatch(/<ol|<li/); // sıralı liste + " · " zinciri değil
+    // Onaylı mockup (cosre-cagri-zinciri-once-sonra, "Sonra"): durak çizgisi; ortak servis bir kez yazılır.
+    const flow = h.slice(h.indexOf('data-tc-flow='), h.indexOf('data-tc-logs='));
+    expect(flow).toMatch(/<ol [^>]*data-tc-flowbox=""/);
+    expect([...flow.matchAll(/<b class="tcc-name">([^<]+)</g)].map(m => m[1])).toEqual(['istemci', 'orders-bff', 'payments-api']);
+    expect(flow).toMatch(/payments-api<\/b>.*data-tc-origin="">hatanın kaynağı<\/span>/);
+    expect(flow).toMatch(/data-tc-op="">POST \/charge<\/span>/);
+    expect(flow).toMatch(/data-tc-result="">HTTP 400 · 30 ms<\/span>/);
     expect(h).not.toContain('data-tc-slowest'); // Business hata + pay %7
     expect(html(TEXT.replace('Business hata', 'Yavaşlık'), VIEW)).toContain('data-tc-slowest');
   });
@@ -190,12 +192,29 @@ describe('traceChain', () => {
     const h = html(TEXT, v);
     expect(h).not.toContain('data-tc-slowest');
     const row2 = h.slice(h.indexOf('data-tc-flowrow="2"'));
-    expect(row2).toMatch(/data-tc-origin="">[^<]+<\/span><span style="[^"]*white-space:nowrap[^"]*" data-tc-slowtag="">/);
-    expect(h).toMatch(/style="[^"]*white-space:nowrap;display:inline-block[^"]*" data-tc-origin=""/);
+    expect(row2).toMatch(/data-tc-origin="">[^<]+<\/span><span class="tcc-tag[^"]*" data-tc-slowtag="">en yavaş adım · kök süresinin %80&#x27;i<\/span>/);
+    expect(readFileSync('src/styles/traceCallChain.css', 'utf8')).toMatch(/\.tcc-tags \{[^}]*flex-wrap: wrap/);
     // zincirde değilse ek satır (ve yine bölünmez etiket)
     const h2 = html(TEXT, { ...VIEW, slowest: { ...VIEW.slowest!, sharePct: 80 } });
     expect(h2).toMatch(/data-tc-slowest=""[\s\S]*data-tc-slowtag=""/);
   });
+  it.each([[62, "%62'si"], [30, "%30'u"], [40, "%40'ı"], [100, "%100'ü"], [67, "%67'si"], [86, "%86'sı"]])('pay eki okunuşa uyar: %i → %s', (n, want) => {
+    expect(html(TEXT.replace("Business hata", "Yavaşlık"), { ...VIEW, slowest: { ...VIEW.slowest!, sharePct: n } })).toContain(`kök süresinin ${want.replace("'", '&#x27;')}<`);
+    expect(t('ai.tc.flow.slowest', 'en')).toBe('slowest step · {n}% of root duration');
+  });
+
+  it('ayrı kol, kesik bağlantı, kendi adımı ve atlanan adım metinle de okunur', () => {
+    const row = (spanId: string, from: string, to: string, o = {}) => ({ spanId, from, to, op: `OP ${spanId}`, result: 'HTTP 200', failed: false, durMs: 5, ...o });
+    const h = html(TEXT, { ...VIEW, slowest: undefined, flow: [row('1', '', 'a-web'), row('2', 'a-web', 'b-api'), row('3', 'b-api', ''), row('4', 'x-svc', 'y-svc', { skip: 2 }), row('5', 'a-web', 'c-api', { failed: true, errOrigin: true })] });
+    const flow = h.slice(h.indexOf('data-tc-flow='), h.indexOf('data-tc-logs='));
+    expect(flow).toContain('… 2 adım daha');
+    expect(flow).toContain('aynı servisin içinde');
+    expect(flow).toMatch(/data-tc-arm=""[\s\S]*Ayrı kol · <b>a-web<\/b>[\s\S]*data-tc-flowrow="5"[\s\S]*c-api[\s\S]*data-tc-origin/);
+    expect(flow.match(/data-tc-flowrow=/g)).toHaveLength(5);
+    expect(flow.match(/data-tc-result=/g)).toHaveLength(5);
+    expect(html(TEXT, { ...VIEW, flow: [row('1', '', 'a-web'), row('2', 'x-svc', 'y-svc')] })).toContain('önceki adımla bağlantısı görünmüyor');
+  });
+
   // v0.10.2515 — operatör: bölüm gövdeleri karar yazısının boyutunda; okuma düşerse nedeni yazılır.
   it('bölüm gövdeleri karar yazısının boyut ve rengini kullanır', () => {
     const h = html(TEXT, VIEW);

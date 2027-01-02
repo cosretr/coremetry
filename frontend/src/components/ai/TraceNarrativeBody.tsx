@@ -27,7 +27,7 @@ import type { AICodeContext, TraceEvidenceHop, TraceEvidencePrevalence, TraceEvi
 import { CodeSourceFooter } from './CodeSourceFooter';
 import { CodeFinding } from './CodeFinding';
 import {
-  TRACE_LABEL_KEY, fmtTraceMs, hasOtherEvidence, parseTraceNarrative, splitLogClocks, traceHeadStatus, traceHopNote,
+  TRACE_LABEL_KEY, fmtTraceMs, shareVars, hasOtherEvidence, parseTraceNarrative, splitLogClocks, traceHeadStatus, traceHopNote,
   traceLogClockSet, traceLogsNote, traceOtherEvidence, tracePrevalenceKey,
 } from '@/lib/traceNarrative';
 
@@ -115,7 +115,7 @@ export function CriticalBlock({ steps }: { steps: TraceEvidenceStep[] }) {
         {steps.map((s, i) => {
           const ratio = s.p50Ms ? s.durMs / s.p50Ms : 0;
           const note = [
-            s.sharePct ? fill(tr('ai.tn.crit.share'), { n: s.sharePct }) : '',
+            s.sharePct ? fill(tr('ai.tn.crit.share'), shareVars(s.sharePct)) : '',
             s.p50Ms ? fill(tr('ai.tn.crit.median'), { p50: fmtTraceMs(s.p50Ms) }) : '',
             s.root ? tr('ai.tn.hop.root') : '',
           ].filter(Boolean).join(' · ');
@@ -144,7 +144,7 @@ export function TraceOtherEvidenceRows({ view, code, critical }: { view: TraceEv
         {view.frame && <KeyValueRow k={tr('ai.tn.ev.stack')} mono v={`${view.frame.exType ? `${view.frame.exType} · ` : ''}${view.frame.frame}`} />}
         {view.fields?.map(f => <KeyValueRow key={`f${f.k}`} k={`${tr('ai.tn.ev.fields')} · ${f.k}`} mono v={f.v} />)}
         {critical && view.critical && (
-          <KeyValueRow k={tr('ai.tn.ev.critical')} v={`${view.critical.service} · ${view.critical.target} · ${fmtTraceMs(view.critical.durMs)} · ${fill(tr('ai.tn.ev.share'), { n: view.critical.sharePct })}`} />
+          <KeyValueRow k={tr('ai.tn.ev.critical')} v={`${view.critical.service} · ${view.critical.target} · ${fmtTraceMs(view.critical.durMs)} · ${fill(tr('ai.tn.ev.share'), shareVars(view.critical.sharePct))}`} />
         )}
         {view.oracle?.map((o, i) => (
           <KeyValueRow key={`o${i}`} k={`${tr('ai.tn.ev.oracle')}${o.operation ? ` · ${o.operation}` : ''}`}
