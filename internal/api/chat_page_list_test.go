@@ -16,6 +16,8 @@ func TestChatListPageTR(t *testing.T) {
 	}{
 		{"problemler listesi", &agentctx.PageContext{Page: "problems"}, nil, "açık Problemleri"},
 		{"endpoint listesi", &agentctx.PageContext{Page: "endpoints"}, nil, "endpoint'leri"},
+		{"aranmış liste", &agentctx.PageContext{Page: "databases", Search: "ledger"}, nil, "(SÜZÜLMÜŞ): ekranda veritabanları var"},
+		{"cluster süzgeçli", &agentctx.PageContext{Page: "problems", Cluster: "c1"}, nil, "süzgeçsiz olduğunu yaz"},
 		{"servis seçili", &agentctx.PageContext{Page: "problems", Service: "a"}, nil, ""},
 		{"Problem açık", &agentctx.PageContext{Page: "problems", ProblemID: "p1"}, nil, ""},
 		{"veritabanı açık", &agentctx.PageContext{Page: "databases", Database: "x"}, nil, ""},

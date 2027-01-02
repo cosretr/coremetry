@@ -45,6 +45,9 @@ func chatListPageTR(page, pinned *agentctx.PageContext) string {
 	if page.Page == "exceptions" || page.Page == "inbox" {
 		tool += " Bu sayfada \"hata\" exception grubudur, Problem değil."
 	}
+	if page.Search != "" || page.Env != "" || page.Cluster != "" || page.Namespace != "" || len(page.Filters) > 0 {
+		return "AÇIK LİSTE (SÜZÜLMÜŞ): ekranda " + strings.Replace(what, "bütün ", "", 1) + " var, ama yalnız sayfadaki süzgece uyanlar. \"Hangisi\", \"bunlar\", \"bu liste\" bunları kasteder: " + tool + " Sayfadaki arama, ortam, cluster ve süzgeci araca taşı; araç almıyorsa cevabın süzgeçsiz olduğunu yaz.\n\n"
+	}
 	return "AÇIK LİSTE: ekranda " + what + " var. \"Hangisi\", \"hangisine\", \"bunlar\", \"bu liste\" bunları kasteder: servis ya da takım sormadan kapsamsız oku; cevap bu listedekilerden biridir, " + tool + "\n\n"
 }
 

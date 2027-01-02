@@ -1012,7 +1012,10 @@ func listServicesTool(d Deps) mcp.Tool {
 			}
 			thr, over := ServiceThresholdAsk(chatQuestionFrom(ctx).Text) // "%5 üstü servisler": eşik bütün servislerde uygulanır
 			if over {
-				readLimit, a.NameContains = serviceCatalogueMax, ""
+				readLimit = serviceCatalogueMax
+				if len([]rune(strings.TrimSpace(a.NameContains))) < 3 { // model listeyi harf harf geziyordu ("i", "t")
+					a.NameContains = ""
+				}
 			}
 			rows, src, err := readServices(ctx, d, from, to, a.NameContains, a.Env, readLimit)
 			if err != nil {
@@ -1031,7 +1034,10 @@ func listServicesTool(d Deps) mcp.Tool {
 					hit, low := servicesOver(rows, thr)
 					shown := hit[:min(50, len(hit))]
 					res["services"], res["count"], res["has_more"] = shown, len(hit), len(hit) > len(shown)
-					res["sorted_by"], res["sort_note"] = thr.Key+" desc", thresholdNoteTR(thr, len(rows), len(hit), len(shown), low, len(rows) >= serviceCatalogueMax)
+					res["sorted_by"], res["sort_note"] = thr.Key+" desc", thresholdNoteTR(thr, len(rows), len(hit), len(shown), low, len(rows) >= serviceCatalogueMax, ThresholdScoped(chatQuestionFrom(ctx).Text))
+					if a.NameContains != "" {
+						res["name_filter_note"] = "Yalnız adında \"" + a.NameContains + "\" geçen servisler okundu; sayılar onlarındır."
+					}
 				}
 				res["apdex_note"] = apdexNoteTR
 			}

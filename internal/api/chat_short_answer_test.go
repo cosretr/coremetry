@@ -8,13 +8,14 @@ import (
 
 func TestChatShortAnswerTR(t *testing.T) {
 	for _, q := range []string{"kaç hata var, sadece sayı ver", "kısaca: iyi mi kötü mü", "Kısaca anlat",
-		"KISA CEVAP VER", "tek cümleyle söyle", "yalnızca ismi yaz", "evet ya da hayır: sağlıklı mı"} {
+		"KISA CEVAP VER", "tek cümleyle söyle", "yalnızca ismi yaz", "evet ya da hayır: sağlıklı mı", "kaç hata var, sadece sayı"} {
 		if !strings.Contains(chatShortAnswerTR(q), "EN ÇOK iki cümle") {
 			t.Errorf("kısa istek tanınmadı: %q", q)
 		}
 	}
 	for _, q := range []string{"kısa süreli kesinti oldu mu", "sadece hatalı trace'leri göster", "tek satırda toplanan loglar neden",
-		"yalnız payment-service'e bak", "sayı neden farklı", "sadece adres servisine bak", ""} {
+		"yalnız payment-service'e bak", "sayı neden farklı", "sadece adres servisine bak", "sadece adı payment ile başlayan servisleri listele",
+		"yalnız sonucu hata olan trace'leri göster", "tek satır log yazan servisler neler", ""} {
 		if got := chatShortAnswerTR(q); got != "" {
 			t.Errorf("kısa istek sanıldı: %q", q)
 		}

@@ -12,8 +12,8 @@ import (
 // shortAnswerRe — yalnız açık istek; "kısa süreli kesinti" gibi sözler girmez.
 // RE2'de \b Türkçe harfte çalışmadığı için sınırlar elle yazıldı.
 var shortAnswerRe = regexp.MustCompile(`(?:^|[^\p{L}])(?:` +
-	`(?:sadece|yalnızca|yalnız|sırf)\s+(?:(?:bir|tek)\s+)?(?:sayı|sayıyı|rakam|isim|ismi|ad|adı|adını|sonuç|sonucu)(?:\s+(?:ver|yaz|söyle|yeter))?` +
-	`|kısaca|kısa\s+(?:cevap|yanıt|yaz|söyle|kes|tut)|tek\s+(?:cümle|kelime|satır)(?:yle|de|lik)?|evet\s+(?:ya\s+da|veya|mı)\s+hayır` +
+	`(?:sadece|yalnızca|yalnız|sırf)\s+(?:(?:bir|tek)\s+)?(?:sayı|sayıyı|rakam|isim|ismi|ad|adı|adını|sonuç|sonucu)(?:\s+(?:ver|yaz|söyle|yeter)|\s*[?.!]*\s*$)` +
+	`|kısaca|kısa\s+(?:cevap|yanıt|yaz|söyle|kes|tut)|tek\s+(?:cümle|kelime)(?:yle|de|lik)?|tek\s+satır(?:la|lık)|evet\s+(?:ya\s+da|veya|mı)\s+hayır` +
 	`)(?:[^\p{L}]|$)`)
 
 // chatShortAnswerTR — SAF: istek kısaysa son sözü bu satır söyler; değilse "".
