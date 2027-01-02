@@ -2269,6 +2269,7 @@ export const EN: Record<string, string> = {
   'ai.tn.footer': 'Verdict is AI-generated · error chain is server data',
   'ai.tn.openLogs': 'Open in the Logs tab',
   'ai.tn.logClock': 'Open this log line in the Logs tab',
+  'ai.tc.logsUnwritten': 'No log comment was written. Sample of the lines read, errors first:',
   'ai.tn.logs.all': 'All {n} log lines reviewed',
   'ai.tn.logs.some': '{m} of {n} log lines reviewed',
   'ai.tn.logs.none': 'No logs found for this trace',

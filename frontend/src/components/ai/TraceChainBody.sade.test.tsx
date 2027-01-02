@@ -69,6 +69,26 @@ describe('TraceChainBody sade', () => {
     expect(q('[data-tc-footer]')!.textContent).toContain('sunucu verisi');
   });
 
+  it('cevap yarım kalırsa log bölümü boş durmaz: okunan satırlar, hatalar önce', () => {
+    const many = { ...FAIL, logRows: 3, logsReviewed: { total: 3, sent: 3 }, logIndex: [
+      { id: 'L1', tsNs: 1, service: 'web', level: 'INFO', key: 'istek alındı' },
+      { id: 'L2', tsNs: 2, service: 'web', level: 'INFO', key: 'çağrı başladı' },
+      { id: 'L3', tsNs: 3, service: 'core', level: 'ERROR', key: 'tls fail' }] } as unknown as TraceEvidenceView;
+    const cut = 'Başarılı\nKARAR: web, istek akışı sırasında';
+    draw(cut, many, true);
+    expect(q('[data-tc-logsunwritten]')).toBeNull(); // yazılırken değil
+    draw(cut, many);
+    expect(q('[data-tc-logsunwritten]')!.textContent).toContain('Log yorumu yazılmadı');
+    const rows = [...host.querySelectorAll('[data-tc-decrow]')].map(r => r.textContent);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain('tls fail');
+    expect(rows[1]).toContain('istek alındı');
+    expect(q('[data-tc-logs]')!.textContent).not.toContain('hepsi incelendi');
+    draw(TEXT, many); // yorum yazıldıysa eski hâl
+    expect(q('[data-tc-logsunwritten]')).toBeNull();
+    expect(q('[data-tc-logs]')!.textContent).toContain('hepsi incelendi');
+  });
+
   it('başarılı istekte "Yan hata"; "hatanın kaynağı" hiçbir yerde yok', () => {
     draw(TEXT.replace('Bağımlılık hatası', 'Başarılı'), OK);
     expect(q('[data-tc-fact="sideError"]')!.textContent).toBe('screening · DECLINE: match');

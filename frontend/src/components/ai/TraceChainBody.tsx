@@ -31,7 +31,7 @@ import { traceHref } from '@/lib/traceHref';
 import { formatTraceClock } from '@/lib/traceAiContext';
 import type { AICodeContext, TraceEvidenceLogRef, TraceEvidenceView } from '@/lib/types';
 import { TRACE_LABEL_KEY, fmtTraceMs, shareVars, traceLogsNote, traceOtherEvidence } from '@/lib/traceNarrative';
-import { dropRepeatedLogService, inlineCodeParts, parseTraceChain, replaceTraceLogIds, resolveTraceLogRefs, traceFactRows, traceIdentityRows, traceRequestOk, traceShowSlowest } from '@/lib/traceChain';
+import { dropRepeatedLogService, inlineCodeParts, parseTraceChain, replaceTraceLogIds, firstTraceLogs, resolveTraceLogRefs, traceFactRows, traceIdentityRows, traceRequestOk, traceShowSlowest } from '@/lib/traceChain';
 import { TraceCallChain } from '@/components/coremetry/ai/TraceCallChain';
 import { CodeFinding } from './CodeFinding';
 import { ChainBlock, CriticalBlock, PrevalenceLine, TraceOtherEvidenceRows } from './TraceNarrativeBody';
@@ -178,7 +178,10 @@ export function TraceChainBody({ text, busy, view, traceId, code, sade, waitLabe
     return { ...p, paras: p.paras.map(fix), logs: fix(p.logs), next: p.next.map(fix), code: fix(p.code), fix: fix(p.fix) };
   }, [text, busy, view]);
   const ids = useMemo(() => traceIdentityRows(view, fmtTraceMs), [view]);
-  const decisive = useMemo(() => resolveTraceLogRefs(view, c.logRefs), [view, c.logRefs]);
+  const picked = useMemo(() => resolveTraceLogRefs(view, c.logRefs), [view, c.logRefs]);
+  // Cevap yarım kaldıysa log yorumu hiç yazılmamıştır: bölüm boş durmaz, sunucunun okuduğu satırlar gösterilir.
+  const logsUnwritten = !!sade && !busy && !c.logs && !picked.length && !!view?.logIndex?.length;
+  const decisive = logsUnwritten ? firstTraceLogs(view) : picked;
   const slow = traceShowSlowest(view, c.label);
   const slowTag = slow ? fill(tr('ai.tc.flow.slowest'), shareVars(slow.step.sharePct ?? 0)) : undefined;
   const arms = view?.flowArms ?? [];
@@ -257,13 +260,14 @@ export function TraceChainBody({ text, busy, view, traceId, code, sade, waitLabe
         <div className="cx-evidence" data-tc-logs="" style={SECTION}>
           {sade ? <div className="cosre-tr__row">{head('ai.tc.logs')}{view && openLogs}</div> : head('ai.tc.logs')}
           {c.logs && !logsMissing && <p className="cm-md-p" style={{ margin: '4px 0 0' }}><ChainText text={c.logs} /></p>}
+          {logsUnwritten && !logsMissing && <p className="cm-md-p" style={{ margin: '4px 0 0' }} data-tc-logsunwritten="">{tr('ai.tc.logsUnwritten')}</p>}
           {logsMissing && <p className="cm-md-p" style={{ margin: '4px 0 0' }} data-tc-logsmissing="">{logsNoteText}; {tr('ai.tn.logs.spansOnly')}.</p>}
           {decisive.length > 0 && (
             <div data-tc-decisive="">
               {decisive.map(l => <div key={l.id} style={LOG_BOX} data-tc-decrow=""><DecisiveLog l={l} tr={tr} /></div>)}
             </div>
           )}
-          {view && (!sade || (logsNote && !logsMissing)) && (
+          {view && !logsUnwritten && (!sade || (logsNote && !logsMissing)) && (
             <div className="field-hint" data-tc-logsnote={logsNote?.kind ?? ''}>
               {logsNote && !logsMissing && <span>{logsNoteText}{sade ? '' : ' · '}</span>}
               {!sade && openLogs}

@@ -125,6 +125,13 @@ export function resolveTraceLogRefs(v: TraceEvidenceView | null | undefined, ids
   return out;
 }
 
+/** Model log yorumu yazmadıysa gösterilecek en çok iki satır: hata düzeyi önce, sonra sunucunun sırası. */
+export function firstTraceLogs(v: TraceEvidenceView | null | undefined): TraceEvidenceLogRef[] {
+  const idx = v?.logIndex ?? [];
+  const bad = (l: TraceEvidenceLogRef) => /^(error|fatal|crit)/i.test(l.level);
+  return [...idx.filter(bad), ...idx.filter(l => !bad(l))].slice(0, 2);
+}
+
 /** v0.10.2514 — "MOB · Mobil, WEB": sözlük adı (sunucu identity.*Names, kodla aynı sıra) varsa kodun yanında. */
 export function codesWithNames(codes: string[], names?: string[]): string {
   return codes.map((c, i) => (names?.[i] ? `${c} · ${names[i]}` : c)).join(', ');

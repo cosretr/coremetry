@@ -2321,6 +2321,7 @@ export const TR: Record<string, string> = {
   'ai.tn.footer': 'Karar AI üretimi · hata zinciri sunucu verisi',
   'ai.tn.openLogs': 'Loglar sekmesinde aç',
   'ai.tn.logClock': 'Bu log satırını Loglar sekmesinde aç',
+  'ai.tc.logsUnwritten': 'Log yorumu yazılmadı. Okunan kayıtlardan örnek, hatalar önce:',
   'ai.tn.logs.all': '{n} log satırının hepsi incelendi',
   'ai.tn.logs.some': '{n} log satırından {m} tanesi incelendi',
   'ai.tn.logs.none': 'Bu trace için log bulunamadı',
