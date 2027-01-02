@@ -5,6 +5,8 @@ package api
 // "hangisine önce bakayım?" sorusuna model "hangi servis ya da takım?" dedi.
 
 import (
+	"strings"
+
 	agentctx "github.com/cilcenk/coremetry/internal/ai/agent/context"
 )
 
@@ -36,5 +38,15 @@ func chatListPageTR(page, pinned *agentctx.PageContext) string {
 	if !ok {
 		return ""
 	}
-	return "AÇIK LİSTE: ekranda " + what + " var. \"Hangisi\", \"hangisine\", \"bunlar\", \"bu liste\" bunları kasteder: servis ya da takım sormadan kapsamsız oku.\n\n"
+	return "AÇIK LİSTE: ekranda " + what + " var. \"Hangisi\", \"hangisine\", \"bunlar\", \"bu liste\" bunları kasteder: servis ya da takım sormadan kapsamsız oku; cevap bu listedekilerden biridir, önce bu listenin kendi aracını çağır.\n\n"
+}
+
+// chatListAskStems — ekrandaki listeyi gösteren sözler (token öneki).
+var chatListAskStems = []string{"hangisi", "hangiler", "bunlar", "şunlar", "sunlar", "ekrandaki", "listede", "which"}
+
+// chatListAsk — SAF: özne seçilmemiş liste sayfasında "hangisinde sorun var"
+// biçimi. Sayfanın araç grubu o zaman ÖNE geçer: "sorun" sözcüğü Mesajlaşma
+// sayfasında Problem araçlarını seçtiriyor, kuyruk aracı hiç sunulmuyordu.
+func chatListAsk(question string, page *agentctx.PageContext) bool {
+	return chatListPageTR(page, nil) != "" && tokenHasPrefix(guidedTokens(normalizeGuidedMsg(strings.TrimSpace(question))), chatListAskStems...)
 }

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	agentctx "github.com/cilcenk/coremetry/internal/ai/agent/context"
+	"github.com/cilcenk/coremetry/internal/mcptools"
 )
 
 func TestChatListPageTR(t *testing.T) {
@@ -26,5 +27,30 @@ func TestChatListPageTR(t *testing.T) {
 		if (tc.want == "") != (got == "") || !strings.Contains(got, tc.want) {
 			t.Errorf("%s: %q", tc.name, got)
 		}
+	}
+}
+
+// "hangisinde sorun var" Mesajlaşma sayfasında kuyruk araçlarını ÖNE alır.
+func TestChatListAskPutsPageSkillFirst(t *testing.T) {
+	first := func(q string, p *agentctx.PageContext) string {
+		if got := rankChatSkills(skillSelectIn{Question: q, Page: p}); len(got) > 0 {
+			return got[0]
+		}
+		return ""
+	}
+	for _, tc := range []struct{ q, page, want string }{
+		{"hangisinde sorun var", "messaging", mcptools.SkillTopology},
+		{"bunlardan hangisi riskli", "databases", mcptools.SkillTopology},
+		{"hangisine önce bakayım?", "problems", mcptools.SkillProblems},
+		{"hangileri hata veriyor", "endpoints", mcptools.SkillHealth},
+	} {
+		if got := first(tc.q, &agentctx.PageContext{Page: tc.page}); got != tc.want {
+			t.Errorf("%s / %q: ilk grup %q, beklenen %q", tc.page, tc.q, got, tc.want)
+		}
+	}
+	// Özne seçiliyken ya da ekranı göstermeyen soruda sıra değişmez.
+	if chatListAsk("hangisinde sorun var", &agentctx.PageContext{Page: "messaging", Topic: "a"}) ||
+		chatListAsk("açık problemler neler", &agentctx.PageContext{Page: "messaging"}) {
+		t.Error("liste sorusu sanıldı")
 	}
 }

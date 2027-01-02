@@ -214,6 +214,9 @@ func rankChatSkillsWith(in skillSelectIn, slotCues map[string][]string) []string
 			}
 		}
 	}
+	if chatListAsk(in.Question, in.Page) {
+		add(skillsByPage[in.Page.Page]...) // "hangisinde sorun var": ekrandaki liste (chat_page_list.go)
+	}
 	if in.TraceFollowUp {
 		add(mcptools.SkillTraces, mcptools.SkillLogs)
 	}
