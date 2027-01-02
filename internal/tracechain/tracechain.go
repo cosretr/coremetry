@@ -227,6 +227,7 @@ type Chain struct {
 	Hops      []Hop    // Hops[0] == Origin; son eleman kök (ya da ebeveyni eksik tepe)
 	OtherLeaf int      // zincir dışındaki öteki hatalı yaprak sayısı
 	OtherIDs  []string // ≤2 kimlik
+	Swallowed int      // OtherLeaf'in başarılı dönen bir çağrının altında kalanları
 	BaseP50Ms float64  // kaynak operasyonun 24 sa p50'si (yalnız trace explain okur)
 	BaseOK    bool
 	OK        bool
@@ -245,7 +246,16 @@ type Exception struct {
 // hatalı YAPRAK span'ler (alt ağacındaki tek hata kendisi: SubtreeErrors==1)
 // arasında en derini; eşitlikte CLIENT/PRODUCER önce (KindRank), sonra en
 // erken başlayan. Yaprak yok ama hata var → en derin hatalı span.
-func Of(spans []chstore.SpanRow) Chain {
+//
+// Kökle arasında AÇIKÇA başarılı dönmüş bir çağrı (SpanSucceeded) bulunan
+// yaprak geri planda kalır: o hata isteğe yansımamış. Böyle olmayan yaprak
+// varsa kaynak onlardan seçilir; hepsi öyleyse yukarıdaki kural aynen.
+func Of(spans []chstore.SpanRow) Chain { return OfException(spans, "") }
+
+// OfException — SAF: Of, ama açıklanan exception'ı (tip ya da mesajda geçen
+// kod) taşıyan yaprak geri plana atılmaz; yoksa exception açıklamasının
+// zinciri başka bir hatayı gösterirdi. exType "" = Of.
+func OfException(spans []chstore.SpanRow, exType string) Chain {
 	var c Chain
 	if len(spans) == 0 {
 		return c
@@ -260,7 +270,10 @@ func Of(spans []chstore.SpanRow) Chain {
 		}
 	}
 	depth := make(map[string]int, len(an.Nodes))
-	type cand struct{ i, depth int }
+	type cand struct {
+		i, depth  int
+		swallowed bool
+	}
 	var leaves, errs []cand
 	for _, n := range an.Nodes {
 		depth[n.SpanID] = int(n.Depth)
@@ -271,6 +284,7 @@ func Of(spans []chstore.SpanRow) Chain {
 		cd := cand{i: i, depth: int(n.Depth)}
 		errs = append(errs, cd)
 		if n.SubtreeErrors == 1 {
+			cd.swallowed = !carriesException(spans[i], exType) && swallowedAbove(spans, byID, i, an.RootSpanID)
 			leaves = append(leaves, cd)
 		}
 	}
@@ -283,6 +297,9 @@ func Of(spans []chstore.SpanRow) Chain {
 	}
 	sort.SliceStable(pool, func(a, b int) bool {
 		x, y := pool[a], pool[b]
+		if x.swallowed != y.swallowed {
+			return y.swallowed
+		}
 		if x.depth != y.depth {
 			return x.depth > y.depth
 		}
@@ -294,6 +311,9 @@ func Of(spans []chstore.SpanRow) Chain {
 	if len(leaves) > 0 {
 		for _, o := range pool[1:] {
 			c.OtherLeaf++
+			if o.swallowed && !pool[0].swallowed {
+				c.Swallowed++
+			}
 			if len(c.OtherIDs) < OtherIDsMax {
 				c.OtherIDs = append(c.OtherIDs, spans[o.i].SpanID)
 			}
@@ -314,6 +334,47 @@ func Of(spans []chstore.SpanRow) Chain {
 	c.Origin = c.Hops[0]
 	c.OK = true
 	return c
+}
+
+// SpanSucceeded — SAF: span AÇIKÇA başarılı mı: durumu hata değil ve taşıdığı
+// gRPC kodu 0 / HTTP kodu < 400. Kodsuz span'in sonucu bilinmez → false.
+func SpanSucceeded(sp chstore.SpanRow) bool {
+	if sp.StatusCode == "error" {
+		return false
+	}
+	grpc := SpanAttr(sp, "rpc.grpc.status_code", "rpc.response.status_code")
+	if grpc != "" && grpc != "0" && !strings.EqualFold(grpc, "OK") {
+		return false
+	}
+	code := SpanFailure(sp).HTTPCode
+	return code < 400 && (grpc != "" || code > 0)
+}
+
+// swallowedAbove — SAF: spans[i] ile kök arasında başarılı dönmüş bir çağrı var
+// mı. Kök (ya da kökü eksik trace'te onun yerine geçen tepe) sayılmaz: onun
+// başarısı altındaki bütün hatalarda ortaktır, kaynağı ayırt etmez.
+func swallowedAbove(spans []chstore.SpanRow, byID map[string]int, i int, rootID string) bool {
+	for range MaxHops {
+		p, ok := byID[spans[i].ParentSpanID]
+		if !ok || spans[p].SpanID == rootID || spans[p].ParentSpanID == "" {
+			return false
+		}
+		if SpanSucceeded(spans[p]) {
+			return true
+		}
+		i = p
+	}
+	return false
+}
+
+// carriesException — SAF: span'in hatası exType'ı taşıyor mu (tip eşit ya da
+// mesajda geçiyor, ör. ORA kodu).
+func carriesException(sp chstore.SpanRow, exType string) bool {
+	if exType = strings.TrimSpace(exType); exType == "" {
+		return false
+	}
+	f := SpanFailure(sp)
+	return f.ExType == exType || strings.Contains(f.ExMsg, exType) || strings.Contains(sp.StatusMessage, exType)
 }
 
 // HopLabel — SAF: çağrı etiketi. SERVER/CONSUMER span'inde server.address
@@ -427,6 +488,9 @@ func (c Chain) Block(ex Exception) string {
 		l := fmt.Sprintf("Zincir dışında %d başka hata ucu", c.OtherLeaf)
 		if len(c.OtherIDs) > 0 {
 			l += " (span: " + strings.Join(c.OtherIDs, ", ") + ")"
+		}
+		if c.Swallowed > 0 {
+			l += fmt.Sprintf("; %d tanesi başarılı dönen bir çağrının altında, bu yüzden kaynak sayılmadı", c.Swallowed)
 		}
 		lines = append(lines, l+".")
 	}

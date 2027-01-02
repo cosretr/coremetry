@@ -64,13 +64,15 @@ type traceEvSlowest struct {
 	SharePct int `json:"sharePct"`
 }
 
-// traceFlowResult — SAF: span'in sonucu.
-func traceFlowResult(sp chstore.SpanRow) (string, bool) {
-	f := tracechain.SpanFailure(sp)
+// traceFlowResult — SAF: span'in sonucu. 4xx tek başına hata sayılmaz (OTel:
+// SERVER 4xx'te durum boş); isteğin kendisi 4xx döndüyse ya da onu çağıran istek
+// başarısızsa sayılır (traceFlowCallerFailed).
+func traceFlowResult(sp chstore.SpanRow, byID map[string]chstore.SpanRow) (string, bool) {
+	code := tracechain.SpanFailure(sp).HTTPCode
 	failed := sp.StatusCode == "error"
-	switch {
-	case f.HTTPCode > 0:
-		return fmt.Sprintf("HTTP %d", f.HTTPCode), failed || f.HTTPCode >= 500
+	if code > 0 {
+		failed = failed || code >= 500 || (code >= 400 && traceFlowCallerFailed(sp, byID))
+		return fmt.Sprintf("HTTP %d", code), failed
 	}
 	if g := tracechain.SpanAttr(sp, "rpc.grpc.status_code"); g != "" {
 		return "gRPC " + g, failed || g != "0"
@@ -79,6 +81,34 @@ func traceFlowResult(sp chstore.SpanRow) (string, bool) {
 		return "hata", true
 	}
 	return "OK", false
+}
+
+// traceFlowCallerFailed — SAF: span'i çağıran istek başarısız mı. Sonucu
+// bilinen ilk üst span karar verir; kodsuz ara adımlar atlanır. Giriş span'inin
+// üstündeki CLIENT / PRODUCER aynı çağrının öteki ucudur, çağıran sayılmaz.
+// Üstü olmayan span (ya da üstü trace'te eksik giriş span'i) isteğin kendisidir
+// → true; hiçbirinin sonucu bilinmiyorsa false.
+func traceFlowCallerFailed(sp chstore.SpanRow, byID map[string]chstore.SpanRow) bool {
+	par, ok := byID[sp.ParentSpanID]
+	if !ok {
+		return sp.ParentSpanID == "" || isEntrySpanKind(sp.Kind)
+	}
+	if isEntrySpanKind(sp.Kind) && tracechain.KindRank(par.Kind) == 1 {
+		if par.ParentSpanID == "" {
+			return true
+		}
+		par, ok = byID[par.ParentSpanID]
+	}
+	for n := 0; ok && n < tracechain.MaxHops; n++ {
+		if g := tracechain.SpanAttr(par, "rpc.grpc.status_code"); traceSpanReqFailed(par) || (g != "" && g != "0") {
+			return true
+		}
+		if tracechain.SpanSucceeded(par) {
+			return false
+		}
+		par, ok = byID[par.ParentSpanID]
+	}
+	return false
 }
 
 // traceSpanReqFailed — SAF (v0.10.2519): istek anlamında başarısız mı
@@ -167,8 +197,8 @@ func traceFlowRows(path []chstore.SpanRow, byID map[string]chstore.SpanRow, sour
 				if traceFlowPath(callee) == "" && traceFlowPath(sp) != "" { // çağrılan yol taşımıyorsa çağıranın metot + yolu
 					row.Op = traceFlowOp(sp)
 				}
-				res, failed := traceFlowResult(callee)
-				cres, cfailed := traceFlowResult(sp)
+				res, failed := traceFlowResult(callee, byID)
+				cres, cfailed := traceFlowResult(sp, byID)
 				if !failed && cfailed { // çağrılan cevap vermeden düştü (timeout, bağlantı)
 					res, failed = cres, cfailed
 				}
@@ -195,7 +225,7 @@ func traceFlowRows(path []chstore.SpanRow, byID map[string]chstore.SpanRow, sour
 			row.From = sp.ServiceName
 			row.Op = sp.Name
 		}
-		row.Result, row.Failed = traceFlowResult(target)
+		row.Result, row.Failed = traceFlowResult(target, byID)
 		row.ErrOrigin = sp.SpanID == sourceID
 		row.OkUnderFail = okUnderID != "" && sp.SpanID == okUnderID
 		row.covers = []string{sp.SpanID}

@@ -402,7 +402,7 @@ func BuildExceptionExplainInputScaled(ctx context.Context, store *chstore.Store,
 	// bağımlı çağrının HTTP kodu + hedefi). Trace yüklenmediyse / hatasızsa ""
 	// → User bayt bayt eski.
 	chain, chainOrigin := exceptionChainBlock(st.Trace.Spans, spanGroupChainException(g))
-	deployBlock := exceptionDeployBlock(deployParts, dependencyFailed(tracechain.Of(st.Trace.Spans), g.Message))
+	deployBlock := exceptionDeployBlock(deployParts, dependencyFailed(tracechain.OfException(st.Trace.Spans, g.Type), g.Message))
 	evSpans := tracechain.PrependUnique(chainOrigin, st.Trace.EvSpans) // kaynak önce kutulanır
 
 	// v0.10.1401 (operatör-bildirimli) — UYGULAMA KODU bloğu HAM stack'ten
@@ -683,7 +683,7 @@ func assembleExceptionPromptChainN(g *chstore.ExceptionGroup, loc *time.Location
 // zincirin ardından basılacak exception (halkanın kendi exception event'i
 // varsa o kazanır). Taban p50 yok (anomaly'de RED okuması yapılmaz).
 func exceptionChainBlock(spans []chstore.SpanRow, fallback tracechain.Exception) (string, string) {
-	c := tracechain.Of(spans)
+	c := tracechain.OfException(spans, fallback.Type) // açıklanan exception geri plana atılmaz
 	b := c.Block(fallback)
 	if b == "" {
 		return "", ""
