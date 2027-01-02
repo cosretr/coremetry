@@ -40,6 +40,7 @@ import { useRuntimeProfile } from './runtimeFamily';
 import { runtimeSourceBadge } from './runtimeSource';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 import { fmtFixed, fmtMs, fmtPct } from '@/lib/utils';
+import { useHeldQueries } from '@/lib/useHeldQueries';
 
 const MB = 1 / (1024 * 1024);
 // Follow-up 2026-11-21 (operatör, prod gerçeği): VM serileri host_name (= pod
@@ -216,7 +217,7 @@ export default function DotnetRuntimePanel({ service, from, to, onZoom, onZoomRe
   const scope = profQ.data?.scopeFilters;
   const filtersOf = (res: RuntimeResolvedSignal) => scopedFilters(res, scope);
 
-  const queries = useQueries({
+  const queriesLive = useQueries({
     queries: specs.map(({ line, res }) => ({
       queryKey: ['svc-runtime-metric', service, res.metric, line.group, res.genLabel ?? '', res.agg, from, to, filtersOf(res) ?? ''],
       queryFn: () => api.metricQuery({
@@ -229,11 +230,13 @@ export default function DotnetRuntimePanel({ service, from, to, onZoom, onZoomRe
       staleTime: 60_000,
     })),
   });
+  const heldFor = `${service}|${runtime}|${scope ?? ''}`;
+  const queries = useHeldQueries(queriesLive, heldFor, from, to);
   // Anonim (pod etiketsiz) oran serisi → aynı gruplamayla seri SAYISI (yalnız
   // o durumda; prod'da host_name olduğundan sorgu çoğu zaman hiç atılmaz).
   const countIdx = useMemo(() => specs.flatMap((sp, i) => (sp.line.group === 'pod' && sp.line.share && sp.res.agg === 'rate'
     && isAnonPodSeries((queries[i]?.data ?? []) as SpanMetricSeries[])) ? [i] : []), [specs, queries]);
-  const countQs = useQueries({
+  const countQsLive = useQueries({
     queries: countIdx.map(i => {
       const { res } = specs[i];
       return {
@@ -247,6 +250,7 @@ export default function DotnetRuntimePanel({ service, from, to, onZoom, onZoomRe
       };
     }),
   });
+  const countQs = useHeldQueries(countQsLive, heldFor, from, to);
   const countBySpec = useMemo(() => new Map(countIdx.map((i, k) => [i, (countQs[k]?.data ?? []) as SpanMetricSeries[]])), [countIdx, countQs]);
 
   // v0.10.2443 — servis p99'u (sağ eksen), yalnız bindirmeli kart çizilecekse.

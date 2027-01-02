@@ -14,6 +14,7 @@ import { metricCatalogueHref } from '@/pages/explore/urlCodec';
 import { buildDetailsMetricPanels, type DetailsPanelSpec } from './detailsMetricPanels';
 import { t, useLang } from '@/lib/i18n';
 import { unreadParts } from '@/lib/unreadParts';
+import { useHeldQueries } from '@/lib/useHeldQueries';
 
 // DetailsMetricsSection — v0.9.784. Service /details sekmesinin OTLP
 // metrik satırı.
@@ -101,7 +102,7 @@ export function DetailsMetricsSection({ service, rangeNs, onZoom, onZoomReset }:
     () => panels.flatMap(p => p.metrics.map(metric => ({ panel: p, metric }))),
     [panels],
   );
-  const results = useQueries({
+  const resultsLive = useQueries({
     queries: flat.map(({ panel, metric }) => ({
       queryKey: ['details-metric', service, metric.name, panel.agg,
         panel.groupBy ?? '', from, to, step],
@@ -117,6 +118,7 @@ export function DetailsMetricsSection({ service, rangeNs, onZoom, onZoomReset }:
       staleTime: 60_000,
     })),
   });
+  const results = useHeldQueries(resultsLive, service, from, to, true);
 
   // Sorgu sonuçlarını panellere geri dağıt (flat sırası = panels sırası).
   const cards = useMemo(() => {

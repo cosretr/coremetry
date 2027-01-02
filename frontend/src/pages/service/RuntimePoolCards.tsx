@@ -14,6 +14,7 @@ import { panelMaxDataPoints } from '@/lib/chartStep';
 import { RuntimePodChart, type RuntimeExtraLine } from './RuntimePodChart';
 import type { PodSeries } from './runtimePodReduce';
 import type { FilterExpr, RuntimeResolvedSignal, SpanMetricSeries } from '@/lib/types';
+import { useHeldQueries } from '@/lib/useHeldQueries';
 import { useRuntimeProfile } from './runtimeFamily';
 import { podLineLabel } from './runtimePodLabel';
 
@@ -54,7 +55,7 @@ export default function RuntimePoolCards({ service, from, to, extraFilters, onZo
     return out;
   }, [profQ.data]);
   const filters = useMemo(() => (pf ? JSON.stringify([pf, ...(extraFilters ?? [])]) : ''), [pf, extraFilters]);
-  const queries = useQueries({
+  const queriesLive = useQueries({
     queries: specs.map(sp => ({
       queryKey: ['svc-runtime-pool', service, sp.res.metric, sp.byPod, filters, from, to],
       queryFn: () => api.metricQuery({
@@ -66,6 +67,7 @@ export default function RuntimePoolCards({ service, from, to, extraFilters, onZo
       staleTime: 60_000,
     })),
   });
+  const queries = useHeldQueries(queriesLive, `${service}|${filters}`, from, to);
   const data = (k: string) => {
     const i = specs.findIndex(s => s.key === k);
     return i < 0 ? undefined : ((queries[i]?.data ?? []) as SpanMetricSeries[]);

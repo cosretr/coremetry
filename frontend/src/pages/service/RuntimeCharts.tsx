@@ -16,6 +16,7 @@ import type { PodSeries } from './runtimePodReduce';
 import { runtimeValue } from './podLines';
 import { QueryErrorInline } from '@/components/QueryError';
 import { unreadParts } from '@/lib/unreadParts';
+import { useHeldQueries } from '@/lib/useHeldQueries';
 
 // RuntimeCharts (v0.9.87, operatör talebi) — Service Overview'da dil
 // ailesine göre JVM / .NET / Go heap+GC runtime grafikleri.
@@ -254,7 +255,7 @@ export function RuntimeCharts({ service, from, to, onZoom, onZoomReset, hideHead
     const fs = [...(scopeFilters ?? []), ...(l.filters ?? [])];
     return fs.length ? fs : undefined;
   };
-  const queries = useQueries({
+  const queriesLive = useQueries({
     queries: specs.map(({ line }) => ({
       // 'avg' anahtarı eskisiyle aynı (önbellek korunur); 'sum' ayrı anahtar.
       queryKey: ['svc-runtime-metric', service, line.metric, line.groupBy ?? '',
@@ -273,6 +274,7 @@ export function RuntimeCharts({ service, from, to, onZoom, onZoomReset, hideHead
       enabled: !!family,
     })),
   });
+  const queries = useHeldQueries(queriesLive, `${service}|${family ?? ''}|${scopeFilters ? JSON.stringify(scopeFilters) : ''}`, from, to);
 
   const thr = useMemo(() => runtimeThresholds(alerts), [alerts]);
   const built = useMemo(() => {
