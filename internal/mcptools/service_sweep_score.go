@@ -341,7 +341,11 @@ func sweepCacheKey(req SweepRequest, clusters []ClusterRef, alerts chstore.Runti
 	sort.Strings(cs)
 	ab, _ := json.Marshal(alerts)
 	// v0.10.1287 — kontroller (sıralı, nil ≠ boş) + deploy çıpası anahtarda.
-	return "sweep:v1:" + fnvHex(req.Service, req.Env, req.Window,
+	prefix := "sweep:v1:"
+	if req.ExceptionsApart { // başka hüküm metni → başka girdi
+		prefix = "sweep:v1:x:"
+	}
+	return prefix + fnvHex(req.Service, req.Env, req.Window,
 		fmt.Sprint(req.From.Unix()/30), fmt.Sprint(req.To.Unix()/30),
 		fmt.Sprint(req.Deep), fmt.Sprint(req.TopN), fmt.Sprint(req.SkipPatterns),
 		string(ab), fnvHex(cs...), sweepChecksKey(req), fmt.Sprint(sweepAnchor(req).Unix()/30))

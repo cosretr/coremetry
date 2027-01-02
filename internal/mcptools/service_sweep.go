@@ -257,6 +257,9 @@ type SweepRequest struct {
 	Checks []string
 	// Anchor — deploy kontrolünün çıpası (problem başlangıcı); sıfır → To.
 	Anchor time.Time
+	// ExceptionsApart — v2 sohbeti: açık exception grupları hükümde Problem
+	// sayılmaz, ayrı gerekçe olur. Öbür yüzeylerin hüküm metni değişmez.
+	ExceptionsApart bool
 }
 
 // ── çıktı ───────────────────────────────────────────────────────────────
@@ -792,7 +795,7 @@ wait:
 	}
 	var openN healthverdict.OpenProblems
 	if pr != nil && pr.openItemsOK {
-		openN = sweepOpenProblems(pr.openItems)
+		openN = sweepOpenProblems(pr.openItems, req.ExceptionsApart)
 	} else if pr != nil && pr.failed && pr.section.State != hopSkipped {
 		openN.Unread = true
 	}
@@ -2107,7 +2110,7 @@ func serviceHealthSweepTool(d Deps) mcp.Tool {
 			}
 			from, to, label, ww := cosreWindow(ctx, a, cosreWindowSeconds["6h"], "1h")
 			warnings = append(warnings, ww...)
-			req.From, req.To, req.Window = from, to, label
+			req.From, req.To, req.Window, req.ExceptionsApart = from, to, label, ChatReadsOn(ctx)
 			r := sweepReadersFrom(d)
 			if d.Memo == nil {
 				return runServiceSweep(ctx, r, req, warnings)
@@ -2177,10 +2180,10 @@ func ReadServiceSweepCached(ctx context.Context, d Deps, req SweepRequest) (Swee
 // HTTP hata grubu satırlarının önceliği sayılmaz). Satırlar inbox'ın öncelik
 // sırasıyla gelir (P1 önce), yani tavan (ServiceAttentionLimit) P1/P2'yi
 // ancak tavandan fazla P1/P2 varsa keser — o zaman da Severe > 0 kalır.
-func sweepOpenProblems(oi InboxOpenResult) healthverdict.OpenProblems {
+func sweepOpenProblems(oi InboxOpenResult, exceptionsApart bool) healthverdict.OpenProblems {
 	o := healthverdict.OpenProblems{Total: oi.Total}
 	for _, r := range oi.Rows {
-		if r.Kind == "exception" || r.Kind == "httperror" {
+		if exceptionsApart && (r.Kind == "exception" || r.Kind == "httperror") {
 			o.Exceptions++
 			if o.Total > 0 {
 				o.Total--

@@ -106,7 +106,7 @@ func TestClusterMetricTool(t *testing.T) {
 		t.Fatal(err)
 	}
 	m = out.(map[string]any)
-	if m["metric"] != "cpu" || m["totalSeries"] != 12 || len(m["series"].([]thanos.NamedSeries)[0].Points) != 4 && len(m["series"].([]thanos.NamedSeries)[0].Points) != clusterMetricDefault {
+	if m["metric"] != "cpu" || m["totalSeries"] != 12 || len(m["series"].([]thanos.NamedSeries)[0].Points) != clusterMetricPoints {
 		t.Fatalf("deploy trend: %+v", m)
 	}
 	if _, err := tool.Handler(context.Background(), json.RawMessage(`{"kind":"network","cluster":"prod-eu"}`)); err != nil || fk.calls[len(fk.calls)-1] != "net:prod-eu" {

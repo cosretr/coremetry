@@ -65,6 +65,34 @@ func correlatedChangeRows(in []chstore.ChangedService, n int) []correlatedChange
 	return out
 }
 
+// correlatedChangeCompat — dış istemcinin satırı: eski alanların tamamı
+// (baselineErrorRate / currentErrorRate 0..1 kesir) + birimi adında olan yenileri.
+// direction eski değeriyle kalır; ayrıntılı yön direction_detail'dedir.
+type correlatedChangeCompat struct {
+	chstore.ChangedService
+	DirectionDetail  string  `json:"direction_detail,omitempty"`
+	BaselineSpansPS  float64 `json:"baseline_spans_per_s"`
+	CurrentSpansPS   float64 `json:"current_spans_per_s"`
+	BaselineErrorPct float64 `json:"baseline_error_rate_pct"`
+	CurrentErrorPct  float64 `json:"current_error_rate_pct"`
+}
+
+// correlatedChangesBody — SAF: sohbete ilk 10 satır, dış istemciye hepsi.
+func correlatedChangesBody(changes []chstore.ChangedService, chat bool) map[string]any {
+	if chat {
+		rows := correlatedChangeRows(changes, correlatedChangesMax)
+		return map[string]any{"changes": rows, "count": len(rows), "total": len(changes)}
+	}
+	named := correlatedChangeRows(changes, len(changes))
+	rows := make([]correlatedChangeCompat, len(changes))
+	for i, c := range changes {
+		rows[i] = correlatedChangeCompat{ChangedService: c, DirectionDetail: named[i].Direction,
+			BaselineSpansPS: named[i].BaselineRate, CurrentSpansPS: named[i].CurrentRate,
+			BaselineErrorPct: named[i].BaselineErrorPct, CurrentErrorPct: named[i].CurrentErrorPct}
+	}
+	return map[string]any{"changes": rows, "count": len(rows), "total": len(rows)}
+}
+
 // deployDiffMinCalls — iki yanda da bu kadar çağrı yoksa fark hesaplanmaz.
 const deployDiffMinCalls = 20
 
@@ -88,6 +116,36 @@ func deployDiffPayload(im *chstore.DeployImpact) map[string]any {
 	impact["p99_delta_pct"] = round2(im.P99DeltaPct)
 	impact["avg_delta_pct"] = round2(im.AvgDeltaPct)
 	impact["error_rate_delta_points"] = round2(im.ErrorRateDeltaPct)
+	return out
+}
+
+// deployImpactCompat — dış istemcinin impact nesnesi: eski alanlar (errorRate
+// 0..1 kesir) aynen, yanlarında birimi adında olan yenileri. Kıyas
+// yapılamıyorsa yeni fark alanları yazılmaz ve note nedenini söyler.
+func deployImpactCompat(im *chstore.DeployImpact, named map[string]any) map[string]any {
+	old := func(v any) map[string]any {
+		out := map[string]any{}
+		if b, err := json.Marshal(v); err == nil {
+			_ = json.Unmarshal(b, &out)
+		}
+		return out
+	}
+	out := old(im)
+	out["deployTimeNs"] = im.DeployTimeNs // float64'e düşüp yuvarlanmasın
+	for k, v := range named {
+		if k != "before" && k != "after" {
+			out[k] = v
+		}
+	}
+	for k, s := range map[string]chstore.DeployImpactStats{"before": im.Before, "after": im.After} {
+		side := old(s)
+		if n, ok := named[k].(map[string]any); ok {
+			for f, v := range n {
+				side[f] = v
+			}
+		}
+		out[k] = side
+	}
 	return out
 }
 
@@ -161,15 +219,9 @@ func getCorrelatedChangesTool(d Deps) mcp.Tool {
 			if err != nil {
 				return nil, err
 			}
-			rows := correlatedChangeRows(changes, correlatedChangesMax)
-			return map[string]any{
-				"changes":    rows,
-				"count":      len(rows),
-				"total":      len(changes),
-				"window_s":   window,
-				"baseline_s": baseline,
-				"at_iso":     at.UTC().Format(time.RFC3339),
-			}, nil
+			out := correlatedChangesBody(changes, ChatReadsOn(ctx))
+			out["window_s"], out["baseline_s"], out["at_iso"] = window, baseline, at.UTC().Format(time.RFC3339)
+			return out, nil
 		},
 	}
 }
@@ -265,7 +317,11 @@ func getDeployDiffTool(d Deps) mcp.Tool {
 			if err != nil {
 				return nil, err
 			}
-			return deployDiffPayload(impact), nil
+			out := deployDiffPayload(impact)
+			if named, ok := out["impact"].(map[string]any); ok && !ChatReadsOn(ctx) {
+				out["impact"] = deployImpactCompat(impact, named)
+			}
+			return out, nil
 		},
 	}
 }

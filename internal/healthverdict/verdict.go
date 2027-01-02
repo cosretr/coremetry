@@ -200,7 +200,8 @@ type OpenProblems struct {
 	Total  int
 	Severe int
 	// Exceptions — açık exception grupları: Problem DEĞİLDİR, ayrı yazılır
-	// (Total'a girmez); tek başına hükmü Dikkat yapar.
+	// (Total'a girmez); tek başına hükmü Dikkat yapar. Yalnız v2 sohbeti
+	// doldurur (SweepRequest.ExceptionsApart); öbür yüzeyler Total'da sayar.
 	Exceptions int
 	// Unread — açık Problem okuması düştü: 0 "sorun yok" demek değildir.
 	// Hüküm en az Dikkat olur ve nedeni yazılır.

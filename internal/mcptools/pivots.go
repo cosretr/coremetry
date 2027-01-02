@@ -477,6 +477,20 @@ func spanPivotMetrics(in []chstore.SpanMetricSeries, atNs int64) []spanPivotMetr
 	return out
 }
 
+// spanPivotPayload — SAF: sohbete yalnız özet; dış istemciye eski alanlar
+// (metrics = ham seri) ve yanında özet.
+func spanPivotPayload(a getMetricsForSpanArgs, from, to time.Time, windowS int, series []chstore.SpanMetricSeries, chat bool) map[string]any {
+	out := map[string]any{"service": a.Service, "at_iso": iso(time.Unix(0, a.AtUnixNs)), "from_iso": iso(from), "to_iso": iso(to),
+		"window_s": windowS, "count": len(series),
+		"from_ns": from.UnixNano(), "to_ns": to.UnixNano()} // sohbetin hata oranı grafiği penceresini buradan okur (api chat_error_rate_chart.go)
+	if chat {
+		out["metrics"] = spanPivotMetrics(series, a.AtUnixNs)
+		return out
+	}
+	out["metrics"], out["summary"] = series, spanPivotMetrics(series, a.AtUnixNs)
+	return out
+}
+
 type getMetricsForSpanArgs struct {
 	Service  string `json:"service"`
 	AtUnixNs int64  `json:"at_unix_ns"`
@@ -534,15 +548,7 @@ func getMetricsForSpanTool(d Deps) mcp.Tool {
 			if series == nil {
 				series = []chstore.SpanMetricSeries{}
 			}
-			return map[string]any{
-				"service":  a.Service,
-				"at_iso":   iso(at),
-				"from_iso": iso(from),
-				"to_iso":   iso(to),
-				"window_s": windowS,
-				"metrics":  spanPivotMetrics(series, a.AtUnixNs),
-				"count":    len(series),
-			}, nil
+			return spanPivotPayload(a, from, to, windowS, series, ChatReadsOn(ctx)), nil
 		},
 	}
 }

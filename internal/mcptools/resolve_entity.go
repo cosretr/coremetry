@@ -489,7 +489,9 @@ func resolveEntityTool(d Deps) mcp.Tool {
 			if err != nil {
 				return nil, err
 			}
-			cands = mergeServiceTwins(cands)
+			if ChatReadsOn(ctx) { // dış istemci adayların tamamını görür
+				cands = mergeServiceTwins(cands)
+			}
 			res := map[string]any{"text": text, "candidates": cands, "count": len(cands), "entity_layer": idx.EntityLayer}
 			if one := ResolvedOne(cands); one != nil {
 				res["resolved"] = one

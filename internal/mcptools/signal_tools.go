@@ -43,9 +43,9 @@ const (
 	logPatternsDefault   = 20
 	logPatternsMax       = 50
 	logPatternSampleMax  = 200
-	logPatternDefaultS   = 1800
+	logPatternDefaultS   = 300 // dedektör 12 katını taban okur; daha genişi ES yükünü katlar
 	clusterMetricPoints  = 60
-	clusterMetricDefault = 12 // özet ayrıca yazılır
+	clusterMetricChat    = 12 // sohbette varsayılan nokta; özet ayrıca yazılır
 	clusterMetricRangeMx = 7 * 24 * 3600
 )
 
@@ -136,7 +136,7 @@ func logPatternsTool(d Deps) mcp.Tool {
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"window_s": map[string]any{"type": "integer", "minimum": 60, "maximum": 1800, "description": "Current window (seconds); snaps to 60/300/900/1800. Default 1800."},
+				"window_s": map[string]any{"type": "integer", "minimum": 60, "maximum": 1800, "description": "Current window in seconds; snaps to 60/300/900/1800. Default 300."},
 				"service":  map[string]any{"type": "string", "description": "Keep patterns whose dominant or top services include this service. Empty = all."},
 				"kind":     map[string]any{"type": "string", "enum": []string{"all", "new", "spike"}, "description": "new = absent from baseline, spike = ratio jump. Default all."},
 				"limit":    map[string]any{"type": "integer", "minimum": 1, "maximum": logPatternsMax, "description": "Rows. Default 20, max 50."},
@@ -158,7 +158,7 @@ func logPatternsTool(d Deps) mcp.Tool {
 			}
 			asked := a.WindowS
 			if asked <= 0 {
-				asked = logPatternDefaultS // 5 dk çoğu kurulumda boş dönüyordu
+				asked = logPatternDefaultS
 			}
 			window := snapLogPatternWindow(asked)
 			limit := clampLimit(a.Limit, logPatternsDefault, logPatternsMax)
@@ -249,6 +249,17 @@ func clusterMetricUnit(metric string) (string, float64) {
 	return "cores", 1
 }
 
+// clusterMetricMaxPoints — SAF: seri başına nokta tavanı.
+func clusterMetricMaxPoints(asked int, chat bool) int {
+	if asked <= 0 && chat {
+		return clusterMetricChat
+	}
+	if asked <= 0 || asked > clusterMetricPoints {
+		return clusterMetricPoints
+	}
+	return asked
+}
+
 func clusterMetricTool(d Deps) mcp.Tool {
 	return mcp.Tool{
 		Name:             "cluster_metric",
@@ -267,7 +278,7 @@ func clusterMetricTool(d Deps) mcp.Tool {
 				"metric":          map[string]any{"type": "string", "enum": []string{"cpu", "mem", "netin", "netout"}, "description": "kind=deploy only. Default cpu."},
 				"by_pod":          map[string]any{"type": "boolean", "description": "kind=deploy: one series per pod instead of the total."},
 				"range_s":         map[string]any{"type": "integer", "minimum": 0, "maximum": clusterMetricRangeMx, "description": "Lookback seconds. Default 3600."},
-				"max_data_points": map[string]any{"type": "integer", "minimum": 1, "maximum": clusterMetricPoints, "description": "Points per series (snapped to server rungs). Default 12."},
+				"max_data_points": map[string]any{"type": "integer", "minimum": 1, "maximum": clusterMetricPoints, "description": "Points per series (snapped to server rungs). Default 60."},
 			},
 			"required": []string{"kind", "cluster"},
 		},
@@ -288,12 +299,12 @@ func clusterMetricTool(d Deps) mcp.Tool {
 			if a.RangeS == 0 {
 				from = to.Add(-time.Hour)
 			}
-			mdp := a.MaxDataPoints
-			if mdp <= 0 {
-				mdp = clusterMetricDefault
-			}
-			mdp = min(mdp, clusterMetricPoints)
+			chat := ChatReadsOn(ctx) // kısaltma yalnız sohbette; dış istemcinin alanları ve nokta sayısı değişmez
+			mdp := clusterMetricMaxPoints(a.MaxDataPoints, chat)
 			out := map[string]any{"kind": a.Kind, "cluster": a.Cluster, "from_iso": iso(from), "to_iso": iso(to), "bucket_unit": "unix seconds"}
+			if !chat {
+				out["fromNs"], out["toNs"] = from.UnixNano(), to.UnixNano()
+			}
 			podSummary := func(pts []thanos.TrendPoint) map[string]any {
 				return map[string]any{
 					"cpu":    summarizeSeries(pts, "cores", func(p thanos.TrendPoint) float64 { return p.CPUCores }),
@@ -326,7 +337,7 @@ func clusterMetricTool(d Deps) mcp.Tool {
 				if err != nil {
 					return nil, err
 				}
-				if a.MaxDataPoints <= 0 && len(series) > 3 {
+				if chat && a.MaxDataPoints <= 0 && len(series) > 3 {
 					mdp = 4 // pod kırılımı: seri başına özet yeter
 				}
 				unit, div := clusterMetricUnit(metric)
