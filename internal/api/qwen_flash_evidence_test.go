@@ -3,6 +3,7 @@ package api
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 )
@@ -26,5 +27,21 @@ func TestSLOBudgetAlreadyGone(t *testing.T) {
 		Forecast: &chstore.SLOForecast{BurnRate: 31, WillBreachWithin24h: true}}}}, "shop")
 	if !strings.Contains(out, "bütçe zaten bitti") || strings.Contains(out, "tükenme ~0") {
 		t.Errorf("%s", out)
+	}
+}
+
+func TestSetEvidenceWindow(t *testing.T) {
+	loc := time.FixedZone("TR", 3*3600)
+	now := time.Date(2027, 1, 2, 7, 0, 0, 0, loc)
+	from := time.Date(2027, 1, 1, 22, 0, 0, 0, loc)
+	card := map[string]any{}
+	setEvidenceWindow(card, now.Add(-time.Hour), now, now, loc)
+	setEvidenceWindow(card, from, from.Add(time.Hour), now, nil)
+	if len(card) != 0 {
+		t.Fatalf("canlı ya da dilimsiz pencere etiketlendi: %v", card)
+	}
+	setEvidenceWindow(card, from, from.Add(time.Hour), now, loc)
+	if w, _ := card["window"].(string); !strings.Contains(w, "22:00–23:00") {
+		t.Fatalf("pencere = %q", w)
 	}
 }

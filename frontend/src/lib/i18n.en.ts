@@ -5926,6 +5926,7 @@ export const EN: Record<string, string> = {
   'chatEv.spanRate': 'spans/s',
   'chatEv.tableAria': 'RED now / baseline',
   'chatEv.now': 'Now',
+  'chatEv.past': 'This window',
   'chatEv.base': 'Baseline',
   'chatEv.changes': 'Changes (window)',
   'chatEv.noChanges': 'no recorded changes',

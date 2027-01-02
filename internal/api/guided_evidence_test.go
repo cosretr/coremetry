@@ -110,7 +110,7 @@ func TestRootCauseBundleEmitsEvidence(t *testing.T) {
 	i := strings.Index(body, "func (s *Server) guidedRootCauseBundle(")
 	j := strings.Index(body[i:], "\nfunc ")
 	fn := body[i : i+j]
-	for _, w := range []string{`emitGuidedStep(emit, "list_deployments"`, `emitGuidedStep(emit, "log_patterns"`, `emit("evidence", guidedEvidencePayload(`} {
+	for _, w := range []string{`emitGuidedStep(emit, "list_deployments"`, `emitGuidedStep(emit, "log_patterns"`, `card := guidedEvidencePayload(`, `emit("evidence", card)`} {
 		if !strings.Contains(fn, w) {
 			t.Errorf("kök-neden demeti %q taşımalı", w)
 		}

@@ -3127,7 +3127,9 @@ func (s *Server) guidedRootCauseBundle(ctx context.Context, emit func(string, an
 	}
 
 	// v0.10.557 — yapısal kanıt bloğu (FE kartı; anlatımdan bağımsız, tek sıralayıcı).
-	emit("evidence", guidedEvidencePayload(service, rangeS, cx, probs, probErr, changes, pats))
+	card := guidedEvidencePayload(service, rangeS, cx, probs, probErr, changes, pats)
+	setEvidenceWindow(card, from, to, time.Now(), viewerLocFrom(ctx))
+	emit("evidence", card)
 
 	b.WriteString(rootCauseNarrationRuleTR)
 

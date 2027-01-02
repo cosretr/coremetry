@@ -26,6 +26,14 @@ func evidenceClockTR(ns int64, loc *time.Location) string {
 // pastWindowSlack — pencere sonu şimdiden bu kadar gerideyse pencere geçmiştedir.
 const pastWindowSlack = 2 * time.Minute
 
+// setEvidenceWindow — SAF: geçmiş pencerede kanıt kartına saatleri yazar; kart
+// "son 1 sa" ve "Şimdi" diyordu. Okuyanın dilimi bilinmiyorsa dokunmaz.
+func setEvidenceWindow(card map[string]any, from, to, now time.Time, loc *time.Location) {
+	if loc != nil && now.Sub(to) > pastWindowSlack {
+		card["window"] = slowWindowTR(from, to, now, loc)
+	}
+}
+
 // shiftWindowLineTR — SAF: özetin ilk satırı; geçmiş pencerede "son X" denmez.
 func shiftWindowLineTR(from, to time.Time, rangeS int64, loc *time.Location, scope string, now time.Time) string {
 	if loc == nil {

@@ -40,6 +40,8 @@ func TestVerifyQuoteCheck(t *testing.T) {
 		{"çeviri", `Hata: "Size mobil uygulamadan yardım edemiyoruz, lütfen şubeye gidin."`, []string{verifyMismatch}},
 		{"İngilizceye çeviri", `Log: "We cannot help you from the mobile application, visit a branch."`, []string{verifyMismatch}},
 		{"üç nokta, bir parça uydurma", `Log: "Sana mobil uygulamadan … lütfen çağrı merkezini arayın."`, []string{verifyMismatch}},
+		{"kendi cümlesi", `Kanıt "Authorize'nin kendi içinde takılıyor" demekle sınırlı.`, nil},
+		{"log diyor", `Log "Authorize'nin kendi içinde takılıyor" diyor.`, []string{verifyMismatch}},
 		{"kısa alıntı denetlenmez", `Durum "iptal edildi" oldu.`, nil},
 		{"tanımlayıcı ters tırnak ad denetimine kalır", "Sınıf `com.example.order.OrderBusinessException`.", nil},
 	}

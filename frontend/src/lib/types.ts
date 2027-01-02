@@ -10304,6 +10304,8 @@ export interface ChatEvidence {
   question: string;
   service: string;
   rangeS: number;
+  /** Geçmiş pencerenin saatleri (sunucu yazar); yoksa pencere canlıdır. */
+  window?: string;
   // v0.10.944 — okunamayan pencere sıfır ölçüm olarak gelmez: current/baseline
   // yoksa *Unavailable hata sınıfını taşır (timeout / unreachable …).
   red?: { current?: ChatEvidenceRED; baseline?: ChatEvidenceRED; currentUnavailable?: string; baselineUnavailable?: string };

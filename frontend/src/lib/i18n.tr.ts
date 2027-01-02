@@ -5862,6 +5862,7 @@ export const TR: Record<string, string> = {
   'chatEv.spanRate': 'span/sn',
   'chatEv.tableAria': 'RED şimdi / taban',
   'chatEv.now': 'Şimdi',
+  'chatEv.past': 'Bu aralık',
   'chatEv.base': 'Taban',
   'chatEv.changes': 'Değişiklikler (pencere)',
   'chatEv.noChanges': 'kayıtlı değişiklik yok',
