@@ -1004,8 +1004,18 @@ func (s *Server) opPrefetchForTarget(pctx context.Context, emit func(string, any
 		ids = append(ids, r.TraceID)
 	}
 	if errIDs := failedTraceIDs(merged); len(errIDs) > 1 && cosreV2Marked(pctx) {
-		causes, read, cerr := s.store.TraceErrorCauses(pctx, errIDs, tFrom.Add(-opCausePad), to.Add(opCausePad))
-		p.errCauses = errCausesTR(causes, read, len(errIDs), cerr)
+		op := chstore.TraceErrorOp{}
+		if svc != "" {
+			op.Services = []string{svc}
+		}
+		if t.HasRoute {
+			op.Route = t.Route
+		}
+		if t.HasSpan {
+			op.Name = t.Name
+		}
+		set, cerr := s.store.TraceErrorCauses(pctx, op, errIDs, tFrom.Add(-opCausePad), to.Add(opCausePad))
+		p.errCauses = errCausesTR(set, len(errIDs), cerr)
 	}
 	if sc.Enabled {
 		p.Oracle, _ = s.store.OracleErrorsForTraces(pctx, ids, tFrom, to)

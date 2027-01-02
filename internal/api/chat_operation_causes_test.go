@@ -11,23 +11,23 @@ import (
 
 func TestErrCausesTR(t *testing.T) {
 	causes := []chstore.TraceErrorCause{{Service: "account", Name: "SELECT", Message: "available balance below requested amount", Traces: 11, TraceID: "t1"}, {Service: "cash", Name: "Dispense", Message: "cassette jam", Traces: 9, TraceID: "t2"}}
-	out := errCausesTR(causes, 20, 20, nil)
-	for _, w := range []string{"Hatalı 20 trace", "11/20: account", "amount → iş kuralı reddi (örnek t1)", "9/20: cash · Dispense: cassette jam → iş kuralı reddi DEĞİL", "HEPSİNİ payıyla yaz"} {
+	out := errCausesTR(chstore.TraceErrorCauseSet{Causes: causes, Read: 20, Elsewhere: 2}, 22, nil)
+	for _, w := range []string{"Hatalı 20 trace", "11/20: account", "amount → iş kuralı reddi (örnek t1)", "9/20: cash · Dispense: cassette jam → iş kuralı reddi DEĞİL", "HEPSİNİ payıyla yaz", "2 trace'te hata bu operasyonda değil"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("%q yok:\n%s", w, out)
 		}
 	}
-	if out := errCausesTR(causes[:1], 11, 12, nil); strings.Contains(out, "Birden çok") || !strings.Contains(out, "1 trace'in hatalı adımı okunamadı") {
+	if out := errCausesTR(chstore.TraceErrorCauseSet{Causes: causes[:1], Read: 11}, 12, nil); strings.Contains(out, "Birden çok") || !strings.Contains(out, "1 trace'in hatalı adımı okunamadı") {
 		t.Errorf("tek neden / eksik okuma:\n%s", out)
 	}
-	if out := errCausesTR(nil, 0, 5, errors.New("x")); !strings.Contains(out, "OKUNAMADI") {
+	if out := errCausesTR(chstore.TraceErrorCauseSet{}, 5, errors.New("x")); !strings.Contains(out, "OKUNAMADI") {
 		t.Errorf("okunamayan neden söylenmeli: %q", out)
 	}
 	many := make([]chstore.TraceErrorCause, 8)
 	for i := range many {
 		many[i] = chstore.TraceErrorCause{Service: "s", Name: string(rune('a' + i)), Traces: 1}
 	}
-	if out := errCausesTR(many, 8, 8, nil); !strings.Contains(out, "diğer 3 neden: 3 trace") {
+	if out := errCausesTR(chstore.TraceErrorCauseSet{Causes: many, Read: 8}, 8, nil); !strings.Contains(out, "diğer 3 neden: 3 trace") {
 		t.Errorf("kesilen nedenler sayılmalı:\n%s", out)
 	}
 }

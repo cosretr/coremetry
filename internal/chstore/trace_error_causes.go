@@ -3,12 +3,14 @@ package chstore
 // trace_error_causes.go — hatalı trace'lerin NEDENİ, nedene göre sayılı.
 // Endpoint kartı en yavaş iki örneği açıyordu; ikisi de "insufficient funds"
 // çıkınca bütün hatalar iş reddi sanıldı, oysa %43'ü "cassette jam" idi. Giriş
-// span'inin mesajı çoğu zaman boştur: neden, hatalı çocuğu olmayan en derin
-// hatalı span'dir.
+// span'inin mesajı çoğu zaman boştur: neden, sorulan operasyonun hatalı
+// span'inden aşağı inen hata zincirinin dibidir. Zincirin dışındaki hata
+// (yutulan önbellek hatası, başka kol) neden sayılmaz.
 
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -28,13 +30,33 @@ type TraceErrorCause struct {
 type traceErrorSpan struct {
 	TraceID, SpanID, ParentID, Service, Name, Message string
 	StartNs                                           int64
+	Route                                             string
 }
 
-// TraceErrorCauses — ids ≤50; idx_trace bloom + zaman sınırı + LIMIT. read:
-// hatalı span'i bulunan trace sayısı.
-func (s *Store) TraceErrorCauses(ctx context.Context, ids []string, from, to time.Time) (causes []TraceErrorCause, read int, err error) {
+// TraceErrorOp — nedeni sorulan operasyon; boş alan süzmez.
+type TraceErrorOp struct {
+	Services    []string
+	Name, Route string
+}
+
+func (o TraceErrorOp) matches(r traceErrorSpan) bool {
+	if len(o.Services) > 0 && !slices.Contains(o.Services, r.Service) {
+		return false
+	}
+	return o.Name == "" && o.Route == "" || o.Name != "" && r.Name == o.Name || o.Route != "" && r.Route == o.Route
+}
+
+// TraceErrorCauseSet — Read: nedeni okunan trace; Elsewhere: hatası sorulan
+// operasyonda değil, başka bir çağrıda olan trace.
+type TraceErrorCauseSet struct {
+	Causes          []TraceErrorCause
+	Read, Elsewhere int
+}
+
+// TraceErrorCauses — ids ≤50; idx_trace bloom + zaman sınırı + LIMIT.
+func (s *Store) TraceErrorCauses(ctx context.Context, op TraceErrorOp, ids []string, from, to time.Time) (TraceErrorCauseSet, error) {
 	if len(ids) == 0 {
-		return nil, 0, nil
+		return TraceErrorCauseSet{}, nil
 	}
 	ids = ids[:min(len(ids), spansByTraceMaxIDs)]
 	args := []any{from, to}
@@ -43,27 +65,26 @@ func (s *Store) TraceErrorCauses(ctx context.Context, ids []string, from, to tim
 	}
 	rows, err := s.telemetryReadConn().Query(ctx, traceErrorCausesSQL(len(ids)), args...)
 	if err != nil {
-		return nil, 0, err
+		return TraceErrorCauseSet{}, err
 	}
 	defer rows.Close()
 	var all []traceErrorSpan
 	for rows.Next() {
 		var r traceErrorSpan
-		if err := rows.Scan(&r.TraceID, &r.SpanID, &r.ParentID, &r.Service, &r.Name, &r.Message, &r.StartNs); err != nil {
-			return nil, 0, err
+		if err := rows.Scan(&r.TraceID, &r.SpanID, &r.ParentID, &r.Service, &r.Name, &r.Message, &r.StartNs, &r.Route); err != nil {
+			return TraceErrorCauseSet{}, err
 		}
 		all = append(all, r)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, 0, err
+		return TraceErrorCauseSet{}, err
 	}
-	causes, read = foldTraceErrorCauses(all)
-	return causes, read, nil
+	return foldTraceErrorCauses(all, op), nil
 }
 
 func traceErrorCausesSQL(n int) string {
 	return fmt.Sprintf(`
-		SELECT trace_id, span_id, parent_id, service_name, name, substring(status_msg, 1, 300), toUnixTimestamp64Nano(time)
+		SELECT trace_id, span_id, parent_id, service_name, name, substring(status_msg, 1, 300), toUnixTimestamp64Nano(time), http_route
 		FROM spans
 		WHERE time >= ? AND time <= ?
 		  AND trace_id IN (%s)
@@ -73,48 +94,83 @@ func traceErrorCausesSQL(n int) string {
 		SETTINGS max_execution_time = 5`, strings.TrimSuffix(strings.Repeat("?,", n), ","), traceErrorCauseMaxRows)
 }
 
-// foldTraceErrorCauses — SAF: trace başına tek neden. Hatalı çocuğu olmayan
-// hatalı span'lerden mesajı dolu ve en geç başlayan; çok trace'li neden önce.
-func foldTraceErrorCauses(rows []traceErrorSpan) ([]TraceErrorCause, int) {
-	hasErrChild := map[string]bool{}
+// foldTraceErrorCauses — SAF: trace başına tek neden; çok trace'li neden önce.
+// Zincirin dibinde birden çok ayrı hata varsa hepsi yazılır: hangisinin asıl
+// neden olduğu buradan bilinemez (hata sonrası bildirim de düşmüş olabilir).
+func foldTraceErrorCauses(rows []traceErrorSpan, op TraceErrorOp) (out TraceErrorCauseSet) {
+	byTrace := map[string][]traceErrorSpan{}
 	for _, r := range rows {
-		hasErrChild[r.TraceID+"/"+r.ParentID] = true
-	}
-	pick := map[string]traceErrorSpan{}
-	better := func(a, b traceErrorSpan) bool { // a, b'den iyi neden mi
-		if la, lb := !hasErrChild[a.TraceID+"/"+a.SpanID], !hasErrChild[b.TraceID+"/"+b.SpanID]; la != lb {
-			return la
-		}
-		if ma, mb := a.Message != "", b.Message != ""; ma != mb {
-			return ma
-		}
-		return a.StartNs > b.StartNs
-	}
-	for _, r := range rows {
-		if cur, ok := pick[r.TraceID]; !ok || better(r, cur) {
-			pick[r.TraceID] = r
-		}
+		byTrace[r.TraceID] = append(byTrace[r.TraceID], r)
 	}
 	agg := map[string]*TraceErrorCause{}
-	for _, r := range pick {
-		k := r.Service + "\x00" + r.Name + "\x00" + r.Message
-		c := agg[k]
-		if c == nil {
-			c = &TraceErrorCause{Service: r.Service, Name: r.Name, Message: r.Message, TraceID: r.TraceID}
-			agg[k] = c
+	for id, spans := range byTrace {
+		ends := errorChainEnds(spans, op)
+		if len(ends) == 0 {
+			out.Elsewhere++
+			continue
 		}
-		c.Traces++
-		c.TraceID = min(c.TraceID, r.TraceID)
+		out.Read++
+		c := TraceErrorCause{Service: ends[0].Service, Name: ends[0].Name, Message: ends[0].Message, TraceID: id}
+		for _, e := range ends[1:min(len(ends), 3)] {
+			c.Message += fmt.Sprintf("; aynı istekte ayrı hata: %s · %s: %s", e.Service, e.Name, e.Message)
+		}
+		k := c.Service + "\x00" + c.Name + "\x00" + c.Message
+		if agg[k] == nil {
+			agg[k] = &c
+		}
+		agg[k].Traces++
+		agg[k].TraceID = min(agg[k].TraceID, id)
 	}
-	out := make([]TraceErrorCause, 0, len(agg))
 	for _, c := range agg {
-		out = append(out, *c)
+		out.Causes = append(out.Causes, *c)
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Traces != out[j].Traces {
-			return out[i].Traces > out[j].Traces
+	sort.Slice(out.Causes, func(i, j int) bool {
+		a, b := out.Causes[i], out.Causes[j]
+		if a.Traces != b.Traces {
+			return a.Traces > b.Traces
 		}
-		return out[i].Service+out[i].Name+out[i].Message < out[j].Service+out[j].Name+out[j].Message
+		return a.Service+a.Name+a.Message < b.Service+b.Name+b.Message
 	})
-	return out, len(pick)
+	return out
+}
+
+// errorChainEnds — SAF: operasyonun hatalı span'inden yalnız hatalı çocuklarla
+// inilen uçlar, başlama sırasıyla; aynı hata bir kez. Mesajlı uç varken
+// mesajsız uç yazılmaz. Boş = operasyonun kendisi hatalı değil.
+func errorChainEnds(spans []traceErrorSpan, op TraceErrorOp) []traceErrorSpan {
+	kids := map[string][]traceErrorSpan{}
+	for _, r := range spans {
+		if r.ParentID != r.SpanID {
+			kids[r.ParentID] = append(kids[r.ParentID], r)
+		}
+	}
+	seen := map[string]bool{}
+	var ends []traceErrorSpan
+	var walk func(r traceErrorSpan)
+	walk = func(r traceErrorSpan) {
+		if seen[r.SpanID] {
+			return
+		}
+		seen[r.SpanID] = true
+		if len(kids[r.SpanID]) == 0 {
+			ends = append(ends, r)
+		}
+		for _, k := range kids[r.SpanID] {
+			walk(k)
+		}
+	}
+	for _, r := range spans {
+		if op.matches(r) {
+			walk(r)
+		}
+	}
+	sort.SliceStable(ends, func(i, j int) bool { return ends[i].StartNs < ends[j].StartNs })
+	said := slices.ContainsFunc(ends, func(r traceErrorSpan) bool { return r.Message != "" })
+	same := map[string]bool{}
+	return slices.DeleteFunc(ends, func(r traceErrorSpan) bool {
+		k := r.Service + "\x00" + r.Name + "\x00" + r.Message
+		drop := same[k] || said && r.Message == ""
+		same[k] = true
+		return drop
+	})
 }
