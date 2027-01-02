@@ -105,10 +105,33 @@ func TestTidyTraceChainInternalNames(t *testing.T) {
 		{"hata ucu (span id 3a4a4f4b4a45fadf) teyit ediyor", "hata ucu teyit ediyor"},
 		{"web-bff'deki öz süre 150 ms; servis içi öz süreye ait", "web-bff'deki servis içi süre 150 ms; servis içi süreye ait"},
 		{"söz süresi doldu", "söz süresi doldu"},
+		{"Yaygınlık satırına göre 84 hatalı çağrı var.", "Çağrı sayımına göre 84 hatalı çağrı var."},
+		{"Sunucu notuna göre bu kaydın bağı kesin değil.", "Bu kaydın bağı kesin değil."},
+		{"Ancak sunucu hesaplamalarına göre bu hatanın bağı yok.", "Ancak bu hatanın bağı yok."},
+		{"ancak süre çelişkisi nedeniyle bu bekleme yaşanmadı", "ancak bu bekleme yaşanmadı"},
+		{"Sunucu hesabına göre istek başarılı.", "İstek başarılı."},
+		{"web sunucusuna göre ayarlayın", "web sunucusuna göre ayarlayın"},
 		{"KARAR: a.\n```\nöz süre\n```", "KARAR: a.\n```\nöz süre\n```"},
 	} {
 		if got := TidyTraceChainInternalNames(c.in); got != c.want {
 			t.Errorf("%q\n got %q\nwant %q", c.in, got, c.want)
 		}
+	}
+}
+
+func TestDropTraceStepsAbout(t *testing.T) {
+	q := []string{"fraud decision DECLINE: rule HIGH_VELOCITY tripped"}
+	in := "LOGLAR: fraud decision kaydı var.\nSonraki adım:\n- partner-two 502 hatalarını incele.\n- Fraud decision logunun ilgisizliğini teyit et."
+	want := "LOGLAR: fraud decision kaydı var.\nSonraki adım:\n- partner-two 502 hatalarını incele."
+	if got := DropTraceStepsAbout(in, q); got != want {
+		t.Errorf("got %q", got)
+	}
+	// Tek madde çıkarılmaz; alıntı yoksa metin aynen kalır.
+	only := "Sonraki adım:\n- Fraud decision logunu incele."
+	if got := DropTraceStepsAbout(only, q); got != only {
+		t.Errorf("tek madde: %q", got)
+	}
+	if got := DropTraceStepsAbout(in, nil); got != in {
+		t.Errorf("alıntısız: %q", got)
 	}
 }

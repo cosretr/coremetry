@@ -372,6 +372,26 @@ func pickTraceEvOracle(rows []chstore.OracleErrorRow) []traceEvOracle {
 	return out
 }
 
+// traceFallbackAtSource — SAF: "Ne oldu" çizgisi hatanın kaynağını çağrılan serviste
+// gösteriyorsa özet de onu söyler; ilk başarısız uç çağıranın CLIENT span'i olunca
+// zincir çağıranı yazıyordu.
+func traceFallbackAtSource(text string, c tracechain.Chain, flow []traceEvFlow) string {
+	if !c.OK || len(c.Hops) == 0 {
+		return text
+	}
+	was := "Hata kaynağı: " + c.Origin.Span.ServiceName + " · "
+	for _, r := range flow {
+		if r.ErrOrigin && r.To != "" && r.To != c.Origin.Span.ServiceName && strings.HasPrefix(text, was) {
+			s := fmt.Sprintf("Hata kaynağı: %s · %s — %s.", r.To, r.Op, r.Result)
+			if at := strings.Index(text, " Hata "+c.Hops[len(c.Hops)-1].Span.ServiceName+" · "); at >= 0 && len(c.Hops) > 1 {
+				s += text[at:]
+			}
+			return truncRunesN(s, 2*traceEvTextRunes)
+		}
+	}
+	return text
+}
+
 // traceEvidenceFallback — SAF: modelsiz tek satırlık özet (Türkçe; UI "AI
 // yazmadı" diye etiketler).
 func traceEvidenceFallback(c tracechain.Chain, cp tracechain.CriticalPath, rootMs float64) string {

@@ -370,6 +370,7 @@ var (
 	traceToleratedRe   = regexp.MustCompile(`(?m)^(?:` + regexp.QuoteMeta(traceVerdictHead) + `Başarılı\. )?(İstek başarılı bitti \(.*hata aldı ama isteği düşürmedi\.)`)
 	traceControlRe     = regexp.MustCompile(`(?m)^(?:` + regexp.QuoteMeta(traceVerdictHead) + `Başarılı\. )?İstek .* (Kontrol reddetti ama istek başarılı döndü \([^)\n]*\); bu beklenen mi, doğrulanmalı\.)`)
 	traceLogRelRe      = regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(traceLogRelHead) + `(.+ ` + regexp.QuoteMeta(traceLogRelNone) + `)` + regexp.QuoteMeta(traceLogRelOnly))
+	traceLogMaybeRe    = regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(traceLogRelHead) + `(.+) hatayla bağı kesin değil:`)
 	traceNoLogsRe      = regexp.MustCompile(`(?m)^LOGLAR: bu trace için log bulunamadı`)
 	traceLogsUnreadRe  = regexp.MustCompile(`(?m)^LOGLAR: (?:log deposu|loglar) okunamadı`)
 )
@@ -410,7 +411,28 @@ func finishTraceChainAnswer(evidence, answer string) string {
 	out := traceChainGuardFrom(evidence).Apply(answer)
 	out = copilot.TidyTraceChainLogIDs(out, traceChainLogRowNames(evidence))
 	out = copilot.TidyTraceChainFaultDenial(out) // TÜR'le çelişen "arıza değil," girişi
+	out = copilot.DropTraceStepsAbout(out, traceUncertainLogQuotes(evidence))
 	return copilot.TidyTraceChainInternalNames(out)
+}
+
+var traceQuotedRe = regexp.MustCompile(`\("([^"\n]+)"\)`)
+
+// traceUncertainLogQuotes — SAF: hatayla bağı kesin olmayan kayıtların alıntısı;
+// karar satırı gibi yalnız span listesinden önce aranır.
+func traceUncertainLogQuotes(evidence string) []string {
+	m := traceIDInEvidenceRE.FindStringIndex(evidence)
+	if m == nil {
+		return nil
+	}
+	line := traceLogMaybeRe.FindStringSubmatch(evidence[:m[0]])
+	if line == nil {
+		return nil
+	}
+	var out []string
+	for _, q := range traceQuotedRe.FindAllStringSubmatch(line[1], -1) {
+		out = append(out, q[1])
+	}
+	return out
 }
 
 // guardTraceChainStream — akan zincir cevabının delta süzgeci; zincir dışında

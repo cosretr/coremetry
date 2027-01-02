@@ -332,9 +332,12 @@ func (s *traceGuardStream) decideBody(line string, end, short bool) bool {
 
 var (
 	tcSpanIDParenRe = regexp.MustCompile(`(?i)[ \t]*\(span(?:[ _]?id| kimliği)?[: ]*[0-9a-f]{16}\)`)
-	tcPrevalenceRe  = regexp.MustCompile(`(YAYGINLIK|Yaygınlık|yaygınlık) verisi(ne|nden|nin|nde|ni)?`)
-	tcSelfTimeRe    = regexp.MustCompile(`(^|[^\p{L}])(?:servis içi )?(öz|Öz) süre`)
-	tcPrevSuffix    = map[string]string{"": "", "ne": "na", "nden": "ndan", "nin": "nın", "nde": "nda", "ni": "nı"}
+	tcPrevalenceRe  = regexp.MustCompile(`(YAYGINLIK|Yaygınlık|yaygınlık) (?:verisi|satırı)(ne|nden|nin|nde|ni|na|ndan|nın|nda|nı)?`)
+	// Kanıtı kimin hesapladığı okura bir şey söylemez; yan söz düşer, cümle kalır.
+	tcServerSaysRe = regexp.MustCompile(`(^|[^\p{L}])(?:[Ss]unucu(?:nun)? (?:notuna|hesabına|hesaplamasına|hesaplamalarına|verisine|kaydına) göre|[Ss]üre çelişkisi nedeniyle),? (\p{L})`)
+	tcSelfTimeRe   = regexp.MustCompile(`(^|[^\p{L}])(?:servis içi )?(öz|Öz) süre`)
+	tcPrevSuffix   = map[string]string{"": "", "ne": "na", "nden": "ndan", "nin": "nın", "nde": "nda", "ni": "nı",
+		"na": "na", "ndan": "ndan", "nın": "nın", "nda": "nda", "nı": "nı"}
 )
 
 // TidyTraceChainInternalNames — SAF: kanıtın iç adları ("YAYGINLIK verisi",
@@ -358,6 +361,7 @@ func TidyTraceChainInternalNames(answer string) string {
 			}
 			return head + tcPrevSuffix[p[2]]
 		})
+		ln = tcDropServerSays(ln)
 		ln = tcSelfTimeRe.ReplaceAllStringFunc(ln, func(m string) string {
 			p := tcSelfTimeRe.FindStringSubmatch(m)
 			if p[2] == "Öz" {
@@ -368,4 +372,70 @@ func TidyTraceChainInternalNames(answer string) string {
 		lines[i] = ln
 	}
 	return strings.Join(lines, "\n")
+}
+
+// tcDropServerSays — "Sunucu notuna göre bu kayıt…" → "Bu kayıt…".
+func tcDropServerSays(ln string) string {
+	return tcServerSaysRe.ReplaceAllStringFunc(ln, func(m string) string {
+		p := tcServerSaysRe.FindStringSubmatch(m)
+		if said := strings.TrimPrefix(m, p[1]); !strings.HasPrefix(said, "S") {
+			return p[1] + p[2]
+		}
+		if p[2] == "i" {
+			return p[1] + "İ"
+		}
+		return p[1] + strings.ToUpper(p[2])
+	})
+}
+
+var tcStepMarkRe = regexp.MustCompile(`^\s*(?:[-*•]|\d+[.)])\s+`)
+
+// DropTraceStepsAbout — SAF: Sonraki adım'da hatayla bağı kesin olmayan kaydı
+// konu eden maddeyi çıkarır (quotes: kayıtların alıntısı). Tek madde kaldıysa
+// dokunmaz: bölüm boş kalmaz.
+func DropTraceStepsAbout(answer string, quotes []string) string {
+	words := map[string]bool{}
+	for _, q := range quotes {
+		for _, w := range tcLongWords(q) {
+			words[w] = true
+		}
+	}
+	lines, in, steps := strings.Split(answer, "\n"), false, 0
+	about := map[int]bool{}
+	for i, ln := range lines {
+		if !in {
+			in = tcNextLooseRe.MatchString(ln)
+			continue
+		}
+		if !tcStepMarkRe.MatchString(ln) {
+			continue
+		}
+		steps++
+		n, seen := 0, map[string]bool{}
+		for _, w := range tcLongWords(ln) {
+			if words[w] && !seen[w] {
+				seen[w], n = true, n+1
+			}
+		}
+		about[i] = n >= 2
+	}
+	var out []string
+	for i, ln := range lines {
+		if about[i] && steps > 1 {
+			steps--
+			continue
+		}
+		out = append(out, ln)
+	}
+	return strings.Join(out, "\n")
+}
+
+func tcLongWords(s string) []string {
+	var out []string
+	for _, w := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) }) {
+		if utf8.RuneCountInString(w) >= 5 {
+			out = append(out, w)
+		}
+	}
+	return out
 }

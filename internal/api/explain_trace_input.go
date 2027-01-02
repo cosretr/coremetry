@@ -535,6 +535,7 @@ func (s *Server) buildTraceExplainInputNear(ctx context.Context, id string, hint
 	// v0.10.2511 — zincir kartının kod-çizimli parçaları (model metninden değil).
 	view.Identity = identity
 	view.Flow, view.Slowest = flow, slowest
+	view.Fallback = traceFallbackAtSource(view.Fallback, chain, flow)
 	if traceExplainChainOn() {
 		view.Style = chstore.TraceExplainChain
 	}
