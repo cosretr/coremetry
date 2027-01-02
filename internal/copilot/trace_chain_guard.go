@@ -15,8 +15,9 @@ import (
 // TraceChainGuard — sunucunun dayattığı parçalar; boş alan = karışma.
 type TraceChainGuard struct {
 	Label  string // TÜR
-	NoLogs string // LOGLAR'ın sabit cümlesi (log yok / okunamadı)
+	NoLogs string // LOGLAR'ın sabit cümlesi (log yok / okunamadı / hatayla bağı yok)
 	Lead   string // KARAR isteğin başarılı bittiğini söylemiyorsa başına eklenir
+	Check  string // KARAR doğrulama gereğini söylemiyorsa sonuna eklenir
 }
 
 // traceGuardHoldRunes — satırın başlık olup olmadığı bu kadar harften önce
@@ -102,19 +103,33 @@ func (g TraceChainGuard) Apply(answer string) string {
 		karar = tnKararRe.FindStringIndex(out)
 	}
 	if g.NoLogs != "" && !tcLogsRe.MatchString(out) {
-		at := len(out)
-		for _, re := range []*regexp.Regexp{tcRefsRe, tnCodeRe, tnFixRe, tnNextRe} {
-			if m := re.FindStringIndex(out); m != nil && m[0] > karar[1] {
-				at = min(at, m[0])
-			}
-		}
+		at := tcKararEnd(out, karar[1])
 		out = strings.TrimRight(out[:at], "\n") + "\nLOGLAR: " + g.NoLogs + "\n" + out[at:]
 	}
 	out = g.fixKind(out)
 	if g.Lead != "" && !tcSaysOK(ParseTraceChain(out).Karar) {
 		out = out[:karar[1]] + g.Lead + " " + strings.TrimLeft(out[karar[1]:], " \t")
 	}
+	if g.Check != "" && !strings.Contains(ParseTraceChain(out).Karar, g.Check) {
+		at := tcKararEnd(out, karar[1])
+		body := strings.TrimRight(out[:at], " \t\n")
+		out = body + " " + g.Check + out[len(body):]
+	}
 	return out
+}
+
+// tcKararEnd — SAF: KARAR'dan sonraki ilk bölüm başlığının yeri.
+func tcKararEnd(s string, from int) int {
+	at := len(s)
+	for _, re := range []*regexp.Regexp{tcLogsRe, tcRefsRe, tnCodeRe, tnFixRe, tnNextRe} {
+		for _, m := range re.FindAllStringIndex(s, -1) {
+			if m[0] >= from {
+				at = min(at, m[0])
+				break
+			}
+		}
+	}
+	return at
 }
 
 // Stream — akan cevabın süzgeci: write parça alır, done kalanı boşaltır.

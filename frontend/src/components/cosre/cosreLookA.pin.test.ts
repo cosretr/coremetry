@@ -4,6 +4,8 @@
 // de .cosre-root--drawer taşır, dokunulmaz), Temizle hayalet düğme, kapsam
 // rozeti sert kenarsız, Girdiler · Sorgu · Ham çıktı tek satır.
 import { describe, it, expect } from 'vitest';
+import { cn } from 'cn';
+import { buttonVariants } from '@/components/shadcn/button';
 import { readLegacyCss } from '@/styles/legacyCss';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -46,6 +48,17 @@ describe('CoSRE v2 görünüm turu A (1729)', () => {
     expect(read('components/cosre/conversation/CosreChatV2.tsx')).toMatch(/className="cm-jump cosre-jump-pill/);
     expect(block).toMatch(/\.cosre-jump-pill \{[^}]*border-radius: 999px[^}]*box-shadow/);
     expect(css).toMatch(/\.cm-jump \{[^}]*left: 50%[^}]*translateX\(-50%\)/);
+  });
+
+  // .cm-jump @layer legacy'de; Button tabanındaki `relative` yardımcısı onu
+  // yeniyordu: düğme esnek sütunda bütün genişliğe yayılıyordu. Yerleşim
+  // yardımcı sınıfla verilir, twMerge tabandakini düşürür.
+  it('↓ En alta: düğme akışta değil (relative kalmaz)', () => {
+    const own = /className="(cm-jump [^"]+)"/.exec(read('components/cosre/conversation/CosreChatV2.tsx'))![1];
+    const cls = cn(buttonVariants({ variant: 'outline', size: 'xs' }), own).split(' ');
+    expect(cls).toContain('absolute');
+    expect(cls).not.toContain('relative');
+    expect(cls).toContain('rounded-full');
   });
 
   it('Temizle hayalet; kapsam rozeti outline değil', () => {

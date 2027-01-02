@@ -555,8 +555,9 @@ export function CosreChatV2({ defaultOpen = false, variant = 'sheet' }: CosreCha
           </div>
         </div>
         {!atBottom && messages.length > 0 && (
-          // v0.10.1729 (mockup A) — ortada küçük gölgeli hap (cosre-jump-pill, globals.css).
-          <Button variant="outline" size="xs" className="cm-jump cosre-jump-pill border-border bg-card" onClick={toBottom}
+          // v0.10.1729 (mockup A) — ortada küçük gölgeli hap (cosre-jump-pill, cosreChat.css).
+          // Yerleşim ve köşe yardımcı sınıfla: Button tabanı (utilities) .cm-jump kuralını (legacy) yener.
+          <Button variant="outline" size="xs" className="cm-jump cosre-jump-pill absolute rounded-full px-3 border-border bg-card" onClick={toBottom}
             title={T.jumpBottomTitle} aria-label={T.jumpBottomLabel}>{T.jumpBottom}</Button>
         )}
       </div>

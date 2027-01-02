@@ -66,7 +66,7 @@ func traceVerdictLines(src traceVerdictSrc) string {
 				"Sonraki adım ret nedenine ve istekteki değere bakar, bağımlılığın arızasına değil.\n\n"
 		}
 	}
-	return out + traceDurationConflictLine(src.Chain)
+	return out + traceDurationConflictLine(src.Chain) + traceLogRelationLine(src)
 }
 
 // traceToleratedLine — SAF: kök AÇIKÇA başarılı bitti (SpanSucceeded: kodsuz
@@ -86,12 +86,13 @@ func traceToleratedLine(src traceVerdictSrc) string {
 		res = code + ", " + res
 	}
 	call := traceHopName(src.Chain.Origin)
+	control := traceControlNote(src.Spans, code)
 	if why := traceSuccessDoubt(src, root); why != "" {
-		return fmt.Sprintf("İstek %s döndü (%s); alttaki %s çağrısı hata aldı. %s: işlemin gerçekten tamamlandığını kesinmiş gibi yazma.\n\n",
-			code, tracechain.FmtMs(ms), call, why)
+		return fmt.Sprintf("İstek %s döndü (%s); alttaki %s çağrısı hata aldı. %s: işlemin gerçekten tamamlandığını kesinmiş gibi yazma.%s\n\n",
+			code, tracechain.FmtMs(ms), call, why, control)
 	}
 	fact := fmt.Sprintf("İstek başarılı bitti (%s); alttaki %s çağrısı hata aldı ama isteği düşürmedi.", res, call)
-	note := " KARAR'ı bu cümleyle kur, çağrının hata mesajını ayrıca ver.\n\n"
+	note := " KARAR'ı bu cümleyle kur, çağrının hata mesajını ayrıca ver." + control + "\n\n"
 	if ms >= traceToleratedMaxMs {
 		return fact + note
 	}
@@ -367,6 +368,8 @@ func traceDurationConflictLine(c tracechain.Chain) string {
 var (
 	traceVerdictLineRe = regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(traceVerdictHead) + `([^.\n]+)\.`)
 	traceToleratedRe   = regexp.MustCompile(`(?m)^(?:` + regexp.QuoteMeta(traceVerdictHead) + `Başarılı\. )?(İstek başarılı bitti \(.*hata aldı ama isteği düşürmedi\.)`)
+	traceControlRe     = regexp.MustCompile(`(?m)^(?:` + regexp.QuoteMeta(traceVerdictHead) + `Başarılı\. )?İstek .* (Kontrol reddetti ama istek başarılı döndü \([^)\n]*\); bu beklenen mi, doğrulanmalı\.)`)
+	traceLogRelRe      = regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(traceLogRelHead) + `(.+ ` + regexp.QuoteMeta(traceLogRelNone) + `)` + regexp.QuoteMeta(traceLogRelOnly))
 	traceNoLogsRe      = regexp.MustCompile(`(?m)^LOGLAR: bu trace için log bulunamadı`)
 	traceLogsUnreadRe  = regexp.MustCompile(`(?m)^LOGLAR: (?:log deposu|loglar) okunamadı`)
 )
@@ -385,11 +388,18 @@ func traceChainGuardFrom(evidence string) copilot.TraceChainGuard {
 	if m := traceToleratedRe.FindStringSubmatch(head); m != nil {
 		g.Lead = m[1]
 	}
+	if m := traceControlRe.FindStringSubmatch(head); m != nil {
+		g.Check = m[1]
+	}
 	switch {
 	case traceNoLogsRe.MatchString(evidence):
 		g.NoLogs = traceNoLogsTR
 	case traceLogsUnreadRe.MatchString(evidence):
 		g.NoLogs = traceLogsUnreadTR
+	default:
+		if m := traceLogRelRe.FindStringSubmatch(head); m != nil {
+			g.NoLogs = m[1]
+		}
 	}
 	return g
 }

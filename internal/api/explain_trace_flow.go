@@ -27,6 +27,7 @@ package api
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
@@ -137,6 +138,9 @@ func traceFlowPath(sp chstore.SpanRow) string {
 	return strings.TrimSpace(sp.HTTPRoute)
 }
 
+// traceRPCNameRe — "paket.Servis/Metot" ya da "servis/Metot" (baştaki "/" ile de).
+var traceRPCNameRe = regexp.MustCompile(`^/?([\w.-]+)/(\w+)$`)
+
 // traceFlowOp — SAF (v0.10.2519): satırın işlem metni — metot + TAM yol;
 // yol yoksa span adı, içinden çağrılanın adı / host'u soyulmuş (çağrılan
 // satırda bir kez, To'da yazılır).
@@ -152,6 +156,16 @@ func traceFlowOp(sp chstore.SpanRow, strip ...string) string {
 		return p
 	}
 	name := strings.TrimSpace(sp.Name)
+	// RPC adı "servis/Metot": çağrılan satırda yazılıysa yalnız metot kalır
+	// ("/Screen" değil), başka bir servis adı taşıyorsa ad bölünmez.
+	if m := traceRPCNameRe.FindStringSubmatch(name); m != nil && method == "" && tracechain.SpanFailure(sp).HTTPCode == 0 {
+		for _, s := range strip {
+			if s = strings.TrimSpace(s); s != "" && (m[1] == s || strings.HasSuffix(m[1], "."+s)) {
+				return m[2]
+			}
+		}
+		return strings.TrimPrefix(name, "/")
+	}
 	for _, s := range strip {
 		if s = strings.TrimSpace(s); s != "" && strings.Contains(name, s) {
 			if n := strings.Join(strings.Fields(strings.ReplaceAll(name, s, " ")), " "); n != "" {
