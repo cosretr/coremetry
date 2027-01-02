@@ -289,7 +289,7 @@ function ExtHostChart({ s, host, signal }: { s: Shared; host: string; signal: 'l
   if (none) return null;
   const common = { s, loading: q.isPending, failed: q.isError, retry: () => { void q.refetch(); } };
   if (signal === 'errors') return <OkFailedChart {...common} data={split} title={t('pp.d.ch.calls', lang)} per={t('pp.d.ch.callsPerSec', lang)} names={[t('pp.d.ch.okCalls', lang), t('pp.d.ch.failedCalls', lang)]} />;
-  const NAMES: Record<string, string> = { P99: 'pp.d.ch.p99', P95: 'pp.d.ch.p95', Avg: 'pp.d.ch.avg' };
+  const NAMES: Record<string, string> = { P99: q.data?.source === 'topology_edges_5m' ? 'p99.peak5m' : 'pp.d.ch.p99', P95: 'pp.d.ch.p95', Avg: 'pp.d.ch.avg' };
   return <Panel {...common} title={t('pp.d.ch.rt', lang)} unit="ms" bridgeNullRuns={dbTrendBridgeBuckets(bucket)}
     items={ser.latency.filter(x => x.groupKey[0] !== 'P95' || ser.latency.length < 3).reverse().map((x, i) => ({ name: t(NAMES[x.groupKey[0]] ?? 'pp.d.ch.rt', lang), role: i ? 'muted' : 'data', series: [x] }))} />;
 }

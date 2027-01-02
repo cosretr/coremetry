@@ -683,12 +683,7 @@ export const api = {
     if (opts.from)  qs.set('from', String(opts.from));
     if (opts.to)    qs.set('to', String(opts.to));
     if (opts.limit) qs.set('limit', String(opts.limit));
-    return get<{
-      service: string;
-      callers?: import('./types').CallerRow[];
-      from: number;
-      to: number;
-    }>(`/api/services/${encodeURIComponent(svc)}/backtrace?${qs.toString()}`);
+    return get<import('./types').ServiceBacktrace>(`/api/services/${encodeURIComponent(svc)}/backtrace?${qs.toString()}`);
   },
 
   // services: comma-separated allow-list — server caps to 200 to keep

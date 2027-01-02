@@ -7,10 +7,14 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import type { Lang } from '@/lib/i18n';
 
-const m = vi.hoisted(() => ({ callers: [] as unknown[] }));
+const m = vi.hoisted(() => ({ callers: [] as Record<string, unknown>[] }));
+const toService = (r: Record<string, unknown>) => ({ ...r, clusters: [], instances: 0, rows: 1, errorRows: 0 });
 vi.mock('@/lib/queries', async (orig) => ({
   ...(await orig<typeof import('@/lib/queries')>()),
-  useServiceBacktrace: () => ({ isPending: false, isError: false, data: { callers: m.callers } }),
+  useServiceBacktrace: () => ({ isPending: false, isError: false, data: {
+    callers: m.callers, services: m.callers.map(toService), truncated: false,
+    totals: { calls: 20, errors: 0, services: 2, instances: 0, rows: 2 },
+  } }),
 }));
 vi.mock('@/components/coremetry/entity/EntityLink', () => ({ EntityLink: ({ children }: { children: React.ReactNode }) => <span>{children}</span> }));
 import { BacktraceBody } from './ServiceBacktrace';
@@ -39,8 +43,8 @@ describe('Backtrace süre sütunları', () => {
   afterEach(async () => { await act(async () => root.unmount()); el.remove(); localStorage.clear(); });
 
   it.each([
-    ['tr', 'Ort.', 'En yüksek 5 dk p95', 'En yüksek 5 dk p99', 'dilimlerin en yüksek p95'],
-    ['en', 'Avg', 'Highest 5m p95', 'Highest 5m p99', 'Highest p95 of any 5-minute slice'],
+    ['tr', 'Ortalama', 'En yüksek 5 dk p95', 'En yüksek 5 dk p99', 'dilimlerin en yüksek p95'],
+    ['en', 'Average', 'Highest 5m p95', 'Highest 5m p99', 'Highest p95 of any 5-minute slice'],
   ] as const)('%s: ortalama gerçek, p50 yok, p95/p99 ne olduğunu söyler', async (lang, avg, p95, p99, tip) => {
     await mount(lang);
     const h = heads();
@@ -63,12 +67,12 @@ describe('Backtrace süre sütunları', () => {
     const w = () => parseFloat(el.querySelectorAll<HTMLElement>('colgroup col')[i].style.width);
     const before = w();
     await act(async () => { th.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true })); });
-    expect(w()).toBe(before + 8); // eskiden 104 → 80
+    expect(w()).toBe(before + 8); // daralmaz
   });
 
   it('eski p50 sıralaması (bağlantı ve kayıt) ortalamaya göre sıralar', async () => {
     await mount('tr', '/?s_backtrace=p50Ms.desc');
-    expect(cells(0)).toEqual(['svc-c', 'svc-a']);
-    expect(el.querySelector('th[aria-sort="descending"]')!.textContent).toContain('Ort.');
+    expect(cells(0).map(c => c!.replace(/^[▸▾]/, ''))).toEqual(['svc-c', 'svc-a']);
+    expect(el.querySelector('th[aria-sort="descending"]')!.textContent).toContain('Ortalama');
   });
 });

@@ -194,6 +194,11 @@ describe('/external/host — çekmece işlev eşliği', () => {
     expect(m.calls.host.at(-1)).toEqual([HOST, expect.any(Number), expect.any(Number), { env: 'prod', scope: 'all' }, expect.anything()]);
     expect(m.calls.paths.at(-1)).toMatchObject({ env: 'prod', scope: 'all' });
     expect(h.querySelectorAll('.dep-strip').length).toBe(2);
+    // Karo, grafik serisi ve çağıranlar sütunu "P99" demez; yol tablosu ham span'den, orada P99 doğru.
+    expect(q(h, 'ext-tiles')!.textContent).toContain('Highest 5m p99');
+    expect(q(h, 'series-key')!.textContent).toBe('AvgP95Highest 5m p99');
+    expect(q(h, 'ext-callers')!.textContent).toContain('Highest 5m p99');
+    expect(q(h, 'ext-callers')!.textContent).not.toContain('P99');
   });
 
   it('çağıranlar: 768 px ekranda (606 px) hiçbir sütun menüye geçmez, süreler sığar', () => {
@@ -305,7 +310,8 @@ describe('/external — eski çekmece adresi ve satır bağlantısı', () => {
     m.list = { ...LIST, source: 'topology_edges_5m', bucketSec: 300 };
     const h = await mount('/external?range=1h');
     const heads = Array.from(h.querySelectorAll('th')).map(th => th.textContent ?? '');
-    for (const c of ['P50', 'P95', 'P99', 'Trend']) expect(heads.some(x => x.includes(c))).toBe(true);
+    for (const c of ['P50', 'P95', 'Highest 5m p99', 'Trend']) expect(heads.some(x => x.includes(c))).toBe(true);
+    expect(heads.some(x => x.includes('P99'))).toBe(false); // yedek kaynakta aralığın p99'u yok
     expect(h.querySelector('svg')).not.toBeNull();
     expect(h.textContent).toContain('All');
     expect(h.querySelectorAll('.dep-strip').length).toBe(1);

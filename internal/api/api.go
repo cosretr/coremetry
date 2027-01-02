@@ -730,7 +730,6 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	// v0.9.434 — /messaging satır-içi trend (getDBTrends paritesi).
 	mux.HandleFunc("GET /api/messaging/trends", s.getMessagingTrends)
 	mux.HandleFunc("GET /api/messaging/detail", s.getMessagingDetail)
-	mux.HandleFunc("GET /api/services/{name}/backtrace", s.getServiceBacktrace)
 	mux.HandleFunc("GET /api/services/{name}/infra", s.getServiceInfraMetrics)
 	mux.HandleFunc("GET /api/services/{name}/instances", s.getServiceInstances)
 	mux.HandleFunc("GET /api/services/{name}/runtime", s.getServiceRuntime)
@@ -2469,54 +2468,6 @@ func (s *Server) getServiceRollouts(w http.ResponseWriter, r *http.Request) {
 			res.Rollouts[i].Impact = imp
 		}
 		return res, nil
-	})
-}
-
-// getServiceBacktrace returns the inbound-callers detail for `name`
-// over the requested window — Dynatrace-style consumer view. Each
-// row is a unique (caller service × caller host/instance × client
-// IP × user-agent) combination with RED stats, so the operator can
-// pinpoint which client is driving traffic / errors.
-//
-// 60s cache: the underlying self-join is the heaviest query in the
-// /service drill-down stack and the page is read-only / dashboard-
-// like. Pod identity / IP set is stable on a session timescale; a
-// minute-stale row is fine for "who's hammering me right now".
-func (s *Server) getServiceBacktrace(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("name")
-	if name == "" {
-		http.Error(w, "service name required", http.StatusBadRequest)
-		return
-	}
-	q := r.URL.Query()
-	since := parseDuration(q.Get("since"), time.Hour)
-	from, to := parseTime(q.Get("from")), parseTime(q.Get("to"))
-	if from.IsZero() {
-		from = time.Now().Add(-since)
-	}
-	if to.IsZero() {
-		to = time.Now()
-	}
-	limit := parseInt(q.Get("limit"), 100)
-
-	key := fmt.Sprintf("service-backtrace:v2:svc=%s:since=%s:from=%s:to=%s:limit=%d",
-		name, q.Get("since"), q.Get("from"), q.Get("to"), limit)
-	s.serveCached(w, r, key, 60*time.Second, func(ctx context.Context) (any, error) {
-		// v0.5.368 — read from service_callers_5m MV. The
-		// raw-spans ServiceCallers() runs a self-join that's
-		// unviable at billion-span scale; topology aggregator
-		// now pre-aggregates the rollup every 5 min so reads
-		// stay sub-second regardless of fleet size.
-		rows, err := s.store.ReadServiceCallersAgg(ctx, name, from, to, limit)
-		if err != nil {
-			return nil, err
-		}
-		return map[string]any{
-			"service": name,
-			"callers": rows,
-			"from":    from.UnixNano(),
-			"to":      to.UnixNano(),
-		}, nil
 	})
 }
 
