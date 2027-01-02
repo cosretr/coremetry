@@ -55,7 +55,7 @@ type traceEvFlow struct {
 	// (ErrOrigin satırı) hata döndü; UI satıra sessiz not düşer.
 	OkUnderFail bool `json:"okUnderFail,omitempty"`
 	// Others — satırın çağıranının ana yolda olmayan çağrıları; Attempt — kaçıncı
-	// deneme (≥2; öncekiler hatalı). explain_trace_branches.go.
+	// deneme (yalnız başka hatalı denemesi varsa). explain_trace_branches.go.
 	Others  *traceEvOthers `json:"others,omitempty"`
 	Attempt int            `json:"attempt,omitempty"`
 	// covers — v0.10.2523: satırın kapsadığı span'ler (birleşik CLIENT→SERVER

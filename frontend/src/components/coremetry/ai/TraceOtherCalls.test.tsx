@@ -31,8 +31,8 @@ afterEach(() => { act(() => root.unmount()); host.remove(); });
 const draw = (v: TraceEvidenceView, text = '') => act(() => root.render(
   <MemoryRouter><TraceChainBody text={text} busy={false} view={v} traceId="0af7651916cd43dd8448eb211c80319c" sade /></MemoryRouter>));
 const text = (el: Element | null | undefined) => el?.textContent?.replace(/\u00a0/g, ' ').trim() ?? '';
-const line = (others: TraceEvidenceOthers, o: Partial<TraceEvidenceView> = {}, failed = true) => {
-  draw(view({ flow: [row('', 'shop'), row('shop', 'pay', { others })], ...o }, failed));
+const line = (others: TraceEvidenceOthers, o: Partial<TraceEvidenceView> = {}, failed = true, answer = '') => {
+  draw(view({ flow: [row('', 'shop'), row('shop', 'pay', { others })], ...o }, failed), answer);
   return text(host.querySelector('[data-tc-others]'));
 };
 const two = [t('one', 348), t('three', 212)];
@@ -60,7 +60,8 @@ describe('öteki çağrılar satırı', () => {
   it('süre yalnız hatasız ve yavaş istekte yazılır', () => {
     const o = { calls: 2, maxMs: 240, targets: two };
     const slowest = { ...row('shop', 'pay', { failed: false, result: 'HTTP 200' }), sharePct: 93 };
-    expect(line(o, { slowest }, false)).toBe('2 başka çağrı başarılı, en uzunu 240 ms: one, three');
+    expect(line(o, { slowest }, false, 'Yavaşlık\nKARAR: Yavaş.')).toBe('2 başka çağrı başarılı, en uzunu 240 ms: one, three');
+    expect(line(o, { slowest }, false, 'Başarılı\nKARAR: Sorun yok.')).toBe('2 başka çağrı başarılı: one, three');
     expect(line(o, { slowest })).toBe('2 başka çağrı başarılı: one, three');
   });
 
@@ -96,6 +97,11 @@ describe('hatalı kollar', () => {
     expect(text(more)).toBe('+2 hatalı çağrı daha');
     act(() => more.click());
     expect([...more.parentElement!.querySelectorAll('li')].map(text)).toEqual(['camp GET /campHTTP 500 · 52 ms', '+1 çağrı daha']);
+  });
+
+  it('sonraki denemeleri de düşen ilk deneme "1. deneme" diye yazılır', () => {
+    draw(view({ flow: [row('', 'shop'), row('shop', 'bank', { errOrigin: true, attempt: 1 })] }));
+    expect(text(host.querySelector('[data-tc-attempt]'))).toBe('1. deneme');
   });
 
   it('en yavaş adım hatalı kolun kendisiyse ikinci kez çizilmez, kol etiketlenir', () => {

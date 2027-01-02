@@ -9753,7 +9753,7 @@ export interface TraceEvidenceFlow {
   okUnderFail?: boolean;
   /** çağıranın ana yolda olmayan çağrıları */
   others?: TraceEvidenceOthers;
-  /** kaçıncı deneme (≥2; öncekiler hatalı) */
+  /** kaçıncı deneme; yalnız başka hatalı denemesi varsa */
   attempt?: number;
 }
 /** Aynı hedefe ve işleme giden çağrılar (Go traceEvTarget). */

@@ -249,7 +249,7 @@ export function TraceChainBody({ text, busy, view, traceId, code, sade, waitLabe
           {head('ai.tc.flow')}
           {view?.partial && <div className="field-hint" data-tc-partial="">{tr('ai.tc.flow.partial')}</div>}
           <TraceCallChain rows={slowest ? [...flow, slowest] : flow} arms={arms} armsMore={view?.flowArmsMore} partial={view?.partial}
-            slow={ok && !!slow} slowestRow={slowest ? flow.length : slowArm >= 0 ? flow.length + slowArm : slow?.row ?? -1}
+            slow={ok && (c.label === 'Yavaşlık' || c.label === 'Zaman aşımı')} slowestRow={slowest ? flow.length : slowArm >= 0 ? flow.length + slowArm : slow?.row ?? -1}
             slowTag={slowTag} separateSlowest={!!slowest} tr={tr} originTag={sade && ok ? tr('ai.tc.flow.sideError') : undefined} />
         </div>
       )}

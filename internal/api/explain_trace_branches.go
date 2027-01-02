@@ -5,11 +5,11 @@ package api
 //
 // Ana yol değişmez. Her durak için ana yolda olmayan çağrılar sayılır: başarılı ve 4xx dönenler durağın satırında
 // (traceEvFlow.Others), hatalılar ayrı kolda (traceEvArm, en çok traceArmsMax; kalanı traceEvArmsMore).
-// Ana yoldaki çağrının önceki hatalı denemeleri kol olmaz, satıra deneme sayısı yazılır (traceEvFlow.Attempt).
+// Ana yoldaki çağrının öteki hatalı denemeleri kol olmaz, satıra deneme sayısı yazılır (traceEvFlow.Attempt).
 //
 // Sayma: durağın kendi span'inin altındaki CLIENT / PRODUCER span'leri, aynı servisin iç adımlarından geçerek.
 // İç içe istemcide yalnız dıştaki sayılır. CLIENT ile karşı taraftaki SERVER tek çağrıdır; SERVER bazen CLIENT'ın
-// çocuğu değil kardeşidir (ikisi aynı üst span'e bağlı), pairSiblings onları eşler.
+// çocuğu değil kardeşidir (ikisi aynı üst span'e bağlı), pairSiblings onları eşler (explain_trace_branch_pair.go).
 
 import (
 	"cmp"
@@ -24,9 +24,8 @@ import (
 const (
 	traceArmsMax       = 2
 	traceTargetsMax    = 12
-	traceTargetsSoft   = 4          // 4xx hedeflerine ayrılan en az yer
-	traceCallNestedMax = 4          // iç içe istemcide çağrılanı arama derinliği
-	tracePairSlackNs   = 50_000_000 // kardeş CLIENT / SERVER eşlemesinde saat farkı payı
+	traceTargetsSoft   = 4 // 4xx hedeflerine ayrılan en az yer
+	traceCallNestedMax = 4 // iç içe istemcide çağrılanı arama derinliği
 )
 
 // traceEvTarget — aynı hedefe ve işleme giden çağrılar (FE TraceEvidenceTarget).
@@ -78,11 +77,13 @@ const (
 	traceCallBad
 )
 
-// traceCallOutcome — bir span'in kardeş çağrı olarak sonucu. Coded: HTTP ya da gRPC kodu var.
+// traceCallOutcome — bir span'in kardeş çağrı olarak sonucu. Coded: HTTP ya da gRPC kodu var. Mixed: kodu
+// başarılı ama durumu hata.
 type traceCallOutcome struct {
 	Text  string
 	Class traceCallClass
 	Coded bool
+	Mixed bool
 }
 
 // traceCallOutcomeOf — SAF: önce kod (4xx gri, 5xx kırmızı), kod yoksa gRPC, o da yoksa span durumu. 4xx span
@@ -93,35 +94,36 @@ func traceCallOutcomeOf(sp chstore.SpanRow) traceCallOutcome {
 	failed := sp.StatusCode == "error"
 	switch {
 	case code >= 500:
-		return traceCallOutcome{fmt.Sprintf("HTTP %d", code), traceCallBad, true}
+		return traceCallOutcome{Text: fmt.Sprintf("HTTP %d", code), Class: traceCallBad, Coded: true}
 	case code >= 400:
-		return traceCallOutcome{fmt.Sprintf("HTTP %d", code), traceCallClient, true}
+		return traceCallOutcome{Text: fmt.Sprintf("HTTP %d", code), Class: traceCallClient, Coded: true}
 	case g > 0:
 		c := traceCallClient
 		switch g {
 		case 2, 4, 12, 13, 14, 15:
 			c = traceCallBad
 		}
-		return traceCallOutcome{fmt.Sprintf("gRPC %d", g), c, true}
+		return traceCallOutcome{Text: fmt.Sprintf("gRPC %d", g), Class: c, Coded: true}
 	case code > 0 || g == 0:
 		t := "gRPC 0"
 		if code > 0 {
 			t = fmt.Sprintf("HTTP %d", code)
 		}
 		if failed {
-			return traceCallOutcome{t + " (hata)", traceCallClient, true}
+			return traceCallOutcome{Text: t + " (hata)", Class: traceCallClient, Coded: true, Mixed: true}
 		}
-		return traceCallOutcome{t, traceCallOK, true}
+		return traceCallOutcome{Text: t, Coded: true}
 	case failed:
-		return traceCallOutcome{"hata", traceCallBad, false}
+		return traceCallOutcome{Text: "hata", Class: traceCallBad}
 	}
-	return traceCallOutcome{"OK", traceCallOK, false}
+	return traceCallOutcome{Text: "OK"}
 }
 
 // traceCallJoin — SAF: çağrılan tarafın sonucu ile çağıranınki. Kodlu olan önce; çağrılan başarılı ama çağıran
-// değilse (zaman aşımı, bağlantı) çağıranınki.
+// değilse (zaman aşımı, bağlantı) ya da karışıkken çağıran sunucu hatası kodu aldıysa (araya giren vekil) çağıranınki.
 func traceCallJoin(inner, outer traceCallOutcome) traceCallOutcome {
-	if (!inner.Coded && outer.Coded) || (inner.Class == traceCallOK && outer.Class != traceCallOK) {
+	if (!inner.Coded && outer.Coded) || (inner.Class == traceCallOK && outer.Class != traceCallOK) ||
+		(inner.Mixed && outer.Coded && outer.Class == traceCallBad) {
 		return outer
 	}
 	return inner
@@ -133,10 +135,14 @@ type traceCall struct {
 	callee     int   // -1 = yok
 	start, end int64
 	to, op     string
+	stmt       string // veritabanı ifadesi
 	traceCallOutcome
 }
 
-func (c *traceCall) same(o *traceCall) bool { return c.to == o.to && c.op == o.op }
+// same — aynı çağrının denemeleri olabilir mi. İşlem adı "SELECT" olan iki farklı ifade aynı çağrı değildir.
+func (c *traceCall) same(o *traceCall) bool {
+	return c.to == o.to && c.op == o.op && (c.stmt == "" || o.stmt == "" || c.stmt == o.stmt)
+}
 
 // traceCallIndex — span'ler üstünde bir kez kurulan dizin. Her durağın çağrıları bir kez toplanır ve durakların
 // alt ağaçları ayrık olduğundan toplam iş span sayısıyla doğrusaldır.
@@ -271,102 +277,16 @@ func (x *traceCallIndex) newCall(i int) *traceCall {
 	return c
 }
 
-// tracePeerLabel — hedef adının karşılaştırma biçimi: host'un ilk parçası, küçük harf.
-func tracePeerLabel(s string) string {
-	s, _, _ = strings.Cut(strings.ToLower(s), ".")
-	s, _, _ = strings.Cut(s, ":")
-	return s
-}
-
-// pairSiblings — aynı üst span'e bağlı SERVER / CONSUMER'ları karşı tarafı görünmeyen çağrılarla eşler, kalanları
-// döner. Kesin anahtardan gevşeğe iner; gevşek aşamada çağrının hedefi trace'teki BAŞKA bir servisse ya da
-// veritabanıysa eşlenmez. Her aşama kovalı ve başlangıç sıralıdır: iş span sayısıyla doğrusal.
-func (x *traceCallIndex) pairSiblings(calls []*traceCall, entries []int, kind string) []int {
-	var open []*traceCall
-	for _, c := range calls {
-		if c.callee < 0 && strings.EqualFold(x.spans[c.members[0]].Kind, kind) {
-			open = append(open, c)
-		}
-	}
-	if len(open) == 0 || len(entries) == 0 {
-		return entries
-	}
-	byStart := func(a, b int) int { return cmp.Compare(x.spans[a].StartTime, x.spans[b].StartTime) }
-	slices.SortStableFunc(open, func(a, b *traceCall) int { return byStart(a.members[0], b.members[0]) })
-	slices.SortStableFunc(entries, byStart)
-	type key struct {
-		name, op, code string
-		loose          bool // ad eşleşmesi yok
-	}
-	keyOf := func(i int) key {
-		sp := x.spans[i]
-		k := key{op: traceFlowOp(sp), code: traceCallOutcomeOf(sp).Text}
-		if x.entry(i) {
-			k.name, k.loose = tracePeerLabel(sp.ServiceName), true
-			return k
-		}
-		p := tracechain.PeerOf(sp)
-		k.op = traceFlowOp(sp, p.Target)
-		k.name = tracePeerLabel(p.Target)
-		k.loose = p.Kind != "db" && (p.Kind == "name" || !x.services[strings.ToLower(p.Target)] && !x.services[k.name])
-		return k
-	}
-	method := func(op string) string { m, _, _ := strings.Cut(op, " "); return m }
-	stages := []struct {
-		named, timed bool
-		key          func(key) string
-	}{
-		{true, true, func(k key) string { return k.name + "\x00" + k.op }},
-		{true, true, func(k key) string { return k.name }},
-		{true, false, func(k key) string { return k.name }},
-		{false, true, func(k key) string { return k.op + "\x00" + k.code }},
-		{false, true, func(k key) string { return k.op }},
-		{false, true, func(k key) string { return method(k.op) + "\x00" + k.code }},
-		{false, true, func(k key) string { return method(k.op) }},
-		{false, true, func(key) string { return "" }},
-	}
-	keys := make(map[int]key, len(open)+len(entries))
-	for _, c := range open {
-		keys[c.members[0]] = keyOf(c.members[0])
-	}
-	for _, e := range entries {
-		keys[e] = keyOf(e)
-	}
-	for _, st := range stages {
-		buckets := map[string][]*traceCall{}
-		for _, c := range open {
-			if k := keys[c.members[0]]; c.callee < 0 && (st.named || k.loose) {
-				buckets[st.key(k)] = append(buckets[st.key(k)], c)
-			}
-		}
-		var rest []int
-		for _, e := range entries {
-			k, sp := st.key(keys[e]), x.spans[e]
-			q := buckets[k]
-			for st.timed && kind == "client" && len(q) > 0 && traceSpanEnd(x.spans[q[0].members[0]])+tracePairSlackNs < sp.StartTime {
-				q = q[1:] // bu çağrı sonraki SERVER'lar başlamadan da bitmişti
-			}
-			if len(q) == 0 || (st.timed && x.spans[q[0].members[0]].StartTime > sp.StartTime+tracePairSlackNs) {
-				buckets[k], rest = q, append(rest, e)
-				continue
-			}
-			q[0].callee, q[0].members = e, append(q[0].members, e)
-			buckets[k] = q[1:]
-		}
-		if entries = rest; len(entries) == 0 {
-			break
-		}
-	}
-	return entries
-}
-
-func traceSpanEnd(sp chstore.SpanRow) int64 { return sp.StartTime + tracechain.SpanDurNs(sp) }
-
 // describe — çağrının adı, işlemi, sonucu ve süresi; metinler ana yol satırıyla (traceFlowRows) aynı kuraldan.
 func (x *traceCallIndex) describe(c *traceCall) {
 	outer := x.spans[c.members[0]]
 	c.start, c.end = outer.StartTime, traceSpanEnd(outer)
 	c.traceCallOutcome = traceCallOutcomeOf(outer)
+	for _, m := range c.members {
+		if sp := x.spans[m]; c.stmt == "" && m != c.callee {
+			c.stmt = strings.TrimSpace(cmp.Or(sp.DBStatement, tracechain.SpanAttr(sp, "db.query.text", "db.statement")))
+		}
+	}
 	if c.callee == c.members[0] {
 		c.to, c.op = outer.ServiceName, traceFlowOp(outer)
 		c.trim()
@@ -430,8 +350,26 @@ func traceEarlierTries(calls []*traceCall, c *traceCall) []*traceCall {
 	return out
 }
 
+// traceLaterTries — c'nin sonraki hatalı denemeleri; aynı kural.
+func traceLaterTries(calls []*traceCall, c *traceCall) []*traceCall {
+	var out []*traceCall
+	cur := c
+	for _, o := range calls[slices.Index(calls, c)+1:] {
+		if !o.same(c) {
+			continue
+		}
+		if o.Class != traceCallBad || o.start < cur.end {
+			break
+		}
+		out = append(out, o)
+		cur = o
+	}
+	return out
+}
+
 // lastTry — SAF: zincir kuralı eşit derinlikte ilk hatayı seçer, yani yeniden denenen çağrının İLK denemesini.
-// Ana yolda son deneme gösterilir; yalnız son deneme aynı servislerden geçerek aynı biçimde düştüyse.
+// Ana yolda son deneme gösterilir; yalnız son deneme aynı servislerden geçerek aynı sonuçlarla düştüyse. Sonuç
+// farklıysa zincirin seçtiği denemede kalınır: kartın özeti, kimliği ve modele giden blok o denemeyi anlatır.
 func (x *traceCallIndex) lastTry(path []chstore.SpanRow) []chstore.SpanRow {
 	for j := 0; j < len(path); j++ {
 		i := x.byID[path[j].SpanID]
@@ -447,21 +385,16 @@ func (x *traceCallIndex) lastTry(path []chstore.SpanRow) []chstore.SpanRow {
 		if c == nil || c.Class != traceCallBad {
 			continue
 		}
-		calls, last := x.callsOf(o), c
-		for _, n := range calls[slices.Index(calls, c)+1:] {
-			if !n.same(c) {
-				continue
-			}
-			if n.Class != traceCallBad || n.start < last.end {
-				break
-			}
-			last = n
+		later := traceLaterTries(x.callsOf(o), c)
+		if len(later) == 0 {
+			continue
 		}
+		last := later[len(later)-1]
 		from := last.members[0]
 		if !client {
 			from = last.callee
 		}
-		if last == c || from < 0 {
+		if from < 0 {
 			continue
 		}
 		var sub []chstore.SpanRow
@@ -478,7 +411,8 @@ func (x *traceCallIndex) lastTry(path []chstore.SpanRow) []chstore.SpanRow {
 		next := slices.Clone(path[:j])
 		for h := len(ch.Hops) - 1; h >= 0; h-- {
 			sp, old := ch.Hops[h].Span, path[len(next)]
-			if sp.ServiceName != old.ServiceName || sp.Kind != old.Kind || sp.Name != old.Name {
+			if sp.ServiceName != old.ServiceName || sp.Kind != old.Kind || sp.Name != old.Name ||
+				traceCallOutcomeOf(sp) != traceCallOutcomeOf(old) || ch.Hops[h].Fail.ExType != tracechain.SpanFailure(old).ExType {
 				next = nil
 				break
 			}
@@ -579,18 +513,32 @@ func (x *traceCallIndex) branches(path []chstore.SpanRow, rows []traceEvFlow) tr
 		for _, id := range rows[r].covers {
 			rowFor[x.byID[id]] = &rows[r]
 		}
-		if o := x.owner(x.byID[rows[r].covers[0]]); o >= 0 && rowOf[o] == nil {
-			rowOf[o] = &rows[r]
-		}
 	}
-	var bad []*traceCallGroup
-	done := map[int]bool{}
-	for _, sp := range path {
-		o := x.owner(x.byID[sp.SpanID])
-		if o < 0 || done[o] {
+	for r := range rows {
+		o := x.owner(x.byID[rows[r].covers[0]])
+		if o < 0 || rowOf[o] != nil {
 			continue
 		}
-		done[o] = true
+		// Durak atlanan adımlardaysa ve servisi çizgide daha önce geçtiyse satır o ESKİ durağa bağlanırdı.
+		svc := traceFlowMid(x.spans[o].ServiceName, traceFlowSvcRunes)
+		if rows[r].Skip > 0 && rowFor[o] == nil && (svc == rows[0].From || svc == rows[0].To) {
+			continue
+		}
+		rowOf[o] = &rows[r]
+	}
+	var bad []*traceCallGroup
+	var stops []int
+	done := map[int]bool{}
+	for _, sp := range path {
+		if o := x.owner(x.byID[sp.SpanID]); o >= 0 && !done[o] {
+			done[o] = true
+			stops = append(stops, o)
+		}
+	}
+	if end := x.byID[path[len(path)-1].SpanID]; !done[end] && (x.entry(end) || (x.owner(end) < 0 && !x.out(end))) {
+		stops = append(stops, end) // son durağın kendisi
+	}
+	for _, o := range stops {
 		calls := x.callsOf(o)
 		var main *traceCall
 		for _, c := range calls {
@@ -599,16 +547,22 @@ func (x *traceCallIndex) branches(path []chstore.SpanRow, rows []traceEvFlow) tr
 				break
 			}
 		}
-		if main == nil { // ana yol bu duraktan çağrıyla çıkmıyor: son durak
+		if main == nil { // ana yol bu duraktan çağrıyla çıkmıyor: son durak. Satır eklenmez, hatalı çağrısı yine koldur
+			if !x.out(o) {
+				bad = append(bad, traceCallGroups(o, calls, traceCallBad)...)
+			}
 			continue
 		}
 		skip := map[*traceCall]bool{main: true}
-		tries := traceEarlierTries(calls, main)
-		for _, t := range tries {
+		tries, later := traceEarlierTries(calls, main), []*traceCall(nil)
+		if main.Class == traceCallBad {
+			later = traceLaterTries(calls, main)
+		}
+		for _, t := range slices.Concat(tries, later) {
 			skip[t] = true
 		}
 		for _, m := range main.members {
-			if r := rowFor[m]; r != nil && len(tries) > 0 {
+			if r := rowFor[m]; r != nil && len(tries)+len(later) > 0 {
 				r.Attempt = len(tries) + 1
 				break
 			}

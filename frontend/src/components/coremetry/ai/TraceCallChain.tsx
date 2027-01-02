@@ -82,7 +82,7 @@ export function TraceCallChain({ rows: flow, arms = [], armsMore, partial, slow 
           <div className="tcc-top">
             <span className={`tcc-no${c.bad ? ' tcc-bad' : ''}`}>{arm ? null : c.row + 1}</span>
             <span className="mono tcc-op" data-tc-op="">{r.op}
-              {(r.attempt ?? 0) > 1 && <> <span className="tcc-try" data-tc-attempt="">{fill('ai.tc.flow.attempt', { n: r.attempt! })}</span></>}</span>
+              {!!r.attempt && <> <span className="tcc-try" data-tc-attempt="">{fill('ai.tc.flow.attempt', { n: r.attempt! })}</span></>}</span>
             <span className={`tcc-res ${c.bad ? 'tcc-bad' : 'tcc-ok'}`} data-tc-result="">{r.result} · {(arm?.count ?? 1) > 1 ? fill('ai.tc.flow.others.longest', { d: ms }) : ms}</span>
           </div>
           {c.inner && <span className="sr-only">{tr('ai.tc.flow.inner')}</span>}

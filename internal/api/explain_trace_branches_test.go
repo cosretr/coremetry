@@ -93,7 +93,7 @@ func brShow(spans []chstore.SpanRow) string {
 	if br.More != nil {
 		out = append(out, fmt.Sprintf("| +%d %s", br.More.Calls, brTargets(br.More.Targets)))
 	}
-	return strings.Join(out, " ")
+	return strings.Join(strings.Fields(strings.Join(out, " ")), " ")
 }
 
 // brBase — istemci → shop (500) → pay → bank (504, kaynak); ek çağrılar shop'un (r) ve pay'in (p2) altına eklenir.
@@ -123,11 +123,76 @@ func TestTraceFlowBranches(t *testing.T) {
 		}
 		return sp
 	}
+	peerless := func(sp chstore.SpanRow) chstore.SpanRow { delete(sp.Attributes, "peer.service"); return sp }
+	ext := func(http uint16) chstore.SpanRow { // trace'te servisi olmayan dış hedef
+		sp := peerless(brCall("x1", "r", "shop", "", "POST", 10, 50, http))
+		sp.HTTPMethod, sp.Attributes["url.full"] = "POST", "https://api.stripe.test/v1/charges"
+		return sp
+	}
+	retry := func(at int64) []chstore.SpanRow { // hızlı reddedilen ilk deneme, kardeş SERVER ikincinin
+		return []chstore.SpanRow{brSvc("r", "", "shop", "POST /o", 0, 900, 500),
+			czFail(brCall("c1", "r", "shop", "bank", "POST /a", 10, 3, 0), 0, "refused"),
+			brCall("c2", "r", "shop", "bank", "POST /a", at, 200, 500), brSvc("s2", "r", "bank", "POST /a", at+1, 190, 500),
+			czFail(czSpan("i1", "s2", "bank", "work", "internal", at+2, 100, nil), 0, "x")}
+	}
+	sql := func(id, stmt string, start int64) chstore.SpanRow {
+		sp := czFail(czSpan(id, "r", "shop", "SELECT", "client", start, 10, nil), 0, "ORA-1")
+		sp.DBSystem, sp.DBStatement = "oracle", stmt
+		return sp
+	}
 	cases := []struct {
 		name  string
 		spans []chstore.SpanRow
 		want  string
 	}{
+		{"dış hedef 503, ilgisiz kardeş SERVER 200: eşlenmez", brBase(ext(503), brSvc("x2", "r", "price", "GET /p", 20, 20, 200)),
+			"shop pay (1/0/1:api.stripe.test price GET /p HTTP 200 20) bank | shop>api.stripe.test POST /v1/charges HTTP 503 50"},
+		{"dış hedef 200, ilgisiz kardeş SERVER 200: iki çağrı", brBase(ext(200), brSvc("x2", "r", "price", "GET /p", 20, 20, 200)),
+			"shop pay (2/0/0 api.stripe.test POST /v1/charges HTTP 200 50, price GET /p HTTP 200 20) bank"},
+		{"dış hedef 200, ilgisiz kardeş SERVER 404: iki çağrı", brBase(ext(200), brSvc("x2", "r", "price", "GET /p", 20, 20, 404)),
+			"shop pay (1/1/0 api.stripe.test POST /v1/charges HTTP 200 50, price GET /p HTTP 404 20 !) bank"},
+		{"yolu bilinmeyen istemci, sonucu çelişen SERVER: eşlenmez", brBase(
+			brCall("x1", "r", "shop", "10.0.0.5", "GET", 10, 38, 503), brSvc("x2", "r", "price", "GET /p", 11, 36, 200)),
+			"shop pay (1/0/1:10.0.0.5 price GET /p HTTP 200 36) bank | shop>10.0.0.5 GET HTTP 503 38"},
+		{"yolu bilinmeyen istemci, iki farklı aday: eşlenmez", brBase(
+			brCall("x1", "r", "shop", "10.0.0.5", "GET", 10, 38, 200), brSvc("x2", "r", "price", "GET /p", 11, 20, 200), brSvc("x3", "r", "stock", "GET /s", 12, 10, 200)),
+			"shop pay (3/0/0 10.0.0.5 GET HTTP 200 38, price GET /p HTTP 200 20, stock GET /s HTTP 200 10) bank"},
+		{"yolu bilinmeyen eş çağrılar: aday hep aynı, bir kez sayılır", brBase(
+			brCall("x1", "r", "shop", "10.0.0.5", "GET", 10, 38, 200), brCall("x2", "r", "shop", "10.0.0.5", "GET", 11, 30, 200),
+			brSvc("y1", "r", "price", "GET /p", 12, 20, 200), brSvc("y2", "r", "price", "GET /p", 13, 20, 200)),
+			"shop pay (2/0/0 price GET /p HTTP 200 38 ×2) bank"},
+		{"yol kalıbı aynı yol sayılır", brBase(
+			brCall("x1", "r", "shop", "10.0.0.5", "GET /p/42", 10, 38, 200), brSvc("x2", "r", "price", "GET /p/{id}", 11, 36, 200)),
+			"shop pay (1/0/0 price GET /p/{id} HTTP 200 38) bank"},
+		{"kardeş SERVER'ların sırası ters: aynı sonuçlu çift", brBase(
+			brCall("x1", "r", "shop", "price", "GET /p", 10, 50, 200), brCall("x2", "r", "shop", "price", "GET /p", 11, 60, 503),
+			brSvc("y2", "r", "price", "GET /p", 12, 55, 503), brSvc("y1", "r", "price", "GET /p", 13, 40, 200)),
+			"shop pay (1/0/1:price price GET /p HTTP 200 50) bank | shop>price GET /p HTTP 503 60"},
+		{"reddedilen ilk deneme, kardeş SERVER 10 ms sonra", retry(20), "shop bank a2"},
+		{"reddedilen ilk deneme, kardeş SERVER 40 ms sonra", retry(50), "shop bank a2"},
+		{"kaynak iç adım: hatalı dış çağrı yine kol, satır yok", []chstore.SpanRow{brSvc("r", "", "shop", "GET /x", 0, 900, 500),
+			czFail(czSpan("i1", "r", "shop", "work", "internal", 1, 800, nil), 0, "x"), czFail(czSpan("i2", "i1", "shop", "save", "internal", 2, 700, nil), 0, "x"),
+			brCall("c", "r", "shop", "stock", "GET /s", 10, 30, 503), brCall("d", "r", "shop", "price", "GET /p", 10, 20, 200)},
+			"shop | shop>stock GET /s HTTP 503 30"},
+		{"son durak yalnız giriş satırı: kol durağa bağlanmaz", []chstore.SpanRow{brSvc("r", "", "shop", "GET /x", 0, 900, 500),
+			func() chstore.SpanRow {
+				sp := brCall("c", "r", "shop", "stock", "GET /s", 10, 30, 503)
+				sp.StatusCode = ""
+				return sp
+			}()},
+			"shop | ?shop>stock GET /s HTTP 503 30"},
+		{"sonraki denemeler kol değil; ilk deneme en derin", []chstore.SpanRow{brSvc("r", "", "shop", "POST /o", 0, 900, 500),
+			brCall("c1", "r", "shop", "bank", "POST /a", 10, 200, 500), brSvc("s1", "c1", "bank", "POST /a", 11, 190, 500),
+			czFail(brCall("c2", "r", "shop", "bank", "POST /a", 300, 5, 0), 0, "refused"), czFail(brCall("c3", "r", "shop", "bank", "POST /a", 400, 5, 0), 0, "refused")},
+			"shop bank a1"},
+		{"farklı SQL'ler deneme değil", []chstore.SpanRow{brSvc("r", "", "shop", "GET /x", 0, 900, 500),
+			sql("a", "SELECT * FROM a", 10), sql("b", "SELECT * FROM b", 30), sql("c", "SELECT * FROM c", 50)},
+			"shop oracle (0/0/2) | shop>oracle SELECT hata 10 ×2"},
+		{"aynı SQL yeniden deneme", []chstore.SpanRow{brSvc("r", "", "shop", "GET /x", 0, 900, 500),
+			sql("a", "SELECT * FROM a", 10), sql("b", "SELECT * FROM a", 30)}, "shop oracle a2"},
+		{"çağıran 503, karşı taraf 200 ama durumu hata: hatalı", brBase(
+			brCall("x1", "r", "shop", "price", "GET /p", 10, 50, 503), czFail(brSvc("x2", "x1", "price", "GET /p", 11, 40, 200), 200, "x")),
+			"shop pay (0/0/1:price) bank | shop>price GET /p HTTP 503 50"},
 		{"dallanma yok: hiçbir alan dolmaz", brBase(), "shop pay bank"},
 		{"bir çağrı hatalı, ötekiler başarılı; uzundan kısaya", brBase(
 			brCall("x1", "p2", "pay", "fraud", "POST /s", 200, 12, 200), brCall("x2", "p2", "pay", "limit", "GET /l", 300, 40, 200)),
@@ -185,7 +250,7 @@ func TestTraceFlowBranches(t *testing.T) {
 			kind(brSvc("x2", "x1", "mailer", "consume", 50, 9, 500), "consumer")),
 			"shop pay (1/0/0 kafka/orders send OK 2) bank"},
 		{"yeniden deneme: kol değil, son deneme ana yolda", brBase(
-			brCall("b2", "p2", "pay", "bank", "POST /auth", 200, 300, 502), brCall("b3", "p2", "pay", "bank", "POST /auth", 600, 300, 502)),
+			brCall("b2", "p2", "pay", "bank", "POST /auth", 200, 300, 504), brCall("b3", "p2", "pay", "bank", "POST /auth", 600, 300, 504)),
 			"shop pay bank a3"},
 		{"yeniden denemede ilk deneme en derin: satır yine son deneme", []chstore.SpanRow{
 			brSvc("r", "", "shop", "POST /o", 0, 900, 502),
@@ -278,5 +343,68 @@ func TestTraceFlowBranchesLarge(t *testing.T) {
 	}
 	if o := rows[1].Others; o == nil || o.Calls != n+1 || len(o.Targets) != 2 || o.Targets[0].Count != n {
 		t.Fatalf("%+v", o)
+	}
+}
+
+// Denemelerin sonucu farklıysa çizgi zincirin seçtiği denemede kalır: özet, kimlik ve modele giden blok onu anlatır.
+func TestTraceFlowBranchesRetryKeepsChainOrigin(t *testing.T) {
+	for _, c := range []struct {
+		second uint16
+		want   string
+	}{{500, "c2"}, {503, "c1"}} {
+		spans := []chstore.SpanRow{brSvc("r", "", "shop", "POST /o", 0, 900, 500),
+			brCall("c1", "r", "shop", "bank", "POST /a", 10, 200, 500), brCall("c2", "r", "shop", "bank", "POST /a", 300, 200, c.second)}
+		rows, _, br := buildTraceFlow(spans, tracechain.Of(spans), traceCriticalPathOf(spans))
+		if last := rows[len(rows)-1]; last.SpanID != c.want || !last.ErrOrigin || br.Arms != nil {
+			t.Errorf("2. deneme %d: %+v, kollar %+v", c.second, last, br.Arms)
+		}
+	}
+}
+
+// Atlanan adımlardan aynı servise geri dönülüyorsa ikinci geçişin çağrıları ilk durağa bağlanmaz.
+func TestTraceFlowBranchesSkippedReturn(t *testing.T) {
+	spans := []chstore.SpanRow{brSvc("g1", "", "gw", "GET /", 0, 1000, 500)}
+	parent, svc := "g1", "gw"
+	for i, to := range []string{"orders", "gw", "pay", "c1", "c2", "c3"} {
+		c, s := fmt.Sprintf("c%d", i), fmt.Sprintf("s%d", i)
+		at, d := int64(i*5+5), int64(980-20*i)
+		spans = append(spans, brCall(c, parent, svc, to, "GET", at, d, 500), brSvc(s, c, to, "GET /"+to, at+1, d-2, 500))
+		parent, svc = s, to
+	}
+	spans = append(spans, brCall("x1", "s1", "gw", "cache-api", "GET /k", 30, 5, 200), brCall("x2", "s1", "gw", "audit-api", "GET /a", 30, 6, 500))
+	if got, want := brShow(spans), "gw pay c1 c2 c3 | ?gw>audit-api GET /a HTTP 500 6"; got != want {
+		t.Errorf("\n çıktı    %s\n beklenen %s", got, want)
+	}
+	// Atlananlar aynı durağın iç adımlarıysa satır ve kol durakta kalır.
+	spans, parent = []chstore.SpanRow{brSvc("r", "", "gw", "GET /", 0, 1000, 500)}, "r"
+	for i := range 6 {
+		id := fmt.Sprintf("i%d", i)
+		spans = append(spans, czFail(czSpan(id, parent, "gw", "work", "internal", int64(i+1), int64(990-i), nil), 0, "x"))
+		parent = id
+	}
+	spans = append(spans, brCall("c", parent, "gw", "pay", "GET /p", 20, 900, 500),
+		brCall("x1", "r", "gw", "cache-api", "GET /k", 30, 5, 200), brCall("x2", "r", "gw", "audit-api", "GET /a", 30, 6, 500))
+	if got, want := brShow(spans), "gw (1/0/1:audit-api cache-api GET /k HTTP 200 5) pay | gw>audit-api GET /a HTTP 500 6"; got != want {
+		t.Errorf("\n çıktı    %s\n beklenen %s", got, want)
+	}
+}
+
+// Yolu bilinmeyen çok sayıda eş zamanlı çağrı: gevşek eşleme de doğrusal.
+func TestTraceFlowBranchesLargeLoose(t *testing.T) {
+	const n = 20000
+	spans := brBase()
+	for i := range n {
+		at := int64(200 + i%2000)
+		spans = append(spans, brCall(fmt.Sprintf("x%d", i), "r", "shop", "10.0.0.5", "GET", at, 20, 200), brSvc(fmt.Sprintf("y%d", i), "r", "price", "GET /p", at+1, 18, 200),
+			brCall(fmt.Sprintf("z%d", i), "r", "shop", fmt.Sprintf("10.1.0.%d", i), "POST", at, 20, 200), brSvc(fmt.Sprintf("w%d", i), "r", "stock", fmt.Sprintf("PUT /s%d", i), at+1, 18, 200))
+	}
+	crit, chain := traceCriticalPathOf(spans), tracechain.Of(spans)
+	t0 := time.Now()
+	rows, _, _ := buildTraceFlow(spans, chain, crit)
+	if d := time.Since(t0); d > 5*time.Second {
+		t.Fatalf("%d span %s sürdü", len(spans), d)
+	}
+	if rows[1].Others == nil {
+		t.Fatal("öteki çağrılar yok")
 	}
 }
