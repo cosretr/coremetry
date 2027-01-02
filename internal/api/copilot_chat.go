@@ -1105,7 +1105,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		if lf.On {
 			// v0.10.2497 — döngü-önce tur: evren audit tablosunun 12 aracı (beşi yukarıdaki
 			// listeden adıyla, yedisi guided demetlerini saran araçlar; chat_loopfirst_tools.go).
-			tools = sk.catalog(s.loopFirstCatalog(tools, role), tools) // v0.10.2501 — skill kipinde + load_skill ve uzman salt-okur araçlar
+			tools = append(sk.catalog(s.loopFirstCatalog(tools, role), tools), s.loopFirstWikiTools(ctx, sk, tools)...) // v0.10.2501 — skill kipinde + load_skill ve uzman salt-okur araçlar
 		}
 		// v0.10.1050 — read_source_code YALNIZ panel trace takibinde ve oturum
 		// kullanıcısına (API token'ı değil) (chat_source_code.go). Katalog/spec/prompt
@@ -1524,7 +1524,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		stt.promptLine() // v0.10.2324 — konuşma durumu SONDA (değişken blok; kapalıyken "")
 	if lf.promptV2() { // v0.10.2497 — dilim 4: döngü-önce istem varyantı (statik kısım önde, değişken bloklar sonda; chat_loop_first.go)
 		loopPrompt = loopFirstPromptV2(addressee, chatTodayPromptTR(ctx), screenContextPreambleTR(screenCtx), agentctx.PreambleTRIn(pageCtx, pinnedCtx, screenCtx.Loc), chatContextPreambleFor(ctx, promptState), cosreRulesLoopPromptTR(rulesBlock),
-			traceFollowUpPromptTR(traceFU, req.Context.Explain), chatSourceCodePromptTR(tools), // v0.10.2600 — trace takibi: AKTİF BAĞLAM + önceki açıklama, kaynak kod kuralı (takip değilse / araç yoksa "")
+			traceFollowUpPromptTR(traceFU, req.Context.Explain), chatSourceCodePromptTR(tools), loopFirstWikiPromptTR(tools), // v0.10.2600 — trace takibi: AKTİF BAĞLAM + önceki açıklama, kaynak kod kuralı (takip değilse / araç yoksa "")
 			opPre.loopFirstAddenda(), explainLoopPromptIf(exLoop, req.Context.Explain, req.Context.Subject, req.Messages), pastedLink, planBlockTR(loopCx.Subs), s.loopFirstSelfMetaLine(ctx, lf), stt.promptLine())
 	}
 	// v0.10.2507 — bölümlü trace takibinde sohbet çekirdeğinin "**Özet:**" kuralı

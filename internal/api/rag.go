@@ -496,9 +496,9 @@ func (s *Server) ragChatAnswer(ctx context.Context, emit func(string, any), msgs
 	// artık ölü bir cümleyle bitmiyor.
 	// v0.10.1136 — wiki isabeti varken wiki eki (atıf [n], çelişki, "Wiki'de
 	// yok, tahmin:"); yokken prompt bayt bayt eski.
-	ragSystem := copilot.SystemPromptRAGChat()
+	ragSystem := copilot.SystemPromptSource(copilot.SourceRAG, cosreV2Marked(ctx))
 	if len(wikiHits) > 0 {
-		ragSystem = copilot.SystemPromptRAGChatWiki()
+		ragSystem = copilot.SystemPromptSource(copilot.SourceRAGWiki, cosreV2Marked(ctx))
 	}
 	raw, exErr := s.copilotStreamSurface(ctx, "rag-chat", ragSystem, user, func(string) {})
 	if exErr != nil {
@@ -522,7 +522,7 @@ func (s *Server) ragChatAnswer(ctx context.Context, emit func(string, any), msgs
 	// request-ID çipleri kendi tavanıyla AYNEN kalır (wiki yoksa bayt bayt eski).
 	links := ragAnswerLinks(ragWikiLinks(wikiHits), s.answerRequestIDLinks(ctx, raw, ctxService))
 	ans := map[string]any{
-		"text":       strings.TrimSpace(raw),
+		"text":       shortSourceText(ctx, raw),
 		"exchangeId": copilot.MetaFromContext(ctx).ExchangeID,
 		"sources":    dedupeChatSources(sources), // v0.10.1127: hedef başına tek çip
 		"links":      links,
@@ -531,7 +531,7 @@ func (s *Server) ragChatAnswer(ctx context.Context, emit func(string, any), msgs
 	// doküman/wiki bağlamı + çipler + kaynaklar (chat_allowed_links.go).
 	withAllowedLinks(ans, b.String())
 	emit("answer", ans)
-	s.rememberWikiAnswer(ctx, strings.TrimSpace(raw), wikiPageRefs(wikiHits)) // v0.10.1134 — takip sorusu için
+	s.rememberWikiAnswer(ctx, shortSourceText(ctx, raw), wikiPageRefs(wikiHits)) // v0.10.1134 — takip sorusu için
 	return true, true
 }
 

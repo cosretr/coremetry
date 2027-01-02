@@ -228,11 +228,15 @@ func (s *Server) wikiChatAnswer(ctx context.Context, emit func(string, any), msg
 	// Yerel profil yoksa AÇIK wiki sorusu dürüst "kapalı" cevabı alır; işaretsiz
 	// / zayıf işaretli soru sessizce sonraki kademelere akar (bayt bayt eski).
 	if !s.localOnlyAvailable(ctx) {
-		if strong, _ := wikiQuestionCue(question); strong {
+		// v2: kapalı wiki yalnız wiki adıyla sorulduysa son sözdür; "runbook var mı",
+		// "prosedür ne" sorusu envanter ve telemetriyle sürer.
+		if strong, _ := wikiQuestionCue(question); strong && (!cosreV2Marked(ctx) || wikiNamedCue(question)) {
 			emit("step", map[string]string{"label": "kurum wiki'si"})
 			emit("answer", map[string]any{"text": localOnlyWikiClosedText, "exchangeId": copilot.MetaFromContext(ctx).ExchangeID,
 				"sources": []any{}, "links": []guidedAnswerLink{}, "allowedLinks": []string{}})
 			return true, true
+		} else if strong {
+			emit("step", map[string]string{"label": "Wiki kapalı; yüklü belgeler ve canlı veriyle sürüyor"})
 		}
 		return false, false
 	}
@@ -323,12 +327,12 @@ func (s *Server) wikiNarratedAnswer(ctx context.Context, w *wiki.Service, questi
 	used := wikiPagesHits(in)
 	sources := wikiHitSources(used)
 	user := prior + "SORU: " + question + "\n\nBAĞLAM:\n" + wctx
-	raw, err := wikiNarrateFn(s, ctx, deepModeFrom(ctx).answerPrefix()+copilot.SystemPromptWikiChat(), user) // v0.10.1150 — kapalıyken ""
+	raw, err := wikiNarrateFn(s, ctx, deepModeFrom(ctx).answerPrefix()+copilot.SystemPromptSource(copilot.SourceWiki, cosreV2Marked(ctx)), user) // v0.10.1150 — kapalıyken ""
 	if err != nil {
 		return nil, nil, err
 	}
 	ans := map[string]any{
-		"text":       strings.TrimSpace(raw),
+		"text":       shortSourceText(ctx, raw),
 		"exchangeId": copilot.MetaFromContext(ctx).ExchangeID,
 		// v0.10.1127: sayfa başına tek çip ("Kaynak 1", "Kaynak 2" …) —
 		// aynı sayfanın parçaları özdeş "Kaynak §1" çipleri üretiyordu.

@@ -266,6 +266,12 @@ func (st *skillTurn) catalog(lf, chat []mcp.Tool) []mcp.Tool {
 	return append(out, mcptools.SkillExtras(chat)...)
 }
 
+// wikiTurn — bilgi sorusu (knowledge etkin) ya da telemetri sinyali olmayan soru
+// (varsayılan küme) mı. Kip kapalıyken false.
+func (st *skillTurn) wikiTurn() bool {
+	return st != nil && (containsStr(st.Active, mcptools.SkillKnowledge) || containsStr(st.Sel, skillSelDefault))
+}
+
 // loadSkillFallback — yürütücüye inen load_skill çağrısının cevabı (döngü
 // çağrıyı kendisi cevaplar; buraya yalnız döngü dışı bir yol düşer).
 func loadSkillFallback(context.Context, json.RawMessage) (any, error) {

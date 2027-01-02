@@ -22,6 +22,7 @@ import (
 	"testing"
 
 	"github.com/cilcenk/coremetry/internal/auth"
+	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/copilot"
 	"github.com/cilcenk/coremetry/internal/wiki"
 )
@@ -33,7 +34,36 @@ type indexedWikiStore struct {
 	imu     sync.Mutex
 	recs    []wiki.PageRecord
 	chunks  [][]wiki.ChunkRecord
-	queries int // WikiTermStats + WikiCandidates çağrıları
+	queries int  // WikiTermStats + WikiCandidates çağrıları
+	index   bool // WikiPageIndex yazılan sayfaları döner (varsayılan boş)
+}
+
+func (m *indexedWikiStore) WikiPageIndex(ctx context.Context) ([]wiki.PageMeta, error) {
+	if !m.index {
+		return m.fakeWikiStore.WikiPageIndex(ctx)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []wiki.PageMeta
+	for _, p := range m.pages {
+		out = append(out, wiki.PageMeta{WikiID: p.WikiID, Path: p.Path, Project: p.Project, WikiName: p.WikiName, Chunks: 1})
+	}
+	return out, nil
+}
+
+// docChunksFromWiki — LocalDocChunksMatching'in ikizi: sayfa metni tek parça.
+func docChunksFromWiki(m *indexedWikiStore) func(context.Context, string) ([]chstore.LocalDocChunk, error) {
+	return func(_ context.Context, needle string) ([]chstore.LocalDocChunk, error) {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		var out []chstore.LocalDocChunk
+		for _, p := range m.pages {
+			if strings.Contains(strings.ToLower(p.Content), strings.ToLower(needle)) {
+				out = append(out, chstore.LocalDocChunk{Path: p.Path, Title: p.Title, Text: p.Content})
+			}
+		}
+		return out, nil
+	}
 }
 
 func newIndexedWikiStore(pages map[string]string) *indexedWikiStore {

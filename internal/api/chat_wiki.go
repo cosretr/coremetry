@@ -78,6 +78,36 @@ func chatWikiPromptTR(tools []mcp.Tool) string {
 	return ""
 }
 
+// loopFirstWikiTools — döngü-önce turun wiki araçları (`chat`: rol ve araç seti
+// süzgecinden geçmiş sohbet listesi). Evren 12 araç + uzman araçlardan kurulduğu
+// için wiki açıkken bile model sayfa arayıp okuyamıyordu. İki araç kendi adıyla
+// girer, search_knowledge'a katılmaz: oturum, dış MCP ve yerel profil kapıları
+// araç ADINA bakar, search_knowledge ise dış MCP'de ve API token'ına da açıktır.
+//
+// Yalnız bilgi sorusunda ya da telemetri sinyali olmayan soruda sunulur: wiki
+// aracı taşıyan tur yerel profile sabitlenir, telemetri sorusu kullanıcının
+// seçtiği profilde kalır. Yerel profil yoksa hiç eklenmez; katalog aynen.
+func (s *Server) loopFirstWikiTools(ctx context.Context, sk *skillTurn, chat []mcp.Tool) []mcp.Tool {
+	if !sk.wikiTurn() || !s.localOnlyAvailable(ctx) {
+		return nil
+	}
+	var out []mcp.Tool
+	for _, t := range chat {
+		if isWikiTool(t.Name) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// loopFirstWikiPromptTR — wiki araçları katalogdaysa kısa istem eki; yoksa "".
+func loopFirstWikiPromptTR(tools []mcp.Tool) string {
+	if !hasTool(tools, mcptools.WikiSearchToolName) {
+		return ""
+	}
+	return "\nWİKİ: Süreç, kural, runbook, envanter ve liste sorusunda search_wiki ile de ara, bulduğun sayfayı read_wiki_page ile oku (yüklü tabloda find ile). \"Böyle bir liste tutulmuyor\" demeden önce buraya bak. Kuralı kendi kapsamıyla aktar, genişletme; sayfanın bağlantısını ver.\n"
+}
+
 // wikiToolLinks — SAF: wiki araç sonucundaki sayfa url'leri → cevap çipleri.
 func wikiToolLinks(tool, content string) []guidedAnswerLink {
 	ls := mcptools.WikiResultLinks(tool, content)

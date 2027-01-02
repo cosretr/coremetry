@@ -720,6 +720,7 @@ type sourceTurnState struct {
 	candidates   int
 	resolved     bool // bu turda kaynak soruldu ya da hatırlanan seçim uygulandı
 	asked        bool // bu tur kaynak sorusuyla bitti (etkileşim kademesi clarify)
+	tables       docTableMemo
 }
 
 // withSourceTurn — turun durumunu ctx'e koyar. allowed=false (panel / çekmece /
@@ -911,8 +912,14 @@ func (s *Server) routeSourceChoice(ctx context.Context, emit func(string, any), 
 	case srcExcel:
 		out.handled, out.ok = true, true
 		rows, vals := s.docRowsFind(ctx, question, true)
+		var text docTableResult
 		if len(rows) == 0 {
-			rows, vals = s.docRowsFind(ctx, question, false)
+			rows, vals, text = s.docRowsLookup(ctx, question, false)
+		}
+		if len(rows) == 0 && text.Text != "" {
+			s.docTextEmit(ctx, ew, text)
+			out.tier = aisurface.TierDocRows
+			break
 		}
 		if len(rows) == 0 {
 			plainSourceAnswer(ew, docOrEntityNoRowsTR(question))

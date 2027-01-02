@@ -629,7 +629,7 @@ func TestWikiSelectWiring(t *testing.T) {
 	if strings.Contains(rag, "wikiPlanPages") || strings.Contains(rag, "wikiSelectPages") || !strings.Contains(rag, "s.ragWikiContextFor(ctx, wikiHits, num)") {
 		t.Error("RAG wiki yarısı tek geçişli, ragWikiContextFor ile")
 	}
-	if !strings.Contains(rag, "copilot.SystemPromptRAGChatWiki()") {
+	if !strings.Contains(rag, "copilot.SystemPromptSource(copilot.SourceRAGWiki,") {
 		t.Error("RAG wiki isabetinde wiki eki prompt'u")
 	}
 }

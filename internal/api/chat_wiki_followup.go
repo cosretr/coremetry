@@ -567,14 +567,14 @@ func (s *Server) wikiFollowUpAnswer(ctx context.Context, emit func(string, any),
 			sources = append(sources, wikiRecSource(r))
 		}
 		user := buildWikiFollowUpUser(prior, question, recs, numberSources(sources), s.wikiBudget(ctx, w, "wiki-chat"))
-		raw, err := wikiNarrateFn(s, ctx, deepModeFrom(ctx).answerPrefix()+copilot.SystemPromptWikiFollowUp(), user) // v0.10.1150 — kapalıyken ""
+		raw, err := wikiNarrateFn(s, ctx, deepModeFrom(ctx).answerPrefix()+copilot.SystemPromptSource(copilot.SourceWikiFollowUp, cosreV2Marked(ctx)), user) // v0.10.1150 — kapalıyken ""
 		if err != nil {
 			if ctx.Err() != nil {
 				emit("error", map[string]string{"error": err.Error()})
 				return true, false
 			}
 		} else if !wikiNotInPage(raw) {
-			text := strings.TrimSpace(raw)
+			text := shortSourceText(ctx, raw)
 			s.rememberWikiAnswer(ctx, text, recRefs(recs))
 			ans := map[string]any{"text": text, "exchangeId": exID,
 				"sources": dedupeChatSources(sources), "links": wikiRecLinks(recs)}

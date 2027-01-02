@@ -501,7 +501,11 @@ func (s *Server) sourceForcedAnswer(ctx context.Context, emit func(string, any),
 	case srcTelemetry:
 		return withForcedChatSource(ctx, srcTelemetry), false, false
 	case srcExcel:
-		rows, vals := s.docRowsFind(ctx, question, false)
+		rows, vals, text := s.docRowsLookup(ctx, question, false)
+		if len(rows) == 0 && text.Text != "" {
+			s.docTextEmit(ctx, emit, text)
+			return ctx, true, true
+		}
 		if len(rows) == 0 {
 			return plain("Yüklenen tablolarda bu soruyla birebir eşleşen satır bulunamadı. Hücre değerini (ör. sahip, sunucu adı, IP) aynen yazmayı dene.")
 		}
@@ -607,7 +611,7 @@ func (s *Server) narrateRecords(ctx context.Context, emit func(string, any), que
 	if s == nil || s.copilot == nil || !s.copilot.Active() || strings.TrimSpace(question) == "" {
 		return ""
 	}
-	raw, _ := s.copilotStreamSurface(ctx, aisurface.ChatRecords, copilot.SystemPromptRecordsAnswer(),
+	raw, _ := s.copilotStreamSurface(ctx, aisurface.ChatRecords, copilot.SystemPromptSource(copilot.SourceRecords, cosreV2Marked(ctx)),
 		recordsUserPromptScaled(question, kindTR, data, s.evidenceScaleSurface(ctx, aisurface.ChatRecords)), func(d string) { emit("delta", map[string]string{"text": d}) })
-	return strings.TrimSpace(raw)
+	return shortSourceText(ctx, raw)
 }

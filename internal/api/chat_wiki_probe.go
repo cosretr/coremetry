@@ -125,6 +125,30 @@ func wikiProbeTerms(question string) []string {
 	return out
 }
 
+// wikiProbeMoodRe — sorunun kipi (katlanmış sözcük): "çıkabilir", "bitiyor",
+// "çalıştırabilirim", "kaçta". Sayfada geçmez, idf'i en yüksek terim olur ve
+// doğru sayfanın kapsamını tabanın altına iter.
+var wikiProbeMoodRe = regexp.MustCompile(`^(?:kac(?:ta|tan|da|dan|inda)?|\p{L}+(?:[ae]bil(?:ir|iyor)|[iu]yor)(?:um|uz|im|iz|sun|siniz|lar|ler)?)$`)
+
+// wikiProbeQuestion — v2 sohbette yoklamanın baktığı soru: kip sözcükleri ve
+// "saat kaçta" (bir saat sorar, zaman penceresi vermez) çıkar. v1'de aynen.
+func wikiProbeQuestion(ctx context.Context, q string) string {
+	if !cosreV2Marked(ctx) {
+		return q
+	}
+	words := strings.Fields(q)
+	out := make([]string, 0, len(words))
+	for i, w := range words {
+		f := wiki.Fold(strings.Trim(w, ".,;:!?\"'"))
+		if wikiProbeMoodRe.MatchString(f) ||
+			(f == "saat" && i+1 < len(words) && strings.HasPrefix(wiki.Fold(words[i+1]), "kac")) {
+			continue
+		}
+		out = append(out, w)
+	}
+	return strings.Join(out, " ")
+}
+
 // wikiProbeTimeWords — açık zaman/güncellik çapası (katlanmış, tam sözcük).
 var wikiProbeTimeWords = map[string]bool{
 	"bugun": true, "bugunku": true, "bugunun": true, "dun": true, "dunku": true, "dunden": true,
@@ -210,6 +234,7 @@ func (s *Server) armWikiProbe(ctx context.Context, msgs []copilot.ChatMessage, t
 // içerik terimi var, servis adı + telemetri sinyali yok, router soruyu adı
 // geçen bir takıma çözmüyor (v0.10.1687 — takım sorusu guided team_services'in).
 func (s *Server) wikiProbeEligible(ctx context.Context, question string) bool {
+	question = wikiProbeQuestion(ctx, question)
 	if wikiProbeTelemetryAnchor(question) || len(wikiProbeTerms(question)) < wikiProbeMinTerms {
 		return false
 	}
@@ -219,7 +244,7 @@ func (s *Server) wikiProbeEligible(ctx context.Context, question string) bool {
 // wikiProbeRun — TEK yerel lexical arama + kapı. Canlı ADO yok (LiveOff),
 // embed yok (NoSemantic). Kapıyı geçerse seçilmiş isabetler, yoksa nil.
 func wikiProbeRun(ctx context.Context, w *wiki.Service, question string) []wiki.Hit {
-	terms := wikiProbeTerms(question)
+	terms := wikiProbeTerms(wikiProbeQuestion(ctx, question))
 	if len(terms) < wikiProbeMinTerms {
 		return nil
 	}

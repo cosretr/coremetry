@@ -47,6 +47,7 @@ type docRowMatch struct {
 	Doc string // belge başlığı
 	URL string
 	rag.TableRow
+	Note string // yalnız ilk satırda: uygulanan süzme / eşleme (chat_doc_table.go)
 }
 
 // v0.10.1183 — Operator-reported: sunucu / fonksiyon envanteri Excel'lerinde
@@ -273,6 +274,9 @@ func docRowsMarkdown(ids []string, rows []docRowMatch) string {
 		fmt.Fprintf(&b, " (ilk %d)", docRowsMax)
 	}
 	b.WriteString(":\n")
+	if len(rows) > 0 && rows[0].Note != "" {
+		b.WriteString("\n" + rows[0].Note + "\n")
+	}
 	type group struct {
 		title string
 		cols  []string
@@ -340,8 +344,24 @@ func (s *Server) docRowsAnswer(ctx context.Context, emit func(string, any), msgs
 		return false, false
 	}
 	q := lastUserText(msgs)
-	rows, vals := s.docRowsFind(ctx, q, strict)
+	// v2: "envanterde var, oradan bak" kendi başına soru değildir; önceki soru
+	// tabloda aranır.
+	back := ""
+	if cosreV2Marked(ctx) && docPointerAsk(q) {
+		if back = previousUserQuestion(msgs); back != "" {
+			q, ctx = back, withDocsConfirmed(ctx)
+		}
+	}
+	rows, vals, text := s.docRowsLookup(ctx, q, strict && back == "")
 	if len(rows) == 0 {
+		switch {
+		case text.Text != "" && (docsConfirmed(ctx) || !hasTelemetryVocab(normalizeGuidedMsg(q), guidedTokens(normalizeGuidedMsg(q)))):
+			s.docTextEmit(ctx, emit, text)
+			return true, true
+		case back != "":
+			plainSourceAnswer(emit, docOrEntityNoRowsTR(back))
+			return true, true
+		}
 		return false, false
 	}
 	// v0.10.1942 (operatör: "envanterde direkt cevap dönmesin önce sorsun") —
@@ -375,6 +395,12 @@ func (s *Server) docRowsAnswer(ctx context.Context, emit func(string, any), msgs
 // docRowsFind — v0.10.1553: kademenin OKUMA yarısı (kaynak keşfi de çağırır;
 // olay basmaz). Eşleşme yoksa nil.
 func (s *Server) docRowsFind(ctx context.Context, question string, strict bool) ([]docRowMatch, []string) {
+	rows, vals, _ := s.docRowsLookup(ctx, question, strict)
+	return rows, vals
+}
+
+// docRowsByValue — hücre değeri araması (süzme ve eşleme yok).
+func (s *Server) docRowsByValue(ctx context.Context, question string, strict bool) ([]docRowMatch, []string) {
 	if !wikiDocsActive(ctx) || (s.store == nil && docRowChunksSeam == nil) {
 		return nil, nil
 	}
@@ -427,6 +453,22 @@ func (s *Server) docRowChunks(ctx context.Context, needle string) ([]chstore.Loc
 // alternatif çipleri; nil = yok).
 func (s *Server) docRowsEmit(ctx context.Context, emit func(string, any), rows []docRowMatch, vals []string, alts []string) {
 	emitGuidedContextStep(emit, "yüklenen belgeler · satır araması")
+	// v0.10.1553 — LLM anlatımı (soru eşleşen satırlardan cevaplanır, ilişkiler
+	// özetlenir); tam tablo altta. Model yoksa / boşsa yalnız tablo (eski).
+	table := docRowsMarkdown(vals, rows)
+	text := withRecordsNarrative(s.narrateRecords(ctx, emit, lastQuestionOr(ctx, ""), "yüklenen tablo satırları", table), table)
+	ans := map[string]any{
+		"text": text, "exchangeId": copilot.MetaFromContext(ctx).ExchangeID,
+		"sources": docRowSources(rows), "links": []guidedAnswerLink{}, "allowedLinks": []string{},
+	}
+	if len(alts) > 0 {
+		ans["suggestions"] = alts
+	}
+	emit("answer", ans)
+}
+
+// docRowSources — SAF: satırların belgeleri, belge başına bir kaynak.
+func docRowSources(rows []docRowMatch) []chatSource {
 	var sources []chatSource
 	seen := map[string]bool{}
 	for _, r := range rows {
@@ -440,16 +482,5 @@ func (s *Server) docRowsEmit(ctx context.Context, emit func(string, any), rows [
 		}
 		sources = append(sources, chatSource{Doc: "Belge · " + r.Doc, Ref: r.URL, Chunk: 1, Score: 1, Kind: kind})
 	}
-	// v0.10.1553 — LLM anlatımı (soru eşleşen satırlardan cevaplanır, ilişkiler
-	// özetlenir); tam tablo altta. Model yoksa / boşsa yalnız tablo (eski).
-	table := docRowsMarkdown(vals, rows)
-	text := withRecordsNarrative(s.narrateRecords(ctx, emit, lastQuestionOr(ctx, ""), "yüklenen tablo satırları", table), table)
-	ans := map[string]any{
-		"text": text, "exchangeId": copilot.MetaFromContext(ctx).ExchangeID,
-		"sources": dedupeChatSources(sources), "links": []guidedAnswerLink{}, "allowedLinks": []string{},
-	}
-	if len(alts) > 0 {
-		ans["suggestions"] = alts
-	}
-	emit("answer", ans)
+	return dedupeChatSources(sources)
 }
