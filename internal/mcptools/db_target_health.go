@@ -452,6 +452,10 @@ func (rd dbTargetReads) withExtras(ctx context.Context, h DBTargetHealth, t DBTa
 	return h
 }
 
+// dbTargetMoreCallers — sayısı yazılmayan çağıranlardan en çok kaçının adı
+// yazılır: "hangi servisler kullanıyor" sorusu ad ister.
+const dbTargetMoreCallers = 20
+
 // renderDBCallersTR — SAF: çağıran servisler, çağrı sayısına göre.
 func renderDBCallersTR(t DBTarget, rows []chstore.DBTargetCaller, err error) string {
 	switch {
@@ -470,7 +474,15 @@ func renderDBCallersTR(t DBTarget, rows []chstore.DBTargetCaller, err error) str
 		parts = append(parts, fmt.Sprintf("%s %s çağrı (%s hata, p95 %s ms)", c.Service, trCount(c.Calls), trCount(c.Errors), dbMsTR(c.P95Ms)))
 	}
 	line := "Çağıran servisler" + dbNameScopeTR(t) + ", en çok çağırandan: " + strings.Join(parts, ", ")
-	if more := len(in) - len(parts); more > 0 {
+	rest := in[len(parts):]
+	names := make([]string, 0, len(rest))
+	for _, c := range rest[:min(len(rest), dbTargetMoreCallers)] {
+		names = append(names, c.Service)
+	}
+	if len(names) > 0 {
+		line += "; öteki çağıranlar: " + strings.Join(names, ", ")
+	}
+	if more := len(rest) - len(names); more > 0 {
 		line += fmt.Sprintf(" ve %d servis daha", more)
 	}
 	return line + ".\n"
