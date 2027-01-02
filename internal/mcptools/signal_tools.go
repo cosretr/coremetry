@@ -191,6 +191,9 @@ func logPatternsTool(d Deps) mcp.Tool {
 				"rows": rows, "count": len(rows), "total": total,
 				"note": logPatternsNote(asked, int(window.Seconds()), len(rows)),
 			}
+			if ChatReadsOn(ctx) {
+				out["note"] = logPatternsChatNote(asked, int(window.Seconds()), len(rows)) // chat_wording.go
+			}
 			if past {
 				out["from_iso"], out["to_iso"] = iso(to.Add(-window)), iso(to)
 				out["note"] = strings.ReplaceAll(out["note"].(string), "the last ", "the window's last ")

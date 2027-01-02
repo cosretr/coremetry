@@ -490,7 +490,7 @@ func resolveEntityTool(d Deps) mcp.Tool {
 				return nil, err
 			}
 			if ChatReadsOn(ctx) { // dış istemci adayların tamamını görür
-				cands = mergeServiceTwins(cands)
+				cands = resolveDatabases(ctx, d, text, mergeServiceTwins(cands)) // resolve_entity_db.go
 			}
 			translated := ""
 			if ChatReadsOn(ctx) && len(cands) == 0 { // "kart servisi" → card-service
@@ -530,6 +530,12 @@ func resolveEntityTool(d Deps) mcp.Tool {
 			}
 			if ChatReadsOn(ctx) && len(cands) == 0 {
 				res["hint"] = fmt.Sprint(res["hint"]) + " " + rankWithoutNameHint
+				if resolveDBUserRe.MatchString(text) {
+					res["hint"] = resolveDBUserHint
+				}
+			}
+			if ChatReadsOn(ctx) && len(cands) == 1 && cands[0].Kind == entity.TypeDatabase {
+				res["hint"] = resolveDBHint
 			}
 			// Oracle operasyon adı şeklindeki metin katalogda kesin çözülmediyse
 			// aynı çözümleyiciye sor (oracle_op_fallback.go).
