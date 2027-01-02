@@ -21,6 +21,18 @@ func criticalOwnMs(s traceToolPathStep) float64 {
 	return s.SelfOnPathMs
 }
 
+// withOwnPathMs — SAF: sohbette adımın süresi payının hesaplandığı süredir.
+// Yol satırı 5.528 ms, cümle 4.889 ms (%81) yazıyordu; model ikisini karıştırdı.
+func withOwnPathMs(an traceToolAnalysis) traceToolAnalysis {
+	steps := make([]traceToolPathStep, len(an.CriticalPath))
+	for i, s := range an.CriticalPath {
+		s.SelfOnPathMs = criticalOwnMs(s)
+		steps[i] = s
+	}
+	an.CriticalPath = steps
+	return an
+}
+
 // criticalSummaryTR — SAF: en büyük paylı adımın cümlesi ("" = adım yok).
 func criticalSummaryTR(an traceToolAnalysis) string {
 	for _, s := range an.CriticalPath {

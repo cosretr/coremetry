@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 )
@@ -88,4 +89,23 @@ func readMessagingProblems(ctx context.Context, d Deps, rows []MessagingHealthRo
 		return "", err
 	}
 	return messagingProblemsTR(messagingProblems(probs, rows), len(probs) >= msgProblemScan), nil
+}
+
+// chatReadHints — sorudan gelen okuma ipuçları; model argümanı değil (şema büyümez).
+type chatReadHints struct {
+	serviceSort string        // list_services sırası ("" = çağrı sayısı)
+	pastWindow  time.Duration // sorulan geçmiş pencerenin uzunluğu
+}
+
+type chatReadHintsKey struct{}
+
+// WithChatReadHints — "en yavaş servis" sorusunda sıra, geçmiş saat sorusunda
+// pencere uzunluğu araca sunucudan geçer.
+func WithChatReadHints(ctx context.Context, serviceSort string, pastWindow time.Duration) context.Context {
+	return context.WithValue(ctx, chatReadHintsKey{}, chatReadHints{serviceSort, pastWindow})
+}
+
+func chatReadHintsFrom(ctx context.Context) chatReadHints {
+	h, _ := ctx.Value(chatReadHintsKey{}).(chatReadHints)
+	return h
 }

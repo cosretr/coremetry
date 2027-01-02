@@ -392,8 +392,21 @@ func DetectLogPatterns(ctx context.Context, store logstore.Store, window time.Du
 	return detectLogPatterns(ctx, store, time.Now(), window)
 }
 
+// Geçmiş pencere okumasının sınırları: taranan toplam süre 30 dk'lık canlı
+// okumanınkini (taban 6 sa) aşmaz.
+const (
+	LogPatternPastMax  = 2 * time.Hour
+	logPatternPastSpan = 6 * time.Hour
+)
+
+// DetectLogPatternsAt — `to`da biten geçmiş pencere (≤ LogPatternPastMax); taban
+// öncesidir, toplam tarama logPatternPastSpan'de kalır.
+func DetectLogPatternsAt(ctx context.Context, store logstore.Store, to time.Time, window time.Duration) ([]LogPatternAnomaly, error) {
+	window = min(window, LogPatternPastMax)
+	return detectLogPatternsBase(ctx, store, to, window, min(max(time.Hour, 12*window), logPatternPastSpan))
+}
+
 func detectLogPatterns(ctx context.Context, store logstore.Store, now time.Time, window time.Duration) ([]LogPatternAnomaly, error) {
-	curStart := now.Add(-window)
 	// Trailing baseline = 1h (or the longer of 1h vs 12×window).
 	// Cap the lookback so a freshly deployed instance doesn't try
 	// to scan more than a day on the first call.
@@ -404,7 +417,11 @@ func detectLogPatterns(ctx context.Context, store logstore.Store, now time.Time,
 	if baseLookback > 24*time.Hour {
 		baseLookback = 24 * time.Hour
 	}
-	baseStart := now.Add(-baseLookback)
+	return detectLogPatternsBase(ctx, store, now, window, baseLookback)
+}
+
+func detectLogPatternsBase(ctx context.Context, store logstore.Store, now time.Time, window, baseLookback time.Duration) ([]LogPatternAnomaly, error) {
+	curStart, baseStart := now.Add(-window), now.Add(-baseLookback)
 
 	// One batched call covers all patterns. CH iterates
 	// internally; ES batches via _msearch so we pay one HTTP
@@ -425,6 +442,9 @@ func detectLogPatterns(ctx context.Context, store logstore.Store, now time.Time,
 	// longer baseline window inflates `base` by 12x and the spike check
 	// would never fire.
 	windowRatio := float64(window) / float64(now.Sub(baseStart))
+	if baseLookback < 12*window { // taban, güncel pencereyi saymaz; kısa tabanda fark büyük
+		windowRatio = float64(window) / float64(baseLookback-window)
+	}
 	cands := make([]logPatternCand, 0, 4)
 	for i := range patterns {
 		if i >= len(stats) || stats[i].Cur == 0 {

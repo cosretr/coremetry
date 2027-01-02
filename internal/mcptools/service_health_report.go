@@ -580,6 +580,9 @@ func ErrorClassLabel(r chstore.ErrorProfileRow) string { return hrClassLabel(r) 
 
 // hrClassLabel — SAF: satırın hata sınıfı (error.type · HTTP · gRPC · DB).
 func hrClassLabel(r chstore.ErrorProfileRow) string {
+	if len(r.Messages) > 1 { // birden çok neden: mesajlar sayılarıyla
+		return hrClassLabel(chstore.ErrorProfileRow{ErrorType: r.ErrorType, HTTPStatus: r.HTTPStatus, GRPCCode: r.GRPCCode, DBSystem: r.DBSystem}) + ": " + hrMessagesTR(r.Messages)
+	}
 	var parts []string
 	if r.ErrorType != "" {
 		parts = append(parts, "error.type="+r.ErrorType)
@@ -604,6 +607,24 @@ func hrClassLabel(r chstore.ErrorProfileRow) string {
 		return "status=error"
 	}
 	return strings.Join(parts, " · ")
+}
+
+// hrMessagesTR — SAF: `"auth declined: NSF" 69, "auth declined: fraud DECLINE" 58`.
+func hrMessagesTR(ms []chstore.ErrorMessageCount) string {
+	const shown = 3
+	parts := make([]string, 0, shown+1)
+	for i, m := range ms {
+		if i == shown {
+			parts = append(parts, "diğerleri")
+			break
+		}
+		msg := []rune(strings.Join(strings.Fields(m.Message), " "))
+		if len(msg) > 60 {
+			msg = append(msg[:60:60], '…')
+		}
+		parts = append(parts, fmt.Sprintf("%q %d", string(msg), m.Count))
+	}
+	return strings.Join(parts, ", ")
 }
 
 // hrOpAgg — operasyon başına hata toplamı + baskın sınıf.

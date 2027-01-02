@@ -27,6 +27,8 @@ var exact = map[string]string{
 	"agir": "ağır", "dis": "dış", "disari": "dışarı", "disaridan": "dışarıdan", "distaki": "dıştaki",
 	"tum": "tüm", "once": "önce", "icin": "için", "sali": "salı", "kasim": "kasım", "suresi": "süresi", "sureleri": "süreleri",
 	"surmus": "sürmüş", "suruyor": "sürüyor", "donen": "dönen", "donuyor": "dönüyor", "ogle": "öğle", "ogleden": "öğleden",
+	// sık yazım hataları
+	"nedne": "neden", "nedn": "neden", "ndeen": "neden", "nasl": "nasıl", "nsl": "nasıl", "zmn": "zaman", "yavs": "yavaş", "yvas": "yavaş",
 	"takim": "takım", "takimi": "takımı", "takimin": "takımın", "takimim": "takımım", "takimimin": "takımımın", "takimlar": "takımlar", "takiminin": "takımının",
 }
 

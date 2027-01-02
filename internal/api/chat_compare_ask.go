@@ -8,6 +8,7 @@ package api
 // ve kıyas model konuşmadan önce okunur (chat_subject_prefetch.go).
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -205,6 +206,16 @@ func compareServiceAsk(q, service string) bool {
 		!scopeWiderThanPage(q) && !productSlowAsk(q) && !externalHostsAsk(q)
 }
 
+// partialWindowNoteTR — SAF: pencerenin yalnız bir bölümünde telemetri varsa
+// bunu ve hızın neye bölündüğünü söyler ("" = pencere dolu).
+func partialWindowNoteTR(n int, covered, asked float64, first time.Time, loc *time.Location) string {
+	if covered <= 0 || covered >= 0.9*asked {
+		return ""
+	}
+	return fmt.Sprintf("NOT: pencere %d eksik; telemetri bu pencerenin yalnız %s kadarında var (ilk veri %s). Hız o süreye göre hesaplandı, span sayıları doğrudan kıyaslanmaz; bunu cevapta söyle.\n",
+		n, strings.TrimPrefix(fmtRangeTR(int64(covered)), "son "), first.In(loc).Format("02.01 15:04"))
+}
+
 // compareSummaryTR — SAF: iki pencerenin yönü sunucunun cümlesiyle. Küçük
 // model farkın yönünü ters anlatıyordu.
 func compareSummaryTR(service string, wins []absWindow, reds []aiRED, loc *time.Location) string {
@@ -222,7 +233,7 @@ func compareSummaryTR(service string, wins []absWindow, reds []aiRED, loc *time.
 		return "hemen hemen aynı"
 	}
 	return "KISACA: " + service + ", " + absWindowLabel(wins[0], loc) + " ile karşılaştırıldığında " + absWindowLabel(wins[1], loc) + " penceresinde: " +
-		"hata oranı %" + trDec(a.ErrorRate, 2) + " → %" + trDec(c.ErrorRate, 2) + " (" + dir(a.ErrorRate, c.ErrorRate, 0.05) + "); " +
+		"hatalı span payı %" + trDec(a.ErrorRate, 2) + " → %" + trDec(c.ErrorRate, 2) + " (" + dir(a.ErrorRate, c.ErrorRate, 0.05) + "); " +
 		"p99 " + slowMsTR(a.P99Ms) + " → " + slowMsTR(c.P99Ms) + " (" + dir(a.P99Ms, c.P99Ms, 0.05) + "); " +
 		"yük " + trDec(a.Rate, 2) + " → " + trDec(c.Rate, 2) + " span/sn (" + dir(a.Rate, c.Rate, 0.05) + "). İlk değer eski, ikinci değer yeni pencere.\n"
 }

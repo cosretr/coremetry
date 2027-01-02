@@ -1,0 +1,83 @@
+package mcptools
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/cilcenk/coremetry/internal/chstore"
+)
+
+// Sohbet turu 7 (2027-01-02): araçların kanıtı olduğundan fazlasını söylemesin.
+
+func TestClassLabelListsMessages(t *testing.T) {
+	one := chstore.ErrorProfileRow{Message: "auth declined: fraud DECLINE"}
+	if got := hrClassLabel(one); !strings.Contains(got, "fraud DECLINE") {
+		t.Fatal(got)
+	}
+	one.Messages = []chstore.ErrorMessageCount{{Message: "auth declined: NSF", Count: 69}, {Message: "auth declined: fraud DECLINE", Count: 58}}
+	got := hrClassLabel(one)
+	if !strings.Contains(got, `"auth declined: NSF" 69, "auth declined: fraud DECLINE" 58`) {
+		t.Fatal(got)
+	}
+}
+
+func TestBaselineGapNote(t *testing.T) {
+	for _, c := range []struct {
+		covered, base float64
+		want          string
+	}{{0, 2400, "no data to compare"}, {600, 2400, "Only 10 of 40"}, {2400, 2400, ""}} {
+		got := baselineGapNote(c.covered, c.base)
+		if (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
+			t.Errorf("%v: %q", c, got)
+		}
+	}
+}
+
+func TestTranslateNameTR(t *testing.T) {
+	for in, want := range map[string]string{"kart servisi": "card", "kart": "card", "card servisi": "", "müşteri ödeme": "customer-payment"} {
+		if got := translateNameTR(in); got != want {
+			t.Errorf("%q → %q, beklenen %q", in, got, want)
+		}
+	}
+	idx := EntityCatalogIndex{Services: []string{"card-service", "loan-service"}}
+	c := ResolveEntities(translateNameTR("kart servisi"), idx, 5)
+	if len(c) != 1 || c[0].Name != "card-service" {
+		t.Fatalf("aday: %+v", c)
+	}
+}
+
+// Yol satırındaki süre, payının hesaplandığı süredir (tek sayı).
+func TestChatPathUsesOwnTime(t *testing.T) {
+	an := traceToolAnalysis{CriticalPath: []traceToolPathStep{
+		{Service: "a", Name: "op", Kind: "server", SelfMs: 4889.3, SelfOnPathMs: 5528.6, SharePct: 81, Top: true},
+		{Service: "a", Name: "call", Kind: "client", SelfMs: 1, SelfOnPathMs: 300, SharePct: 5}}}
+	got := withOwnPathMs(an)
+	if got.CriticalPath[0].SelfOnPathMs != 4889.3 || got.CriticalPath[1].SelfOnPathMs != 300 || an.CriticalPath[0].SelfOnPathMs != 5528.6 {
+		t.Fatalf("%+v", got.CriticalPath)
+	}
+	if s := criticalSummaryTR(got); !strings.Contains(s, "4889,3") {
+		t.Fatal(s)
+	}
+}
+
+func TestFindTracesChatClock(t *testing.T) {
+	start := time.Date(2027, 1, 2, 1, 49, 41, 0, time.UTC)
+	rows := []chstore.TraceRow{{TraceID: "t1", RootName: "Loan.Apply", ServiceName: "loan-service", StartTime: start.UnixNano(), DurationMs: 10}}
+	p := findTracesPlan{Service: "loan-service", Limit: 5, WindowS: 3600}
+	out := findTracesChatPayload(p, chstore.TraceFilter{}, rows, false, start.Add(-time.Hour), start, 1)
+	tr, _ := out["traces"].([]ftRow)
+	if len(tr) != 1 || tr[0].StartISO != "2027-01-02T01:49:41Z" || out["root_op_is"] == nil {
+		t.Fatalf("%+v", out)
+	}
+	if old := findTracesPayload(p, chstore.TraceFilter{}, rows, false, start.Add(-time.Hour), start); old["root_op_is"] != nil || old["traces"].([]ftRow)[0].StartISO != "" {
+		t.Fatal("dış istemcinin gövdesi değişti")
+	}
+}
+
+func TestChatReadHintsDefault(t *testing.T) {
+	if h := chatReadHintsFrom(context.Background()); h.serviceSort != "" || h.pastWindow != 0 {
+		t.Fatal(h)
+	}
+}

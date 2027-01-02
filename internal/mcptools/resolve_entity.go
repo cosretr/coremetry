@@ -492,9 +492,25 @@ func resolveEntityTool(d Deps) mcp.Tool {
 			if ChatReadsOn(ctx) { // dış istemci adayların tamamını görür
 				cands = mergeServiceTwins(cands)
 			}
+			translated := ""
+			if ChatReadsOn(ctx) && len(cands) == 0 { // "kart servisi" → card-service
+				if en := translateNameTR(text); en != "" {
+					cands, translated = mergeServiceTwins(ResolveEntities(en, idx, 5)), en
+				}
+			}
 			res := map[string]any{"text": text, "candidates": cands, "count": len(cands), "entity_layer": idx.EntityLayer}
-			if one := ResolvedOne(cands); one != nil {
+			if one := ResolvedOne(cands); one != nil && translated == "" {
 				res["resolved"] = one
+				if ChatReadsOn(ctx) && one.Kind == entity.TypeService && d.Store != nil {
+					if md, merr := d.Store.GetServiceMetadata(ctx, one.Name); merr == nil && md != nil {
+						if md.OwnerTeam != "" {
+							res["ownerTeam"] = md.OwnerTeam
+						}
+						if md.SRETeam != "" {
+							res["sreTeam"] = md.SRETeam
+						}
+					}
+				}
 				// v0.10.2239 (S4): yol + komşular (tek resolver okuması; model çağrısı yok).
 				if d.EntityNeighbours != nil {
 					if nb, nerr := d.EntityNeighbours(ctx, *one); nerr == nil && nb != nil {
@@ -503,6 +519,8 @@ func resolveEntityTool(d Deps) mcp.Tool {
 				}
 			}
 			switch {
+			case translated != "" && len(cands) > 0:
+				res["hint"] = fmt.Sprintf("%q adında kayıt yok; adaylar sözcüğün İngilizcesiyle (%q) bulundu. Kullanıcıya en yakın adı söyleyip onu kastedip kastetmediğini sor.", text, translated)
 			case len(cands) == 0 && !idx.EntityLayer:
 				res["hint"] = "Servis ekseninde yakın ad yok; varlık katmanı KAPALI olduğu için namespace/workload/pod aranmadı (Settings → Entities)."
 			case len(cands) == 0:

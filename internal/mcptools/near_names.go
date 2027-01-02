@@ -227,3 +227,31 @@ func ResolveServiceAmong(phrase string, live []string, max int) (exact string, c
 	}
 	return "", opts
 }
+
+// nameWordsTR — servis adlarında sık geçen iş sözcüklerinin İngilizcesi.
+// Yalnız katalogda hiç aday yokken denenir; sonuç öneridir, kesin eş değil.
+var nameWordsTR = map[string]string{
+	"kart": "card", "kartı": "card", "kredi": "loan", "ödeme": "payment", "odeme": "payment", "müşteri": "customer", "musteri": "customer",
+	"hesap": "account", "havale": "transfer", "bildirim": "notification", "arşiv": "archive", "arsiv": "archive", "mobil": "mobile",
+	"fatura": "invoice", "sipariş": "order", "siparis": "order", "stok": "inventory", "sepet": "cart", "giriş": "login", "giris": "login",
+	"kur": "fx", "rapor": "report", "belge": "document", "limit": "limit", "risk": "risk",
+}
+
+// translateNameTR — SAF: "kart servisi" → "card" ("" = bilinen sözcük yok).
+func translateNameTR(text string) string {
+	var out []string
+	hit := false
+	for _, t := range NameTokens(text) {
+		if strings.HasPrefix(t, "servis") || t == "service" {
+			continue
+		}
+		if en, ok := nameWordsTR[t]; ok {
+			t, hit = en, true
+		}
+		out = append(out, t)
+	}
+	if !hit {
+		return ""
+	}
+	return strings.Join(out, "-")
+}

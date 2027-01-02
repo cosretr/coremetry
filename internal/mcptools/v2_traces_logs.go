@@ -419,7 +419,8 @@ type ftRow struct {
 	ID       string  `json:"id"`
 	RootOp   string  `json:"root_op"`
 	EntrySvc string  `json:"entry_svc"`
-	StartMs  int64   `json:"start_ms,omitempty"` // v0.10.2356 — S2
+	StartMs  int64   `json:"start_ms,omitempty"`  // v0.10.2356 — S2
+	StartISO string  `json:"start_iso,omitempty"` // yalnız sohbet: model epoch'u saate çeviremez
 	Ms       float64 `json:"ms"`
 	Spans    uint64  `json:"spans"`
 	Error    bool    `json:"error"`
@@ -476,9 +477,19 @@ func findTracesPayload(p findTracesPlan, f chstore.TraceFilter, rows []chstore.T
 // sayısı ve okuma AYNI; yalnız sığmadığı için düşen satır kalmaz). Ölçek 1 =
 // findTracesPayload, bayt bayt.
 func findTracesPayloadScaled(p findTracesPlan, f chstore.TraceFilter, rows []chstore.TraceRow, hasMore bool, from, to time.Time, scale int) map[string]any {
+	return findTracesBody(p, f, rows, hasMore, from, to, scale, false)
+}
+
+// findTracesChatPayload — sohbet gövdesi: başlangıç saati okunur biçimde, servis
+// süzgecinde root_op'un ne olduğu yazılı (kök değil, o servisin girişi).
+func findTracesChatPayload(p findTracesPlan, f chstore.TraceFilter, rows []chstore.TraceRow, hasMore bool, from, to time.Time, scale int) map[string]any {
+	return findTracesBody(p, f, rows, hasMore, from, to, scale, true)
+}
+
+func findTracesBody(p findTracesPlan, f chstore.TraceFilter, rows []chstore.TraceRow, hasMore bool, from, to time.Time, scale int, chat bool) map[string]any {
 	all := make([]ftRow, 0, len(rows))
 	for _, t := range rows {
-		all = append(all, ftRow{t.TraceID, truncateRunes(t.RootName, 80), t.ServiceName, traceStartMs(t.StartTime), round4(t.DurationMs), t.SpanCount, t.HasError})
+		all = append(all, ftRow{t.TraceID, truncateRunes(t.RootName, 80), t.ServiceName, traceStartMs(t.StartTime), "", round4(t.DurationMs), t.SpanCount, t.HasError})
 	}
 	if len(all) > p.Limit {
 		all, hasMore = all[:p.Limit], true
@@ -488,6 +499,16 @@ func findTracesPayloadScaled(p findTracesPlan, f chstore.TraceFilter, rows []chs
 		"window_s": p.WindowS, "has_more": hasMore, "query": findTracesQuery(p, f),
 		"source":   "ClickHouse traces (trace_summary_5m pre-aggregate when eligible, else bounded raw spans)",
 		"page_url": href,
+	}
+	if chat {
+		for i := range all {
+			if all[i].StartMs > 0 {
+				all[i].StartISO = iso(time.UnixMilli(all[i].StartMs))
+			}
+		}
+		if p.Service != "" {
+			out["root_op_is"] = "entry operation of " + p.Service + " in that trace, not the trace root"
+		}
 	}
 	if len(p.Services) > 0 {
 		out["scope_services"] = len(p.Services)
@@ -589,7 +610,11 @@ func findTracesTool(d Deps) mcp.Tool {
 				p.Entity = &ref
 			}
 			scale := EvidenceScale(ctx) // v0.10.2384 — memo kapanışının ctx'i ölçeği taşımayabilir: dışarıda okunur
-			return v2Memo(ctx, d, findTracesCacheKey(p, to), ftCacheTTL, func(c context.Context) (map[string]any, error) {
+			key, chat := findTracesCacheKey(p, to), ChatReadsOn(ctx)
+			if chat {
+				key += ":chat"
+			}
+			return v2Memo(ctx, d, key, ftCacheTTL, func(c context.Context) (map[string]any, error) {
 				rctx, cancel := context.WithTimeout(c, cosreBudget)
 				defer cancel()
 				f := p.traceFilter(from, to)
@@ -597,7 +622,10 @@ func findTracesTool(d Deps) mcp.Tool {
 				if err != nil {
 					return nil, err
 				}
-				return findTracesPayloadScaled(p, f, rows, hasMore, from, to, scale), nil
+				if !chat {
+					return findTracesPayloadScaled(p, f, rows, hasMore, from, to, scale), nil
+				}
+				return findTracesChatPayload(p, f, rows, hasMore, from, to, scale), nil
 			})
 		},
 	}
@@ -1107,6 +1135,10 @@ func explainTraceBaseTool(d Deps) mcp.Tool {
 				key += ":ev" // ek alanlı gövde ayrı anahtarda (kapalıyken gövde bayt aynı)
 			}
 			scale := EvidenceScale(ctx) // v0.10.2384 — kanıt ölçeği (memo kapanışının dışında okunur)
+			chat := ChatReadsOn(ctx)
+			if chat {
+				key += ":chat"
+			}
 			return v2Memo(ctx, d, key, etCacheTTL, func(c context.Context) (map[string]any, error) {
 				spans, _, err := d.readTrace(c, id)
 				if err != nil {
@@ -1116,7 +1148,15 @@ func explainTraceBaseTool(d Deps) mcp.Tool {
 					return map[string]any{"trace_id": id, "found": false, "page_url": ExplainTracePageURL(id),
 						"reasons": []string{"no span for this id in the trace store (retention, sampling or not yet written) — get_trace diagnoses the miss"}}, nil
 				}
-				return explainTracePayloadScaled(id, buildTraceToolAnalysisScaled(spans, len(spans) >= traceStoreSpanCap, scale), scope, ev, scale), nil
+				an := buildTraceToolAnalysisScaled(spans, len(spans) >= traceStoreSpanCap, scale)
+				if !chat {
+					return explainTracePayloadScaled(id, an, scope, ev, scale), nil
+				}
+				out := explainTracePayloadScaled(id, withOwnPathMs(an), scope, ev, scale)
+				if an.StartUnixNs > 0 { // model epoch'u saate çeviremez
+					out["start_iso"] = iso(time.Unix(0, an.StartUnixNs))
+				}
+				return out, nil
 			})
 		},
 	}

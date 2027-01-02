@@ -161,8 +161,23 @@ func logPatternsTool(d Deps) mcp.Tool {
 				asked = logPatternDefaultS
 			}
 			window := snapLogPatternWindow(asked)
+			// Sohbetin penceresi geçmişte bitiyorsa o saatler okunur.
+			to := anchorOf(ctx)
+			past := !to.IsZero() && time.Since(to) > 5*time.Minute
+			if past {
+				if h := chatReadHintsFrom(ctx).pastWindow; h > 0 {
+					asked = int(h / time.Second)
+				}
+				window = min(max(time.Duration(asked)*time.Second, time.Minute), anomaly.LogPatternPastMax)
+			}
 			limit := clampLimit(a.Limit, logPatternsDefault, logPatternsMax)
-			hits, err := anomaly.DetectLogPatterns(ctx, d.LogStore, window)
+			var hits []anomaly.LogPatternAnomaly
+			var err error
+			if past {
+				hits, err = anomaly.DetectLogPatternsAt(ctx, d.LogStore, to, window)
+			} else {
+				hits, err = anomaly.DetectLogPatterns(ctx, d.LogStore, window)
+			}
 			if err != nil {
 				return nil, err
 			}
@@ -171,11 +186,16 @@ func logPatternsTool(d Deps) mcp.Tool {
 				muted, _ = d.Store.ActiveSilencedFingerprints(ctx)
 			}
 			rows, total := filterLogPatternsScaled(hits, strings.TrimSpace(a.Service), kind, muted, limit, EvidenceScale(ctx)) // v0.10.2384
-			return map[string]any{
+			out := map[string]any{
 				"windowS": int(window.Seconds()), "service": a.Service, "kind": kind,
 				"rows": rows, "count": len(rows), "total": total,
 				"note": logPatternsNote(asked, int(window.Seconds()), len(rows)),
-			}, nil
+			}
+			if past {
+				out["from_iso"], out["to_iso"] = iso(to.Add(-window)), iso(to)
+				out["note"] = strings.ReplaceAll(out["note"].(string), "the last ", "the window's last ")
+			}
+			return out, nil
 		},
 	}
 }

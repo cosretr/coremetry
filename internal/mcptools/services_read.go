@@ -1,6 +1,7 @@
 package mcptools
 
 import (
+	"cmp"
 	"context"
 	"sort"
 	"strings"
@@ -63,9 +64,10 @@ func readServices(
 	ctx context.Context, d Deps, from, to time.Time,
 	nameContains, env string, limit int,
 ) ([]chstore.ServiceSummary, string, error) {
+	sortKey := cmp.Or(chatReadHintsFrom(ctx).serviceSort, "rps")
 	if servicesReadUseMV(to.Sub(from), env) {
 		rows, err := d.Store.GetServicesAggFiltered2(
-			ctx, from, to, nameContains, nil, "rps", "desc", limit, 0,
+			ctx, from, to, nameContains, nil, sortKey, "desc", limit, 0,
 			chstore.ServiceDisplayFilters{})
 		if err == nil {
 			return rows, "service_summary_5m", nil
@@ -75,7 +77,7 @@ func readServices(
 		// geldiğini taşıyor.
 	}
 	rows, err := d.Store.GetServicesFilteredIn(
-		ctx, 0, from, to, nameContains, nil, "rps", "desc", limit, 0, "", env)
+		ctx, 0, from, to, nameContains, nil, sortKey, "desc", limit, 0, "", env)
 	if err != nil {
 		return nil, "", err
 	}

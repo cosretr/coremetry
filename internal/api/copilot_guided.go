@@ -3395,6 +3395,9 @@ func (s *Server) guidedServiceHealthBundle(ctx context.Context, emit func(string
 	}
 	emitGuidedStepResult(emit, nRep, "get_service_health", reportText, ro.err)
 	verdict := renderServiceHealthVerdictTR(vl, vr, vn) + verdictErrSourceNoteTR // S4: HÜKÜM hangi orana dayanır
+	if cosreV2Marked(ctx) {                                                      // model HÜKÜM'ü kopyalar; oran kuraldaki adıyla yazılır
+		verdict = strings.ReplaceAll(verdict, "hata oranı %", "hatalı span payı %")
+	}
 	facts.Verdict = vl
 	nV := emitGuidedStep(emit, "health_verdict", `{"service":"`+service+`"}`)
 	emitGuidedStepResult(emit, nV, "health_verdict", verdict, nil)
@@ -4553,11 +4556,28 @@ func filterGuidedPatterns(pats []anomaly.LogPatternAnomaly, service string, max 
 		}
 		pats = kept
 	}
-	sort.SliceStable(pats, func(i, j int) bool { return pats[i].CurrentCount > pats[j].CurrentCount })
+	count := func(p anomaly.LogPatternAnomaly) uint64 {
+		if n, ok := patternServiceCount(p, service); ok {
+			return n
+		}
+		return p.CurrentCount
+	}
+	sort.SliceStable(pats, func(i, j int) bool { return count(pats[i]) > count(pats[j]) })
 	if len(pats) > max {
 		pats = pats[:max]
 	}
 	return pats
+}
+
+// patternServiceCount — SAF: desenin o servisteki satırı; CurrentCount bütün
+// servislerin toplamıdır. ok=false: servis kırılımı yok.
+func patternServiceCount(p anomaly.LogPatternAnomaly, service string) (uint64, bool) {
+	for _, ts := range p.TopServices {
+		if ts.Service == service {
+			return ts.Count, true
+		}
+	}
+	return 0, false
 }
 
 // renderLogPatternsTR — v0.10.557: kök-neden rotasının desen satırları (histogramsız).
@@ -4570,7 +4590,11 @@ func renderLogPatternsTR(pats []anomaly.LogPatternAnomaly, service string, range
 	}
 	b.WriteString("\n")
 	for _, p := range pats {
-		fmt.Fprintf(&b, "- %s ×%d (%s", p.Pattern, p.CurrentCount, p.Kind)
+		if own, ok := patternServiceCount(p, service); ok && own < p.CurrentCount {
+			fmt.Fprintf(&b, "- %s: bu serviste %d, bütün servislerde %d (%s", p.Pattern, own, p.CurrentCount, p.Kind)
+		} else {
+			fmt.Fprintf(&b, "- %s ×%d (%s", p.Pattern, p.CurrentCount, p.Kind)
+		}
 		if p.BaselineCount > 0 {
 			fmt.Fprintf(&b, ", baseline %d, ×%.1f", p.BaselineCount, p.Ratio)
 		}
@@ -5159,6 +5183,7 @@ func (s *Server) guidedWindowCompareBundle(ctx context.Context, emit func(string
 	}
 	scoped := route.Env != "" && s.store.EnvSummaryCovers(ctx, earliest)
 	reds := make([]aiRED, 0, 2)
+	v2, partial := cosreV2Marked(ctx), ""
 	for i, w := range route.Windows {
 		// v0.10.444 — yalnız RED (service_summary_5m): buildServiceContext
 		// pencere başına 8 okuma yapıyordu (exception ham tarama, komşu
@@ -5183,13 +5208,21 @@ func (s *Server) guidedWindowCompareBundle(ctx context.Context, emit func(string
 			emitGuidedStepResult(emit, n, "service_red", "", err)
 			return "", "", err
 		}
-		red := windowRED(wr, w.To.Sub(w.From).Seconds())
+		sec := chstore.WindowReadSeconds(w.From, w.To, time.Now())
+		if v2 && wr.Spans > 0 && float64(wr.Buckets)*300 < 0.9*sec { // servis mi sakin, telemetri mi yok
+			if cov, first, cerr := s.store.FleetDataCoverage(ctx, w.From, w.To); cerr == nil {
+				if note := partialWindowNoteTR(i+1, cov, sec, first, loc); note != "" {
+					partial, sec = partial+note, cov
+				}
+			}
+		}
+		red := windowRED(wr, sec)
 		reds = append(reds, red)
 		emitGuidedStepResult(emit, n, "service_red", fmt.Sprintf("pencere %d: %d span", i+1, red.Spans), nil)
 	}
 	ev, src := windowCompareEvidenceTR(route.Service, route.Env, scoped, route.Windows, reds, loc)
-	if cosreV2Marked(ctx) {
-		ev = compareSummaryTR(route.Service, route.Windows, reds, loc) + ev
+	if v2 {
+		ev = compareSummaryTR(route.Service, route.Windows, reds, loc) + partial + ev
 	}
 	return ev, src, nil
 }

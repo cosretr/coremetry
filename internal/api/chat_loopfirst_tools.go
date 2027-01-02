@@ -765,7 +765,7 @@ func (s *Server) lfTelemetryNoneNoteFor(ctx context.Context, service string, fro
 func telemetryNoneNoteTR(service string, known bool, near []string, fleetEmpty bool) string {
 	switch {
 	case fleetEmpty:
-		return "bu saatlerde HİÇBİR servisten veri yok: kayıt o kadar geriye gitmiyor ya da toplama durmuştu. " + service + " için hüküm verme, bunu söyle ve daha yakın bir zaman öner"
+		return "bu saatlerde HİÇBİR servisten trace verisi yok: kayıt o kadar geriye gitmiyor ya da toplama durmuştu. " + service + " için hüküm verme; trace verisi yok de (metrik olabilir, hiç veri yok deme) ve daha yakın bir zaman öner"
 	case !known && len(near) > 0:
 		return service + " adında bir servis yok; yakın adlar: " + strings.Join(near, ", ") + ". Hangisi olduğunu sor, servise 'sessiz' deme"
 	case !known:

@@ -577,3 +577,31 @@ func TestEffectiveVersionMirrorsSQL(t *testing.T) {
 		}
 	}
 }
+
+// Hız, okunan kovaların süresine bölünür: 04:53–05:53 okuması 04:50–05:55'tir.
+func TestWindowReadSeconds(t *testing.T) {
+	at := func(h, m int) time.Time { return time.Date(2027, 1, 2, h, m, 0, 0, time.UTC) }
+	for _, c := range []struct {
+		name          string
+		from, to, now time.Time
+		want          float64
+	}{
+		{"hizalı", at(4, 0), at(5, 0), at(9, 0), 3600},
+		{"hizasız geçmiş", at(4, 53), at(5, 53), at(9, 0), 3900},
+		{"canlı uç", at(4, 53), at(5, 53), at(5, 53), 3780},
+	} {
+		if got := WindowReadSeconds(c.from, c.to, c.now); got != c.want {
+			t.Errorf("%s: %v, beklenen %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestProfileMessagesFold(t *testing.T) {
+	p := ErrorProfile{Rows: []ErrorProfileRow{{Operation: "op", ErrorType: "", Errors: 127}}}
+	p.addMessage(ErrorProfileRow{Operation: "op", Errors: 69}, "NSF")
+	p.addMessage(ErrorProfileRow{Operation: "op", Errors: 58}, "fraud")
+	p.addMessage(ErrorProfileRow{Operation: "başka", Errors: 5}, "x")
+	if m := p.Rows[0].Messages; len(m) != 2 || m[0].Count != 69 {
+		t.Fatalf("%+v", m)
+	}
+}

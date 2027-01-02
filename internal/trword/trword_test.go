@@ -12,6 +12,8 @@ func TestRestore(t *testing.T) {
 		"bugun'den beri":              "bugün'den beri",
 		"zaten türkçe yavaş nasıl":    "zaten türkçe yavaş nasıl",
 		"account active unique image": "account active unique image",
+		"nedne yavas bu":              "neden yavaş bu",
+		"ne zmn olmus":                "ne zaman olmus",
 		"":                            "",
 	} {
 		if got := Restore(in); got != want {

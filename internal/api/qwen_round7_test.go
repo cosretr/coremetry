@@ -5,6 +5,7 @@ package api
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -180,5 +181,33 @@ func TestKnownSubjectNeedsNoPrefix(t *testing.T) {
 	}
 	if a.known("", msgs[:1]) {
 		t.Error("hiç anılmayan servis biliniyor sayıldı")
+	}
+}
+
+func TestPartialWindowNote(t *testing.T) {
+	first := time.Date(2027, 1, 1, 19, 31, 0, 0, time.UTC)
+	if got := partialWindowNoteTR(1, 2*3600, 8*3600, first, r4Loc); !strings.Contains(got, "yalnız 2 saat") || !strings.Contains(got, "22:31") {
+		t.Fatal(got)
+	}
+	if got := partialWindowNoteTR(1, 3600, 3600, first, r4Loc); got != "" {
+		t.Fatal(got)
+	}
+}
+
+func TestServiceSortAsk(t *testing.T) {
+	for q, want := range map[string]string{"en yavaş servis hangisi şu an": "p99_ms", "en çok hata veren servis": "error_rate", "servisleri listele": ""} {
+		if got := serviceSortAsk(q); got != want {
+			t.Errorf("%q → %q", q, got)
+		}
+	}
+}
+
+func TestWindowLabelFollowsAtISO(t *testing.T) {
+	now := time.Date(2027, 1, 2, 1, 53, 0, 0, time.UTC)
+	got := toolWindowLocalLabel(`{"at_iso":"2027-01-01T14:51:00Z","window_s":3600}`, func(s int) (time.Time, time.Time) {
+		return now.Add(-time.Duration(s) * time.Second), now
+	}, now, r4Loc)
+	if !strings.Contains(got, "17:51") || !strings.Contains(got, "18:51") {
+		t.Fatal(got)
 	}
 }

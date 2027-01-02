@@ -54,8 +54,8 @@ var cosreOffHashes = map[string]string{
 	"hop_down_env":    "379a578cb5a25c72",
 	"hop_up":          "4eaffe3699304a3f",
 	"dep_red":         "a05e7c8ac5f3026c",
-	"errprof_env":     "91f6e9d353b3e208",
-	"errprof":         "34e230e09e235e5d",
+	"errprof_env":     "0898ee9240bd462b",
+	"errprof":         "0289338e6b964cd9",
 	"optotals":        "14d2f0615978701d",
 }
 

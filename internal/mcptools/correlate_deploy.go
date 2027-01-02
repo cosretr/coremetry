@@ -93,6 +93,17 @@ func correlatedChangesBody(changes []chstore.ChangedService, chat bool) map[stri
 	return map[string]any{"changes": rows, "count": len(rows), "total": len(rows)}
 }
 
+// baselineGapNote — SAF: taban penceresinde telemetri eksikse ne söyleneceği.
+func baselineGapNote(covered, baseline float64) string {
+	switch {
+	case covered <= 0:
+		return "No telemetry at all before this window: say there is no data to compare with; do not name a service as worse."
+	case covered < 0.9*baseline:
+		return fmt.Sprintf("Only %d of %d baseline minutes have telemetry; rates use the covered minutes. Say the comparison is weak.", int(covered/60), int(baseline/60))
+	}
+	return ""
+}
+
 // deployDiffMinCalls — iki yanda da bu kadar çağrı yoksa fark hesaplanmaz.
 const deployDiffMinCalls = 20
 
@@ -215,11 +226,21 @@ func getCorrelatedChangesTool(d Deps) mcp.Tool {
 				}
 				at = t
 			}
-			changes, err := d.Store.GetCorrelatedChangesMV(ctx, at, window, baseline)
+			chat, covered := ChatReadsOn(ctx), 0.0
+			var changes []chstore.ChangedService
+			var err error
+			if chat {
+				changes, covered, err = d.Store.GetCorrelatedChangesCovered(ctx, at, window, baseline)
+			} else {
+				changes, err = d.Store.GetCorrelatedChangesMV(ctx, at, window, baseline)
+			}
 			if err != nil {
 				return nil, err
 			}
-			out := correlatedChangesBody(changes, ChatReadsOn(ctx))
+			out := correlatedChangesBody(changes, chat)
+			if note := baselineGapNote(covered, float64(baseline)); chat && note != "" {
+				out["baseline_gap"] = note
+			}
 			out["window_s"], out["baseline_s"], out["at_iso"] = window, baseline, at.UTC().Format(time.RFC3339)
 			return out, nil
 		},

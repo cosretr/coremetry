@@ -67,15 +67,14 @@ type serviceWindowREDReader interface {
 // readServiceREDPair — cari pencere + chstore.PriorWindow baseline'ı (guided
 // buildServiceContext ile arama ✨'ın ORTAK okuması).
 func readServiceREDPair(ctx context.Context, rd serviceWindowREDReader, service string, from, to time.Time) (cur, base aiRED, curErr, baseErr error) {
-	sec := to.Sub(from).Seconds()
 	if w, err := rd.ServiceWindowRED(ctx, service, from, to); err == nil {
-		cur = windowRED(w, sec)
+		cur = windowRED(w, chstore.WindowReadSeconds(from, to, time.Now()))
 	} else {
 		curErr = err
 	}
 	bFrom, bTo := chstore.PriorWindow(from, to)
 	if w, err := rd.ServiceWindowRED(ctx, service, bFrom, bTo); err == nil {
-		base = windowRED(w, sec)
+		base = windowRED(w, chstore.WindowReadSeconds(bFrom, bTo, time.Now()))
 	} else {
 		baseErr = err
 	}

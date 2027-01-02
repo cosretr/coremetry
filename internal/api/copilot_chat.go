@@ -1395,6 +1395,13 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	if anchored {
 		ctx = mcptools.WithAnchor(ctx, anchorTo)
 	}
+	if cosreV2Marked(ctx) {
+		span := time.Duration(0)
+		if anchored {
+			span = time.Duration(req.Context.RangeS) * time.Second
+		}
+		ctx = mcptools.WithChatReadHints(ctx, serviceSortAsk(lastUserText(req.Messages)), span)
+	}
 	// Bağlam SESSİZCE uygulanmamalı: operatör cevabın neden o kapsamda
 	// olduğunu görebilmeli (v0.9.1259 env şeffaflığının kalan yarısı).
 	if chip := screenContextChipTR(screenCtx); chip != "" {

@@ -188,6 +188,11 @@ func getProblemTool(d Deps) mcp.Tool {
 			if enriched := d.Store.EnrichProblemsForRead(ctx, []chstore.Problem{*p}, mcpDeployLookback); len(enriched) == 1 {
 				*p = enriched[0]
 			}
+			if ChatReadsOn(ctx) { // "kim bakmalı": sahip ekip servis kataloğundan
+				if enriched := d.Store.EnrichProblemsWithTeams(ctx, []chstore.Problem{*p}); len(enriched) == 1 {
+					*p = enriched[0]
+				}
+			}
 			out := problemViewScaled(*p, EvidenceScale(ctx)) // v0.10.2384 — kanıt ölçeği
 			out["found"] = true
 			if h, herr := d.Store.GetHypothesis(ctx, "problem", p.ID); herr == nil && h != nil {

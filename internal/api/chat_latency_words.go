@@ -140,3 +140,16 @@ func hasCallerAsk(toks []string) bool {
 	}
 	return tokenHasPrefix(toks, "nereden", "nerden", "kimden", "hangi") || anyToken(toks, "kim", "kimler")
 }
+
+// serviceSortAsk — SAF: "en yavaş servis" list_services'i p99'a, "en çok hata"
+// hata oranına göre sıralatır ("" = çağrı sayısı).
+func serviceSortAsk(question string) string {
+	toks := guidedTokens(normalizeGuidedMsg(question))
+	switch {
+	case tokenHasPrefix(toks, "yavaş", "gecik", "latency", "p99", "slow") || hasLatencyGrowthSignal(question):
+		return "p99_ms"
+	case tokenHasPrefix(toks, "hata", "error"):
+		return "error_rate"
+	}
+	return ""
+}

@@ -29,7 +29,10 @@ const (
 	HealthErrProfileMax = time.Hour
 	// HealthErrProfileGroups — (operasyon × sınıf) grup tavanı (+1 toplam satırı).
 	HealthErrProfileGroups = 200
-	healthOpTotalsMax      = 50
+	// healthErrMessageRows — sınıf başına mesaj satırları (sınıflardan sonra gelir).
+	healthErrMessageRows = 200
+	healthErrMessagesMax = 5
+	healthOpTotalsMax    = 50
 )
 
 // ErrorProfileRow — bir (operasyon × hata sınıfı) grubu.
@@ -43,6 +46,15 @@ type ErrorProfileRow struct {
 	Traces     uint64
 	Sample     string // örnek trace id
 	Message    string // ilk dolu status_msg (≤120)
+	// Messages — sınıfın mesajları, sayılarıyla, çoktan aza (rakam dizileri "#").
+	// Tek örnek mesaj sınıfın tamamının nedeni sanılıyordu.
+	Messages []ErrorMessageCount
+}
+
+// ErrorMessageCount — bir hata mesajı ve kaç hatalı span'de geçtiği.
+type ErrorMessageCount struct {
+	Message string
+	Count   uint64
 }
 
 // ErrorProfile — servisin pencere içi hatalı span profili.
@@ -81,18 +93,19 @@ func serviceErrorProfileSQL(env, op, w bool) string {
 	if op {
 		envCond += " AND name = ?"
 	}
-	return weighRawSQLWith(w, `SELECT grouping(name) AS is_total, name, err_type, http_status, grpc_code, db_system,
+	return weighRawSQLWith(w, `SELECT grouping(name) AS is_total, grouping(msg_key) AS is_class, msg_key, name, err_type, http_status, grpc_code, db_system,
        count() AS errors, uniq(trace_id) AS traces, any(trace_id) AS sample,
        substring(anyIf(status_msg, status_msg != ''), 1, 120) AS msg
 FROM (
   SELECT name, attr_values[indexOf(attr_keys, 'error.type')] AS err_type, http_status,
-         attr_values[indexOf(attr_keys, 'rpc.grpc.status_code')] AS grpc_code, db_system, trace_id, status_msg`+rawWeightProj(w)+`
+         attr_values[indexOf(attr_keys, 'rpc.grpc.status_code')] AS grpc_code, db_system, trace_id, status_msg,
+         replaceRegexpAll(substring(status_msg, 1, 120), '[0-9]+', '#') AS msg_key`+rawWeightProj(w)+`
   FROM spans
   PREWHERE service_name = ? AND status_code = 'error'`+envCond+`
   WHERE time >= ? AND time < ?
 )
-GROUP BY GROUPING SETS ((name, err_type, http_status, grpc_code, db_system), ())
-ORDER BY is_total DESC, errors DESC
+GROUP BY GROUPING SETS ((name, err_type, http_status, grpc_code, db_system, msg_key), (name, err_type, http_status, grpc_code, db_system), ())
+ORDER BY is_total DESC, is_class DESC, errors DESC
 LIMIT ?
 SETTINGS max_execution_time = 8, max_rows_to_read = `+fmt.Sprint(LookupScopedRowsMax)+`, read_overflow_mode = 'break'`)
 }
@@ -104,7 +117,7 @@ func ServiceErrorProfileArgs(service, env string, from, to time.Time) []any {
 		args = append(args, env)
 	}
 	// +1 toplam satırı, +1 kesilme sezimi.
-	return append(args, from, to, HealthErrProfileGroups+2)
+	return append(args, from, to, HealthErrProfileGroups+2+healthErrMessageRows)
 }
 
 // ServiceOperationErrorProfileArgs — SAF: bind sırası ServiceOperationErrorProfileSQLW ile aynı.
@@ -113,7 +126,7 @@ func ServiceOperationErrorProfileArgs(service, operation, env string, from, to t
 	if env != "" {
 		args = append(args, env)
 	}
-	return append(args, operation, from, to, HealthErrProfileGroups+2)
+	return append(args, operation, from, to, HealthErrProfileGroups+2+healthErrMessageRows)
 }
 
 // ServiceErrorProfile — servisin hatalı span'lerinin operasyon × sınıf
@@ -150,14 +163,19 @@ func (s *Store) serviceErrorProfile(ctx context.Context, service, operation, env
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var isTotal uint64
+		var isTotal, isClass uint64
+		var msg string
 		var r ErrorProfileRow
-		if err := rows.Scan(&isTotal, &r.Operation, &r.ErrorType, &r.HTTPStatus, &r.GRPCCode, &r.DBSystem,
+		if err := rows.Scan(&isTotal, &isClass, &msg, &r.Operation, &r.ErrorType, &r.HTTPStatus, &r.GRPCCode, &r.DBSystem,
 			&r.Errors, &r.Traces, &r.Sample, &r.Message); err != nil {
 			return p, err
 		}
 		if isTotal == 1 {
 			p.TotalErrors, p.ErrorTraces = r.Errors, r.Traces
+			continue
+		}
+		if isClass == 0 {
+			p.addMessage(r, msg)
 			continue
 		}
 		p.Rows = append(p.Rows, r)
@@ -166,6 +184,22 @@ func (s *Store) serviceErrorProfile(ctx context.Context, service, operation, env
 		p.Rows, p.Truncated = p.Rows[:HealthErrProfileGroups], true
 	}
 	return p, rows.Err()
+}
+
+// addMessage — SAF: mesaj satırı kendi sınıfına eklenir (sınıf satırları önce gelir).
+func (p *ErrorProfile) addMessage(m ErrorProfileRow, msg string) {
+	if msg == "" {
+		return
+	}
+	for i := range p.Rows {
+		r := &p.Rows[i]
+		if r.Operation == m.Operation && r.ErrorType == m.ErrorType && r.HTTPStatus == m.HTTPStatus && r.GRPCCode == m.GRPCCode && r.DBSystem == m.DBSystem {
+			if len(r.Messages) < healthErrMessagesMax {
+				r.Messages = append(r.Messages, ErrorMessageCount{Message: msg, Count: m.Errors})
+			}
+			return
+		}
+	}
 }
 
 // OpTotal — operasyonun pencere içi saklanan span / hata sayısı (MV).

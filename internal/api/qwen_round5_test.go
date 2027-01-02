@@ -55,7 +55,7 @@ func TestTelemetryNoneNote(t *testing.T) {
 		fleetEmpty bool
 		want       string
 	}{
-		{"filo boş", true, nil, true, "HİÇBİR servisten veri yok"},
+		{"filo boş", true, nil, true, "HİÇBİR servisten trace verisi yok"},
 		{"yakın ad", false, []string{"card-service"}, false, "yakın adlar: card-service"},
 		{"ad yok", false, nil, false, "yakın ad da bulunamadı"},
 		{"gerçekten sessiz", true, nil, false, "servis sessiz"},
