@@ -1456,6 +1456,11 @@ func listProblemsTool(d Deps) mcp.Tool {
 			// soft-fails to unenriched rows. Additive, omitempty field.
 			rows = d.Store.EnrichProblemsWithRootCause(ctx, rows)
 			res := map[string]any{"problems": rows, "count": len(rows), "has_more": hasMore} // v0.10.407 — sayfa doluysa "hepsi bu" değil (CoSRE denetimi M3)
+			if ChatReadsOn(ctx) && len(rows) > 0 {                                           // kayıttaki değer ile şu anki ölçüm ayrı
+				now, live := problemClock(ctx)
+				res["problems"] = problemChatRows(rows, problemNowFor(ctx, d, rows, now, live), now)
+				res["value_note"] = problemChatValueNote
+			}
 			if a.Env != "" {
 				res["env"] = a.Env // echo the applied narrowing (v0.8.398)
 			}

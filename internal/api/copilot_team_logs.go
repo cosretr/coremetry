@@ -84,6 +84,7 @@ type teamLogsPending struct {
 	deadline time.Time
 	fields   []string
 	from, to time.Time
+	loc      *time.Location // v2: satırın yerel saati
 }
 
 // teamLogFields — yapılandırılmış takım alanları; nil = özellik kapalı.
@@ -175,7 +176,7 @@ func (s *Server) startTeamLogs(ctx context.Context, team string, values []string
 	}
 	from, to := teamLogsWindowAt(now)
 	ch := make(chan teamLogsOutcome, 1)
-	p := &teamLogsPending{ch: ch, deadline: time.Now().Add(teamLogsWait), fields: fields, from: from, to: to} // bütçe gerçek saatle; now yalnız pencere
+	p := &teamLogsPending{ch: ch, deadline: time.Now().Add(teamLogsWait), fields: fields, from: from, to: to, loc: v2Loc(ctx)} // bütçe gerçek saatle; now yalnız pencere
 	cfg := s.teamLogsCfgDigest()
 	go func() {
 		c, cancel := context.WithTimeout(ctx, teamLogsTimeout)
@@ -311,7 +312,7 @@ func teamLogsHref(team string, fields, values []string, fromMs, toMs int64) stri
 
 // renderTeamLogsTR — SAF: kanıt bölümü. Her durum kendi cümlesi; okunamayan
 // veri "log yok" diye ANLATILMAZ. now satır yaşları için (test sabitler).
-func renderTeamLogsTR(team string, o teamLogsOutcome, now time.Time) string {
+func renderTeamLogsTR(team string, o teamLogsOutcome, now time.Time, loc *time.Location) string {
 	var b strings.Builder
 	win := fmtAgoTR(int64(teamLogsWindow / time.Second))
 	field := strings.Join(o.Fields, ", ")
@@ -379,7 +380,7 @@ func renderTeamLogsTR(team string, o teamLogsOutcome, now time.Time) string {
 		for _, l := range r.Lines {
 			ago := "zaman bilinmiyor"
 			if l.TimestampNs > 0 {
-				ago = fmtAgoTR(int64(now.Sub(time.Unix(0, l.TimestampNs))/time.Second)) + " önce"
+				ago = fmtAgoTR(int64(now.Sub(time.Unix(0, l.TimestampNs))/time.Second)) + " önce" + agoClockTR(l.TimestampNs, loc)
 			}
 			svc := l.Service
 			if svc == "" {
@@ -405,7 +406,7 @@ func (s *Server) teamLogsBlock(emit func(string, any), team string, p *teamLogsP
 	}
 	n := emitGuidedStep(emit, teamLogsTool, fmt.Sprintf(`{"team":%s,"windowMin":%d}`, jsonStr(team), int(teamLogsWindow/time.Minute)))
 	o := p.wait(time.Now())
-	blk := renderTeamLogsTR(team, o, time.Now())
+	blk := renderTeamLogsTR(team, o, time.Now(), p.loc)
 	if o.State != teamLogsOK {
 		emitGuidedStepResult(emit, n, teamLogsTool, blk, nil)
 		return blk

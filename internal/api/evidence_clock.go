@@ -23,6 +23,16 @@ func evidenceClockTR(ns int64, loc *time.Location) string {
 	return time.Unix(0, ns).In(loc).Format("02.01 15:04")
 }
 
+// agoClockTR — SAF: "N önce"nin yanına yerel mutlak gün ve saat (", 01.01 21:42").
+// Göreli süreden günü model hesaplıyor, dünkü olayı bugün sanıyordu. loc nil
+// (v2 dışı) → "".
+func agoClockTR(ns int64, loc *time.Location) string {
+	if loc == nil || ns <= 0 {
+		return ""
+	}
+	return ", " + evidenceClockTR(ns, loc)
+}
+
 // pastWindowSlack — pencere sonu şimdiden bu kadar gerideyse pencere geçmiştedir.
 const pastWindowSlack = 2 * time.Minute
 

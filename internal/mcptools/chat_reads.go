@@ -60,7 +60,7 @@ func messagingProblems(probs []chstore.Problem, rows []MessagingHealthRow) []chs
 }
 
 // messagingProblemsTR — SAF: hazır Türkçe satır. capped: okuma tavana dayandı.
-func messagingProblemsTR(probs []chstore.Problem, capped bool) string {
+func messagingProblemsTR(probs []chstore.Problem, capped bool, now time.Time) string {
 	if len(probs) == 0 {
 		if capped {
 			return fmt.Sprintf("Okunan ilk %d açık problem içinde kuyruk problemi yok.", msgProblemScan)
@@ -73,13 +73,9 @@ func messagingProblemsTR(probs []chstore.Problem, capped bool) string {
 			parts = append(parts, fmt.Sprintf("ve %d tane daha", len(probs)-msgProblemMax))
 			break
 		}
-		name := p.RuleName
-		if name == "" {
-			name = p.Metric
-		}
-		parts = append(parts, p.Service+": "+name)
+		parts = append(parts, problemShortTR(p, now))
 	}
-	return fmt.Sprintf("Açık kuyruk problemi %d: %s.", len(probs), strings.Join(parts, "; "))
+	return fmt.Sprintf("Açık kuyruk problemi %d: %s. %s", len(probs), strings.Join(parts, "; "), ProblemRuleSpanNoteTR)
 }
 
 // readMessagingProblems — açık problemler (tek sınırlı okuma).
@@ -88,7 +84,8 @@ func readMessagingProblems(ctx context.Context, d Deps, rows []MessagingHealthRo
 	if err != nil {
 		return "", err
 	}
-	return messagingProblemsTR(messagingProblems(probs, rows), len(probs) >= msgProblemScan), nil
+	now, _ := problemClock(ctx)
+	return messagingProblemsTR(messagingProblems(probs, rows), len(probs) >= msgProblemScan, now), nil
 }
 
 // chatReadHints — sorudan gelen okuma ipuçları; model argümanı değil (şema büyümez).

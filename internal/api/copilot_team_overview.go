@@ -460,7 +460,7 @@ func renderTeamOverviewExcTR(x teamExcView) string {
 		b.WriteString(".\n")
 	default:
 		for i, l := range x.Ev.Groups {
-			b.WriteString(teamOverviewExcLineTR(i+1, l, x.Ev.at))
+			b.WriteString(teamOverviewExcLineTR(i+1, l, x.Ev.at, x.Clock))
 		}
 		if x.Ev.More > 0 {
 			more := fmt.Sprintf("%d", x.Ev.More)
@@ -483,7 +483,7 @@ func renderTeamOverviewExcTR(x teamExcView) string {
 }
 
 // teamOverviewExcLineTR — SAF: tek grup satırı (markdown, kısa).
-func teamOverviewExcLineTR(n int, l exGroupLine, at time.Time) string {
+func teamOverviewExcLineTR(n int, l exGroupLine, at time.Time, loc *time.Location) string {
 	var b strings.Builder
 	if l.Oracle {
 		fmt.Fprintf(&b, "%d. [teknik hata · Oracle] `%s` · %s", n, mdCell(clipRunes(l.Code, exGroupCodeRunes)), mdCell(clipRunes(l.Operation, teamOverviewExcLineRun)))
@@ -501,7 +501,7 @@ func teamOverviewExcLineTR(n int, l exGroupLine, at time.Time) string {
 		}
 	}
 	if l.LastSeen > 0 && !at.IsZero() {
-		fmt.Fprintf(&b, " · son görülme %s önce", fmtAgoTR(int64(at.Sub(time.Unix(0, l.LastSeen))/time.Second)))
+		fmt.Fprintf(&b, " · son görülme %s önce%s", fmtAgoTR(int64(at.Sub(time.Unix(0, l.LastSeen))/time.Second)), agoClockTR(l.LastSeen, loc))
 	}
 	fmt.Fprintf(&b, " · %s oluşum", fmtThousands(l.Occurrences))
 	if l.Priority != "" {

@@ -90,3 +90,14 @@ func nowOrAnchor(ctx context.Context) time.Time {
 // ikinci kez burada durur; çıpalı bir sohbette "şimdi" ile "veri kaynağındaki
 // en yeni an" ayrı sorulardır ve ikincisi çıpayı değil saati ister.
 func wallNow() time.Time { return time.Now() }
+
+// problemNowSlack — çıpa şimdiden bu kadar gerideyse soru geçmiş bir pencereyedir.
+const problemNowSlack = 2 * time.Minute
+
+// problemClock — gerçek şimdi (Problem'in yaşı ona göredir) ve sorunun bugüne mi
+// sorulduğu. Pencere kurmaz; geçmiş pencerede "şu an" ölçümü okunmaz.
+func problemClock(ctx context.Context) (now time.Time, live bool) {
+	now = time.Now()
+	_, to := rangeWindow(ctx, 60)
+	return now, now.Sub(to) <= problemNowSlack
+}

@@ -56,17 +56,17 @@ func TestRenderTeamLogsTR_UnknownSeverity(t *testing.T) {
 	share := 0.8
 	o := teamLogsOutcome{State: teamLogsOK, Fields: []string{"labels.team"}, Values: []string{"team-a"},
 		Res: &logstore.TeamLogsResult{UnknownSeverityShare: &share}}
-	got := renderTeamLogsTR("team-a", o, now)
+	got := renderTeamLogsTR("team-a", o, now, nil)
 	if strings.Contains(got, "hata seviyesinde log yok") || !strings.Contains(got, "%80'inde seviye bilgisi yok") {
 		t.Errorf("çoğunluk seviyesizken \"log yok\" denmemeli: %s", got)
 	}
 	low := 0.2
 	o.Res.UnknownSeverityShare = &low
-	if got := renderTeamLogsTR("team-a", o, now); !strings.Contains(got, "hata seviyesinde log yok") {
+	if got := renderTeamLogsTR("team-a", o, now, nil); !strings.Contains(got, "hata seviyesinde log yok") {
 		t.Errorf("eşik altında eski cümle: %s", got)
 	}
 	o.Res.UnknownSeverityShare = nil
-	if got := renderTeamLogsTR("team-a", o, now); !strings.Contains(got, "hata seviyesinde log yok") {
+	if got := renderTeamLogsTR("team-a", o, now, nil); !strings.Contains(got, "hata seviyesinde log yok") {
 		t.Errorf("ölçülmediyse eski cümle: %s", got)
 	}
 }

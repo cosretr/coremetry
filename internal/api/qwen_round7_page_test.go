@@ -79,7 +79,7 @@ func TestOperationEvidenceWording(t *testing.T) {
 	at := time.Date(2027, 1, 1, 9, 0, 0, 0, time.UTC)
 	got := opErrMessagesTR(chstore.ErrorProfile{From: at, To: at.Add(time.Hour), TotalErrors: 127, Rows: []chstore.ErrorProfileRow{
 		{Messages: []chstore.ErrorMessageCount{{Message: "fraud block", Count: 58}}},
-		{Messages: []chstore.ErrorMessageCount{{Message: "insufficient funds", Count: 69}}}}}, loc)
+		{Messages: []chstore.ErrorMessageCount{{Message: "insufficient funds", Count: 69}}}}}, loc, 3600)
 	if i, j := strings.Index(got, `"insufficient funds" 69`), strings.Index(got, `"fraud block" 58`); i < 0 || j < i || !strings.Contains(got, "12:00") {
 		t.Errorf("mesajlar: %s", got)
 	}

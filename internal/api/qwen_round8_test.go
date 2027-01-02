@@ -82,7 +82,7 @@ func TestClockPairIsNotAName(t *testing.T) {
 
 func TestUnreadIsSaid(t *testing.T) {
 	boom := errors.New("code: 159, message: Timeout exceeded")
-	if got := opErrMessagesOrUnreadTR(chstore.ErrorProfile{}, boom, nil); !strings.Contains(got, "okunamadı") {
+	if got := opErrMessagesOrUnreadTR(chstore.ErrorProfile{}, boom, nil, 3600); !strings.Contains(got, "okunamadı") {
 		t.Errorf("hata listesi: %q", got)
 	}
 	if got := slowGapsTR("orders-api", "prod", boom); !strings.Contains(got, "okunamadı") || !strings.Contains(got, "bütün ortamları") {

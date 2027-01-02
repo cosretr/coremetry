@@ -58,6 +58,7 @@ type svcHealthParts struct {
 	Logs       *guidedLogParts // nil = okunmadı / RedOnly
 	Sweep      *mcptools.SweepResult
 	Report     *mcptools.ServiceHealthReport
+	V2         bool // v2 sohbeti: bölümün kısa penceresi yazılır
 }
 
 // composeServiceHealthEvidenceTR — SAF: modelin okuduğu servis sağlığı kanıtı.
@@ -86,7 +87,11 @@ func composeServiceHealthEvidenceTR(p svcHealthParts) string {
 		return b.String()
 	}
 	if p.Report != nil {
-		b.WriteString(mcptools.RenderServiceHealthReportBriefTR(*p.Report, redShown))
+		rep := *p.Report
+		if !p.V2 {
+			rep.ErrorOps.WindowS, rep.Technical.WindowS = 0, 0
+		}
+		b.WriteString(mcptools.RenderServiceHealthReportBriefTR(rep, redShown))
 	}
 	var empty []string
 	if p.SLOSet {

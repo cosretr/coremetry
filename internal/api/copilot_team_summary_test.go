@@ -111,7 +111,7 @@ func TestWithGuidedFollowupsKeepsSuggestions(t *testing.T) {
 func TestRenderTeamSummaryOkunamadiVsYok(t *testing.T) {
 	now := time.Date(2026, 10, 19, 12, 0, 0, 0, time.UTC)
 	// Üç bölüm de okunamadı → üçü de OKUNAMADI, hiçbiri "yok".
-	failed := renderTeamSummaryTR("platform", 4, teamSummary{}, 3600, "", now)
+	failed := renderTeamSummaryTR("platform", 4, teamSummary{}, 3600, "", now, nil)
 	if strings.Count(failed, ": OKUNAMADI") != 3 || strings.Contains(failed, ": yok") {
 		t.Fatalf("okunamayan bölüm yok sayıldı:\n%s", failed)
 	}
@@ -120,7 +120,7 @@ func TestRenderTeamSummaryOkunamadiVsYok(t *testing.T) {
 	teamSummaryFromProblems(&empty, nil, false)
 	teamSummaryFromDeploys(&empty, nil, []string{"checkout-service"}, false)
 	teamSummaryFromExceptions(&empty, nil)
-	e := renderTeamSummaryTR("platform", 4, empty, 3600, "", now)
+	e := renderTeamSummaryTR("platform", 4, empty, 3600, "", now, nil)
 	if strings.Contains(e, ": OKUNAMADI") || strings.Count(e, "yok.") != 3 {
 		t.Fatalf("boş bölümler yok demeli:\n%s", e)
 	}
@@ -133,7 +133,7 @@ func TestRenderTeamSummaryOkunamadiVsYok(t *testing.T) {
 		{ID: "p4", Service: "orders-api"},
 	}, false)
 	teamSummaryFromExceptions(&mix, []chstore.ExceptionGroup{{Service: "orders-api", Type: "TimeoutException", Occurrences: 42}})
-	m := renderTeamSummaryTR("platform", 4, mix, 3600, "prod", now)
+	m := renderTeamSummaryTR("platform", 4, mix, 3600, "prod", now, nil)
 	for _, want := range []string{
 		"Açık problemler: 4 (P1: 2, P2: 1, P3: 1)",
 		"P1 servisleri: checkout-service (error rate spike).",
@@ -148,7 +148,7 @@ func TestRenderTeamSummaryOkunamadiVsYok(t *testing.T) {
 	// Tavana dayanan tarama "en az" der.
 	var capped teamSummary
 	teamSummaryFromProblems(&capped, []chstore.Problem{{Service: "orders-api", Priority: "P2"}}, true)
-	if c := renderTeamSummaryTR("platform", 1, capped, 3600, "", now); !strings.Contains(c, "en az 1") {
+	if c := renderTeamSummaryTR("platform", 1, capped, 3600, "", now, nil); !strings.Contains(c, "en az 1") {
 		t.Fatalf("tavan söylenmeli:\n%s", c)
 	}
 	// Deploy satırı yaş + sürüm; takım dışı deploy düşer.
@@ -157,7 +157,7 @@ func TestRenderTeamSummaryOkunamadiVsYok(t *testing.T) {
 		{Service: "checkout-service", Version: "2.4.1", FirstSeenNs: now.Add(-3 * time.Hour).UnixNano()},
 		{Service: "other-svc", Version: "9.9.9", FirstSeenNs: now.UnixNano()},
 	}, []string{"checkout-service", "orders-api"}, false)
-	if d := renderTeamSummaryTR("platform", 2, dep, 3600, "", now); !strings.Contains(d, "checkout-service → 2.4.1 (3sa önce)") || strings.Contains(d, "other-svc") {
+	if d := renderTeamSummaryTR("platform", 2, dep, 3600, "", now, nil); !strings.Contains(d, "checkout-service → 2.4.1 (3sa önce)") || strings.Contains(d, "other-svc") {
 		t.Fatalf("deploy satırı:\n%s", d)
 	}
 }

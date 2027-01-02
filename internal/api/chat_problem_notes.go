@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/mcptools"
 )
 
 const (
@@ -19,12 +20,12 @@ const (
 )
 
 // monitorResultTR — SAF: "son yoklama 2 dk önce: erişilemiyor (HTTP 503)".
-func monitorResultTR(r chstore.MonitorResult, now time.Time) string {
+func monitorResultTR(r chstore.MonitorResult, now time.Time, loc *time.Location) string {
 	st := map[string]string{"up": "çalışıyor", "down": "erişilemiyor", "degraded": "yavaş"}[r.Status]
 	if st == "" {
 		st = r.Status
 	}
-	out := fmt.Sprintf("monitörün son yoklaması %s önce: %s", fmtAgoTR(max((now.UnixNano()-r.Time)/1e9, 0)), st)
+	out := fmt.Sprintf("monitörün son yoklaması %s önce%s: %s", fmtAgoTR(max((now.UnixNano()-r.Time)/1e9, 0)), agoClockTR(r.Time, loc), st)
 	var d []string
 	if r.HTTPCode > 0 {
 		d = append(d, fmt.Sprintf("HTTP %d", r.HTTPCode))
@@ -60,7 +61,8 @@ func problemClockNotes(ctx context.Context, probs []chstore.Problem, asOf time.T
 }
 
 // problemNotes — problem kimliği → satır eki: başlangıç saati, takım, monitörün
-// son sonucu. Okuma düşerse o ek yazılmaz.
+// son sonucu ve şu anki ölçüm (ölçülmediyse öyle yazılır). Takım ya da monitör
+// okuması düşerse o ek yazılmaz. Geçmiş pencerede "şu an" okunmaz.
 func (s *Server) problemNotes(ctx context.Context, probs []chstore.Problem, now time.Time) map[string]string {
 	out := problemClockNotes(ctx, probs, now)
 	if out == nil || s.store == nil || len(probs) == 0 {
@@ -69,9 +71,16 @@ func (s *Server) problemNotes(ctx context.Context, probs []chstore.Problem, now 
 	rctx, cancel := context.WithTimeout(ctx, problemNotesTimeout)
 	defer cancel()
 	probs = s.store.EnrichProblemsWithTeams(rctx, append([]chstore.Problem(nil), probs...))
+	var cur map[string]chstore.ProblemNow
+	if time.Since(now) <= pastWindowSlack {
+		cur = s.store.ProblemNowValues(rctx, probs, now)
+	}
+	loc := v2Loc(ctx)
+	stamp := func(t time.Time) string { return stampIn(t, "15:04", chatLocOr(loc)) }
 	read := 0
 	for _, p := range probs {
 		var parts []string
+		probed := false
 		if out[p.ID] != "" {
 			parts = append(parts, out[p.ID])
 		}
@@ -81,8 +90,12 @@ func (s *Server) problemNotes(ctx context.Context, probs []chstore.Problem, now 
 		if id, ok := strings.CutPrefix(p.RuleID, problemMonitorPrefix); ok && id != "" && read < problemMonitorMax {
 			read++
 			if rows, err := s.store.MonitorTimeline(rctx, id, 1); err == nil && len(rows) > 0 {
-				parts = append(parts, monitorResultTR(rows[0], now))
+				parts, probed = append(parts, monitorResultTR(rows[0], now, loc)), true
 			}
+		}
+		if !probed { // monitörün son yoklaması zaten şu anki ölçümdür
+			n, ok := cur[p.ID]
+			parts = append([]string{mcptools.ProblemNowTR(p, n, ok, stamp)}, parts...)
 		}
 		if len(parts) > 0 {
 			out[p.ID] = strings.Join(parts, " | ")

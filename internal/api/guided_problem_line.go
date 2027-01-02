@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/mcptools"
 )
 
 // guided_problem_line.go — CoSRE problem kanıt satırının sayı ve sözcükleri
@@ -32,17 +33,20 @@ func problemValuePairTR(p chstore.Problem) string {
 // adının gerisi kullanıcının verdiği addır, dokunulmaz.
 func problemRuleNameTR(name string) string {
 	name = ruleSustainedRe.ReplaceAllString(name, "$1 dk boyunca")
-	return ruleOverRe.ReplaceAllString(name, "$1 dk içinde")
+	name = ruleOverRe.ReplaceAllString(name, "$1 dk içinde")
+	return ruleParenRe.ReplaceAllString(name, "($1 dk'lık ölçüm)")
 }
 
 var (
 	ruleSustainedRe = regexp.MustCompile(`\bsustained (\d+) ?min\b`)
 	ruleOverRe      = regexp.MustCompile(`\bover (\d+) ?min\b`)
+	ruleParenRe     = regexp.MustCompile(`\((\d+) ?min\)`)
 )
 
 // problemRecordNoteTR — problem satırlarındaki değerin ne olduğu: kayıttaki
 // değer şu anki ölçüm sanılıyordu ("p99 şu an 7,4 sn" denirken canlı p99 400 ms'ydi).
-const problemRecordNoteTR = "(Satırlardaki değer problem KAYDINDAKİ ölçümdür, şu anki ölçüm değildir; şu anki değeri ayrıca okumadıysan öyle söyle.)\n"
+const problemRecordNoteTR = "(\"kayıttaki değer\" problem KAYDINDAKİ ölçümdür, şu anki ölçüm değildir; şimdiki durum yalnız \"şu an\" ile başlayan alandır. O alan yoksa ya da \"ölçülmedi\" diyorsa şu an ölçülmedi de; \"hâlâ sürüyor\" ya da \"düzeldi\" deme. " +
+	mcptools.ProblemRuleSpanNoteTR + ")\n"
 
 // severityTR — problem şiddeti Türkçe; tanınmayan değer olduğu gibi.
 func severityTR(sev string) string {

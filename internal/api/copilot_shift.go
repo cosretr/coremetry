@@ -43,7 +43,7 @@ func renderShiftProblemsTR(data mcptools.ProblemWindowData, to time.Time, clock 
 				state = "çözüldü " + shiftTimeTR(p.ResolvedAtNs, to, clock)
 			}
 			fmt.Fprintf(&b, "- [%s/%s] %s · %s · %s (açılış: %s)\n",
-				p.Priority, p.Severity, p.Service, p.RuleName, state,
+				p.Priority, p.Severity, p.Service, shiftRuleTR(p.RuleName, clock), state,
 				shiftTimeTR(p.StartedAtNs, to, clock))
 		}
 	}
@@ -67,7 +67,7 @@ func shiftHandoverTR(open []mcptools.ProblemWindowRow, to time.Time, clock *time
 		if p.Status == "acknowledged" {
 			ack = " · üstlenildi"
 		}
-		fmt.Fprintf(&b, "%d. [%s] %s · %s%s (açılış: %s)\n", i+1, firstNonEmpty(p.Priority, "öncelik okunamadı"), p.Service, p.RuleName, ack, shiftTimeTR(p.StartedAtNs, to, clock))
+		fmt.Fprintf(&b, "%d. [%s] %s · %s%s (açılış: %s)\n", i+1, firstNonEmpty(p.Priority, "öncelik okunamadı"), p.Service, shiftRuleTR(p.RuleName, clock), ack, shiftTimeTR(p.StartedAtNs, to, clock))
 	}
 	if rest := open[n:]; len(rest) > 0 {
 		var order []string
@@ -86,6 +86,14 @@ func shiftHandoverTR(open []mcptools.ProblemWindowRow, to time.Time, clock *time
 		fmt.Fprintf(&b, "Kalan açık: %d (%s).\n", len(rest), strings.Join(parts, ", "))
 	}
 	return b.String()
+}
+
+// shiftRuleTR — SAF: v2'de kural adındaki süre Problem süresi sanılmasın.
+func shiftRuleTR(name string, clock *time.Location) string {
+	if clock == nil || name == "" {
+		return name
+	}
+	return "kural: " + problemRuleNameTR(name)
 }
 
 // shiftTimeTR — SAF: satırdaki an (renderShiftProblemsTR'nin clock kuralı).

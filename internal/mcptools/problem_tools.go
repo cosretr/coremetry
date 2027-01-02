@@ -225,6 +225,14 @@ func getProblemTool(d Deps) mcp.Tool {
 			}
 			out := problemViewScaled(*p, EvidenceScale(ctx)) // v0.10.2384 — kanıt ölçeği
 			out["found"] = true
+			if ChatReadsOn(ctx) { // kayıttaki değer ile şu anki ölçüm ayrı
+				now, live := problemClock(ctx)
+				n, ok := problemNowFor(ctx, d, []chstore.Problem{*p}, now, live)[p.ID]
+				for k, v := range problemChatNote(*p, n, ok, now) {
+					out[k] = v
+				}
+				out["value_note"] = problemChatValueNote
+			}
 			if h, herr := d.Store.GetHypothesis(ctx, "problem", p.ID); herr == nil && h != nil {
 				out["hypothesisComputed"] = true
 				out["topSuspect"] = h.TopSuspect

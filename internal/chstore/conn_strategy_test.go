@@ -406,6 +406,9 @@ func TestTelemetryReadConnCallSurface(t *testing.T) {
 		// spanmetrics_1m / db_statement_summary_5m / service_summary_5m (ön özet,
 		// zaman sınırlı, LIMIT, satır ve süre tavanı).
 		"alert_target_series.go": true,
+		// 2027-01-02 (Problem'in şu anki ölçümü) — SAF telemetri: service_summary_5m /
+		// spanmetrics_1m (ön özet, zaman sınırlı, LIMIT ve süre tavanı).
+		"problem_now.go": true,
 		// TAŞINMAZ ÜÇÜNCÜ SINIF: sysstats.go + cluster.go system.* okuyor.
 		// Bunlar NODE-LOKAL tablolar; RoundRobin'e verilirse disk/utilizasyon
 		// panelleri her çağrıda BAŞKA node'u raporlar (SQL konsolunun in-order

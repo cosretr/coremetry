@@ -131,10 +131,11 @@ type HROp struct {
 }
 
 type HROps struct {
-	Status string `json:"status"`
-	Source string `json:"source"`
-	Rows   []HROp `json:"rows,omitempty"`
-	Note   string `json:"note,omitempty"`
+	Status  string `json:"status"`
+	Source  string `json:"source"`
+	Rows    []HROp `json:"rows,omitempty"`
+	Note    string `json:"note,omitempty"`
+	WindowS int    `json:"window_s,omitempty"` // okunan pencere; raporunkinden kısa olabilir
 }
 
 type HRCount struct {
@@ -162,6 +163,7 @@ type HRTech struct {
 	Downstream       []HRDown  `json:"downstream_errors,omitempty"`
 	DownstreamStatus string    `json:"downstream_status"`
 	Note             string    `json:"note,omitempty"`
+	WindowS          int       `json:"window_s,omitempty"` // hata türlerinin penceresi; raporunkinden kısa olabilir
 }
 
 type HRExc struct {
@@ -698,6 +700,7 @@ func assembleErrorOps(raw hrRaw) HROps {
 		return o
 	}
 	p := raw.Profile.V
+	o.WindowS = int(p.To.Sub(p.From).Seconds())
 	o.Source = hrProfileSource(p) + "; hata % = operation_summary_5m saklanan span'leri (örneklenmiş)"
 	if !raw.OpTotals.failed() && opTotalsWeighted(raw.OpTotals.V) {
 		o.Source = hrProfileSource(p) + "; hata % = operation_summary_5m span'leri (" + spanLabelWeighted + ")"
@@ -763,6 +766,7 @@ func assembleTechnical(raw hrRaw) HRTech {
 	} else {
 		p := raw.Profile.V
 		t.Source = hrProfileSource(p)
+		t.WindowS = int(p.To.Sub(p.From).Seconds())
 		et, hs, gs, db := map[string]uint64{}, map[string]uint64{}, map[string]uint64{}, map[string]uint64{}
 		var total uint64
 		for _, r := range p.Rows {

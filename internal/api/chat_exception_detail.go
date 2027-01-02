@@ -73,6 +73,12 @@ type excDetailReader interface {
 	ExceptionTypeBreakdown(ctx context.Context, service, exType string, from, to time.Time) ([]chstore.ExceptionTypeCell, error)
 }
 
+// excErrSpanReader — servisin hatalı span toplamı; exception taşımayan hatalar
+// da vardır, pay onlara göre de söylenir.
+type excErrSpanReader interface {
+	ServiceWindowRED(ctx context.Context, service string, from, to time.Time) (chstore.ServiceWindowRED, error)
+}
+
 var excDetailReadFn = func(s *Server) excDetailReader {
 	if s == nil || s.store == nil {
 		return nil
@@ -186,6 +192,9 @@ type excDetail struct {
 	Count, ServiceTotal    uint64
 	TotalCapped            bool // servisin grup listesi tavanda (pay alt sınır)
 	FirstSeen, LastSeen    int64
+	ErrSpans               uint64 // servisin hatalı span'leri
+	ErrSpansRead           bool   // okuma denendi
+	ErrSpansKnown          bool
 	Prev                   uint64
 	PrevKnown              bool
 	Ops, Pods              []excNamedCount
@@ -284,6 +293,27 @@ func renderExceptionDetailTR(d excDetail, rangeS int64) string {
 	return out
 }
 
+// excErrShareTR — SAF: grubun servisin BÜTÜN hatalarındaki payı. "Exception'ların
+// %100'ü" cümlesi "hataların nedeni bu" diye anlatılıyordu; hataların çoğu
+// exception kaydı taşımıyordu.
+func excErrShareTR(d excDetail) string {
+	switch {
+	case !d.ErrSpansRead:
+		return ""
+	case !d.ErrSpansKnown:
+		return "Servisin toplam hatasına payı ölçülemedi; exception payını toplam hata payı diye sunma.\n"
+	case d.ErrSpans == 0:
+		return ""
+	}
+	// Sayaç 5 dk kovalı, exception sayısı kesin pencere: pay taşarsa tamamıdır.
+	pct := min(100*float64(d.Count)/float64(d.ErrSpans), 100)
+	out := fmt.Sprintf("Servisin hatalı span toplamı %s; bu grup toplam hatanın yaklaşık %%%s'i", fmtCountTR(d.ErrSpans), evalLFNum(pct))
+	if pct < 50 {
+		out += ", hataların ÇOĞU bu exception değil"
+	}
+	return out + ".\n"
+}
+
 func excDetailText(d excDetail, rangeS int64) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Exception detayı — %s · %s (son %s).\n", d.Service, truncateRunes(d.Type, 120), fmtAgoTR(rangeS))
@@ -296,6 +326,7 @@ func excDetailText(d excDetail, rangeS int64) string {
 		share = fmt.Sprintf(" — servisin exception toplamı %s%s, bu grup %%%s", pre, fmtCountTR(d.ServiceTotal), evalLFNum(100*float64(d.Count)/float64(d.ServiceTotal)))
 	}
 	fmt.Fprintf(&b, "Sayı: %s%s. Eğilim: %s.\n", fmtCountTR(d.Count), share, excTrendTR(d.Count, d.Prev, d.PrevKnown))
+	b.WriteString(excErrShareTR(d))
 	if d.FirstSeen > 0 && d.LastSeen > 0 {
 		fmt.Fprintf(&b, "Pencerede ilk %s · son %s.\n", excISO(d.FirstSeen), excISO(d.LastSeen))
 	}
@@ -386,6 +417,13 @@ func (s *Server) lfExceptionDetail(ctx context.Context, cp *lfRecorder, route gu
 		d.PrevKnown = true
 		if j := excMatchGroup(prev, row.Type); j >= 0 && prev[j].Type == row.Type {
 			d.Prev = prev[j].Count
+		}
+	}
+
+	if rr, ok := rd.(excErrSpanReader); ok {
+		d.ErrSpansRead = true
+		if red, rerr := rr.ServiceWindowRED(ctx, svc, from, to); rerr == nil {
+			d.ErrSpans, d.ErrSpansKnown = red.Errors, true
 		}
 	}
 

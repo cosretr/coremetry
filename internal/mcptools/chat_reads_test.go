@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 )
@@ -32,10 +33,10 @@ func TestMessagingProblems(t *testing.T) {
 	if len(got) != 2 || got[0].Service != "orders" || got[1].Service != "stock" {
 		t.Fatalf("%+v", got)
 	}
-	if s := messagingProblemsTR(got, false); !strings.Contains(s, "problemi 2") || !strings.Contains(s, "orders: lag") {
+	if s := messagingProblemsTR(got, false, time.Now()); !strings.Contains(s, "problemi 2") || !strings.Contains(s, "orders: lag") {
 		t.Errorf("%q", s)
 	}
-	if s := messagingProblemsTR(nil, true); !strings.Contains(s, "ilk 200") {
+	if s := messagingProblemsTR(nil, true, time.Now()); !strings.Contains(s, "ilk 200") {
 		t.Errorf("tavan söylenmeli: %q", s)
 	}
 }

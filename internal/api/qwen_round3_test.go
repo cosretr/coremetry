@@ -276,7 +276,7 @@ func TestTraceErrorCarry(t *testing.T) {
 
 func TestProblemLineNotes(t *testing.T) {
 	now := time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC)
-	m := monitorResultTR(chstore.MonitorResult{Time: now.Add(-2 * time.Minute).UnixNano(), Status: "down", HTTPCode: 503}, now)
+	m := monitorResultTR(chstore.MonitorResult{Time: now.Add(-2 * time.Minute).UnixNano(), Status: "down", HTTPCode: 503}, now, nil)
 	if !strings.Contains(m, "erişilemiyor (HTTP 503)") {
 		t.Errorf("%q", m)
 	}

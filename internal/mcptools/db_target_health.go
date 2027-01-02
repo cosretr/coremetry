@@ -161,31 +161,90 @@ func dbErrorVerdict(s *chstore.DBErrorSummary) (string, string) {
 	return DBErrNormal, "hata var ama her zamanki düzeyde."
 }
 
+// Gecikme hükümleri (kapalı küme).
+const (
+	DBLatNormal    = "latency_normal"
+	DBLatHigher    = "latency_higher"
+	DBLatLower     = "latency_lower"
+	DBLatNoCompare = "latency_no_baseline"
+)
+
+// dbLatencyTrend — SAF: p95 kıyas dönemine göre +1 yüksek, -1 düşük, 0 benzer.
+func dbLatencyTrend(s *chstore.DBErrorSummary, b *chstore.DBWindowStat) (int, bool) {
+	if b == nil || b.Calls < dbTargetMinBaseCalls || s.Calls < dbTargetMinBaseCalls || b.P95Ms <= 0 || s.P95Ms <= 0 {
+		return 0, false
+	}
+	switch {
+	case s.P95Ms >= dbTargetRatio*b.P95Ms:
+		return 1, true
+	case s.P95Ms*dbTargetRatio <= b.P95Ms:
+		return -1, true
+	}
+	return 0, true
+}
+
+// dbLatencyVerdict — SAF: p95 hükmü + Türkçe cümle. "330'a 299, yavaşlamış"
+// hükmünü model veriyordu; dün aynı saat 384 iken. İki kıyas ters düşüyorsa
+// cümle ikisini de söyler.
+func dbLatencyVerdict(s *chstore.DBErrorSummary) (string, string) {
+	prior, okP := dbLatencyTrend(s, s.Prior)
+	day, okD := dbLatencyTrend(s, s.DayAgo)
+	if !okP && !okD {
+		return DBLatNoCompare, "p95 kıyaslanamadı (kıyas dönemi okunamadı ya da çağrı az); yavaşladı ya da hızlandı denemez."
+	}
+	word := func(t int) string {
+		return map[int]string{1: "belirgin yüksek", -1: "belirgin düşük", 0: "benzer düzeyde"}[t]
+	}
+	var parts []string
+	if okP {
+		parts = append(parts, "önceki eşit pencereye göre "+word(prior)+" ("+dbMsTR(s.Prior.P95Ms)+" → "+dbMsTR(s.P95Ms)+" ms)")
+	}
+	if okD {
+		parts = append(parts, "dün aynı saate göre "+word(day)+" ("+dbMsTR(s.DayAgo.P95Ms)+" → "+dbMsTR(s.P95Ms)+" ms)")
+	}
+	line := "p95 " + strings.Join(parts, ", ")
+	switch {
+	case okP && okD && (prior > 0) != (day > 0):
+		line += "; iki kıyas ters düşüyor, ikisini de söyle"
+	case okP && okD && s.P95Ms > s.Prior.P95Ms && s.P95Ms < s.DayAgo.P95Ms:
+		line += "; küçük artış var ama dün aynı saatin altında, yavaşlama denemez"
+	}
+	switch {
+	case prior > 0 || day > 0:
+		return DBLatHigher, line + "."
+	case prior < 0 || day < 0:
+		return DBLatLower, line + "."
+	}
+	return DBLatNormal, line + "."
+}
+
 // DBTargetHealth — aracın tek veritabanı gövdesi. Evidence modele giden hazır
 // kanıttır; sayı alanları adım satırı ve ekran için ayrıca durur.
 type DBTargetHealth struct {
-	AboutNetwork string  `json:"about_network"` // filo listesiyle aynı not; "veritabanı mı ağ mı" sorusu buraya gelir
-	Database     string  `json:"database"`
-	WindowS      int     `json:"window_s"`
-	FromISO      string  `json:"from_iso"`
-	ToISO        string  `json:"to_iso"`
-	Calls        uint64  `json:"calls"`
-	Errors       uint64  `json:"errors"`
-	ErrorRatePct float64 `json:"error_rate_pct"`
-	P95Ms        float64 `json:"p95_ms"`
-	Verdict      string  `json:"verdict"`
-	Evidence     string  `json:"evidence"`
+	AboutNetwork   string  `json:"about_network"` // filo listesiyle aynı not; "veritabanı mı ağ mı" sorusu buraya gelir
+	Database       string  `json:"database"`
+	WindowS        int     `json:"window_s"`
+	FromISO        string  `json:"from_iso"`
+	ToISO          string  `json:"to_iso"`
+	Calls          uint64  `json:"calls"`
+	Errors         uint64  `json:"errors"`
+	ErrorRatePct   float64 `json:"error_rate_pct"`
+	P95Ms          float64 `json:"p95_ms"`
+	Verdict        string  `json:"verdict"`
+	LatencyVerdict string  `json:"latency_verdict"`
+	Evidence       string  `json:"evidence"`
 }
 
 // DBTargetHealthPayload — SAF: özet → gövde.
 func DBTargetHealthPayload(s *chstore.DBErrorSummary, windowS int) DBTargetHealth {
 	t := DBTarget{System: s.System, Instance: s.Instance, DBName: s.DBName}
 	verdict, _ := dbErrorVerdict(s)
+	latency, _ := dbLatencyVerdict(s)
 	return DBTargetHealth{
 		AboutNetwork: networkNotMeasuredNote,
 		Database:     t.String(), WindowS: windowS, FromISO: dbISO(s.From), ToISO: dbISO(s.To),
 		Calls: s.Calls, Errors: s.Errors, ErrorRatePct: mcpFloat(s.ErrorRatePct), P95Ms: mcpFloat(s.P95Ms),
-		Verdict: verdict, Evidence: RenderDBTargetHealthTR(s),
+		Verdict: verdict, LatencyVerdict: latency, Evidence: RenderDBTargetHealthTR(s),
 	}
 }
 
@@ -213,6 +272,8 @@ func RenderDBTargetHealthTR(s *chstore.DBErrorSummary) string {
 		writeDBErrorBreakdownTR(&b, s)
 	}
 	fmt.Fprintf(&b, "Gecikme (çağıran taraftan): ortalama %s ms, p95 %s ms, p99 %s ms.\n", dbMsTR(s.AvgMs), dbMsTR(s.P95Ms), dbMsTR(s.P99Ms))
+	_, latency := dbLatencyVerdict(s)
+	b.WriteString("Gecikme hükmü (sunucu verdi, değiştirme): " + latency + "\n")
 	if s.Errors > 0 {
 		b.WriteString("Cevap kuralı: hata sayısını, oranı, kıyası, en sık hatayı ve en çok hata veren servisi söyle. Hata olduğu için \"hata yok\" ya da \"temiz\" yazma.\n")
 	}
@@ -413,6 +474,11 @@ func renderDBSlowQueriesTR(t DBTarget, rows []chstore.SlowQueryRow, err error) s
 		}
 		fmt.Fprintf(&b, "%d. %s — p95 %s ms, ortalama %s ms, %s çağrı, %s servisinden.\n", i+1, text, dbMsTR(r.P95Ms), dbMsTR(r.AvgMs), trCount(uint64(max(r.Count, 0))), r.Service)
 	}
+	b.WriteString("Kilit beklemesi burada ÖLÇÜLMEZ; uzun süren sorgu kilit kanıtı değildir.")
+	if strings.Contains(strings.ToLower(t.System), "oracle") {
+		b.WriteString(" Oracle'da düz SELECT satır kilidi almaz, yazanı bekletmez.")
+	}
+	b.WriteString("\n")
 	return b.String()
 }
 

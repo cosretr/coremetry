@@ -1100,10 +1100,11 @@ func (s *Server) guidedServiceReportBundle(ctx context.Context, emit func(string
 		ctxText += "Bu pencerede span verisi yok — değişim de okunamıyor.\n"
 	}
 	rec.done(kCtx, ctxText, cx.curErr)
+	probNotes := s.problemNotes(ctx, probs, evidenceAsOf(to))
 	if probErr != nil {
 		rec.done(kProb, "", probErr)
 	} else {
-		rec.done(kProb, renderProblemsEvidenceTR(probs, svc, env, evidenceAsOf(to), probTotal, problemClockNotes(ctx, probs, evidenceAsOf(to))), nil)
+		rec.done(kProb, renderProblemsEvidenceTR(probs, svc, env, evidenceAsOf(to), probTotal, probNotes), nil)
 	}
 	view := reportOpsView{Err: opsErr, Read: len(ops)}
 	if opsErr == nil {
@@ -1156,7 +1157,7 @@ func (s *Server) guidedServiceReportBundle(ctx context.Context, emit func(string
 	data := serviceReportData{
 		Service: svc, Env: env, RangeS: rangeS, Snapshot: snapshot, SnapshotErr: cx.curErr, NoSpans: noSpans,
 		Ops: view, Ex: ex, Cands: cands, Drills: drills, TracesErr: trErr, LogBackend: s.logBackendName(),
-		LogsNoStore: s.logs == nil, Problems: probs, ProbTotal: probTotal, ProbNotes: problemClockNotes(ctx, probs, evidenceAsOf(to)), ProbErr: probErr, Now: evidenceAsOf(to),
+		LogsNoStore: s.logs == nil, Problems: probs, ProbTotal: probTotal, ProbNotes: probNotes, ProbErr: probErr, Now: evidenceAsOf(to),
 	}
 	if len(drills) > 0 {
 		ids := reportTraceIDs(drills)

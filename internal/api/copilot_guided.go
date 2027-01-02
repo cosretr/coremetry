@@ -3306,7 +3306,7 @@ func (s *Server) guidedServiceHealthBundle(ctx context.Context, emit func(string
 		if len(probs) == 0 {
 			b.WriteString("Açık problem yok.\n")
 		} else {
-			parts.ProbsText = renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(to), probTotal, problemClockNotes(ctx, probs, evidenceAsOf(to)))
+			parts.ProbsText = renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(to), probTotal, s.problemNotes(ctx, probs, evidenceAsOf(to)))
 			b.WriteString(parts.ProbsText)
 		}
 		emitGuidedStepResult(emit, nProb, "list_problems", guidedStepSegment(&b, atProb), nil)
@@ -3394,7 +3394,7 @@ func (s *Server) guidedServiceHealthBundle(ctx context.Context, emit func(string
 	reportText := ""
 	if ro.err == nil {
 		reportText = mcptools.RenderServiceHealthReportTR(ro.rep)
-		parts.Report = &ro.rep
+		parts.Report, parts.V2 = &ro.rep, cosreV2Marked(ctx)
 	}
 	emitGuidedStepResult(emit, nRep, "get_service_health", reportText, ro.err)
 	verdict := renderServiceHealthVerdictTR(vl, vr, vn) + verdictErrSourceNoteTR // S4: HÜKÜM hangi orana dayanır
@@ -3610,7 +3610,7 @@ func (s *Server) guidedMyTeamBundle(ctx context.Context, emit func(string, any),
 		if len(probs) == 0 {
 			fmt.Fprintf(&b, "Takımın servislerinde açık problem yok.\n")
 		} else {
-			b.WriteString(renderProblemsEvidenceTR(probs, "", env, evidenceAsOf(to), probTotal, problemClockNotes(ctx, probs, evidenceAsOf(to))))
+			b.WriteString(renderProblemsEvidenceTR(probs, "", env, evidenceAsOf(to), probTotal, s.problemNotes(ctx, probs, evidenceAsOf(to))))
 		}
 		emitGuidedStepResult(emit, nRC, "root_cause_hypotheses", guidedStepSegment(&b, atProb), nil)
 		src := fmt.Sprintf("takım: %s (%d servis) — açık problemler + triage önceliği + kök-neden hipotezleri", t.Name, len(svcs)+trimmed)
@@ -4356,6 +4356,7 @@ type guidedDeployRef struct {
 	Version string
 	TimeNs  int64
 	Clock   string // geçmiş pencerede saat ("01.01 11:07"); boş = "N önce"
+	At      string // v2: "N önce"nin yanındaki yerel gün ve saat
 }
 
 // (d) "deploy etkisi/son deploy" → recent rollouts + before/after RED
@@ -4420,6 +4421,9 @@ func (s *Server) guidedDeployBundle(ctx context.Context, emit func(string, any),
 		for i := range refs { // "53dk önce" pencere sonuna göreydi, şimdiye göre okunuyordu
 			refs[i].Clock = evidenceClockTR(refs[i].TimeNs, viewerLocFrom(ctx))
 		}
+	}
+	for i := range refs {
+		refs[i].At = agoClockTR(refs[i].TimeNs, v2Loc(ctx))
 	}
 	// v0.9.1229 — işaretçi okumasının kanıtı: etki HESAPLANMADAN önceki
 	// liste, aynı renderer'la. Her etki adımı kendi satırını ayrıca
@@ -4744,6 +4748,9 @@ func renderProblemsEvidenceTR(probs []chstore.Problem, service, env string, now 
 		name := p.RuleName
 		if v2 {
 			name = problemRuleNameTR(name)
+			if name != "" {
+				name = "kural: " + name
+			}
 		}
 		if name == "" {
 			name = p.Metric
@@ -4761,8 +4768,12 @@ func renderProblemsEvidenceTR(probs []chstore.Problem, service, env string, now 
 		if v2 { // iki ayrı saat aynı satırda çelişiyordu (guided_problem_line.go)
 			ago, reason = problemTwoClocksTR(p, now, ago, reason)
 		}
+		pair := problemValuePairTR(p)
+		if v2 {
+			pair = "kayıttaki " + pair
+		}
 		fmt.Fprintf(&b, "- [%s] %s — %s (%s%s): %s",
-			p.Priority, p.Service, name, severityTR(p.Severity), ago, problemValuePairTR(p))
+			p.Priority, p.Service, name, severityTR(p.Severity), ago, pair)
 		if id := chstore.ProblemDisplayID(p.ID); v2 && id != "" {
 			b.WriteString(" | kimlik: " + id) // kimlik yokken model sıra numarasından "P-00001" uyduruyordu
 		}
@@ -4818,7 +4829,7 @@ func renderDeployEvidenceTR(refs []guidedDeployRef, impacts []*chstore.DeployImp
 	for i, ref := range refs {
 		at := ref.Clock
 		if at == "" {
-			at = fmtAgoTR(now.UnixNano()/1e9-ref.TimeNs/1e9) + " önce"
+			at = fmtAgoTR(now.UnixNano()/1e9-ref.TimeNs/1e9) + " önce" + ref.At
 		}
 		fmt.Fprintf(&b, "- %s %s (%s)", ref.Service, ref.Version, at)
 		if i < len(impacts) && impacts[i] != nil {

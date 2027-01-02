@@ -172,7 +172,7 @@ func teamSummaryFromExceptions(t *teamSummary, groups []chstore.ExceptionGroup) 
 // renderTeamSummaryTR — SAF: takım özeti kanıt bloğu. Her bölüm üç
 // hâlden birini SÖYLER: veri / "yok" (okundu, boş) / "OKUNAMADI" (okuma
 // düştü — sıfır DEĞİL). now deploy yaşları için (test sabitler).
-func renderTeamSummaryTR(team string, nSvcs int, t teamSummary, rangeS int64, env string, now time.Time) string {
+func renderTeamSummaryTR(team string, nSvcs int, t teamSummary, rangeS int64, env string, now time.Time, loc *time.Location) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Takım özeti (%s, %d servis):\n", team, nSvcs)
 	if env != "" {
@@ -233,7 +233,7 @@ func renderTeamSummaryTR(team string, nSvcs int, t teamSummary, rangeS int64, en
 			}
 			ago := "zaman bilinmiyor"
 			if d.FirstSeenNs > 0 {
-				ago = fmtAgoTR(int64(now.Sub(time.Unix(0, d.FirstSeenNs))/time.Second)) + " önce"
+				ago = fmtAgoTR(int64(now.Sub(time.Unix(0, d.FirstSeenNs))/time.Second)) + " önce" + agoClockTR(d.FirstSeenNs, loc)
 			}
 			fmt.Fprintf(&b, "  - %s → %s (%s)\n", d.Service, v, ago)
 		}
@@ -338,7 +338,7 @@ func (s *Server) teamSummaryBlock(ctx context.Context, emit func(string, any), r
 	}
 	n := emitGuidedStep(emit, "team_summary", fmt.Sprintf(`{"team":%s,"services":%d}`, jsonStr(team), len(svcs)))
 	t := s.teamReads().Summary(ctx, team, svcs, route.Env, from, to)
-	blk := renderTeamSummaryTR(team, len(svcs), t, rangeS, route.Env, time.Now())
+	blk := renderTeamSummaryTR(team, len(svcs), t, rangeS, route.Env, time.Now(), v2Loc(ctx))
 	emitGuidedStepResult(emit, n, "team_summary", blk, nil)
 	return blk, &t
 }

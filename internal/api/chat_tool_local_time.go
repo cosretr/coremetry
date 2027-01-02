@@ -209,5 +209,26 @@ func localizeToolResultForModel(ctx context.Context, raw, content string, isErr 
 		}
 		content = prependWindowLocal(content, label)
 	}
-	return localizeToolISOClocks(content, loc)
+	return markOtherDayTR(localizeToolISOClocks(content, loc), time.Now(), loc)
+}
+
+// otherDayRe — cümle içindeki olay damgası ("ilk …", "son …", "başladı …").
+var otherDayRe = regexp.MustCompile(`(?:ilk|son|başladı) (\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(?::\d{2})?(?:\.\d{1,9})?[+-]\d{2}:\d{2}`)
+
+// markOtherDayTR — SAF: bugünden olmayan damganın yanına günü yazar ("(dün)",
+// "(30 Aralık)"). Model damganın yalnız saatini alıyor, dünkü exception'ı
+// "10:39–12:17" diye gün söylemeden anlatıyordu.
+func markOtherDayTR(s string, now time.Time, loc *time.Location) string {
+	today := now.In(loc)
+	return otherDayRe.ReplaceAllStringFunc(s, func(m string) string {
+		day := otherDayRe.FindStringSubmatch(m)[1]
+		t, err := time.Parse(time.DateOnly, day)
+		switch {
+		case err != nil || day == today.Format(time.DateOnly):
+			return m
+		case day == today.AddDate(0, 0, -1).Format(time.DateOnly):
+			return m + " (dün)"
+		}
+		return fmt.Sprintf("%s (%d %s)", m, t.Day(), trMonthNames[t.Month()])
+	})
 }

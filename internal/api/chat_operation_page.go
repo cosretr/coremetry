@@ -35,16 +35,16 @@ func withPrevLabel(delta, label string) string {
 
 // opErrMessagesOrUnreadTR — SAF: sorulan hata listesi okunamadıysa bu yazılır;
 // satırın hiç olmaması "mesaj yok" diye anlatılıyordu.
-func opErrMessagesOrUnreadTR(p chstore.ErrorProfile, err error, loc *time.Location) string {
+func opErrMessagesOrUnreadTR(p chstore.ErrorProfile, err error, loc *time.Location, rangeS int64) string {
 	if err != nil {
 		return "Hata mesajları okunamadı (" + string(sourcestate.Classify(err)) + "); hangi hataların olduğu bilinmiyor, bunu söyle.\n"
 	}
-	return opErrMessagesTR(p, loc)
+	return opErrMessagesTR(p, loc, rangeS)
 }
 
 // opErrMessagesTR — SAF: "hangi hatalar var" sorusunun cevabı; sınıf sınıf
 // mesajlar, çoktan aza.
-func opErrMessagesTR(p chstore.ErrorProfile, loc *time.Location) string {
+func opErrMessagesTR(p chstore.ErrorProfile, loc *time.Location, rangeS int64) string {
 	if p.TotalErrors == 0 {
 		return ""
 	}
@@ -65,7 +65,11 @@ func opErrMessagesTR(p chstore.ErrorProfile, loc *time.Location) string {
 		ms = append(ms, chstore.ErrorMessageCount{Message: k, Count: counts[k]})
 	}
 	sort.SliceStable(ms, func(i, j int) bool { return ms[i].Count > ms[j].Count })
-	return fmt.Sprintf("Hata mesajları (%s – %s%s, toplam %s hatalı span, çoktan aza): %s\n", stampIn(p.From, "15:04", loc), stampIn(p.To, "15:04", loc), zoneTagTR(loc),
+	scope := ""
+	if read := int64(p.To.Sub(p.From) / time.Second); loc != nil && rangeS-read >= 60 {
+		scope = fmt.Sprintf(" YALNIZ son %s; üstteki toplamlar son %s;", fmtAgoTR(read), fmtAgoTR(rangeS))
+	}
+	return fmt.Sprintf("Hata mesajları (%s – %s%s,%s toplam %s hatalı span, çoktan aza): %s\n", stampIn(p.From, "15:04", loc), stampIn(p.To, "15:04", loc), zoneTagTR(loc), scope,
 		fmtTRCount(p.TotalErrors), mcptools.ErrorMessagesTR(ms, opErrMessagesMax))
 }
 

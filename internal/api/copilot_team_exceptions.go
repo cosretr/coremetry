@@ -237,6 +237,7 @@ type teamExcView struct {
 	PageHref string // takım süzgeçli Exceptions linki ("" = yok)
 	Axis     string
 	Ev       exceptionGroupsEvidence
+	Clock    *time.Location // v2: göreli sürenin yanına yerel gün ve saat
 }
 
 // renderTeamExceptionsTR — SAF (tablo testli): takım Exceptions kutusu kanıtı.
@@ -392,7 +393,7 @@ func (s *Server) readTeamExceptions(ctx context.Context, env string, in teamExcI
 			envNote = fmt.Sprintf("Not: %q ortam üyeleri okunamadı — ortam daraltması UYGULANMADI.\n", env)
 		}
 	}
-	view := teamExcView{Team: in.Team, Services: len(svcs), EnvNote: envNote, Axis: in.Axis}
+	view := teamExcView{Team: in.Team, Services: len(svcs), EnvNote: envNote, Axis: in.Axis, Clock: v2Loc(ctx)}
 	if h, ok := exceptionsPageTeamHref(in.Team, in.Axis, env, false); ok {
 		view.PageHref = h
 	}

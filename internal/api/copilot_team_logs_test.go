@@ -157,7 +157,7 @@ func TestTeamLogsTimeoutAndErrors(t *testing.T) {
 	if len(c.m) != 0 {
 		t.Error("başarısız okuma önbelleğe yazılmamalı")
 	}
-	txt := renderTeamLogsTR("team-alpha", o, time.Now())
+	txt := renderTeamLogsTR("team-alpha", o, time.Now(), nil)
 	if !strings.Contains(txt, "OKUNAMADI") || !strings.Contains(txt, `"Log yok" DEME`) || strings.Count(txt, "\n") != 1 {
 		t.Errorf("tek dürüst satır: %q", txt)
 	}
@@ -216,7 +216,7 @@ func TestRenderTeamLogsTRStates(t *testing.T) {
 		{"hata", func() teamLogsOutcome { o := base; o.State, o.Err = teamLogsFailed, "503"; return o },
 			[]string{"OKUNAMADI (503)"}, nil},
 	} {
-		got := renderTeamLogsTR("team-alpha", c.o(), now)
+		got := renderTeamLogsTR("team-alpha", c.o(), now, nil)
 		for _, w := range c.want {
 			if !strings.Contains(got, w) {
 				t.Errorf("%s: %q yok:\n%s", c.name, w, got)

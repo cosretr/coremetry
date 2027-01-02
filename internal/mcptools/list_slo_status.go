@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/mcp"
 )
 
@@ -77,23 +78,57 @@ func listSLOStatusTool(d Deps) mcp.Tool {
 				row := map[string]any{"slo": o}
 				// Durum/yörünge okumaları soft-fail: tek SLO'nun okuma
 				// hatası listeyi düşürmez, yokluk alan yokluğuyla görünür.
-				if st, err := d.Store.ComputeSLOStatus(ctx, o); err == nil && st != nil {
+				st, err := d.Store.ComputeSLOStatus(ctx, o)
+				if err == nil && st != nil {
 					row["status"] = st
 				} else if err != nil {
 					row["status_unread"] = true // "durum yok" değil, okunamadı
 				}
 				if fc, err := d.Store.ComputeSLOForecast(ctx, o, time.Hour); err == nil && fc != nil {
-					row["forecast"] = map[string]any{
-						"burn_rate":              fc.BurnRate,
-						"hours_to_exhaust":       fc.HoursToExhaust,
-						"will_breach_within_24h": fc.WillBreachWithin24h,
-						"safe_burn":              fc.SafeBurn,
-						"budget_remaining":       fc.BudgetRemaining,
-					}
+					row["forecast"] = sloForecastFields(fc, st, ChatReadsOn(ctx))
 				}
 				out = append(out, row)
 			}
 			return map[string]any{"slos": out, "count": len(out), "total": total, "has_more": total > len(out)}, nil // v0.10.407 — sayfa doluysa "hepsi bu" değil (CoSRE denetimi M3)
 		},
 	}
+}
+
+// sloForecastFields — SAF: tahmin alanları. Bütçe bitmişken "24 saat içinde
+// ihlal edecek" yanlıştır: ihlal olmuştur. budget_exhausted bunu herkese söyler;
+// sohbette alan da hüküm cümlesi de sunucudan gelir.
+// Hedefi tutan (ör. %100 hedef, hiç hata yok) ya da olaysız SLO'da bütçe 0
+// görünse de ihlal yoktur. st nil = durum okunamadı.
+func sloForecastFields(fc *chstore.SLOForecast, st *chstore.SLOStatus, chat bool) map[string]any {
+	gone := fc.BudgetRemaining <= 0 && (st == nil || (!st.Healthy && !st.NoData))
+	out := map[string]any{
+		"burn_rate":              fc.BurnRate,
+		"hours_to_exhaust":       fc.HoursToExhaust,
+		"will_breach_within_24h": fc.WillBreachWithin24h,
+		"safe_burn":              fc.SafeBurn,
+		"budget_remaining":       fc.BudgetRemaining,
+		"budget_exhausted":       gone,
+	}
+	if !chat {
+		return out
+	}
+	win := fmtWindowTR(fc.BurnWindowSec)
+	out["burn_rate_window"] = "son " + win + "; status.burnRate ise SLO'nun bütün penceresidir, ikisini karıştırma"
+	switch rate := hrNum(fc.BurnRate); {
+	case gone:
+		out["will_breach_within_24h"] = false
+		delete(out, "hours_to_exhaust")
+		tail := ", bütçe aşımı büyüyor."
+		if fc.SafeBurn {
+			tail = ", son " + win + " bütçeyi aşmıyor."
+		}
+		out["verdict"] = "Hata bütçesi BİTMİŞ, SLO zaten ihlalde; \"ihlal edecek\" deme. Yanma hızı son " + win + " için " + rate + " kat" + tail
+	case fc.SafeBurn:
+		out["verdict"] = "Bütçe duruyor; son " + win + " yanma hızı " + rate + " kat, bu hızla pencere içinde bitmez."
+	case fc.WillBreachWithin24h:
+		out["verdict"] = "Bütçe bitmedi ama bu hızla yaklaşık " + hrNum(fc.HoursToExhaust) + " saatte biter (24 saat içinde)."
+	default:
+		out["verdict"] = "Bütçe bitmedi; bu hızla yaklaşık " + hrNum(fc.HoursToExhaust) + " saatte biter."
+	}
+	return out
 }

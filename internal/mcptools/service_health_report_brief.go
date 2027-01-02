@@ -27,6 +27,16 @@ func hrShortSrc(s string) string {
 	return strings.TrimSpace(s[:cut])
 }
 
+// hrPartWindowTR — SAF: bölüm raporun penceresinden kısasını okuduysa etiketi.
+// 3 saatlik toplamın yanında 1 saatlik sayılar "toplamla uyuşmuyor" diye
+// okunuyordu. 0 = bilinmiyor, eski hâli.
+func hrPartWindowTR(partS, reportS int) string {
+	if partS <= 0 || reportS-partS < 60 {
+		return ""
+	}
+	return ", YALNIZ son " + fmtWindowTR(partS) + "; toplamlar son " + fmtWindowTR(reportS)
+}
+
 // RenderServiceHealthReportBriefTR — SAF: raporun kısa kanıt metni.
 // spanREDShown: demet span RED + baseline satırını ayrıca yazıyor.
 func RenderServiceHealthReportBriefTR(r ServiceHealthReport, spanREDShown bool) string {
@@ -81,7 +91,7 @@ func RenderServiceHealthReportBriefTR(r ServiceHealthReport, spanREDShown bool) 
 	}
 
 	o := r.ErrorOps
-	fmt.Fprintf(&b, "3) En çok hata veren operasyonlar [%s]: ", hrShortSrc(o.Source))
+	fmt.Fprintf(&b, "3) En çok hata veren operasyonlar [%s%s]: ", hrShortSrc(o.Source), hrPartWindowTR(o.WindowS, r.WindowS))
 	if s := hrStatusTR(o.Status, o.Note); s != "" {
 		b.WriteString(s + "\n")
 	} else {
@@ -100,7 +110,7 @@ func RenderServiceHealthReportBriefTR(r ServiceHealthReport, spanREDShown bool) 
 	}
 
 	te := r.Technical
-	fmt.Fprintf(&b, "4) Teknik hatalar [%s]: ", hrShortSrc(te.Source))
+	fmt.Fprintf(&b, "4) Teknik hatalar [%s%s]: ", hrShortSrc(te.Source), hrPartWindowTR(te.WindowS, r.WindowS))
 	if s := hrStatusTR(te.Status, te.Note); s != "" {
 		b.WriteString(s)
 	} else {
