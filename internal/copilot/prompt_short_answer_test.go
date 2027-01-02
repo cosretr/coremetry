@@ -17,7 +17,7 @@ func TestShortAnswerRules(t *testing.T) {
 	}{
 		{"exception", SystemPromptException(),
 			[]string{"at most 2-3 short sentences", "no lists or sub-bullets under a header", "never call it a 24-hour count", "never guess it (URL, payload, timeout, config)"},
-			[]string{"Produce a DEEP", "1-3 bullets"}},
+			[]string{"Produce a DEEP", "1-3 bullets", "the deploy is close in time but"}},
 		{"exception kodlu", SystemPromptExceptionWithCode(),
 			[]string{"do not count toward that limit", "KOD ALINTISI ZORUNLU", "ÖNERİLEN DÜZELTME ZORUNLU"}, nil},
 		{"çekmece", SystemPromptDrawerChat(),
@@ -28,7 +28,7 @@ func TestShortAnswerRules(t *testing.T) {
 		{"grafik", SystemPromptServiceCharts(),
 			[]string{"EN BÜYÜK DEĞİŞİMLER", "iki satırın saatini tek aralıkta birleştirme"}, nil},
 		{"servis", SystemPromptServiceHealth(),
-			[]string{`Never call a series marked "oynak" stable`, "AZ İSTEK"}, nil},
+			[]string{`Never call a series marked "oynak" or "yükseliyor" stable`, "AZ İSTEK", "not proof that nothing is wrong"}, nil},
 	} {
 		p := flat(c.prompt)
 		for _, w := range c.want {

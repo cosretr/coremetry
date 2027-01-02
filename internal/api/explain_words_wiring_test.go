@@ -19,6 +19,16 @@ func (oldDeployStore) GetServiceDeploys(context.Context, string, time.Time, time
 	return []chstore.Deploy{{Version: "1.4.1", TimeUnixNs: xrT0.Add(-196 * time.Minute).UnixNano()}}, nil
 }
 
+// Pencere 30 dk'lık dilime hizalı değil (from/to +10 dk): kenar dilimleri yarım.
+func (oldDeployStore) QuerySpanMetricMulti(_ context.Context, f chstore.SpanMetricBatchFilter) (map[string][]chstore.SpanMetricSeries, int, error) {
+	s := chstore.SpanMetricSeries{GroupKey: []string{"GET /orders"}}
+	for i, v := range []float64{9, 1, 2, 3, 9} {
+		s.Points = append(s.Points, chstore.SpanMetricPoint{Time: f.From.Add(time.Duration(i*30-10) * time.Minute).UnixNano(), Value: v})
+	}
+	out := []chstore.SpanMetricSeries{s}
+	return map[string][]chstore.SpanMetricSeries{"rate": out, "error_rate": out, "p99": out}, 1800, nil
+}
+
 func TestExplainBuildersCarryServerWords(t *testing.T) {
 	s := xrServer(t, newDefProvider(t, "x"))
 	prev := explainStoreSeam
@@ -28,7 +38,7 @@ func TestExplainBuildersCarryServerWords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sh, err := s.buildServiceHealthExplain(context.Background(), "orders-api", xrT0.Add(-time.Hour), xrT0)
+	sh, err := s.buildServiceHealthExplain(context.Background(), "orders-api", xrT0.Add(-110*time.Minute), xrT0.Add(10*time.Minute))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +47,7 @@ func TestExplainBuildersCarryServerWords(t *testing.T) {
 		{"anomali deploy kanıtı", an.User, "1.4.1 (grubun başlangıcından 196 dk ÖNCE)"},
 		{"anomali deploy hükmü", an.User, "listedeki deploy'lar sebep sayılmaz"},
 		{"servis sözü", sh.User, "GET /orders p99: 1 ile 3 ms arasında, ortalama 2 ms, son 3 ms; oynak."},
-		{"servis JSON'u", sh.User, `"p99MsByOperation":[{"name":"GET /orders","min":1,"max":3,"avg":2,"current":3}]`},
+		{"servis JSON'u", sh.User, `"p99MsByOperation":[{"name":"GET /orders","min":1,"max":9,"avg":4.8,"current":9}]`},
 	} {
 		if !strings.Contains(c.user, c.want) {
 			t.Errorf("%s: %q yok:\n%s", c.name, c.want, c.user)

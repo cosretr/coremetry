@@ -12,7 +12,8 @@ package api
 //   - değişim noktaları: ardışık farkların ortalamasından ≥2σ sapan en büyük ≤3
 //     sıçrama (saat + önce → sonra).
 //   - en büyük değişimler (metricPanelTopChangesOf; yalnız istem): bütün
-//     serilerin sıçramaları tek sıralı listede, satır başına tek seri + saat.
+//     serilerin ardışık farkları tek sıralı listede (önce operatörün seçimi),
+//     satır başına tek seri + saat.
 //   - seçili seri ↔ geri kalanlar: seçili serinin ortalaması diğerlerinin
 //     ortalamalarının ortalamasına göre Δ%.
 //   - önceki pencere (cmp): bölme anından önceki noktalar önceki pencere.
@@ -21,6 +22,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -59,24 +61,28 @@ type metricPanelChange struct {
 	Sigma         float64 // |fark - ort| / σ
 }
 
+// metricPanelDiffs — SAF: ardışık farklar + ortalamaları + σ'ları (≥2 nokta).
+func metricPanelDiffs(pts [][2]float64) (diffs []float64, mean, sigma float64) {
+	diffs = make([]float64, len(pts)-1)
+	for i := 1; i < len(pts); i++ {
+		diffs[i-1] = pts[i][1] - pts[i-1][1]
+		mean += diffs[i-1]
+	}
+	mean /= float64(len(diffs))
+	v := 0.0
+	for _, d := range diffs {
+		v += (d - mean) * (d - mean)
+	}
+	return diffs, mean, math.Sqrt(v / float64(len(diffs)))
+}
+
 // metricPanelChanges — SAF: ardışık farkların ortalamasından ≥2σ sapan en
 // büyük ≤3 sıçrama (zamana göre sıralı). <4 nokta ya da σ=0 → yok.
 func metricPanelChanges(pts [][2]float64) []metricPanelChange {
 	if len(pts) < 4 {
 		return nil
 	}
-	diffs := make([]float64, len(pts)-1)
-	sum := 0.0
-	for i := 1; i < len(pts); i++ {
-		diffs[i-1] = pts[i][1] - pts[i-1][1]
-		sum += diffs[i-1]
-	}
-	mean := sum / float64(len(diffs))
-	v := 0.0
-	for _, d := range diffs {
-		v += (d - mean) * (d - mean)
-	}
-	sigma := math.Sqrt(v / float64(len(diffs)))
+	diffs, mean, sigma := metricPanelDiffs(pts)
 	if sigma == 0 || math.IsNaN(sigma) {
 		return nil
 	}
@@ -98,52 +104,118 @@ func metricPanelChanges(pts [][2]float64) []metricPanelChange {
 type metricPanelSeriesChange struct {
 	Series string
 	metricPanelChange
+	Picked bool // operatörün seçimi (seri ve / veya aralık) içinde
+}
+
+// metricPanelSteps — SAF: serinin ardışık iki nokta arasındaki BÜTÜN farkları
+// (sıfır olmayanlar). metricPanelChanges'in ≥2σ elemesi burada yok: salınan,
+// tırmanan ya da kısa seri orada hiç sapma üretmez ama farkı büyüktür.
+func metricPanelSteps(name string, pts [][2]float64) []metricPanelSeriesChange {
+	if len(pts) < 2 {
+		return nil
+	}
+	diffs, mean, sigma := metricPanelDiffs(pts)
+	var out []metricPanelSeriesChange
+	for i, d := range diffs {
+		if d == 0 || math.IsNaN(d) {
+			continue
+		}
+		c := metricPanelChange{AtMs: int64(pts[i+1][0]), Before: pts[i][1], After: pts[i+1][1]}
+		if sigma > 0 {
+			c.Sigma = math.Abs(d-mean) / sigma
+		}
+		out = append(out, metricPanelSeriesChange{Series: name, metricPanelChange: c})
+	}
+	return out
+}
+
+// metricPanelChangeLess — SAF: seçimin içindeki önce; sonra büyük fark; eşitse
+// kendi serisinde daha sıra dışı olan (σ), sonra erken olan.
+func metricPanelChangeLess(a, b metricPanelSeriesChange) bool {
+	if a.Picked != b.Picked {
+		return a.Picked
+	}
+	if da, db := math.Abs(a.After-a.Before), math.Abs(b.After-b.Before); da != db {
+		return da > db
+	}
+	if a.Sigma != b.Sigma {
+		return a.Sigma > b.Sigma
+	}
+	return a.AtMs < b.AtMs
 }
 
 // metricPanelTopChangesOf — SAF: girdinin BÜTÜN serilerinin değişimleri (seri
 // satırı tavanından bağımsız; kıyasta yalnız güncel pencere) → sıralı blok.
+// Seçili seri / aralık varsa önce onun içindekiler gelir; aralık için ince
+// adımlı sorgu varsa o noktalar okunur (ölçüm satırlarıyla aynı). Seri başına
+// en çok metricPanelChangeMax satır: salınan tek seri listeyi doldurmasın.
 // Yalnız modelin istemine girer, kartın ölçüm satırlarına değil.
 func metricPanelTopChangesOf(in metricPanelStatsInput) string {
 	loc := in.Loc
 	if loc == nil {
 		loc = time.UTC
 	}
+	brush := in.BrushFromMs > 0 && in.BrushToMs > in.BrushFromMs
+	inBrush := func(ms int64) bool { return ms >= in.BrushFromMs && ms <= in.BrushToMs }
+	selected := map[string]bool{}
+	for _, n := range in.Selected {
+		selected[n] = true
+	}
+	picking := brush || len(selected) > 0
 	var all []metricPanelSeriesChange
+	minMs, maxMs := int64(math.MaxInt64), int64(math.MinInt64)
 	for _, s := range in.Series {
 		pts := s.Points
 		if in.CmpSplitMs > 0 {
 			pts = metricPanelPointsFrom(s.Points, in.CmpSplitMs)
 		}
-		for _, c := range metricPanelChanges(pts) {
-			all = append(all, metricPanelSeriesChange{Series: s.Name, metricPanelChange: c})
+		for _, p := range pts {
+			minMs, maxMs = min(minMs, int64(p[0])), max(maxMs, int64(p[0]))
 		}
+		steps := metricPanelSteps(s.Name, pts)
+		if bs, ok := seriesByName(in.BrushSeries, s.Name); ok && brush && len(bs.Points) > 0 {
+			kept := steps[:0]
+			for _, c := range steps {
+				if !inBrush(c.AtMs) {
+					kept = append(kept, c)
+				}
+			}
+			steps = kept
+			for _, c := range metricPanelSteps(s.Name, bs.Points) {
+				if inBrush(c.AtMs) {
+					steps = append(steps, c)
+				}
+			}
+		}
+		for i := range steps {
+			steps[i].Picked = picking && (!brush || inBrush(steps[i].AtMs)) && (len(selected) == 0 || selected[s.Name])
+		}
+		sort.SliceStable(steps, func(a, b int) bool { return metricPanelChangeLess(steps[a], steps[b]) })
+		all = append(all, steps[:min(len(steps), metricPanelChangeMax)]...)
 	}
-	return metricPanelTopChangesTR(all,
-		func(ms int64) string { return time.UnixMilli(ms).In(loc).Format("15:04") },
-		func(v float64) string { return fmtMetricChartValue(v, in.Unit) })
+	// Günü aşan pencerede yalnız "20:00" iki ayrı günü aynı satır gösterir.
+	layout := "15:04"
+	if minMs < maxMs && time.UnixMilli(minMs).In(loc).Format(time.DateOnly) != time.UnixMilli(maxMs).In(loc).Format(time.DateOnly) {
+		layout = "2006-01-02 15:04"
+	}
+	return metricPanelTopChangesTR(all, picking,
+		func(ms int64) string { return time.UnixMilli(ms).In(loc).Format(layout) }, in.Unit)
 }
 
-// metricPanelTopChangesTR — SAF: panelin bütün serilerindeki en büyük
-// değişimler, değişim büyüklüğüne göre (eşitse σ, sonra saat). Her satır TEK
-// serinin TEK anıdır: seri satırlarındaki yan yana saatleri model birbirine
+// metricPanelTopChangesTR — SAF: sıralı blok. Her satır TEK serinin TEK
+// anıdır: seri satırlarındaki yan yana saatleri model birbirine
 // karıştırıyordu. Değişim yoksa "".
-func metricPanelTopChangesTR(all []metricPanelSeriesChange, hm func(int64) string, f func(float64) string) string {
+func metricPanelTopChangesTR(all []metricPanelSeriesChange, picking bool, hm func(int64) string, unit string) string {
 	if len(all) == 0 {
 		return ""
 	}
 	cs := append([]metricPanelSeriesChange(nil), all...)
-	sort.SliceStable(cs, func(a, b int) bool {
-		da, db := math.Abs(cs[a].After-cs[a].Before), math.Abs(cs[b].After-cs[b].Before)
-		if da != db {
-			return da > db
-		}
-		if cs[a].Sigma != cs[b].Sigma {
-			return cs[a].Sigma > cs[b].Sigma
-		}
-		return cs[a].AtMs < cs[b].AtMs
-	})
+	sort.SliceStable(cs, func(a, b int) bool { return metricPanelChangeLess(cs[a], cs[b]) })
 	var b strings.Builder
-	b.WriteString("EN BÜYÜK DEĞİŞİMLER (sunucu sıraladı; her satır tek serinin tek anı):\n")
+	b.WriteString("EN BÜYÜK DEĞİŞİMLER (sunucu sıraladı: art arda iki nokta arasındaki en büyük farklar; her satır tek serinin tek anı):\n")
+	if picking && !cs[0].Picked {
+		b.WriteString("Operatörün seçiminin içinde değişim yok; aşağıdakiler seçimin dışında.\n")
+	}
 	for i, c := range cs {
 		if i == metricPanelTopMax {
 			break
@@ -152,9 +224,37 @@ func metricPanelTopChangesTR(all []metricPanelSeriesChange, hm func(int64) strin
 		if c.After < c.Before {
 			dir = "düştü"
 		}
-		fmt.Fprintf(&b, "%d. saat %s, %s: %s → %s (%s)\n", i+1, hm(c.AtMs), c.Series, f(c.Before), f(c.After), dir)
+		tag := ""
+		if c.Picked {
+			tag = " [SEÇİMİN İÇİNDE]"
+		}
+		before, after := metricPanelPairTR(c.Before, c.After, unit)
+		fmt.Fprintf(&b, "%d. saat %s, %s%s: %s → %s (%s)\n", i+1, hm(c.AtMs), c.Series, tag, before, after, dir)
 	}
 	return b.String()
+}
+
+// metricPanelPairTR — SAF: iki FARKLI değer aynı metne (ya da sıfır olmayan
+// değer "0"a) yuvarlanıyorsa ham değer, ayrışacak kadar basamakla yazılır:
+// "0 → 0 (yükseldi)" olmasın.
+func metricPanelPairTR(before, after float64, unit string) (string, string) {
+	zero := fmtMetricChartValue(0, unit)
+	x, y := fmtMetricChartValue(before, unit), fmtMetricChartValue(after, unit)
+	lost := func(v float64, s, zero string) bool { return v != 0 && strings.TrimPrefix(s, "-") == zero }
+	if x != y && !lost(before, x, zero) && !lost(after, y, zero) {
+		return x, y
+	}
+	for d := 2; d <= 12; d++ {
+		z := strconv.FormatFloat(0, 'f', d, 64)
+		x, y = strconv.FormatFloat(before, 'f', d, 64), strconv.FormatFloat(after, 'f', d, 64)
+		if x != y && !lost(before, x, z) && !lost(after, y, z) {
+			break
+		}
+	}
+	if unit != "" {
+		unit = " " + unit
+	}
+	return x + unit, y + unit
 }
 
 // metricPanelMean — SAF: [lo, hi] ms aralığındaki (inside=true) ya da dışındaki

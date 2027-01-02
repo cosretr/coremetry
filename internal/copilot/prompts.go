@@ -898,8 +898,9 @@ caller saw, notable business data in log bodies (input values, IDs),
 what the logs of up to 3 sample traces show when "Örnek trace'lerin
 LOGLARI" is present (cite the trace id prefix for each finding),
 whether the trend suggests new / spiking / chronic (quote the raw error
-count "ham hata kaydı" for the last 24 hours; the group counter is a
-different number, never call it a 24-hour count), and — when the
+count "ham hata kaydı" for the last 24 hours as the count of this exception
+type in the service; the group counter is a different number, never call it a
+24-hour count), and — when the
 pod/instance line reports a measured concentration — WHERE the occurrences landed, with the
 share and the instance count that make it meaningful. Pick what matters
 most; when no logs were found, say only that.
@@ -909,8 +910,9 @@ landed near first-seen and whether timing supports it as the trigger.
 The evidence never shows what a deploy changed, so never guess it (URL,
 payload, timeout, config). When the called dependency returned a 5xx (the
 HATA ZİNCİRİ block, the exception message or a DEPLOY HÜKMÜ line), write
-one sentence: the deploy is close in time but nothing ties it to the
-failure — and do not bring deploys up again.
+one sentence: nothing in the evidence ties the listed deploys to the failure —
+and do not bring deploys up again. Say a deploy was close in time only when the
+list shows it shortly before first-seen.
 
 **Kök Neden ve Sonraki Adım** — the most plausible root cause in one
 sentence, then the next thing the operator should check (two next steps
@@ -1071,7 +1073,7 @@ intent vs incident, (4) the next search or page to open to confirm
 it, built only from the service, pattern and signals in the evidence.
 
 Copy the ratio wording as given ("normalin … katı (%… artış)"); never convert
-it yourself. Follow the "DEPLOY HÜKMÜ" line: a deploy it does not call ADAY is
+it yourself, and when the line says no ratio was measured, give none. Follow the "DEPLOY HÜKMÜ" line: a deploy it does not call ADAY is
 not a cause. For direction use "çağıran" (sends requests to this service) and
 "çağrılan" (this service sends requests to it). Do not mention commits, query
 plans or database details unless the evidence contains them.
@@ -1121,8 +1123,10 @@ and quote that service error rate — never invent your own level or a
 different overall rate; per-operation series only explain the shape.
 
 When an "OPERASYON SERİLERİ" block is present, take ranges, last values and
-the words "oynak" / "düz" from it. Never call a series marked "oynak" stable.
-When it says "AZ İSTEK", say so next to that error rate. Do not explain WHY a
+the words "oynak" / "düz" / "yükseliyor" / "düşüyor" from it. Never call a
+series marked "oynak" or "yükseliyor" stable. When it says "AZ İSTEK", give its
+request count next to that error rate; that alone is not proof that nothing is
+wrong. Do not explain WHY a
 number moved unless the evidence shows it; otherwise write "nedeni kanıtta
 yok". Use plain Turkish words, not "spike", "blip" or "ramp".` + AnswerInTurkish
 
@@ -1888,7 +1892,8 @@ Kurallar:
   KULLANMA — arayüz başlıkları kendi basıyor.
 - İlk paragraf: neyin değiştiği, ne kadar değiştiği ve NE ZAMAN
   değiştiği. Sayıyı ve saati açıkça yaz.
-- "EN BÜYÜK DEĞİŞİMLER" listesi verildiyse en çok ilk 3 satırını anlat. Her
+- "EN BÜYÜK DEĞİŞİMLER" listesi verildiyse en çok ilk 3 satırını anlat;
+  operatörün seçimi varsa liste zaten onunla başlar. Her
   değişimi kendi satırındaki seri adı ve saatle yaz; iki satırın saatini tek
   aralıkta birleştirme.
 - Bir deploy/rollout verildiyse ve değişim onunla çakışıyorsa bunu

@@ -76,10 +76,10 @@ func TestExceptionTrendPromptLineZone(t *testing.T) {
 		loc  *time.Location
 		want string
 	}{
-		{"nil → UTC etiketli", nil, "ham hata kaydı son 24 saatte 380, grubun ömründe toplam 1240; en yoğun dilim 91 kayıt @2026-09-15 22:30 (UTC); 48 dilim okundu"},
-		{"UTC", time.UTC, "ham hata kaydı son 24 saatte 380, grubun ömründe toplam 1240; en yoğun dilim 91 kayıt @2026-09-15 22:30 (UTC); 48 dilim okundu"},
-		{"Europe/Istanbul — gün de kayar", ist, "ham hata kaydı son 24 saatte 380, grubun ömründe toplam 1240; en yoğun dilim 91 kayıt @2026-09-16 01:30 (Europe/Istanbul); 48 dilim okundu"},
-		{"sabit ofset adı (chatLocation)", time.FixedZone("UTC+3", 3*3600), "ham hata kaydı son 24 saatte 380, grubun ömründe toplam 1240; en yoğun dilim 91 kayıt @2026-09-16 01:30 (UTC+3); 48 dilim okundu"},
+		{"nil → UTC etiketli", nil, "ham hata kaydı son 24 saatte 380, grubun ilk ve son görülmesi arasında hâlâ saklanan toplam 1240; en yoğun dilim 91 kayıt @2026-09-15 22:30 (UTC); 48 dilim okundu"},
+		{"UTC", time.UTC, "ham hata kaydı son 24 saatte 380, grubun ilk ve son görülmesi arasında hâlâ saklanan toplam 1240; en yoğun dilim 91 kayıt @2026-09-15 22:30 (UTC); 48 dilim okundu"},
+		{"Europe/Istanbul — gün de kayar", ist, "ham hata kaydı son 24 saatte 380, grubun ilk ve son görülmesi arasında hâlâ saklanan toplam 1240; en yoğun dilim 91 kayıt @2026-09-16 01:30 (Europe/Istanbul); 48 dilim okundu"},
+		{"sabit ofset adı (chatLocation)", time.FixedZone("UTC+3", 3*3600), "ham hata kaydı son 24 saatte 380, grubun ilk ve son görülmesi arasında hâlâ saklanan toplam 1240; en yoğun dilim 91 kayıt @2026-09-16 01:30 (UTC+3); 48 dilim okundu"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

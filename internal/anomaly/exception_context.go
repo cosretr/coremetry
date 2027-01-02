@@ -302,7 +302,7 @@ func (t ExceptionTrend) PromptLine(loc *time.Location) string {
 	if loc == nil {
 		loc = time.UTC
 	}
-	return fmt.Sprintf("ham hata kaydı son 24 saatte %d, grubun ömründe toplam %d; en yoğun dilim %d kayıt @%s (%s); %d dilim okundu",
+	return fmt.Sprintf("ham hata kaydı son 24 saatte %d, grubun ilk ve son görülmesi arasında hâlâ saklanan toplam %d; en yoğun dilim %d kayıt @%s (%s); %d dilim okundu",
 		t.Last24, t.Total, t.Peak,
 		time.Unix(0, t.PeakAtNs).In(loc).Format("2006-01-02 15:04"), loc.String(), t.Buckets)
 }
@@ -577,14 +577,20 @@ func renderNearbyDeploys(nd []NearbyDeploy) []string {
 
 // groupCounterNoteTR — SAF: grup sayacı ile ham hata kaydını ayıran cümle.
 // İki sayı farklı şeyi sayar: occurrences bu grubun kendi sayacı, trend aynı
-// servis + exception tipinin ham kayıtları (GetExceptionOccurrences).
+// servis + exception tipinin ham kayıtları (GetExceptionOccurrences). Aynı
+// tipten kardeş grup varsa onların kayıtları da trendin içindedir; bu yüzden
+// sayı gruba değil tipe yazdırılır.
 func groupCounterNoteTR(occurrences uint64) string {
-	return fmt.Sprintf("(Ham hata kaydı aynı servis ve exception tipinin bütün kayıtlarıdır; cevapta hata sayısı olarak BUNU yaz. occurrences=%d ise yalnız bu grup kaydının kendi sayacıdır, 24 saatlik sayı DEĞİLDİR; anarsan \"grup sayacı\" de. firstSeen de grup kaydınındır, ilk ham kayıttan geç olabilir.)", occurrences)
+	return fmt.Sprintf("(Ham hata kaydı bu servisteki AYNI TİP exception'ların bütün kayıtlarıdır; aynı tipten başka grup varsa onunkiler de içindedir. Cevapta hata sayısı olarak bunu \"bu tipten … ham hata kaydı\" diye yaz, yalnız bu grubun sayısı diye sunma. occurrences=%d bu grup kaydının kendi sayacıdır, 24 saatlik sayı DEĞİLDİR; anarsan \"grup sayacı\" de. firstSeen de grup kaydınındır, ilk ham kayıttan geç olabilir.)", occurrences)
 }
 
 // dependencyStatusRe — istemci kütüphanelerinin "çağırdığım uç 5xx döndü"
-// mesajları (requests, Spring RestTemplate / WebClient, Feign).
-var dependencyStatusRe = regexp.MustCompile(`(?i)\b5\d\d\b.{0,80}?(\bfor url\b|\bfrom (GET|POST|PUT|PATCH|DELETE|HEAD)\b|\bon (GET|POST|PUT|PATCH|DELETE|HEAD) request\b|\bduring \[(GET|POST|PUT|PATCH|DELETE|HEAD)\])`)
+// mesajları (requests, Spring RestTemplate / WebClient, Feign). Sayının
+// yanında HTTP durum metni (ya da Feign'in köşeli kalıbı) aranır: "500 ms",
+// "port=587", "tenant 512" durum kodu değildir.
+var dependencyStatusRe = regexp.MustCompile(`(?i)\b5\d\d Server Error\b.{0,80}?\bfor url\b` +
+	`|\b5\d\d (Internal Server Error|Not Implemented|Bad Gateway|Service (Temporarily )?Unavailable|Gateway Time-?out|HTTP Version Not Supported|Insufficient Storage|Server Error) (from|on) (GET|POST|PUT|PATCH|DELETE|HEAD)\b` +
+	`|\[5\d\d\b[^\]]{0,80}\] during \[(GET|POST|PUT|PATCH|DELETE|HEAD)\]`)
 
 // dependencyFailed — SAF: hata çağrılan bağımlılıktan mı döndü. Zincirin
 // kaynağı HTTP 5xx dönen bir CLIENT / PRODUCER çağrısıysa ya da exception
@@ -609,7 +615,7 @@ func exceptionDeployBlock(parts []string, dependency bool) string {
 	}
 	head := "\n\nAynı servisin yakın DEPLOY'ları: " + fmt.Sprintf("%v", parts)
 	if dependency {
-		return head + "\nDEPLOY HÜKMÜ (sunucu): hata çağrılan bağımlılıktan dönüyor; bu deploy'lar ise hatayı alan servisindir. Zaman yakınlığı neden göstermez. Deploy'un neyi değiştirdiği kanıtta YOK: URL, istek gövdesi, timeout ya da ayar değişti diye yazma."
+		return head + "\nDEPLOY HÜKMÜ (sunucu): hata çağrılan bağımlılıktan dönüyor; bu deploy'lar ise hatayı alan servisindir. Zamanı yakın olsa bile neden göstermez. Deploy'un neyi değiştirdiği kanıtta YOK: URL, istek gövdesi, timeout ya da ayar değişti diye yazma."
 	}
 	return head + "\nGrubun başlangıcı bir deploy'un hemen SONRASINA denk geliyorsa o deploy'u kök neden adayı olarak öne al."
 }

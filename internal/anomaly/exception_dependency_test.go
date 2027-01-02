@@ -31,6 +31,11 @@ func TestDependencyFailed(t *testing.T) {
 		{"istemci çağrısı 400", chain("client", 400), "400 Client Error: Bad Request for url: /v1", false},
 		{"kodsuz istemci (SQL hatası)", chain("client", 0), "ORA-00942: table or view does not exist", false},
 		{"yerel hata", chain("server", 500), "Cannot invoke \"Order.getId()\" because order is null", false},
+		{"süre, url'li zaman aşımı", tracechain.Chain{}, "Timeout after 500 ms for url: /x", false},
+		{"4xx mesajında 5xx görünümlü kimlik", tracechain.Chain{}, "404 Client Error: tenant 512 not found for url: /x", false},
+		{"port", tracechain.Chain{}, "HTTPConnectionPool(host='x', port=587): Max retries exceeded for url: /x", false},
+		{"süre, GET'li", tracechain.Chain{}, "no response after 500 ms from GET http://partner.example.test", false},
+		{"feign, durum metni yok", tracechain.Chain{}, "[503] during [GET] to [http://partner.example.test]", true},
 		{"kod olmayan sayı", tracechain.Chain{}, "expected 512 bytes from header", false},
 	} {
 		if got := dependencyFailed(c.chain, c.msg); got != c.want {
@@ -61,7 +66,7 @@ func TestExceptionCountsNamedApart(t *testing.T) {
 	tr := ExceptionTrend{Total: 208, Last24: 208, Peak: 6, PeakAtNs: time.Date(2027, 1, 1, 8, 16, 0, 0, time.UTC).UnixNano(), Buckets: 118}
 	g := &chstore.ExceptionGroup{Type: "HTTPError", Message: "x", Service: "orders-api", Occurrences: 28}
 	p := assembleExceptionPrompt(g, time.UTC, tr.PromptLine(time.UTC), "", "", "", "", "")
-	for _, w := range []string{"ham hata kaydı son 24 saatte 208", "occurrences=28 ise yalnız bu grup kaydının kendi sayacıdır, 24 saatlik sayı DEĞİLDİR"} {
+	for _, w := range []string{"ham hata kaydı son 24 saatte 208", "hâlâ saklanan toplam 208", "aynı tipten başka grup varsa onunkiler de içindedir", "occurrences=28 bu grup kaydının kendi sayacıdır, 24 saatlik sayı DEĞİLDİR"} {
 		if !strings.Contains(p, w) {
 			t.Errorf("%q yok:\n%s", w, p)
 		}

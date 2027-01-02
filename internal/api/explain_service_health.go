@@ -26,6 +26,7 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -82,7 +83,7 @@ func (s *Server) buildServiceHealthExplain(ctx context.Context, service string, 
 		snap["openProblemsUnread"] = true
 	}
 	payload, _ := json.Marshal(snap)
-	words := healthSeriesWordsTR(rps, errs, p99, step)
+	words := healthSeriesWordsTR(rps, errs, p99, healthFrameOf(from, to, step))
 	user := fmt.Sprintf("%s%sService health snapshot:\n%s\n%s",
 		s.serviceHealthExplainVerdict(ctx, st, service, from, to, openN),
 		words,
@@ -187,72 +188,222 @@ func summarizeHealthSeries(rows []chstore.SpanMetricSeries, topN int) []healthSe
 
 const (
 	// healthSeriesVolatileSpread — serinin en düşük–en yüksek farkı
-	// ortalamasının yarısını geçerse "oynak", altında "düz". Hüküm eşiği
-	// DEĞİL (o healthverdict'te): yalnız modelin 153–1765 ms için "stabil"
-	// demesini önleyen söz.
+	// ortalamasının yarısını geçerse "oynak". Hüküm eşiği DEĞİL (o
+	// healthverdict'te): yalnız modelin 153–1765 ms için "stabil" demesini
+	// önleyen söz.
 	healthSeriesVolatileSpread = 0.5
+	// healthSeriesTrendShare — oynak olmayan seride son üçte birin ortalaması
+	// ilk üçte birinkinden bu oranda ayrılıyorsa "yükseliyor" / "düşüyor".
+	healthSeriesTrendShare = 0.2
 	// healthErrFlatPoints — hata oranı bu kadar puandan az oynadıysa "düz"
 	// (%0,1 → %0,3 oransal olarak büyük, pratikte düz).
 	healthErrFlatPoints = 1.0
+	// healthErrVolatilePoints — hata oranı bu kadar puandan çok oynadıysa düz
+	// denmez (oran yükseldikçe oransal eşik büyüyor: %30–%45).
+	healthErrVolatilePoints = 10.0
+	// healthSeriesMinPoints — bundan az dilimde eğilim sözü yazılmaz.
+	healthSeriesMinPoints = 3
 )
 
-// healthSeriesShapeTR — SAF: serinin hazır sözü.
-func healthSeriesShapeTR(mn, mx, avg, flatFloor float64) string {
-	if spread := mx - mn; spread > flatFloor && spread > healthSeriesVolatileSpread*math.Abs(avg) {
+// healthFrame — sözlerin dayandığı dilim çerçevesi. Dilimler epoch'a hizalı,
+// pencere değil: kenardaki yarım dilimin istek hızı düşük çıkar (hız =
+// sayı / dilim süresi) ve düz trafik "son dilimde düştü" görünür. Sözler
+// yalnız pencereye tam sığan dilimlerden kurulur; JSON olduğu gibi kalır.
+type healthFrame struct {
+	StepSec int
+	FirstNs int64 // ilk tam dilimin başı
+	EndNs   int64 // son tam dilimin sonu
+}
+
+// healthFrameOf — SAF. Dilim süresi bilinmiyorsa sıfır çerçeve: hiçbir dilim
+// elenmez, sayıya dayanan sözler yazılmaz.
+func healthFrameOf(from, to time.Time, stepSec int) healthFrame {
+	if stepSec <= 0 {
+		return healthFrame{}
+	}
+	st := int64(stepSec) * int64(time.Second)
+	return healthFrame{StepSec: stepSec, FirstNs: (from.UnixNano() + st - 1) / st * st, EndNs: to.UnixNano() / st * st}
+}
+
+// buckets — penceredeki tam dilim sayısı (0 = bilinmiyor).
+func (f healthFrame) buckets() int {
+	if f.StepSec <= 0 || f.EndNs <= f.FirstNs {
+		return 0
+	}
+	return int((f.EndNs - f.FirstNs) / (int64(f.StepSec) * int64(time.Second)))
+}
+
+// healthShape — bir operasyonun tam dilimlerden hesaplanan şekli.
+type healthShape struct {
+	healthSeriesSummary
+	Vals []float64
+	// TailGap — pencerenin son tam diliminde istek yok: "son" değer daha
+	// eski bir dilimin.
+	TailGap bool
+}
+
+// healthShapes — SAF: JSON'la aynı ilk-N seçim, tam dilimlerin değerleri.
+// Hiç tam dilimi olmayan seri düşer (sayıları JSON'da durur).
+func healthShapes(rows []chstore.SpanMetricSeries, topN int, f healthFrame) []healthShape {
+	byName := map[string]chstore.SpanMetricSeries{}
+	for _, s := range rows {
+		byName[strings.Join(s.GroupKey, " / ")] = s
+	}
+	var out []healthShape
+	for _, x := range summarizeHealthSeries(rows, topN) {
+		full := chstore.SpanMetricSeries{GroupKey: []string{x.Name}}
+		for _, p := range byName[x.Name].Points {
+			if f.StepSec > 0 && (p.Time < f.FirstNs || p.Time >= f.EndNs) {
+				continue
+			}
+			full.Points = append(full.Points, p)
+		}
+		sum := summarizeHealthSeries([]chstore.SpanMetricSeries{full}, 1)
+		if len(sum) == 0 {
+			continue
+		}
+		h := healthShape{healthSeriesSummary: sum[0]}
+		for _, p := range full.Points {
+			h.Vals = append(h.Vals, p.Value)
+		}
+		last := full.Points[len(full.Points)-1].Time
+		h.TailGap = f.StepSec > 0 && last+int64(f.StepSec)*int64(time.Second) < f.EndNs
+		out = append(out, h)
+	}
+	return out
+}
+
+// lastTR — "son" sözü; son tam dilimde istek yoksa bunu söyler.
+func (h healthShape) lastTR() string {
+	if h.TailGap {
+		return "istek gelen son dilimde"
+	}
+	return "son"
+}
+
+// healthSeriesShapeTR — SAF: serinin hazır sözü. points: değerler hata oranı
+// (yüzde puanı) ise mutlak puan eşikleri de uygulanır.
+func healthSeriesShapeTR(vals []float64, points bool) string {
+	n := len(vals)
+	if n < healthSeriesMinPoints {
+		return "eğilim için yeterli dilim yok"
+	}
+	mean := func(vs []float64) float64 {
+		sum := 0.0
+		for _, v := range vs {
+			sum += v
+		}
+		return sum / float64(len(vs))
+	}
+	mn, mx := vals[0], vals[0]
+	for _, v := range vals {
+		mn, mx = math.Min(mn, v), math.Max(mx, v)
+	}
+	spread, floor := mx-mn, 0.0
+	if points {
+		floor = healthErrFlatPoints
+	}
+	if spread <= floor {
+		return "düz"
+	}
+	if spread > healthSeriesVolatileSpread*math.Abs(mean(vals)) {
+		return "oynak"
+	}
+	head, tail := mean(vals[:n/3]), mean(vals[n-n/3:])
+	if d := tail - head; math.Abs(d) > floor && math.Abs(d) >= healthSeriesTrendShare*math.Abs(head) {
+		if d > 0 {
+			return "yükseliyor"
+		}
+		return "düşüyor"
+	}
+	if points && spread > healthErrVolatilePoints {
 		return "oynak"
 	}
 	return "düz"
 }
 
-// healthErrSampleTR — SAF: hata oranının dayandığı istek sayısı azsa
-// (serviceReportOpMinCalls altı) bunu söyleyen cümle; yeterliyse "".
-// Sayı aynı operasyonun istek hızı × dilim süresidir.
-func healthErrSampleTR(avgRPS, lastRPS float64, stepSec int) string {
-	avg, last := math.Round(avgRPS*float64(stepSec)), math.Round(lastRPS*float64(stepSec))
-	if stepSec <= 0 || avg <= 0 || last <= 0 || (avg >= serviceReportOpMinCalls && last >= serviceReportOpMinCalls) {
+// healthErrSampleTR — SAF: SON hata oranı az istekten hesaplandıysa
+// (serviceReportOpMinCalls altı) dayandığı sayıları söyleyen cümle; yoksa "".
+// İstek sayısı aynı operasyonun istek hızı × dilim süresidir. Cümle yalnız
+// sayıyı verir, "bozulma yok" demez: 15 istekten 15'i hatalı olabilir.
+func healthErrSampleTR(errPct, lastRPS float64, stepSec int) string {
+	n := math.Round(lastRPS * float64(stepSec))
+	if stepSec <= 0 || n <= 0 || n >= serviceReportOpMinCalls {
 		return ""
 	}
-	return fmt.Sprintf(" AZ İSTEK: %d saniyelik dilimde ortalama %.0f, son dilimde %.0f istek var; tek bir hatalı istek son oranı yaklaşık %.0f puan değiştirir, son değer tek başına bozulma göstermez.",
-		stepSec, avg, last, 100/last)
+	return fmt.Sprintf(" AZ İSTEK: son oran %d saniyelik tek dilimden; o dilimde %.0f istek var, hatalı olan %.0f. Tek bir istek bu oranı yaklaşık %.0f puan değiştirir.",
+		stepSec, n, math.Round(errPct*n/100), 100/n)
+}
+
+// healthNum — SAF: sıfır olmayan değer "0" yazılmaz (küçük değerde iki
+// anlamlı basamak).
+func healthNum(v float64) string {
+	a := math.Abs(v)
+	switch {
+	case a >= 10:
+		return fmt.Sprintf("%.0f", v)
+	case a >= 1 || a == 0:
+		return trNum(v)
+	case a < 1e-9:
+		return "0'a çok yakın"
+	}
+	s := strconv.FormatFloat(v, 'f', int(math.Ceil(-math.Log10(a)))+1, 64)
+	return strings.Replace(strings.TrimRight(strings.TrimRight(s, "0"), "."), ".", ",", 1)
+}
+
+// healthPct — SAF: yüzde; 100'ün altındaki oran "100" diye yuvarlanmaz.
+func healthPct(v float64) string {
+	if v <= 99 || v >= 100 {
+		return healthNum(v)
+	}
+	return strings.Replace(strconv.FormatFloat(math.Min(math.Round(v*100)/100, 99.99), 'f', -1, 64), ".", ",", 1)
 }
 
 // healthSeriesWordsTR — SAF: JSON'daki serilerin (aynı ilk-3 seçim) düz sözü:
-// aralık, son değer, oynak / düz ve az istekle hesaplanan hata oranı. Küçük
-// model ham min / max sayılarını yorumlamasın; sayıların kendisi JSON'da durur.
-func healthSeriesWordsTR(rps, errs, p99 []chstore.SpanMetricSeries, stepSec int) string {
-	num := func(v float64) string {
-		if math.Abs(v) >= 10 {
-			return fmt.Sprintf("%.0f", v)
-		}
-		return trNum(v)
-	}
+// aralık, son değer, oynak / düz / yükseliyor / düşüyor ve az istekle
+// hesaplanan hata oranı. Küçük model ham min / max sayılarını yorumlamasın;
+// sayıların kendisi JSON'da durur.
+func healthSeriesWordsTR(rps, errs, p99 []chstore.SpanMetricSeries, f healthFrame) string {
+	num := healthNum
+	total := f.buckets()
 	var b strings.Builder
-	for _, x := range summarizeHealthSeries(p99, 3) {
-		fmt.Fprintf(&b, "- %s p99: %s ile %s ms arasında, ortalama %s ms, son %s ms; %s.\n",
-			x.Name, num(x.Min), num(x.Max), num(x.Avg), num(x.Current), healthSeriesShapeTR(x.Min, x.Max, x.Avg, 0))
+	for _, x := range healthShapes(p99, 3, f) {
+		fmt.Fprintf(&b, "- %s p99: %s ile %s ms arasında, ortalama %s ms, %s %s ms; %s.\n",
+			x.Name, num(x.Min), num(x.Max), num(x.Avg), x.lastTR(), num(x.Current), healthSeriesShapeTR(x.Vals, false))
 	}
-	calls := map[string]healthSeriesSummary{}
-	for _, x := range summarizeHealthSeries(rps, len(rps)) {
+	calls := map[string]healthShape{}
+	for _, x := range healthShapes(rps, len(rps), f) {
 		calls[x.Name] = x
 	}
-	for _, x := range summarizeHealthSeries(errs, 3) {
+	for _, x := range healthShapes(errs, 3, f) {
 		if x.Max == 0 {
 			fmt.Fprintf(&b, "- %s hata oranı: pencere boyunca %%0.\n", x.Name)
 			continue
 		}
+		always := ""
+		if x.Min > 0 && len(x.Vals) >= healthSeriesMinPoints {
+			always = " Hata istek gelen her dilimde var."
+		}
 		c := calls[x.Name] // yoksa 0 → istek sayısı bilinmiyor, cümle yazılmaz
-		fmt.Fprintf(&b, "- %s hata oranı: %%%s ile %%%s arasında, dilimlerin ortalaması %%%s, son %%%s; %s.%s\n",
-			x.Name, num(x.Min), num(x.Max), num(x.Avg), num(x.Current), healthSeriesShapeTR(x.Min, x.Max, x.Avg, healthErrFlatPoints),
-			healthErrSampleTR(c.Avg, c.Current, stepSec))
+		fmt.Fprintf(&b, "- %s hata oranı: %%%s ile %%%s arasında, dilimlerin ortalaması %%%s, %s %%%s; %s.%s%s\n",
+			x.Name, healthPct(x.Min), healthPct(x.Max), healthPct(x.Avg), x.lastTR(), healthPct(x.Current), healthSeriesShapeTR(x.Vals, true),
+			always, healthErrSampleTR(x.Current, c.Current, f.StepSec))
 	}
-	for _, x := range summarizeHealthSeries(rps, 3) {
+	for _, x := range healthShapes(rps, 3, f) {
+		if n := len(x.Vals); n < total {
+			// Sorgu isteksiz dilimi döndürmez: aralık yalnız dolu dilimlerin.
+			zeroed := append(append([]float64(nil), x.Vals...), make([]float64, total-n)...)
+			fmt.Fprintf(&b, "- %s istek: %d dilimin yalnız %d tanesinde istek var; o dilimlerde dakikada %s ile %s arasında, %s %s; pencere ortalaması dakikada %s; %s.\n",
+				x.Name, total, n, num(x.Min*60), num(x.Max*60), x.lastTR(), num(x.Current*60), num(x.Avg*60*float64(n)/float64(total)), healthSeriesShapeTR(zeroed, false))
+			continue
+		}
 		fmt.Fprintf(&b, "- %s istek: dakikada %s ile %s arasında, ortalama %s, son %s; %s.\n",
-			x.Name, num(x.Min*60), num(x.Max*60), num(x.Avg*60), num(x.Current*60), healthSeriesShapeTR(x.Min, x.Max, x.Avg, 0))
+			x.Name, num(x.Min*60), num(x.Max*60), num(x.Avg*60), num(x.Current*60), healthSeriesShapeTR(x.Vals, false))
 	}
 	if b.Len() == 0 {
 		return ""
 	}
-	return "OPERASYON SERİLERİ (sunucu hesabı; sayıyı ve oynak / düz sözünü aynen kullan):\n" + b.String() + "\n"
+	return "OPERASYON SERİLERİ (sunucu hesabı, yalnız tam dilimler; sayıyı ve oynak / düz / yükseliyor / düşüyor sözünü aynen kullan, snapshot'taki \"current\" yarım dilim olabilir):\n" + b.String() + "\n"
 }
 
 // explainOpenProblems — arama ✨ HÜKÜM'ü için açık problem kırılımı (P1/P2 =

@@ -147,7 +147,7 @@ type SynthesisInput struct {
 	// çıpasında — kaynak olayın sayacıyla — dolar; worker deployRecurrence).
 	// nil = bugünkü davranış. Doluyken deploy adayı DÜŞMEZ,
 	// recurringDeployScore'a İNER — DeployImpact gerileme gösterirse
-	// (deployImpactRegressed) normal puanını geri alır.
+	// (DeployImpactRegressed) normal puanını geri alır.
 	DeployRecurring *DeployRecurrence
 	// Neighbours — the propagation-ranked downstream suspects (best first),
 	// straight from RankRootCausesFromEdges. Score ∈ [0,1] is the error-share,
@@ -215,7 +215,7 @@ type DeployRecurrence struct {
 //     zayıf bir komşu tahmini dışında (katmanlar zaten tam ayrık değil —
 //     yukarıdaki signal tier notu). Breadth'e SAYILMAZ: "açıklamıyor" diye
 //     işaretlenmiş bir kanıt başka bir şüphelinin güvenini şişirmesin.
-//   - Ölçülen etki gerileme gösteriyorsa (deployImpactRegressed) indirgeme
+//   - Ölçülen etki gerileme gösteriyorsa (DeployImpactRegressed) indirgeme
 //     YOK: normal puan, normal gerekçe + yinelenme notu, RecentDeploy dolu.
 //   - Eşikler Insight kartının deploy kırmızısıyla aynı (ai/insight
 //     signals.go: p99 ≥ +%20 ya da hata ≥ +1 puan) — iki yüzey aynı deploy'a
@@ -226,9 +226,9 @@ const (
 	deployRegressionErrRatePP = 1.0
 )
 
-// deployImpactRegressed — ölçülen önce/sonra kıyası bir gerileme mi? nil =
+// DeployImpactRegressed — ölçülen önce/sonra kıyası bir gerileme mi? nil =
 // ölçüm yok = gerileme kanıtı yok. Saf.
-func deployImpactRegressed(imp *chstore.DeployImpact) bool {
+func DeployImpactRegressed(imp *chstore.DeployImpact) bool {
 	if imp == nil {
 		return false
 	}
@@ -362,7 +362,7 @@ func Synthesize(
 	// etki gerileme göstermiyorsa aday İNER (recurringDeployScore, düz
 	// gerekçe, breadth'e sayılmaz, RecentDeploy boş — çip ve ribbon onu "olası
 	// neden" diye göstermesin); gerileme varsa bugünkü puan + yinelenme notu.
-	demoted := in.Deploy != nil && in.DeployRecurring != nil && !deployImpactRegressed(in.DeployImpact)
+	demoted := in.Deploy != nil && in.DeployRecurring != nil && !DeployImpactRegressed(in.DeployImpact)
 	if in.Deploy != nil && demoted {
 		ageMin := in.Deploy.AgeSeconds / 60
 		reason := fmt.Sprintf("%s (deploy%s %dm önce)", recurringDeployNote(in.DeployRecurring), versionSuffix(in.Deploy.Version), ageMin)

@@ -22,6 +22,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/anomaly"
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/copilot"
+	"github.com/cilcenk/coremetry/internal/correlator"
 )
 
 // buildAnomalyExplain — log-pattern / trace-op anomali satırının girdisi.
@@ -49,7 +50,11 @@ func (s *Server) buildAnomalyExplain(ctx context.Context, id string) (explainBui
 	// üçlüsü artık anomaly'de de. Sıra bilinçli: deterministik hipotez
 	// ÖNCE (model onu birincil kanıt sayar), sonra deploy penceresi,
 	// sonra topology komşuları + hata-trace örnekleri. Hepsi best-effort.
+	var hypDeploy *chstore.RecentDeploy // hipotezin tarttığı deploy (ölçülmüş etkisiyle)
 	if hyp, herr := st.GetHypothesis(ctx, "anomaly", ev.ID); herr == nil {
+		if hyp != nil {
+			hypDeploy = hyp.RecentDeploy
+		}
 		if block := anomaly.HypothesisPromptBlockTR(hyp); block != "" {
 			user += "\n" + block
 		}
@@ -60,7 +65,7 @@ func (s *Server) buildAnomalyExplain(ctx context.Context, id string) (explainBui
 			started.Add(-6*time.Hour), time.Unix(0, ev.LastSeen)); derr == nil && len(deps) > 0 {
 			if parts := anomaly.PickDeploysAroundStart(deps, ev.StartedAt); len(parts) > 0 {
 				user += "\n\nAynı servisin yakın DEPLOY'ları: " + fmt.Sprintf("%v", parts) +
-					"\n" + anomalyDeployVerdictTR(ev, anomaly.PickDeploysAroundStartRefs(deps, ev.StartedAt))
+					"\n" + anomalyDeployVerdictTR(ev, anomaly.PickDeploysAroundStartRefs(deps, ev.StartedAt), hypDeploy)
 			}
 		}
 		user += s.serviceCorrelationContext(ctx, ev.Service, started)
@@ -87,25 +92,41 @@ func anomalyRatioTR(ratio float64) (string, bool) {
 	if ratio <= 0 || math.IsNaN(ratio) || math.IsInf(ratio, 0) {
 		return "", false
 	}
-	ratio = math.Round(ratio*100) / 100
-	kat := strings.Replace(strconv.FormatFloat(ratio, 'f', -1, 64), ".", ",", 1)
+	kat := healthNum(ratio) // çok küçük oran "0 katı" yazılmaz
+	if ratio >= 0.1 {
+		ratio = math.Round(ratio*100) / 100
+		kat = strings.Replace(strconv.FormatFloat(ratio, 'f', -1, 64), ".", ",", 1)
+	}
 	pct := math.Round((ratio - 1) * 100)
 	switch {
 	case pct > 0:
 		return fmt.Sprintf("normalin %s katı (%%%.0f artış)", kat, pct), true
 	case pct < 0:
-		return fmt.Sprintf("normalin %s katı (%%%.0f azalış)", kat, -pct), true
+		return fmt.Sprintf("normalin %s katı (%%%s azalış)", kat, healthPct((1-ratio)*100)), true
 	}
 	return "normal düzeyde (1 katı)", true
 }
 
+// elasticMLKind — Elastic ML kaydı (elasticml/poller.go): oran kolonları
+// taban oranı değil, record_score / 100'dür.
+const elasticMLKind = "elastic_ml"
+
 // anomalyExplainHeadTR — SAF: anomali satırının girdisi; oranlar hazır sözle.
 func anomalyExplainHeadTR(ev *chstore.AnomalyEvent) string {
 	peak, cur := "taban yok (ilk görülme); oran ya da yüzde yazma", "taban yok"
-	if !chstore.AnomalyBaselineless(*ev) {
+	switch {
+	case ev.Kind == elasticMLKind:
+		peak = fmt.Sprintf("ölçülmedi; Elastic ML önem skoru %s / 100 (skor oran değildir, kat ya da yüzde artış yazma). Sample satırında actual ölçülen, typical beklenen değerdir", healthNum(ev.PeakRatio*100))
+		cur = "ölçülmedi"
+	case !chstore.AnomalyBaselineless(*ev):
 		word := func(r float64) string {
 			if t, ok := anomalyRatioTR(r); ok {
 				return t
+			}
+			// Tabanı bilinen olayda 0 ölçülmüş bir orandır
+			// (chstore.AnomalyBaselineless): değer sıfıra düştü.
+			if r == 0 && ev.BaselineKind != "" && ev.BaselineValue > 0 {
+				return "sıfıra düştü (%100 azalış)"
 			}
 			return "oran ölçülmedi"
 		}
@@ -118,28 +139,58 @@ func anomalyExplainHeadTR(ev *chstore.AnomalyEvent) string {
 
 // anomalyDeployVerdictTR — SAF: deploy satırlarının sunucu hükmü. Yakınlık
 // eşiği listelerin "yakın deploy" penceresi (problemDeployLookback, 30 dk):
-// sayfadaki deploy çipiyle aynı kural (düzenli yinelenen anomalide çip gibi
-// burada da aday yok: AnomalyPredatesDeploy).
-func anomalyDeployVerdictTR(ev *chstore.AnomalyEvent, refs []anomaly.NearbyDeploy) string {
+// sayfadaki deploy çipiyle aynı kural. Düzenli yinelenen anomalide çip gibi
+// burada da aday yok (AnomalyPredatesDeploy); tek istisna hipotez motorunun
+// istisnası: o deploy'dan sonra ölçülmüş gerileme varsa aday kalır, yoksa aynı
+// istemde iki sunucu hükmü çelişirdi. hyp nil olabilir.
+func anomalyDeployVerdictTR(ev *chstore.AnomalyEvent, refs []anomaly.NearbyDeploy, hyp *chstore.RecentDeploy) string {
 	limit := int64(problemDeployLookback / time.Second)
 	limMin := int64(problemDeployLookback / time.Minute)
-	var near *anomaly.NearbyDeploy // en son "önce" adayı (liste eskiden yeniye)
-	for i := range refs {
-		if !refs[i].After && refs[i].OffsetSec <= limit {
-			near = &refs[i]
+	const notCause = " \"Tetikledi\" ya da \"olası neden\" deme."
+	name := func(d anomaly.NearbyDeploy) string {
+		if d.Version == "" {
+			return "sürümü bilinmeyen deploy"
 		}
+		return d.Version
 	}
-	if near != nil && chstore.AnomalyPredatesDeploy(ev.FirstStartedAt, ev.StartedAt, ev.EpisodeCount, ev.StartedAt-near.OffsetSec*int64(time.Second)) {
-		return "DEPLOY HÜKMÜ (sunucu): bu anomali deploy'dan önce de düzenli yineleniyordu; deploy sebep sayılmaz. \"Tetikledi\" ya da \"olası neden\" deme."
+	var cands []string
+	var before *anomaly.NearbyDeploy // en yakın önceki deploy (liste eskiden yeniye)
+	recurring, measured := false, false
+	for i := range refs {
+		d := refs[i]
+		if d.After {
+			continue
+		}
+		before = &refs[i]
+		if d.OffsetSec > limit {
+			continue
+		}
+		if chstore.AnomalyPredatesDeploy(ev.FirstStartedAt, ev.StartedAt, ev.EpisodeCount, ev.StartedAt-d.OffsetSec*int64(time.Second)) {
+			recurring = true
+			if hyp == nil || hyp.Version != d.Version || !correlator.DeployImpactRegressed(hyp.Impact) {
+				continue
+			}
+			measured = true
+		}
+		cands = append(cands, fmt.Sprintf("%s başlangıçtan %d dk önce", name(d), d.OffsetSec/60))
 	}
-	if near == nil {
-		return fmt.Sprintf("DEPLOY HÜKMÜ (sunucu): başlangıçtan önceki %d dakikada deploy yok; listedeki deploy'lar sebep sayılmaz. \"Tetikledi\" ya da \"olası neden\" deme.", limMin)
+	switch {
+	case len(cands) > 0:
+		note := ""
+		if measured {
+			note = " Bu anomali deploy'dan önce de düzenli yineleniyordu, ama deploy'dan sonra ölçülmüş gerileme var (Deploy etkisi satırı); ikisini birlikte söyle."
+		}
+		return fmt.Sprintf("DEPLOY HÜKMÜ (sunucu): %s, %d dakikalık yakınlık eşiğinin içinde: olası neden ADAYI, kanıtlanmış sebep değil.%s Listedeki diğer deploy'lar sebep sayılmaz. Deploy'un neyi değiştirdiği kanıtta yok.", strings.Join(cands, "; "), limMin, note)
+	case recurring:
+		return "DEPLOY HÜKMÜ (sunucu): bu anomali deploy'dan önce de düzenli yineleniyordu; deploy sebep sayılmaz." + notCause
+	case before != nil:
+		at := fmt.Sprintf("%d dk", before.OffsetSec/60)
+		if before.OffsetSec/60 == limMin { // liste "30 dk ÖNCE" derken eşik dışı: saniyesi yazılır
+			at += fmt.Sprintf(" %d sn", before.OffsetSec%60)
+		}
+		return fmt.Sprintf("DEPLOY HÜKMÜ (sunucu): en yakın önceki deploy (%s) başlangıçtan %s önce, %d dakikalık yakınlık eşiğinin dışında; listedeki deploy'lar sebep sayılmaz.", name(*before), at, limMin) + notCause
 	}
-	name := near.Version
-	if name == "" {
-		name = "sürümü bilinmeyen deploy"
-	}
-	return fmt.Sprintf("DEPLOY HÜKMÜ (sunucu): %s başlangıçtan %d dk önce, %d dakikalık yakınlık eşiğinin içinde: olası neden ADAYI, kanıtlanmış sebep değil. Daha eski ya da başlangıçtan sonraki deploy'lar sebep sayılmaz. Deploy'un neyi değiştirdiği kanıtta yok.", name, near.OffsetSec/60, limMin)
+	return "DEPLOY HÜKMÜ (sunucu): listedeki deploy'ların hepsi başlangıçtan sonra; sebep sayılmaz." + notCause
 }
 
 // copilotExplainAnomaly handles log-pattern / trace-op anomaly
