@@ -258,6 +258,29 @@ var (
 	verifyClockRe = regexp.MustCompile(`\d{1,2}:\d{2}(?::\d{2})?`)
 )
 
+// verifyByteRe — kanıtta birimiyle yazılmış boyut ("513 MiB", "1,9 GiB").
+var verifyByteRe = regexp.MustCompile(`(?i)(\d[\d.,]*)\s*(kib|mib|gib|kb|mb|gb|tb)\b`)
+
+// evidenceByteValues — SAF: kanıttaki boyutların bayt karşılığı. Cevaptaki
+// "513 MiB" bayta çevrilip aranıyor, kanıtta ise yalnız 513 duruyordu.
+func evidenceByteValues(s string) []float64 {
+	var out []float64
+	for _, m := range verifyByteRe.FindAllStringSubmatch(s, -1) {
+		for _, u := range verifyUnits {
+			if u.word != strings.ToLower(m[2]) {
+				continue
+			}
+			for _, v := range evidenceNumbers(m[1]) {
+				out = append(out, v*u.factor)
+				if u.alt > 0 {
+					out = append(out, v*u.alt)
+				}
+			}
+		}
+	}
+	return out
+}
+
 func prepareVerifyEvidence(ev verifyEvidence) *verifyPrepared {
 	loc := ev.Loc
 	if loc == nil {
@@ -361,6 +384,8 @@ func prepareVerifyEvidence(ev verifyEvidence) *verifyPrepared {
 			addInstant(t, true)
 		}
 	}
+	p.nums = append(p.nums, evidenceByteValues(joined)...) // zaman damgası sanılmasın diye döngünün dışında
+
 	for m := range mins {
 		p.minutes = append(p.minutes, m)
 	}

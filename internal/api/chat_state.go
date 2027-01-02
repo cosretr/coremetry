@@ -321,6 +321,11 @@ func (s *Server) beginChatStateTurn(ctx context.Context, req *chatRequest, st *c
 	if chatArgFillOn(ctx) { // chat_slots.go — pod yuvası (kapalıyken girdi aynı)
 		rin.ArgFill, stt.argFill = true, true
 		rin.PagePod, rin.PagePodService = pagePod(req.Context.Page, req.Context.PinnedPage)
+		if rin.PagePod != "" && rin.PagePodService == "" { // pod sayfası servisi yazmaz; sahibi entity modelinden
+			if ok, owner := chatQuestionPodVerify(ctx, s, rin.PagePod); ok {
+				rin.PagePodService = owner
+			}
+		}
 		// dilim 8 — soruda pod adı biçiminde tek aday: entity modelinden doğrula (tur başına ≤ 1 çözümleme)
 		if cand := questionPodCandidate(req.Messages[last].Text, svcs); cand != "" {
 			if ok, owner := chatQuestionPodVerify(ctx, s, cand); ok {

@@ -214,6 +214,15 @@ func runMessagingFlow(ctx context.Context, d Deps, r flowReader, a messagingFlow
 	topics := groupMessagingFlow(rows)
 	out["topics"] = topics
 	out["has_more"] = len(rows) >= mfRowsMax
+	if shift := flowBaseline(ctx); shift > 0 {
+		if prev, perr := r.MessagingFlow(ctx, topic, svc, from.Add(-shift), to.Add(-shift), mfRowsMax); perr != nil {
+			out["compare"] = "kıyas penceresi okunamadı"
+		} else {
+			out["compare_from_iso"], out["compare_to_iso"] = from.Add(-shift).UTC().Format(time.RFC3339), to.Add(-shift).UTC().Format(time.RFC3339)
+			out["compare"] = flowCompareTR(groupMessagingFlow(prev), topics) // ilk değer kıyas penceresi, ikinci şimdi
+			out["compare_note"] = "first value = compare window, second = current window"
+		}
+	}
 	// Lag — tüketici servisler (≤3), VM.
 	var consumers []string
 	seen := map[string]bool{}

@@ -232,6 +232,9 @@ func (s *Server) lfStatusBreakdown(ctx context.Context, cp *lfRecorder, route gu
 	rd, _ := rd0.(redFamilyReader)
 	if !isVM || rd == nil {
 		cp.text = "HTTP durum kodu dağılımı ölçülemedi: metrik kaynağı VictoriaMetrics değil ya da yapılandırılmamış."
+		if cosreV2Marked(ctx) {
+			cp.text += " Trace'lerdeki hata mesajları için aynı servisi breakdown=operations ile oku; oradaki sayılar hatalı span'dir, durum kodu değil."
+		}
 		return true
 	}
 	vctx, cancel := context.WithTimeout(ctx, statusBreakdownBudget)

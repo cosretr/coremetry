@@ -109,3 +109,50 @@ func chatReadHintsFrom(ctx context.Context) chatReadHints {
 	h, _ := ctx.Value(chatReadHintsKey{}).(chatReadHints)
 	return h
 }
+
+type flowBaselineKey struct{}
+
+// WithFlowBaseline — "düne göre daha mı yavaş bu kuyruk": messaging_flow aynı
+// toplamı shift kadar geriden bir kez daha okur.
+func WithFlowBaseline(ctx context.Context, shift time.Duration) context.Context {
+	if shift <= 0 {
+		return ctx
+	}
+	return context.WithValue(ctx, flowBaselineKey{}, shift)
+}
+
+func flowBaseline(ctx context.Context) time.Duration {
+	d, _ := ctx.Value(flowBaselineKey{}).(time.Duration)
+	return d
+}
+
+// flowCompareTR — SAF: hedef ve taraf başına tek kıyas satırı (önce → şimdi).
+func flowCompareTR(prev, cur []mfTopic) []string {
+	type key struct{ dest, role, svc string }
+	sides := func(t mfTopic) map[string][]mfParty {
+		return map[string][]mfParty{"üretici": t.Producers, "tüketici": t.Consumers}
+	}
+	old := map[key]mfParty{}
+	for _, t := range prev {
+		for role, ps := range sides(t) {
+			for _, p := range ps {
+				old[key{t.Destination, role, p.Service}] = p
+			}
+		}
+	}
+	var out []string
+	for _, t := range cur {
+		for _, role := range []string{"tüketici", "üretici"} {
+			for _, p := range sides(t)[role] {
+				o, ok := old[key{t.Destination, role, p.Service}]
+				if !ok {
+					out = append(out, fmt.Sprintf("%s, %s %s: kıyas penceresinde kayıt yok; şimdi p95 %s ms, %d mesaj", t.Destination, role, p.Service, dbMsTR(p.P95Ms), p.Spans))
+					continue
+				}
+				out = append(out, fmt.Sprintf("%s, %s %s: p95 %s → %s ms, ortalama %s → %s ms, %d → %d mesaj, hata %%%s → %%%s", t.Destination, role, p.Service,
+					dbMsTR(o.P95Ms), dbMsTR(p.P95Ms), dbMsTR(o.AvgMs), dbMsTR(p.AvgMs), o.Spans, p.Spans, dbPctTR(o.ErrPct), dbPctTR(p.ErrPct)))
+			}
+		}
+	}
+	return out
+}

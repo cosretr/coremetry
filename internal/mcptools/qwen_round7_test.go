@@ -81,3 +81,23 @@ func TestChatReadHintsDefault(t *testing.T) {
 		t.Fatal(h)
 	}
 }
+
+// Kuyruk kıyası aynı toplamı geriden okur ve hazır satır yazar.
+func TestFlowCompare(t *testing.T) {
+	prev := []mfTopic{{Destination: "stock.daily", Consumers: []mfParty{{Service: "risk", Spans: 700, P95Ms: 1540, AvgMs: 400, ErrPct: 0}}}}
+	cur := []mfTopic{{Destination: "stock.daily", Consumers: []mfParty{{Service: "risk", Spans: 685, P95Ms: 1304, AvgMs: 380, ErrPct: 1.5}}, Producers: []mfParty{{Service: "orders", Spans: 9, P95Ms: 2}}}}
+	got := flowCompareTR(prev, cur)
+	if len(got) != 2 || got[0] != "stock.daily, tüketici risk: p95 1540,0 → 1304,0 ms, ortalama 400,0 → 380,0 ms, 700 → 685 mesaj, hata %0 → %1,50" || !strings.Contains(got[1], "kayıt yok") {
+		t.Errorf("%q", got)
+	}
+	if flowBaseline(WithFlowBaseline(context.Background(), 24*time.Hour)) != 24*time.Hour || flowBaseline(WithFlowBaseline(context.Background(), 0)) != 0 {
+		t.Error("kayma bağlamdan geçer")
+	}
+}
+
+func TestDashboardGuide(t *testing.T) {
+	a, ok := GuideForV2("", "dashboard nasıl oluşturuluyor", "", "")
+	if !ok || !strings.Contains(strings.Join(a.Steps, " "), "Panel ekle") {
+		t.Errorf("%+v", a)
+	}
+}

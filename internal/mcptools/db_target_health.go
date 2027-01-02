@@ -287,7 +287,11 @@ func dbBaseTR(b *chstore.DBWindowStat) string {
 	case b.Calls < dbTargetMinBaseCalls:
 		return fmt.Sprintf("yalnız %d çağrı var, oran kıyaslanmaz", b.Calls)
 	}
-	return "%" + dbPctTR(b.ErrorRatePct)
+	out := fmt.Sprintf("%%%s (%s çağrı, %s hata", dbPctTR(b.ErrorRatePct), trCount(b.Calls), trCount(b.Errors))
+	if b.P95Ms > 0 {
+		out += ", p95 " + dbMsTR(b.P95Ms) + " ms"
+	}
+	return out + ")"
 }
 
 // dbPctTR — SAF: sıfır olmayan oran asla "0" görünmez.

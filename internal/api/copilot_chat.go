@@ -481,6 +481,9 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	// v0.10.2324 — konuşma durumu (chat_state.go): yalnız v2 + cosre_conversation.state;
 	// kapalıyken nil ve aşağıdaki her kanca no-op (bayt aynı).
 	var stt *chatStateTurn
+	if cosreV2Marked(ctx) && req.Context.ExplainAsk == nil && !req.Context.ProblemWindow && livePresetWindow(agentctx.Sanitize(req.Context.Page), req.Context.RangeS, req.Context.ToMs, time.Now()) {
+		req.Context.ToMs = 0 // göreli aralık canlıdır; açıklama turunun sabitlediği bitiş taşınmaz
+	}
 	if !apCont.resume() { // v0.10.2364 — çip tıkı durumu yazar
 		stt = s.beginChatStateTurn(ctx, &req, cst, emit)
 		emit = stt.wrapEmit(emit)
@@ -810,6 +813,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	// seçim çipleri. Eşleşme yoksa opPre nil ve akış bayt bayt eski.
 	ctx = armOutboundSlot(ctx, req.Context.Service, req.Context.Env, int64(req.Context.RangeS), anchorTo)     // v0.10.1454 — giden çağrı yuvası (copilot_outbound_call.go)
 	opRangeS := v2OpPrefetchRangeS(lastUserText(req.Messages), int64(req.Context.RangeS), cosreV2Marked(ctx)) // v0.10.2137 — v2: sorunun penceresi (chat_operation_why.go)
+	ctx = withPageEndpoint(ctx, agentctx.Sanitize(req.Context.Page))
 	opPre, opHandled := s.chatOperationPrefetch(ctx, emit, req.Messages, opRangeS, anchorTo)
 	if opPre != nil && cosreV2Marked(ctx) { // v0.10.2138 — D5: "bu operasyon" devamı bu hedefi bulur (chat_context_subject.go)
 		cst.noteContextSubject(withContextOperation(cst.ctx, opPre.Operation, opPre.Services))
@@ -1249,7 +1253,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	var lfc *lfTurn
 	if lf.On {
 		xch.noteLoopFirst()
-		lfc = &lfTurn{next: newNextSteps(stt), verify: xch.verify} // v0.10.2501 — sonraki adım çipleri (followUps kapalıyken nil); v0.10.2543 — sunucu eki dikişe
+		lfc = &lfTurn{next: newNextSteps(stt), verify: xch.verify, noPodCharts: podStateAsk(lastUserText(req.Messages))} // v0.10.2501 — sonraki adım çipleri (followUps kapalıyken nil); v0.10.2543 — sunucu eki dikişe
 		ctx = withLFTurn(ctx, lfc)
 		emit = lfc.wrapAnswer(emit, chatUserTexts(req.Messages))
 		stt.setTailSource(lfc.tails.text) // v0.10.2550 — öneri algısı eki okumaz (chat_offer_chip.go)
@@ -1819,7 +1823,10 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 			readIn.Explained = explainFocus(req.Context.Subject)
 		}
 		readIn = subjectPrefetchIn{Explained: readIn.Explained, WindowStated: stt.windowStated(), Blocked: emIn.Blocked, Question: emIn.Question, Topic: stt.topicAsked(), Service: subjSvc, PageService: toolScope.Service, RangeS: toolScope.RangeS,
-			Baseline: toolScope.CompareBaseline, Operation: toolScope.StateOperation, Focus: stt.focus(), Offered: func(n string) bool { return byName[n] != nil }}
+			Baseline: toolScope.CompareBaseline, Operation: toolScope.StateOperation, Focus: stt.focus(), PageFocus: pageFocus(pageCtx), Pod: toolScope.Pod, PodService: toolScope.PodService, Offered: func(n string) bool { return byName[n] != nil }}
+		if latencyOnlyAsk(emIn.Question) {
+			claimErrRateChart(ctx) // gecikme sorusunun altına hata oranı grafiği çizilmez
+		}
 		if dr := s.runDBHealthPrefetch(ctx, emit, exec, dbIn, conv); dr.ran {
 			conv, calledTools, callsLeft = dr.conv, append(calledTools, dr.tools...), callsLeft-1
 			executedN, skippedN = executedN+dr.executed, skippedN+dr.skipped

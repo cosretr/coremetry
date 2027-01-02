@@ -75,12 +75,21 @@ func (s *Server) guidedPodHealthBundle(ctx context.Context, emit func(string, an
 		th = s.guidedThanosPods(ctx, service)
 		tev := renderThanosPodsTR(th, service)
 		emitGuidedStepResult(emit, nTh, "thanos_pods", tev, nil)
+		if tev != "" && cosreV2Marked(ctx) && time.Since(to) > pastWindowSlack {
+			tev = "Aşağıdaki envanter ŞU ANKİ pod'lardır, sorulan geçmiş pencerenin değil; bellek konteynerin toplamıdır (JVM heap ayrı ölçüdür).\n" + tev
+		} else if tev != "" && cosreV2Marked(ctx) {
+			tev = "Bellek değerleri konteynerin toplamıdır; JVM heap ayrı ölçüdür.\n" + tev
+		}
 		if tev != "" {
 			ev += tev
 			src += " + Thanos pod envanteri (kube-state)"
 			rerr = nil // Thanos kanıtı tek başına cevap sayılır
 		}
-		ev += podHTTPChartFences(service, int64(to.Sub(from).Seconds()))
+		if cosreV2Marked(ctx) && time.Since(to) > pastWindowSlack {
+			ev += podHTTPChartFencesAt(service, from, to) // geçmiş pencere: grafik de o saatleri çizer
+		} else {
+			ev += podHTTPChartFences(service, int64(to.Sub(from).Seconds()))
+		}
 		src += " + HTTP metrikleri (VictoriaMetrics)"
 	}
 	stateTurnFrom(ctx).noteRows(podHealthRows(data, th)) // v0.10.2473 — "ikincisini aç" (chat_turn_rows.go)

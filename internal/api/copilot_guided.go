@@ -580,7 +580,7 @@ func hasHealthSignal(tokens []string) bool {
 // howToVerbStems — bir şeyi kurma / ekleme eylemi; olayı anlatan "oluştu",
 // "eklendi", "kuruldu" girmez.
 // Yalnız v2 açık kurulumda okunur (cosre_v2_flag.go syncChatMatching).
-var howToVerbStems = []string{"ayarlanır", "ayarlanıyo", "ayarlarım", "ayarlayab", "tanımlan", "tanımlay", "eklenir", "ekleniyo", "eklerim", "ekleyeb", "kurar", "kurcam", "kuraca", "kurab", "kurulur", "kuruluyo", "yapılıyo", "oluşturur", "oluşturulur", "oluşturab"}
+var howToVerbStems = []string{"ayarlanır", "ayarlanıyo", "ayarlarım", "ayarlayab", "tanımlan", "tanımlay", "eklenir", "ekleniyo", "eklerim", "ekleyeb", "kurar", "kurcam", "kuraca", "kurab", "kurulur", "kuruluyo", "yapılıyo", "oluşturur", "oluşturulur", "oluşturuluyo", "oluşturab"}
 
 // hasHowToShape — v0.10.1225, SAF: nasıl-yapılır sorusu ("nasıl kurabilirim",
 // "nasıl yapılır", "how to install"). Telemetri sağlığı değil, bilgi isteği.

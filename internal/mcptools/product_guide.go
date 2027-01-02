@@ -301,6 +301,19 @@ var productGuideV2 = []GuideTopic{
 		},
 		Related: []string{"trace_detail", "error_traces"},
 	},
+	{
+		ID: "dashboards", Title: "Dashboard oluşturmak", Ask: "Dashboard nasıl oluşturulur?",
+		Keywords: []string{"dashboard", "dashboard nasıl", "dashboard oluştur", "dashboard ekle", "dashboard kur", "pano oluştur", "pano nasıl", "pano ekle", "panoya"},
+		Steps: []string{
+			"Dashboards sayfasında yeni dashboard düğmesine bas ve ad ver (admin ya da editor yetkisi gerekir).",
+			"Açılan dashboard'da Düzenle'ye, sonra \"+ Panel ekle\"ye bas; panel türünü ve sorgusunu seçip kaydet.",
+			"Explore'da hazırladığın bir grafiği de panoya ekleyebilirsin.",
+		},
+		Links: func(_, _ string) []GuideLink {
+			return []GuideLink{{Label: "Dashboards", Href: "/dashboards"}, {Label: "Explore", Href: "/explore"}}
+		},
+		Related: []string{"explore", "slo"},
+	},
 }
 
 // GuideTopicsV2 — v2 sohbet yol tarifinin konuları (v1 ++ v2-yalnız).

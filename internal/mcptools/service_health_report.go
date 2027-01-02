@@ -610,8 +610,10 @@ func hrClassLabel(r chstore.ErrorProfileRow) string {
 }
 
 // hrMessagesTR — SAF: `"auth declined: NSF" 69, "auth declined: fraud DECLINE" 58`.
-func hrMessagesTR(ms []chstore.ErrorMessageCount) string {
-	const shown = 3
+func hrMessagesTR(ms []chstore.ErrorMessageCount) string { return ErrorMessagesTR(ms, 3) }
+
+// ErrorMessagesTR — SAF: ilk shown mesaj, sayılarıyla.
+func ErrorMessagesTR(ms []chstore.ErrorMessageCount, shown int) string {
 	parts := make([]string, 0, shown+1)
 	for i, m := range ms {
 		if i == shown {

@@ -491,6 +491,7 @@ func (s *Server) drawerEndpointEvidence(ctx context.Context, subj drawerSubject)
 	if p == nil {
 		return ""
 	}
+	p.loc = viewerLocFrom(ctx)                                                                                                    // saatler izleyicinin diliminde (nil = UTC)
 	return clampDrawerEvidenceScaled(strings.TrimSpace(p.summary()+"\n"+p.Drill), "", s.evidenceScaleSurface(ctx, "chat-drawer")) // v0.10.2378
 }
 

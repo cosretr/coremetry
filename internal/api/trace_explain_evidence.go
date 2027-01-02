@@ -389,8 +389,9 @@ func traceEvidenceFallback(c tracechain.Chain, cp tracechain.CriticalPath, rootM
 		return truncRunesN(s, 2*traceEvTextRunes)
 	}
 	if t, ok := cp.TopStep(); ok && len(cp.Steps) >= traceCritMinSteps {
+		own, _ := t.OwnNs() // pay öz sürenin payıdır; süre de o olmalı
 		return fmt.Sprintf("Hata yok. Sürenin en büyük payı: %s · %s — %s (kök süresinin %%%d'i).",
-			t.Service, t.TargetLabel(), tracechain.FmtMs(float64(t.DurNs)/1e6), int(t.Share*100+0.5))
+			t.Service, t.TargetLabel(), tracechain.FmtMs(float64(own)/1e6), int(t.Share*100+0.5))
 	}
 	if rootMs > 0 {
 		return fmt.Sprintf("Hata yok; kök süresi %s.", tracechain.FmtMs(rootMs))

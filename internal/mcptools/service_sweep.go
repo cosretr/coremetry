@@ -1907,6 +1907,9 @@ func sweepBlocks(req SweepRequest, res SweepResult, ops, fns *sweepOutcome, logR
 	for _, f := range res.Findings {
 		sum.Rows = append(sum.Rows, []any{f.Name, SweepFindingLabelTR(f.Kind, f.SpanKind), f.Level, truncateRunes(strings.Join(f.Reasons, "; "), evBlockBodyRunes-1)})
 	}
+	if len(sum.Rows) == 0 && res.Verdict.Label == healthverdict.LabelNoData { // veri yokken "ok" yazılmaz
+		sum.Rows = append(sum.Rows, []any{req.Service, "servis", "", "bu pencerede trace verisi yok; değerlendirilemedi"})
+	}
 	if len(sum.Rows) == 0 {
 		sum.Rows = append(sum.Rows, []any{req.Service, "servis", levelOK, "taranan bölümlerde eşik aşan bulgu yok"})
 	}

@@ -574,6 +574,8 @@ type lfTurn struct {
 	// verify: dikişin eki model metninden ayırması için (nil = doğrulama kapalı).
 	tails  lfTails
 	verify *answerVerifyTurn
+	// noPodCharts — restart / bellek sorusunda pod görünümünün HTTP grafikleri çizilmez.
+	noPodCharts bool
 }
 
 type lfTurnKey struct{}
@@ -612,7 +614,10 @@ func (t *lfTurn) drainTo(emit func(string, any), stt *chatStateTurn) (charts []s
 	t.mu.Unlock()
 	for _, o := range pending {
 		lfReplay(emit, o.events)
-		charts, links = append(charts, o.charts...), append(links, o.links...)
+		if !t.noPodCharts || o.route.Intent != guidedPodHealth {
+			charts = append(charts, o.charts...)
+		}
+		links = append(links, o.links...)
 		if o.route.Intent != "" {
 			stt.noteRouteRows(o.route)
 			t.outs = append(t.outs, o)

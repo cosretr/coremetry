@@ -257,7 +257,7 @@ func TestFocusCarry(t *testing.T) {
 	if f := focusOf(mcptools.LFDependenciesName, map[string]any{"view": "outbound", "target": "orders", "service": "checkout"}, "", []string{"orders"}); f != nil {
 		t.Error("katalogdaki servis dış sistem değildir")
 	}
-	if _, _, ok := subjectPrefetchPlan(subjectPrefetchIn{Question: "bu kuyruk nasıl", Service: "orders", Focus: &chatFocus{Kind: focusQueue, Name: "stock.daily"}, Offered: r3Offered}); ok {
+	if _, _, ok := subjectPrefetchPlan(subjectPrefetchIn{Question: "orders bu kuyruk nasıl", Service: "orders", Focus: &chatFocus{Kind: focusQueue, Name: "stock.daily"}, Offered: r3Offered}); ok {
 		t.Error("soruda servis adı varsa taşınan özne okunmaz")
 	}
 }

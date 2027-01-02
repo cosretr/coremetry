@@ -36,7 +36,10 @@ var (
 	// Tarih / saat / ISO zaman damgası — iddia değil, maskelenir.
 	numClaimDateTimeRe = regexp.MustCompile(`\d{4}-\d{2}-\d{2}(?:[T ]\d{1,2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?|\b\d{1,2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?\b`)
 	// Bağlantı / yol / sorgu dizgesi — içindeki sayılar kimlik ya da pencere.
-	numClaimLinkRe = regexp.MustCompile(`(?:https?://|/)[^\s)\]]*`)
+	// Saniye iddiası ve kanıttaki ms değeri ("4514.9 ms", "duration_ms":4514.9).
+	numClaimSecondsRe = regexp.MustCompile(`\d\s*(?:sn|s|saniye)$`)
+	numEvidenceMsRe   = regexp.MustCompile(`(\d[\d.,]*)\s*ms\b|(?:_ms|Ms)"?\s*:\s*(\d[\d.]*)`)
+	numClaimLinkRe    = regexp.MustCompile(`(?:https?://|/)[^\s)\]]*`)
 )
 
 // numClaimUnits — sayının hemen ardından (boşluklu ya da bitişik) gelebilen
@@ -61,22 +64,45 @@ type numCand struct {
 // İddia sayılan: birimli sayı (ms, s/sn, %, span, req/s) ya da en az iki
 // basamaklı düz sayı. Dayanak: aynı değer kanıtta geçiyor — Türkçe ondalık
 // virgül, binlik ayraç ve kanıttaki değerin 0–2 ondalığa yuvarlanmış hâli
-// kabul. Birim dönüşümü (1200 ms → 1,2 s) KABUL EDİLMEZ: istem sayıların
-// birimiyle AYNEN aktarılmasını istiyor.
+// kabul. Tek birim dönüşümü ms → sn: kanıt "4514.9 ms" iken "4,51 sn" doğrudur
+// (değerin kanıtta ms olarak yazılı olması şart).
 func ungroundedNumbers(answer, evidence string) []string {
 	claims := numericClaims(answer)
 	if len(claims) == 0 {
 		return nil
 	}
-	ev := evidenceNumbers(evidence)
+	ev, evMs := evidenceNumbers(evidence), []float64(nil)
 	var out []string
 	seen := map[string]bool{}
 	for _, c := range claims {
 		if seen[c.Text] || numClaimGrounded(c, ev) {
 			continue
 		}
+		if numClaimSecondsRe.MatchString(c.Text) {
+			if evMs == nil {
+				evMs = evidenceMsAsSeconds(evidence)
+			}
+			if numClaimGrounded(c, evMs) {
+				continue
+			}
+		}
 		seen[c.Text] = true
 		out = append(out, c.Text)
+	}
+	return out
+}
+
+// evidenceMsAsSeconds — SAF: kanıtta ms olarak yazılı değerler, saniye cinsinden.
+func evidenceMsAsSeconds(evidence string) []float64 {
+	out := []float64{}
+	for _, m := range numEvidenceMsRe.FindAllStringSubmatch(evidence, -1) {
+		raw := m[1]
+		if raw == "" {
+			raw = m[2]
+		}
+		for _, v := range evidenceNumbers(raw + " ms") {
+			out = append(out, v/1000)
+		}
 	}
 	return out
 }

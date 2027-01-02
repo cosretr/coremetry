@@ -179,7 +179,7 @@ func (h *opHistory) onsetText(loc *time.Location) string {
 			name, span, f(medianF(vals)), f(val(top)), stampIn(top.Start, "02.01 15:04", loc))
 	}
 	return line("p99", lat, latOK, endpointDurTR, func(p chstore.OpREDPoint) float64 { return p.P99Ms }) +
-		line("hata oranı", errs, errOK, pctTR, chstore.OpREDPoint.ErrorRate)
+		line("hata oranı", errs, errOK, ratePctTR, chstore.OpREDPoint.ErrorRate)
 }
 
 // onsetSentence — SAF: kartın değişim cümlesine ek; yalnız kesin başlangıçta ve

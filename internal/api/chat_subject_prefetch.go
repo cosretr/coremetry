@@ -242,7 +242,10 @@ type subjectPrefetchIn struct {
 	// Operation — konuşmanın operasyonu: devam kıyası servise genişletilmez.
 	Operation string
 	Focus     *chatFocus // taşınan özne (chat_focus.go)
-	Offered   func(tool string) bool
+	PageFocus *chatFocus // açık sayfanın kuyruğu / veritabanı (chat_page_focus.go)
+	// Pod / PodService — pod sayfasının pod'u ve sahibi.
+	Pod, PodService string
+	Offered         func(tool string) bool
 }
 
 // subjectPrefetchPlan — SAF: koşulacak tek çağrı (ok=false → koşmaz).
@@ -262,11 +265,17 @@ func subjectPrefetchPlan(in subjectPrefetchIn) (tool string, args json.RawMessag
 	if service == "" && !namesIdentifier(in.Question) { // tanınmayan bir ad yazıldıysa sayfanın servisi onun yerine geçmez
 		service = in.PageService
 	}
+	pageTool, pageArgs := pageFocusCall(in, rangeS)
 	var v any
 	switch {
 	case in.Topic != "":
 		tool, v = mcptools.MessagingFlowName, map[string]any{"topic": in.Topic, "range_s": rangeS}
-	case in.Service == "" && focusAsked(in.Question, in.Focus):
+	case pageTool != "":
+		tool, v = pageTool, pageArgs
+	case in.Pod != "" && in.PodService != "" && podSubjectAsk(strings.ReplaceAll(in.Question, in.Pod, " ")):
+		tool, v = mcptools.LFServiceHealthName, map[string]any{"service": in.PodService, "aspect": "pods", "range_s": rangeS}
+	// "bu kuyruk" taşınan servisi yener; soruda yazılan servis adı yenmez.
+	case (in.Service == "" || !dbNameInText(in.Question, in.Service)) && focusAsked(in.Question, in.Focus):
 		var a map[string]any
 		if tool, a = focusCall(in.Focus, rangeS); a == nil {
 			return "", nil, false
@@ -370,6 +379,13 @@ func (s *Server) runSubjectPrefetch(ctx context.Context, emit func(string, any),
 	}
 	if !ok {
 		return pastedIDRun{}
+	}
+	if tool == mcptools.MessagingFlowName && in.Baseline != "" {
+		var a struct {
+			RangeS int64 `json:"range_s"`
+		}
+		_ = json.Unmarshal(args, &a)
+		ctx = mcptools.WithFlowBaseline(ctx, flowBaselineShift(in.Baseline, a.RangeS))
 	}
 	return s.runSeededLoopCall(ctx, emit, exec, tool, subjectPrefetchCallID, args, conv, func(string) bool { return true })
 }

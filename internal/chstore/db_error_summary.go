@@ -30,6 +30,7 @@ const DBErrorBreakdownMax = time.Hour
 type DBWindowStat struct {
 	Calls, Errors uint64
 	ErrorRatePct  float64
+	P95Ms         float64
 }
 
 // DBErrorSummary — dosya başı. From/To GERÇEKTEN okunan aralıktır (5 dk
@@ -114,7 +115,7 @@ func (s *Store) GetDatabaseErrorSummary(ctx context.Context, system, instance, d
 			return
 		}
 		if a, berr := s.dbDetailAggregate(ctx, bFrom, bTo, system, instance, nameSQL, nameArgs); berr == nil {
-			*dst = &DBWindowStat{Calls: a.SpanCount, Errors: a.ErrorCount, ErrorRatePct: a.ErrorRate}
+			*dst = &DBWindowStat{Calls: a.SpanCount, Errors: a.ErrorCount, ErrorRatePct: a.ErrorRate, P95Ms: a.P95Ms}
 		}
 	}
 	pFrom, pTo := PriorWindow(from, to)

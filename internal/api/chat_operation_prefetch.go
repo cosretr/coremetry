@@ -273,6 +273,12 @@ type opTarget struct {
 	// pencerede (MV). 0 = RED penceresi (bayt bayt eski). Yalnız v2 sohbet
 	// ön-getirmesi doldurur.
 	traceMaxS int64
+	// prevShift / prevLabel — soru düne ya da geçen haftaya kıyas istiyor: önceki
+	// pencere o kadar geriden okunur. 0 = hemen önceki eşit pencere.
+	prevShift time.Duration
+	prevLabel string
+	// listErrors — "hangi hatalar var": hata mesajları sayılarıyla okunur (ham, ≤ HealthErrProfileMax).
+	listErrors bool
 }
 
 // opTargetFor — SAF.
@@ -379,7 +385,10 @@ type opPrefetch struct {
 	// (gösterilen 5'in dışındakiler dahil; chat_operation_exception_explain.go
 	// collectExplainPool). nil = okunmadı / okunamadı → seçim gösterilenden
 	// (bayt bayt eski). JSON'a girmez; gösterilen liste değişmez.
-	explainPool []exGroupLine
+	explainPool  []exGroupLine
+	prevLabel    string // kıyas penceresinin adı ("" = önceki eşit pencere)
+	errMessages  string // operasyonun hata mesajları, sayılarıyla ("" = sorulmadı)
+	drillSampled bool   // kırılan trace'ler son kayıtlardan; pencerenin tamamı okunmadı
 }
 
 type opTraceRow struct {
@@ -507,9 +516,9 @@ func (p *opPrefetch) summary() string {
 		fmt.Fprintf(&b, "RED ölçülemedi (rota katalogda yok; url.path üzerinden arandı: %q).\n", p.searchText)
 	} else if p.Current.Measured {
 		c, pr := p.Current, p.Previous
-		fmt.Fprintf(&b, "Çağrı %d (önceki eşit pencere %d, %s) · hata oranı %%%.2f (önce %%%.2f) · p99 %.0f ms (önce %.0f ms, %s)\n",
-			c.Calls, pr.Calls, opPctDelta(float64(c.Calls), float64(pr.Calls)), c.ErrorRate()*100, pr.ErrorRate()*100,
-			c.P99Ms, pr.P99Ms, opPctDelta(c.P99Ms, pr.P99Ms))
+		fmt.Fprintf(&b, "Çağrı %d ("+p.prevName()+" %d, %s) · hata oranı %s (önce %s) · p99 %s (önce %s, %s)\n",
+			c.Calls, pr.Calls, opPctDelta(float64(c.Calls), float64(pr.Calls)), p.rateTR(c.ErrorRate()), p.rateTR(pr.ErrorRate()),
+			p.durTR(c.P99Ms), p.durTR(pr.P99Ms), opPctDelta(c.P99Ms, pr.P99Ms))
 		b.WriteString(opLatencyDetailTR(c, pr))
 		b.WriteString(p.history.onsetText(p.loc))
 	} else {
@@ -524,6 +533,7 @@ func (p *opPrefetch) summary() string {
 			errN++
 		}
 	}
+	b.WriteString(p.errMessages)
 	fmt.Fprintf(&b, "Trace: %d (%d hatalı). İlk hatalılar:\n", len(p.Traces), errN)
 	shown := 0
 	for _, t := range p.Traces {
@@ -547,7 +557,7 @@ func (p *opPrefetch) summary() string {
 	if p.EndpointExceptionsChecked { // v0.10.1343
 		b.WriteString(renderEndpointExceptionsTR(p.EndpointExceptions, p.EndpointExceptionsErr, p.loc))
 	}
-	b.WriteString(p.history.table(p.loc)) // sonda: tavan önce bunu kırpar
+	b.WriteString(p.history.short(p.loc)) // sonda: tavan önce bunu kırpar
 	return b.String()
 }
 
@@ -805,7 +815,15 @@ func (s *Server) chatOperationPrefetch(ctx context.Context, emit func(string, an
 	if s.endpointPrefixPrefetch(pctx, ctx, emit, raw, rangeS, anchor) {
 		return nil, true
 	}
-	t, kind, handled, ok := s.resolveEndpointMention(pctx, ctx, emit, raw)
+	baseline, mention := "", raw
+	if cosreV2Marked(ctx) {
+		norm := normalizeGuidedMsg(raw)
+		baseline = compareAskBaseline(norm, guidedTokens(norm), time.Now(), viewerLocFrom(ctx))
+		if pm := pageEndpointMention(ctx, raw, baseline, s.guidedServiceNames(pctx)); pm != "" {
+			mention = pm // endpoint sayfasında özne sayfadadır
+		}
+	}
+	t, kind, handled, ok := s.resolveEndpointMention(pctx, ctx, emit, mention)
 	if handled {
 		return nil, true
 	}
@@ -857,6 +875,13 @@ func (s *Server) chatOperationPrefetch(ctx context.Context, emit func(string, an
 		}
 		t, kind = opTargetFor(m.Ops[0], cands), m.Kind
 	}
+	switch baseline {
+	case "yesterday":
+		t.prevShift, t.prevLabel = 24*time.Hour, "dün aynı saatler"
+	case "last_week":
+		t.prevShift, t.prevLabel = 7*24*time.Hour, "geçen hafta aynı saatler"
+	}
+	t.listErrors = cosreV2Marked(ctx) && errorListAsk(raw)
 	t.ErrorAsk = opErrorWhyAsk(raw) // v0.10.1399 — "neden hata veriyor" → Exceptions açıklaması sohbet içinde
 	if cosreV2Marked(ctx) {         // v0.10.2137 — karar 3: ham span okumaları ≤24 sa (chat_operation_why.go)
 		t.traceMaxS = guidedDrillMaxRangeS
@@ -882,10 +907,14 @@ func (s *Server) opPrefetchForTarget(pctx context.Context, emit func(string, any
 	if s == nil || s.store == nil {
 		return nil
 	}
-	prevFrom := from.Add(-time.Duration(rangeS) * time.Second)
+	shift := time.Duration(rangeS) * time.Second
+	if t.prevShift > 0 {
+		shift = t.prevShift
+	}
+	prevFrom, prevTo := from.Add(-shift), to.Add(-shift)
 	sc := s.oracleOpScope()
 	p := &opPrefetch{loc: v2Loc(pctx), Operation: t.Name, MatchKind: kind, Services: t.Services, Codes: t.Codes, RangeS: rangeS, From: from, To: to,
-		Route: t.Route, Method: t.Method, Alternatives: t.Alternatives, endpoint: t.Endpoint, errorAsk: t.ErrorAsk} // v0.10.1399 errorAsk
+		Route: t.Route, Method: t.Method, Alternatives: t.Alternatives, endpoint: t.Endpoint, errorAsk: t.ErrorAsk, prevLabel: t.prevLabel} // v0.10.1399 errorAsk
 	p.codeNames = traceIdentityNames(t.Codes, bizcodes.Function, bizCodesSvc.Name) // v0.10.2525 — iş kodları sözlüğü
 	argm := map[string]any{"operation": t.Name, "match": kind, "range_s": rangeS}
 	if t.HasRoute {
@@ -915,17 +944,17 @@ func (s *Server) opPrefetchForTarget(pctx context.Context, emit func(string, any
 	case t.HasSpan:
 		jobs = append(jobs,
 			func() { p.Current, _ = s.store.SpanOperationRED(pctx, svc, t.Name, from, to) },
-			func() { p.Previous, _ = s.store.SpanOperationRED(pctx, svc, t.Name, prevFrom, from) },
+			func() { p.Previous, _ = s.store.SpanOperationRED(pctx, svc, t.Name, prevFrom, prevTo) },
 			func() { p.history = s.readOpHistory(pctx, svc, t, rangeS, to) })
 	case t.HasRoute: // v0.10.1343 — yalnız http_route: spanmetrics_1m
 		jobs = append(jobs,
 			func() { p.Current, _ = s.store.RouteRED(pctx, svc, t.Route, from, to) },
-			func() { p.Previous, _ = s.store.RouteRED(pctx, svc, t.Route, prevFrom, from) },
+			func() { p.Previous, _ = s.store.RouteRED(pctx, svc, t.Route, prevFrom, prevTo) },
 			func() { p.history = s.readOpHistory(pctx, svc, t, rangeS, to) })
 	case len(t.Codes) > 0:
 		jobs = append(jobs,
 			func() { p.Current, _ = s.store.FunctionCodeRED(pctx, t.Codes, from, to) },
-			func() { p.Previous, _ = s.store.FunctionCodeRED(pctx, t.Codes, prevFrom, from) })
+			func() { p.Previous, _ = s.store.FunctionCodeRED(pctx, t.Codes, prevFrom, prevTo) })
 	}
 	filters := opTraceFilterSets(t, search, sc.SpanKey) // v0.10.1388 — topoloji demeti de aynı süzgeçleri kullanır
 	tFrom := opTraceFrom(from, to, t.traceMaxS)         // v0.10.2137 — v2: ham span ≤24 sa; v1 from
@@ -944,6 +973,13 @@ func (s *Server) opPrefetchForTarget(pctx context.Context, emit func(string, any
 				}
 			})
 		}
+	}
+	if t.listErrors && svc != "" && t.HasSpan {
+		jobs = append(jobs, func() {
+			if prof, perr := s.store.ServiceOperationErrorProfile(pctx, svc, t.Name, "", from, to); perr == nil {
+				p.errMessages = opErrMessagesTR(prof, p.loc)
+			}
+		})
 	}
 	opParallel(opPrefetchParallel, jobs...)
 	var sets [][]chstore.TraceRow
@@ -984,6 +1020,9 @@ func (s *Server) opPrefetchForTarget(pctx context.Context, emit func(string, any
 		}
 		emitGuidedStepResult(emit, en, opExceptionsTool, renderExceptionGroupsTR(t.Name+" operasyonu", ev), eerr)
 	}
+	if cosreV2Marked(pctx) { // örnekler son kayıtlar; pencerenin tamamı okunmadıysa "en yavaş" denmez
+		p.drillSampled = !opTracesComplete(found, okSet)
+	}
 	cc := s.startClusterCompare(pctx, emit, t, svc, from, to) // v0.10.1374 — ≥2 ortam yoksa nil; kırılımla paralel okur
 	s.endpointDrillPhase(pctx, emit, p, t, svc, merged, tFrom, to)
 	cc.finish(emit, p) // v0.10.1374 — nil → no-op
@@ -991,6 +1030,7 @@ func (s *Server) opPrefetchForTarget(pctx context.Context, emit func(string, any
 	// filtreli Traces linki). seq yüksek: döngünün kendi blokları (b1…) önce.
 	if p.endpoint && cosreV2Marked(pctx) { // v0.10.1783 — deterministik değişim satırı (chat_endpoint_delta.go); v1 bayt bayt eski
 		p.DeltaText, _ = endpointDeltaTR(p.Current, p.Previous, rangeS)
+		p.DeltaText = withPrevLabel(p.DeltaText, p.prevLabel)
 		p.DeltaText += p.history.onsetSentence(p.DeltaText, p.loc)
 	}
 	emit("block", map[string]any{"id": "op-prefetch", "type": blocks.TypeOperation, "seq": 1000, "final": true, "payload": p})
@@ -1165,6 +1205,9 @@ func (s *Server) endpointDrillPhase(pctx context.Context, emit func(string, any)
 	// (opExceptionExplainInChat); örnek trace kırılımı (en yavaş hatalının
 	// tesadüfi yan hatası, ör. log yayınının PRODUCER timeout'u) okunmaz.
 	if picks := pickDrillTraces(merged); len(picks) > 0 && !opDrillSkippedForErrorAsk(t, p) {
+		if p.drillSampled {
+			picks = sampledDrillLabels(picks)
+		}
 		dids := make([]string, len(picks))
 		for i, c := range picks {
 			dids[i] = c.Row.TraceID
@@ -1172,6 +1215,9 @@ func (s *Server) endpointDrillPhase(pctx context.Context, emit func(string, any)
 		dargs, _ := json.Marshal(map[string]any{"operation": t.Name, "trace_ids": dids})
 		p.drillArgsJSON = string(dargs)
 		p.Drill = s.traceDrillEvidenceBody(pctx, emit, picks, svc, from, to, opDrillLogBodyRunes)
+		if p.drillSampled {
+			p.Drill = strings.Replace(p.Drill, "EN YAVAŞ TRACE KRİTİK YOLU", fmt.Sprintf("ÖRNEK TRACE KRİTİK YOLU (en çok %d kayıttan; pencerenin en yavaşı olmayabilir)", opTraceLimit), 1)
+		}
 	}
 	if epCh == nil {
 		return
