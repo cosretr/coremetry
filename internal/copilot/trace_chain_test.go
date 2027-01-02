@@ -110,7 +110,7 @@ func TestTraceChainPromptDoesNotNameEvidenceBlocks(t *testing.T) {
 func TestTraceChainPromptChildOkCallerFailed(t *testing.T) {
 	p := SystemPromptTraceChain()
 	for _, must := range []string{
-		"Durum kodunu her span için\n   zincirde göründüğü gibi yaz; çağıranın kodunu çağrılana yükleme.",
+		"Durum kodunu ve mesajı her\n   span için zincirde göründüğü gibi yaz; çağıranınkini çağrılana yükleme.",
 		"\"ALT ÇAĞRI BAŞARILI, ÜST İSTEK HATALI\" satırı varsa: alt çağrı başarılı\n   yanıt verdi ama yanıtı hatayı taşıyordu",
 		"çağıran bunu kendi durum koduna çevirdi",
 		"\"Arıza değil\" yalnız TÜR Business hata ya da\nBaşarılı iken; öbür türlerde ne tür bir arıza olduğunu söyle.",

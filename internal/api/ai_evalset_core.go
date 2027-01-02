@@ -923,7 +923,7 @@ func evalServerCompose(surface, user, answer string) string {
 		// metne sızan satır kimliğini "<saat> <servis>" ile değiştirir; eval
 		// kullanıcının görmediği ham metni puanlıyordu (trace-chain-no-identity).
 		// v0.10.2628 — üretimle aynı sıra: TÜR'le çelişen "arıza değil," girişi de silinir.
-		return copilot.TidyTraceChainFaultDenial(copilot.TidyTraceChainLogIDs(traceAnswerWithLatencyOwner(user, answer), traceChainLogRowNames(user)))
+		return finishTraceChainAnswer(user, traceAnswerWithLatencyOwner(user, answer))
 	}
 	return answer
 }

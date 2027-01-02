@@ -483,11 +483,16 @@ func (s *Server) buildTraceExplainInputNear(ctx context.Context, id string, hint
 	// v0.10.2519 — NE OLDU satırları kanıttan ÖNCE: alt çağrı başarılı / üst
 	// istek hatalı ise model bunu çıkarsamak zorunda kalmasın (tek satır).
 	flow, slowest := buildTraceFlow(allSpans, chain, crit)
+	serverLines := traceOkUnderFailLine(flow)
+	if traceExplainChainOn() { // TÜR ve süre çelişkisi (trace_explain_verdict.go)
+		serverLines += traceVerdictLines(traceVerdictSrc{Spans: allSpans, Chain: chain, Logs: logsRead, Oracle: oracleRowsRead,
+			LogEx: chainLogEx, OkUnderFail: serverLines != "", Partial: res.Partial != nil})
+	}
 	// v0.10.2505 — kanıt bayt bütçesi (trace_explain_budget.go): toplam
 	// traceExplainEvidenceBudgetBytes'ı aşarsa span listesi, loglar, event ve
 	// Oracle blokları sığdırılır; zincir ve kritik yol AYNEN. Altındaysa
 	// kanıt bayt bayt eskisi (fitTraceEvidence dokunmaz).
-	parts := traceEvidenceParts{ID: id, TotalSpans: totalSpans, Scale: evScale, Identity: identity.Block(), ChainBlock: traceExplainPartialLine(res.Partial) + chainBlock, OkUnderFail: traceOkUnderFailLine(flow), CritHead: critHead,
+	parts := traceEvidenceParts{ID: id, TotalSpans: totalSpans, Scale: evScale, Identity: identity.Block(), ChainBlock: traceExplainPartialLine(res.Partial) + chainBlock, OkUnderFail: serverLines, CritHead: critHead,
 		Spans: spans, Keep: traceBudgetKeep(allSpans, chain, crit),
 		Events: evd.Block(), LogsPrefix: tl.Prefix, Logs: logsBlock, Reselect: tl.Reselect, Oracle: oracleBlock}
 	if narrative {

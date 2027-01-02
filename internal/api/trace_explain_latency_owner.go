@@ -153,6 +153,7 @@ func latencyLineTarget(line string) string {
 // (recordLatencyOwner, fire-and-forget) — önbellek isabeti run'ı çağırmaz,
 // yani olay yalnız ÜRETİLEN cevapta yazılır (pay ve payda aynı yoldan).
 func (s *Server) traceComposeRun(ctx context.Context, run explainRun, evidence string) explainRun {
+	run = guardTraceChainStream(ctx, run, evidence)
 	return func(onDelta func(string)) (string, error) {
 		out, err := run(onDelta)
 		if err != nil {
@@ -173,8 +174,7 @@ func (s *Server) composeAndRecordLatencyOwner(ctx context.Context, evidence, ans
 	if !ev.Narrative {
 		out = tidyTraceSectionsAnswer(out)
 	} else if traceExplainChainOn() { // v0.10.2523 — metne sızan satır kimliği
-		out = copilot.TidyTraceChainLogIDs(out, traceChainLogRowNames(evidence))
-		out = copilot.TidyTraceChainFaultDenial(out) // v0.10.2628 — TÜR'le çelişen "arıza değil," girişi
+		out = finishTraceChainAnswer(evidence, out)
 	}
 	return out
 }
