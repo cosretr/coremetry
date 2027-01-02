@@ -521,7 +521,7 @@
 /* ── 2027-01-02 — CoSRE paneli yeni görünüm (operatör onayı; docs/frontend/mockups/
    cosre-panel-once-sonra.html "Sonra"). Panelde ve /cosre sayfasında en küçük yazı 12 px:
    küçük basamaklar burada --fs-sm'e bağlanır. */
-[data-cosre-v2] .cosre-root--drawer, [data-cosre-v2].cosre-root--page { --fs-3xs: var(--fs-sm); --fs-2xs: var(--fs-sm); --fs-xs: var(--fs-sm); }
+[data-cosre-v2] .cosre-head, [data-cosre-v2] .cosre-root--drawer, [data-cosre-v2].cosre-root--page { --fs-3xs: var(--fs-sm); --fs-2xs: var(--fs-sm); --fs-xs: var(--fs-sm); }
 [data-cosre-v2] .cosre-head { border-bottom: 1px solid var(--border); }
 [data-cosre-v2] .cosre-head:has(~ .cosre-root > .cosre-ctx) { border-bottom-color: transparent; }
 [data-cosre-v2] .cosre-head [data-slot="sheet-title"] { font-size: 16px; }
@@ -562,8 +562,8 @@
 [data-cosre-v2] .cosre-tr__ai p { margin: 0; }
 [data-cosre-v2] .cosre-tr__ai p + p { margin-top: var(--sp-4); }
 [data-cosre-v2] .cosre-tr__ai code.cm-hl.cm-hl-err { color: var(--text); }
-/* İlk kelime gelene dek üç satırlık yer: metin gelince alttaki bölümler sıçramaz. */
-[data-cosre-v2] .cosre-tr__wait { min-height: 63px; }
+/* Canlı cevapta karar metnine üç satırlık yer: ilk kelime gelince alttaki bölümler yukarı sıçramaz. */
+[data-cosre-v2] .cosre-tr__wait { min-height: 3lh; }
 [data-cosre-v2] .cosre-tr > .cx-evidence, [data-cosre-v2] .cosre-tr > .cm-md-details { margin: 20px 0 0; }
 [data-cosre-v2] .cosre-tr h3 { margin: 0; font-size: var(--fs-lg); font-weight: 650; line-height: 20px; color: var(--text); }
 [data-cosre-v2] .cosre-tr .tcc--root { margin-top: var(--sp-2); }
@@ -579,7 +579,11 @@
 [data-cosre-v2] .cosre-tr details .cx-evidence > span:first-child { text-transform: none; letter-spacing: 0; color: var(--text); font-weight: 600; }
 /* Cevabın sonu */
 [data-cosre-v2] .cosre-root--drawer .cm-msg-actions, [data-cosre-v2].cosre-root--page .cm-msg-actions { flex-wrap: wrap; margin: var(--sp-4) -8px 0; }
-[data-cosre-v2] .cm-msg-actions > button { min-height: 24px; padding: 0 var(--sp-4); font-size: var(--fs-sm); font-weight: 500; }
+[data-cosre-v2] button.xs, [data-cosre-v2] button.sm { font-size: var(--fs-sm); }
+/* Dört eylem aynı biçimde; !important: katmanlı yardımcı sınıfları (shadcn xs) yener. */
+[data-cosre-v2] .cm-msg-actions > button { gap: var(--sp-3); min-height: 28px; padding: 0 var(--sp-4); font-size: var(--fs-md) !important; font-weight: 500; color: var(--text2) !important; }
+[data-cosre-v2] .cm-msg-actions > button:hover { color: var(--text) !important; }
+[data-cosre-v2] .cm-msg-actions > button > svg { width: 16px !important; height: 16px !important; }
 [data-cosre-v2] .cm-msg-open { margin-left: auto; padding: 0 var(--sp-4); font-size: var(--fs-md); font-weight: 500; color: var(--accent2); }
 [data-cosre-v2] .cm-followups { padding: var(--sp-6) 0 0; border-top: 1px solid var(--divider); }
 /* Yazma kutusu */

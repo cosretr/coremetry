@@ -287,10 +287,12 @@ export function removeContextKey(e: ContextEdit, k: ContextKey): ContextEdit {
 
 /**
  * scopeSummary — yazma kutusundaki "Soru kapsamı" düğmesinin yazısı: seçili kapsamın kendisi, sayı değil
- * ("bu trace · son 3 saat · int"). Açıklanan trace ile seçili trace aynıysa tek parça.
+ * ("bu trace · son 3 saat · int"). Açıklanan trace ile seçili trace aynıysa tek parça. `pending`: cevabı
+ * henüz yazılan açıklamanın etiketi; listede öğesi yoktur ama seçili trace oysa yazı baştan "bu trace" olur.
  */
-export function scopeSummary(items: readonly ContextBarItem[]): string {
-  const at = (k: ContextKey) => items.find(it => it.key === k)?.label.replace(/^[^\p{L}\p{N}]+/u, '') ?? '';
+export function scopeSummary(items: readonly ContextBarItem[], pending?: string): string {
+  const bare = (s?: string) => s?.replace(/^[^\p{L}\p{N}]+/u, '') ?? '';
+  const at = (k: ContextKey) => bare(items.find(it => it.key === k)?.label);
   const low = (s: string) => s.charAt(0).toLocaleLowerCase('tr') + s.slice(1);
   const val = (s: string) => s.slice(s.indexOf(': ') + 1).trim(); // "Env: int" → "int"; önek yoksa aynen
   const explain = at('explain');
@@ -298,7 +300,7 @@ export function scopeSummary(items: readonly ContextBarItem[]): string {
   const conv = at('conv');
   const range = low(val(at('range')));
   const parts = [
-    ...(explain && explain === trace ? [tCosre('cosre.scope.thisTrace')] : [explain && tCosre('cosre.scope.explainOf').replace('{x}', explain), trace]),
+    ...(trace && trace === (explain || bare(pending)) ? [tCosre('cosre.scope.thisTrace')] : [explain && tCosre('cosre.scope.explainOf').replace('{x}', explain), trace]),
     val(at('service')), low(conv), conv && range ? tCosre('cosre.scope.screen').replace('{x}', range) : range, low(at('problem')), val(at('env')),
   ].filter(Boolean);
   const scope = val(at('convScope'));

@@ -117,7 +117,7 @@ describe('MessageList × paylaşılan fixture (gerçek SDK)', () => {
     await p;
     const el = await draw(core);
     expect([...el.querySelectorAll('.cm-msg-ai')].map(bodyText)).toEqual(['Düzeltilmiş tam metin.']);
-    expect(el.querySelector('.cm-msg-ai .cm-msg-note')?.textContent?.trim()).toBe('⏹ Durduruldu — bu cevap yarım kaldı.');
+    expect(el.querySelector('.cm-msg-ai .cm-msg-note')?.textContent?.trim()).toBe('Durduruldu — bu cevap yarım kaldı.');
   });
 
   // v0.10.1710 — v2'de adımlar YALNIZ kartlarda: balonda "Nasıl cevapladım" yok.

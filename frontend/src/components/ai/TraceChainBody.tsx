@@ -112,12 +112,14 @@ function LogLine({ l }: { l: TraceEvidenceLogRef }) {
  * zemin), altta modelin kararı (mavi zemin). Tür etiketi cevabın ilk satırından gelir, bu yüzden karar bölümündedir.
  * Kutu `cx-verdict` taşır: cevap buradan okunmaya başlar (stickToBottom answerStartOf).
  */
-function VerdictBox({ view, label, ok, busy, waiting, fallback, tr, children }: {
-  view: TraceEvidenceView | null; label: string | null; ok: boolean; busy: boolean; waiting: boolean; fallback: boolean;
+function VerdictBox({ view, label, ok, busy, byAi, fallback, tr, children }: {
+  view: TraceEvidenceView | null; label: string | null; ok: boolean; busy: boolean; byAi: boolean; fallback: boolean;
   tr: (k: string) => string; children: ReactNode;
 }) {
   const facts = useMemo(() => traceFactRows(view, fmtTraceMs, ok), [view, ok]);
-  if (!facts.length && !children) return null;
+  // Beklerken ayrılan üç satırlık yer metin akarken ve bitince de kalır: alttaki bölümler yukarı sıçramaz.
+  const [live, setLive] = useState(busy);
+  if (busy && !live) setLive(true);
   return (
     <div className="cx-verdict cosre-tr__box">
       {facts.length > 0 && (
@@ -136,17 +138,15 @@ function VerdictBox({ view, label, ok, busy, waiting, fallback, tr, children }: 
           ))}
         </dl>
       )}
-      {children && (
-        <section className="cosre-tr__ai" data-tc-verdict="" aria-busy={busy}>
-          <div className="cosre-tr__top">
-            <span className="cosre-tr__k">{tr('ai.tn.verdict')}</span>
-            {label && <strong data-tc-label="">{label}</strong>}
-            {fallback ? <span className="cosre-tr__by" data-tc-fallback="">{tr('ai.tc.byServer')}</span>
-              : !waiting && <AiGeneratedMark lang={COSRE_LANG} style={AI_MARK} />}
-          </div>
-          {children}
-        </section>
-      )}
+      <section className="cosre-tr__ai" data-tc-verdict="" aria-busy={busy}>
+        <div className="cosre-tr__top">
+          <span className="cosre-tr__k">{tr('ai.tn.verdict')}</span>
+          {label && <strong data-tc-label="">{label}</strong>}
+          {fallback ? <span className="cosre-tr__by" data-tc-fallback="">{tr('ai.tc.byServer')}</span>
+            : byAi && <AiGeneratedMark lang={COSRE_LANG} style={AI_MARK} />}
+        </div>
+        <div className={live ? 'cosre-tr__wait' : undefined}>{children}</div>
+      </section>
     </div>
   );
 }
@@ -232,12 +232,13 @@ export function TraceChainBody({ text, busy, view, traceId, code, sade, waitLabe
       )}
       {sade && (
         <VerdictBox view={view} label={c.label && tr(`ai.tn.label.${TRACE_LABEL_KEY[c.label]}`)} ok={ok} busy={busy}
-          waiting={busy && !c.paras.length} fallback={fallback} tr={tr}>
+          byAi={!!c.paras.length || (!busy && !!c.label)} fallback={fallback} tr={tr}>
           {c.paras.map((p, i) => (
             <p key={i} data-tc-para={i + 1}><ChainText text={p} />{busy && i === c.paras.length - 1 && <span className="cm-ai-cursor" />}</p>
           ))}
           {fallback && <p>{view!.fallback}</p>}
-          {busy && !c.paras.length && !fallback && <div className="cosre-tr__wait"><AiThinking label={waitLabel || tr('ai.tc.writing')} /></div>}
+          {busy && !c.paras.length && !fallback && <AiThinking label={waitLabel || tr('ai.tc.writing')} />}
+          {!busy && !c.paras.length && !fallback && <p>{tr('ai.tc.noVerdict')}</p>}
         </VerdictBox>
       )}
       {!view && <div className="cx-evidence"><Spinner label={tr('ai.tn.loading')} /></div>}
@@ -302,7 +303,7 @@ export function TraceChainBody({ text, busy, view, traceId, code, sade, waitLabe
           </div>
         </details>
       )}
-      {!busy && <div className="field-hint" data-tc-footer="">{tr(sade && fallback ? 'ai.tc.footerFallback' : 'ai.tc.footer')}</div>}
+      {!busy && <div className="field-hint" data-tc-footer="">{tr(!sade || c.paras.length ? 'ai.tc.footer' : c.logs || c.next.length || c.code ? 'ai.tc.footerFallback' : 'ai.tc.footerNoAi')}</div>}
     </div>
   );
 }

@@ -21,6 +21,7 @@ import { resolve } from 'node:path';
 import { useShortcuts } from '@/lib/keyboard';
 import { __resetEscLayers } from '@/lib/escLayer';
 import { api } from '@/lib/api';
+import { clearTraceAiContext, publishTraceAiContext, type TraceAiContext } from '@/lib/traceAiContext';
 import { AuthProvider } from '@/components/AuthProvider';
 import { ConfirmProvider } from '@/components/ui/ConfirmDialog';
 import { CopilotChat } from '@/components/CopilotChat';
@@ -248,6 +249,22 @@ describe('CosreChatV2 kabuğu', () => {
     expect(calls[0].body.messages).toEqual([{ role: 'user', text: 'eski soru' }, { role: 'assistant', text: 'eski cevap' },
       { role: 'user', text: expect.stringContaining("Bu trace'i açıkla") }]);
     await vi.waitFor(() => expect(readSp!()).not.toContain('ai='));
+  });
+
+  it('açıklama metinsiz bitince ölçülen kutu, üst bağlam satırı ve "bu trace" kapsamı kalır', async () => {
+    const id = '0af7651916cd43dd8448eb211c80319c';
+    publishTraceAiContext({ traceId: id, fromNs: 1e18, toNs: 1e18 + 1e9, service: 'web', env: 'int' } as unknown as TraceAiContext);
+    const payload = { style: 'zincir', spans: 1, totalSpans: 1, logRows: 0, logState: 'none', oracleRows: 0, fallback: 'Hata kaynağı: core.',
+      identity: { failed: true, http: 503, env: 'int' } };
+    v2Body = [{ type: 'start', messageId: 'm1' }, { type: 'start-step' }, { type: 'data-block-trace_evidence', id: 'b1', data: { seq: 1, final: true, payload } },
+      { type: 'finish-step' }, { type: 'finish' }].map(o => `data: ${JSON.stringify(o)}\n\n`).join('') + 'data: [DONE]\n\n';
+    await render({}, `/trace?id=${id}&ai=trace`);
+    await vi.waitFor(() => expect(sheet()!.textContent).toContain('Otomatik özet, AI yazmadı'));
+    await vi.waitFor(() => expect(sheet()!.querySelector('[data-cosre-regenerate]')).not.toBeNull()); // akış bitti
+    expect(sheet()!.querySelector('[data-tc-facts]')!.textContent).toContain('HTTP 503');
+    expect(sheet()!.querySelector('.cosre-ctx')!.textContent).toContain('web');
+    expect(sheet()!.querySelector('[data-question-scope]')!.textContent).toMatch(/^Soru kapsamıbu trace/);
+    clearTraceAiContext(id);
   });
 });
 
@@ -690,7 +707,7 @@ describe('CosreChatV2 × v1 paylaşılan karşılama + composer (plan §10)', ()
     await tick();
     release();
     // v0.10.1656 (B3) — v1 ChatBubble'ın notu (cevap gövdesinin içinde).
-    await vi.waitFor(() => expect(sheet()!.querySelector('.cm-msg-ai .cm-msg-note')?.textContent?.trim()).toBe('⏹ Durduruldu — bu cevap yarım kaldı.'));
+    await vi.waitFor(() => expect(sheet()!.querySelector('.cm-msg-ai .cm-msg-note')?.textContent?.trim()).toBe('Durduruldu — bu cevap yarım kaldı.'));
     expect(sheet()!.querySelector('.cm-msg-ai')?.textContent).toContain('Düzeltilmiş tam metin.');
   });
 

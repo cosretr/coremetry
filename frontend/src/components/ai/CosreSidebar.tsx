@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Brain, Clock, Link2 } from 'lucide-react';
 import '@/styles/cosreChat.css';
 import type { AiConversationSummary } from '@/lib/types';
 import { Button } from '@/components/ui/Button';
@@ -77,7 +78,7 @@ export function CosreSidebar({
           {threads === undefined && <div className="cosre-side__state"><Spinner label="Konuşmalar yükleniyor…" /></div>}
           {error && <div className="cosre-side__state"><span className="badge b-err" title={error}>Geçmiş okunamadı</span></div>}
           {threads !== undefined && !error && groups.length === 0 && (
-            <Empty icon="🕘" compact title={q ? 'Eşleşen konuşma yok' : 'Kayıtlı konuşma yok'}>
+            <Empty icon={<Clock size={20} aria-hidden="true" />} compact title={q ? 'Eşleşen konuşma yok' : 'Kayıtlı konuşma yok'}>
               {q ? 'Başka bir sözcükle ara.' : 'Bir soru sorduğunda konuşma otomatik saklanır.'}
             </Empty>
           )}
@@ -94,7 +95,7 @@ export function CosreSidebar({
                     </Button>
                     {onShare && (
                       <Button variant="ghost" size="xs" className="cosre-side__del"
-                        onClick={() => onShare(t)} aria-label={`${t.title} konuşmasını paylaş`} title="Salt-okunur bağlantıyı kopyala">🔗</Button>
+                        onClick={() => onShare(t)} aria-label={`${t.title} konuşmasını paylaş`} title="Salt-okunur bağlantıyı kopyala"><Link2 size={14} aria-hidden="true" /></Button>
                     )}
                     <Button variant="ghost-danger" size="xs" className="cosre-side__del"
                       onClick={() => onDelete(t)} aria-label={`${t.title} konuşmasını sil`} title="Konuşmayı sil">✕</Button>
@@ -106,7 +107,7 @@ export function CosreSidebar({
         </div>
         <div className="cosre-side__foot">
           <Button variant="ghost" size="sm" className="cosre-side__rules" onClick={() => setRulesOpen(true)}
-            title="CoSRE'nin hatırladığı operatör kuralları">🧠 Kurallar</Button>
+            title="CoSRE'nin hatırladığı operatör kuralları"><Brain size={16} aria-hidden="true" /> Kurallar</Button>
         </div>
       </nav>
       <Modal open={rulesOpen} onClose={() => setRulesOpen(false)} title="CoSRE kuralları" size="lg">

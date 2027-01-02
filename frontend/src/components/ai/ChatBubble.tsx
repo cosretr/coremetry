@@ -1127,8 +1127,15 @@ function ChatBubbleView({ turn, onRetry, stepsOpen, onRegenerate, busy, versions
   // Yeni görünüm: trace kanıtı modelden ÖNCE gelir; kutu ilk kelimeyi beklemeden çizilir, sonradan zıplamaz.
   const chainView = ex?.kind === 'trace' ? traceEvidenceBlock(turn.blocks) : null;
   const sadeChain = !!sade && chainView?.style === 'zincir';
-  const early = sadeChain && !!turn.pending && !turn.text && !turn.error;
-  const thinkingOnly = !isUser && turn.pending && !turn.text && !turn.error && !early;
+  // Metin hiç gelmeden durursa / hata alırsa da kutu kalır: ölçülen değerler ve otomatik özet silinmez.
+  const thinkingOnly = !isUser && turn.pending && !turn.text && !turn.error && !sadeChain;
+  const cardOnly = sadeChain && !turn.pending && !turn.error && !turn.text;
+  const stoppedPre = t('chatB.stopped.pre', lang);
+  const stoppedNote = turn.stopped && !turn.pending && (
+    <div className="cm-msg-note">
+      {sade ? stoppedPre.replace(/^[^\p{L}]+/u, '') : stoppedPre} <b>{t('chatB.stopped.b', lang)}</b>{t('chatB.stopped.post', lang)}
+    </div>
+  );
   const soleLink = sadeChain && effLinks.length === 1 ? effLinks[0] : undefined;
   const onSoleLink = () => signal('link_click', soleLink?.href);
 
@@ -1155,7 +1162,7 @@ function ChatBubbleView({ turn, onRetry, stepsOpen, onRegenerate, busy, versions
             {/* i18n-exempt: product name */}
             <img src="/favicon.svg" width={14} height={14} alt="" draggable={false} /> CoSRE
           </span>
-          <AiGeneratedMark lang={lang} style={sade ? { fontSize: 'var(--fs-sm)' } : undefined} />{/* wave 3 — AI içeriği etiketi (tek bileşen) */}
+          {(!sade || !!turn.text) && <AiGeneratedMark lang={lang} style={sade ? { fontSize: 'var(--fs-sm)' } : undefined} />}{/* wave 3 — AI içeriği etiketi (tek bileşen) */}
         </div>
       )}
       <div onClick={onBodyClick} className="cm-msg-ai" style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
@@ -1163,7 +1170,7 @@ function ChatBubbleView({ turn, onRetry, stepsOpen, onRegenerate, busy, versions
         {hasSteps && !hideSteps && <StepsDisclosure turn={turn} evId={evId} setEvId={openEvidence} initialOpen={stepsOpen} />}
         {/* v0.10.1273 — evre kırıntısı (Metrik → Log → Trace), cevabın üstünde, canlı. */}
         <PhaseTrail details={turn.stepDetails} />
-        {turn.text || early ? (
+        {turn.text || sadeChain ? (
           // `turn.pending` çözücüye GEÇİYOR: yarım tablo satırı / kapanmamış
           // çit kararı ona bağlı (chatMarkdown.ts); imleç de son metnin içinde.
           <>
@@ -1305,16 +1312,12 @@ function ChatBubbleView({ turn, onRetry, stepsOpen, onRegenerate, busy, versions
               );
             })}
             {/* v0.10.63 — YARIM CEVAP TAM GİBİ OKUNMASIN (operatörün kararı, kırmızı değil). */}
-            {turn.stopped && !turn.pending && (
-              <div className="cm-msg-note">
-                {t('chatB.stopped.pre', lang)} <b>{t('chatB.stopped.b', lang)}</b>{t('chatB.stopped.post', lang)}
-              </div>
-            )}
+            {stoppedNote}
           </>
-        ) : (!turn.pending && !turn.error ? emptyNote ?? null : null)}
+        ) : (!turn.pending && !turn.error ? emptyNote ?? (sade ? stoppedNote : null) : null)}
         {/* v0.10.649 — akış ortası `error` AKAN METNİ GİZLEMEZ; ⚠ altına iner. */}
         {turn.error && (
-          <div style={{ marginTop: turn.text ? 6 : 0 }}>{errorView ? errorView(turn.error) : <ChatErrorLine error={turn.error} isUser={false} />}</div>
+          <div style={{ marginTop: turn.text || sadeChain ? 6 : 0 }}>{errorView ? errorView(turn.error) : <ChatErrorLine error={turn.error} isUser={false} />}</div>
         )}
         {/* v0.10.650 — hata sonrası soru kaybolmasın: yalnız son hatalı turda (kap geçirir). */}
         {turn.error && !turn.pending && onRetry && (
@@ -1354,15 +1357,15 @@ function ChatBubbleView({ turn, onRetry, stepsOpen, onRegenerate, busy, versions
 
       {/* Eylem satırı — kopyala + 👍/👎 (tamamlanmış cevap). v0.10.1137: üstüne
           gelince / odakta görünür, dokunmatikte hep görünür (globals.css). */}
-      {done && (
+      {(done || cardOnly) && (
         <div className="cm-msg-actions" role="toolbar" aria-label={t('chatB.actions.aria', lang)}>
-          <Button variant="ghost" size="sm" onClick={copy}
+          {done && <Button variant="ghost" size="sm" onClick={copy}
             title={t('chatB.copy.title', lang)} aria-label={t('chatB.copy.aria', lang)}
             className={copied ? 'is-ok' : undefined}>
             {sade
               ? <>{copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}{t(copied ? 'chatB.copied.text' : 'chatB.copy.text', lang)}</>
               : copied ? t('chatB.copied', lang) : t('chatB.copy', lang)}
-          </Button>
+          </Button>}
           {/* v0.10.1393 — 👍/👎 rayı kaldırıldı (operatör; oy zayıf sinyal). */}
           {/* v0.10.1138 — yeniden üret: yalnız son cevapta, akarken kapalı. */}
           {onRegenerate && (

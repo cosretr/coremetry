@@ -31,7 +31,7 @@ import { ChatComposer } from './ai/ChatComposer'; // v0.10.1145 — markdown bil
 import { NameCompletionPopup } from './ai/NameCompletionPopup';
 import { ModelPicker } from './ai/ModelPicker'; // v0.10.1138 — kompakt "model ▾" menüsü
 import { removeToken } from './ai/chatScope'; // v0.10.1138 — @/ kapsamı
-import { ArrowUp } from 'lucide-react';
+import { ArrowUp, Clock } from 'lucide-react';
 import { QuestionScope } from '@/components/coremetry/ai/QuestionScope'; // 2027-01-02 — v2 yazma kutusu
 import { ChatContextBar } from './ai/ChatContextBar'; // v0.10.1274 — aktif bağlam şeridi
 import { useChatEnvOptions } from './ai/useChatEnvOptions'; // v0.10.2536
@@ -746,12 +746,14 @@ export interface CosreComposerFormProps {
   /** v2 karşılaması (mockup B, 2026-10-31) — metin kutusunun ÜSTÜNDE kapsam satırı
    *  (takım çipi); v1 vermez. */
   scopeRow?: ReactNode;
+  /** Cevabı yazılan açıklamanın etiketi; "Soru kapsamı" yazısı akış sırasında değişmesin. */
+  scopePending?: string;
   /** v0.10.1730 — v2 görünüm B: tek kart + Aa/Derin/Code ToggleGroup (ChatComposer segmented); v1 vermez. */
   segmented?: boolean;
 }
 
 /** Composer: metin + Derin/Kod/model + gönder/durdur, bağlam şeridi, kapsam çipleri. */
-export function CosreComposerForm({ input: composer, ask, busy, stop, codeLocked, ctxItems, onRemoveCtx, submit, scopeRow, segmented }: CosreComposerFormProps) {
+export function CosreComposerForm({ input: composer, ask, busy, stop, codeLocked, ctxItems, onRemoveCtx, submit, scopeRow, scopePending, segmented }: CosreComposerFormProps) {
   const { input, setInput, setCaret, textareaRef, completion, composerChips, acceptCompletion } = composer;
   const { profiles, defaultProfile, profile, setProfile, activeModel, deep, setDeep, codePill, setCodePill, codeRead } = ask;
   // v0.10.2536 — şeritteki ortam menüsü: Topbar ortam seçicisiyle aynı kaynak (useChatEnvOptions).
@@ -778,7 +780,7 @@ export function CosreComposerForm({ input: composer, ask, busy, stop, codeLocked
         autoFocus
         placeholder={segmented ? tCosre('cosre.scope.placeholder') : "CoSRE'ye sor… (Shift+Enter: yeni satır · @ kapsam · / komutlar)"}
         inputTitle={segmented ? tCosre('cosre.scope.keys') : undefined}
-        scopeLine={segmented ? <QuestionScope items={ctxItems} onRemove={onRemoveCtx} picker={picker}
+        scopeLine={segmented ? <QuestionScope items={ctxItems} onRemove={onRemoveCtx} picker={picker} pending={scopePending}
           pin={{ pinned: ask.pinned, setPinned: ask.setPinned, page: ask.page }} /> : undefined}
         ariaLabel="CoSRE'ye mesaj"
         deep={deep} onDeepChange={setDeep} deepDisabled={busy} segmented={segmented}
@@ -890,7 +892,7 @@ export function ChatHistoryPanel({ history, activeId, onNew, onOpen, onDelete }:
         </div>
       )}
       {threads?.length === 0 && !histErr && (
-        <Empty icon="🕘" compact title="Kayıtlı konuşma yok">
+        <Empty icon={<Clock size={20} aria-hidden="true" />} compact title="Kayıtlı konuşma yok">
           Bir soru sorduğunda konuşma otomatik saklanır.
         </Empty>
       )}

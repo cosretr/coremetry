@@ -2344,6 +2344,8 @@ export const EN: Record<string, string> = {
   'ai.tc.det.countsV': '{spans} / {total} spans · {logs} log rows · {oracle} Oracle rows',
   'ai.tc.footer': 'Verdict, log summary and next step are AI-generated · request identity, chain and log rows are server data',
   'ai.tc.footerFallback': 'Log summary is AI-generated · request identity, automatic summary, chain and log lines are server data',
+  'ai.tc.footerNoAi': 'No AI text · everything shown is server data',
+  'ai.tc.noVerdict': 'AI did not write a verdict.',
   'ai.tc.byServer': 'Automatic summary, not written by AI',
   'ai.tc.writing': 'AI is writing…',
   'ai.tc.fact.request': 'Request',

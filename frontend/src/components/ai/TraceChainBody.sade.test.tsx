@@ -111,6 +111,52 @@ describe('TraceChainBody sade', () => {
     expect(q('[data-tc-details] summary')!.textContent).toContain('log yok');
   });
 
+  it('"Yan hata" kararı sunucunun ölçtüğü sonuçtan; cevabın tür etiketi değiştirmez', () => {
+    draw(TEXT.replace('Bağımlılık hatası', 'Başarılı'), FAIL); // sunucu: failed, HTTP 503
+    expect(q('[data-tc-fact="error"]')).not.toBeNull();
+    expect(q('[data-tc-fact="sideError"]')).toBeNull();
+    expect(q('[data-tc-origin]')!.textContent).toBe('hatanın kaynağı');
+    const grpcOk = { ...OK, identity: { operation: 'Pay', failed: false, errorMsg: 'DECLINE', durMs: 471 } } as unknown as TraceEvidenceView;
+    for (const [text, busy] of [['', true], [TEXT, false], [TEXT.replace('Bağımlılık hatası', 'Belirsiz'), false]] as const) {
+      draw(text, grpcOk, busy);
+      expect(q('[data-tc-fact="sideError"]')).not.toBeNull();
+      expect(q('[data-tc-origin]')!.textContent).toBe('yan hata');
+    }
+    draw(TEXT, { ...OK, identity: { failed: false, http: 404 } } as unknown as TraceEvidenceView);
+    expect(q('[data-tc-fact="error"]')).not.toBeNull();
+  });
+
+  it('HTTP kodu kırmızı değilse başarısız isteğin hata kodu kırmızı; başarılıda hiçbiri', () => {
+    const bad = () => [...host.querySelectorAll('[data-tc-facts] .is-bad')].map(e => e.textContent);
+    draw(TEXT, FAIL);
+    expect(bad()).toEqual(['HTTP 503']);
+    draw(TEXT, { ...FAIL, identity: { failed: true, errorCode: 'ORA-1', errorMsg: 'dolu', durMs: 5 } } as unknown as TraceEvidenceView);
+    expect(bad()).toEqual(['ORA-1']);
+    draw(TEXT, { ...FAIL, identity: { failed: true, errorMsg: 'dolu', durMs: 5 } } as unknown as TraceEvidenceView);
+    expect(bad()).toEqual(['dolu']);
+    draw(TEXT, OK);
+    expect(bad()).toEqual([]);
+  });
+
+  it('bekleme yerinin yüksekliği metin akarken ve bitince de ayrılı; baştan bitmiş cevapta yok', () => {
+    draw('', FAIL, true);
+    expect(q('[data-tc-verdict] .cosre-tr__wait')!.textContent).toContain('AI yazıyor');
+    draw('Bağımlılık hatası\nKARAR: web', FAIL, true);
+    expect(q('.cosre-tr__wait [data-tc-para]')).not.toBeNull();
+    draw(TEXT, FAIL);
+    expect(q('.cosre-tr__wait [data-tc-para]')).not.toBeNull();
+    act(() => root.render(null));
+    draw(TEXT, FAIL);
+    expect(q('.cosre-tr__wait')).toBeNull();
+  });
+
+  it('metin de yedek özet de yoksa Karar bunu söyler, AI etiketi yok', () => {
+    draw('', { ...FAIL, fallback: '' } as TraceEvidenceView);
+    expect(q('[data-tc-verdict]')!.textContent).toContain('AI karar yazmadı');
+    expect(q('[data-ai-generated]')).toBeNull();
+    expect(q('[data-tc-footer]')!.textContent).not.toContain('Log özeti AI üretimi');
+  });
+
   it('sade verilmezse eski görünüm aynen durur', () => {
     draw(TEXT, FAIL, false, false);
     expect(q('[data-tc-identity]')).not.toBeNull();
@@ -135,6 +181,29 @@ describe('ChatBubble sade (CoSRE paneli)', () => {
     bubble({ pending: true }, false);
     expect(q('[data-tc-facts]')).toBeNull();
     expect(q('.cm-wait-center')).not.toBeNull();
+  });
+
+  it('metin hiç gelmeden durunca ya da hata alınca kutu silinmez; otomatik özet, not ve eylemler durur', () => {
+    const one = { label: "Trace'i aç", href: `/trace?id=${TRACE}` };
+    bubble({ pending: true });
+    bubble({ stopped: true, links: [one] });
+    expect(q('[data-tc-facts]')!.textContent).toContain('HTTP 503');
+    expect(q('[data-tc-flow]')).not.toBeNull();
+    expect(q('[data-tc-verdict]')!.textContent).toContain('yedek');
+    expect(q('[data-tc-fallback]')!.textContent).toBe('Otomatik özet, AI yazmadı');
+    expect(host.textContent).toContain('Durduruldu');
+    expect(host.textContent).not.toContain('⏹');
+    expect(q('.cm-msg-open')!.getAttribute('href')).toBe(one.href);
+    expect(q('[aria-label="Cevabı kopyala"]')).toBeNull();
+    bubble({ error: 'model zaman aşımı' });
+    expect(q('[data-tc-facts]')!.textContent).toContain('HTTP 503');
+    expect(q('[data-tc-verdict]')!.textContent).toContain('yedek');
+    expect(host.textContent).toContain('model zaman aşımı');
+  });
+
+  it('kanıt gelmeden durdurulan açıklama boş kalmaz', () => {
+    bubble({ stopped: true, blocks: [] });
+    expect(host.textContent).toContain('Durduruldu');
   });
 
   it('bitince tek bağlantı eylem satırında aynı adresle; birden çok bağlantı eski satırında', () => {

@@ -24,8 +24,8 @@ export function ScopeBadge({ scope }: { scope: CosreScope }) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="xs" className={cn('min-w-0 rounded-full font-normal', TINT[v.tone])}
-          aria-label={`${T.scopeAria}: ${v.label}`} data-cosre-scope={scope.reason} data-tone={v.tone}>
+        <Button variant="ghost" size="xs" className={cn('max-w-full min-w-0 shrink rounded-full font-normal', TINT[v.tone])}
+          title={v.label} aria-label={`${T.scopeAria}: ${v.label}`} data-cosre-scope={scope.reason} data-tone={v.tone}>
           <span className={cn('size-1.5 shrink-0 rounded-full', DOT[v.tone])} aria-hidden />
           <span className="truncate">{v.label}</span>
         </Button>

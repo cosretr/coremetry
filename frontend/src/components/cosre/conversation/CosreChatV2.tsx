@@ -76,7 +76,7 @@ import { AI_DRAWER_WIDTH } from '@/components/ai/answerCard';
 import { CopilotFab } from '@/components/ai/CopilotFab';
 import { useCosreAskContext, useCosreComposerInput, useCosreWelcomeData } from '@/components/ai/cosreAsk';
 import { answerStartOf, useStickToBottomState } from '@/components/ai/stickToBottom';
-import { explainAskFor, explainAskSubject, explainTurnSendOpts, withoutFresh } from '@/components/ai/explainTurn';
+import { explainAskFor, explainAskSubject, explainContextLabel, explainTurnSendOpts, withoutFresh } from '@/components/ai/explainTurn';
 import type { ChatSendOpts } from '@/components/ai/useChatThread';
 import { ChatHistoryPanel, CosreComposerForm, deleteConversation } from '@/components/CopilotChat';
 import { CosreTeamScopeChip, CosreWelcomeV2 } from './CosreWelcomeV2';
@@ -174,7 +174,9 @@ export function CosreChatV2({ defaultOpen = false, variant = 'sheet' }: CosreCha
   });
   // 2027-01-02 — bağlam satırı cevap yazılırken de durur: cevap bitince belirip paneli itmesin.
   const lastTurn = turns[turns.length - 1];
-  const stripMeta = busy && lastTurn?.explain?.kind === 'trace' ? lastTurn.explain : explainCtx.activeExplain?.meta;
+  // Soru gidince başlar; metinsiz biten cevapta da (durduruldu / hata) kutuyla birlikte kalır.
+  const asked = lastTurn?.role === 'user' ? lastTurn.explainAsk : busy || !lastTurn?.text?.trim() ? lastTurn?.explain : undefined;
+  const stripMeta = asked?.kind === 'trace' ? asked : explainCtx.activeExplain?.meta;
   const stripId = stripMeta?.kind === 'trace' ? stripMeta.id : null;
   const stripCtx = useTraceAiContext(stripId);
   const ignoredSent = useRef(new Set<string>()); // v0.10.2364 (I4) — suggestion_ignored alışveriş başına bir kez
@@ -568,7 +570,7 @@ export function CosreChatV2({ defaultOpen = false, variant = 'sheet' }: CosreCha
       </div>
       <ChatNotices online={online} saveFailed={conv.saveFailed} saving={conv.saving} onRetrySave={conv.retrySave} />
       <CosreComposerForm input={composer} ask={ask} busy={busy} stop={() => void stop()} codeLocked={codeLocked}
-        ctxItems={stripItems} onRemoveCtx={removeStripItem} submit={submit} segmented
+        ctxItems={stripItems} scopePending={asked?.kind === 'trace' ? explainContextLabel(asked) : undefined} onRemoveCtx={removeStripItem} submit={submit} segmented
         scopeRow={messages.length === 0 ? <CosreTeamScopeChip scope={teamScope} /> : undefined} />
   </>);
 

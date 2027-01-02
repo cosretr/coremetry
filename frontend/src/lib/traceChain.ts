@@ -156,11 +156,10 @@ export function traceIdentityRows(v: TraceEvidenceView | null | undefined, fmtMs
   return rows;
 }
 
-/** İstek başarılı mı: model "Başarılı" dediyse ya da sunucu isteği hatasız ölçtüyse (kendi hata kodu yoksa). */
+/** İstek başarılı mı: sunucunun ölçtüğü sonuç belirler; cevabın tür etiketine yalnız istek kimliği yokken bakılır. */
 export function traceRequestOk(v: TraceEvidenceView | null | undefined, label: TraceNarrativeLabel | null): boolean {
   const id = v?.identity;
-  if (label === 'Başarılı') return true;
-  return !!id && !id.failed && !!id.http && id.http < 400 && !id.errorCode && !id.errorMsg;
+  return id ? !id.failed && (id.http ?? 0) < 400 : label === 'Başarılı';
 }
 
 /** Yeni panel görünümünün ölçülen satırları. `k` = değerin önündeki sözcüğün anahtarı (fonksiyon / kanal). */
@@ -187,7 +186,9 @@ export function traceFactRows(v: TraceEvidenceView | null | undefined, fmtMs: (m
   const svc = v.origin?.service || origin?.to || '';
   if (err || svc) {
     const msg = err?.extra || (err?.value ? '' : v.chain?.find(h => h.spanId === origin?.spanId)?.error) || '';
-    add(ok ? 'sideError' : 'error', [{ v: svc, strong: true }, { v: err?.value ?? '', mono: true }, { v: msg }]);
+    // Kutu başında tek kırmızı öğe: HTTP kodu kırmızı değilse başarısız isteğin hata kodu (yoksa mesajı).
+    const red = !ok && !!id.failed && !res?.bad;
+    add(ok ? 'sideError' : 'error', [{ v: svc, strong: true }, { v: err?.value ?? '', mono: true, bad: red }, { v: msg, bad: red && !err?.value }]);
   }
   return rows;
 }

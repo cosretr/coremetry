@@ -45,6 +45,12 @@ describe('scopeSummary', () => {
     expect(scopeSummary([ITEMS[0], { ...ITEMS[3], label: 'Trace: bbbb0000…' }])).toBe('açıklama: trace 0af76519… · trace bbbb0000…');
     expect(scopeSummary([{ key: 'conv', label: 'Konuşma: son 1 saat', title: '' }, ITEMS[2]])).toBe('konuşma: son 1 saat · ekran: son 3 saat');
   });
+  it('açıklama yazılırken de "bu trace": yazı akış sırasında değişmez', () => {
+    const before = ITEMS.slice(1);
+    expect(scopeSummary(before, '✨ trace 0af76519…')).toBe(scopeSummary(ITEMS));
+    expect(scopeSummary(before)).toBe('trace 0af76519… · son 3 saat · int');
+    expect(scopeSummary(before, '✨ trace bbbb0000…')).toBe('trace 0af76519… · son 3 saat · int');
+  });
   it('servis adı ve ortam önekleri düşer', () => {
     expect(scopeSummary([{ key: 'service', label: 'Servis: api · GET /x', title: '' }, ITEMS[1]])).toBe('api · GET /x · int');
   });

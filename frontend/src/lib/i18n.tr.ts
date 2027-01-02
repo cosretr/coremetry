@@ -2396,6 +2396,8 @@ export const TR: Record<string, string> = {
   'ai.tc.det.countsV': '{spans} / {total} span · {logs} log satırı · {oracle} Oracle satırı',
   'ai.tc.footer': 'Karar, log özeti ve sonraki adım AI üretimi · istek kimliği, zincir ve log satırları sunucu verisi',
   'ai.tc.footerFallback': 'Log özeti AI üretimi · istek kimliği, otomatik özet, zincir ve log satırları sunucu verisi',
+  'ai.tc.footerNoAi': 'AI metni yok · gösterilenlerin tümü sunucu verisi',
+  'ai.tc.noVerdict': 'AI karar yazmadı.',
   'ai.tc.byServer': 'Otomatik özet, AI yazmadı',
   'ai.tc.writing': 'AI yazıyor…',
   'ai.tc.fact.request': 'İstek',

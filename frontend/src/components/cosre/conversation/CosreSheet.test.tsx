@@ -8,6 +8,7 @@ import { describe, it, expect, beforeAll, afterEach } from 'vitest';
 import { act, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { CosreSheet } from './CosreSheet';
+import { ScopeBadge } from '../evidence';
 import { useStickToBottomState } from '@/components/ai/stickToBottom';
 
 let root: Root | null = null;
@@ -35,6 +36,27 @@ describe('CosreSheet zemini (v0.10.1714)', () => {
     const cls = panel!.className.split(/\s+/);
     expect(cls).toContain('bg-card');
     expect(cls).not.toContain('bg-background');
+  });
+});
+
+// 2027-01-02 — kapsam rozeti dar panelde düğmeleri panelin dışına itmesin: rozet kısalabilir ve dar başlıkta
+// kendi satırına iner (ölçü tarayıcıda; burada sınıf sözleşmesi).
+describe('CosreSheet başlığı: kapsam rozeti', () => {
+  it('dar başlıkta alt satıra iner, geniş başlıkta kısalır; düğmeler küçülmez', () => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    act(() => root!.render(<CosreSheet open onOpenChange={() => {}} width={440} headerActions={<i data-act="" />}
+      headerBadge={<ScopeBadge scope={{ reason: 'team', unscoped: false, count: 12, team: 'odeme-ekibi', services: [] }} />} />));
+    const badge = document.querySelector<HTMLElement>('[data-cosre-scope]')!;
+    expect(badge.className.split(/\s+/)).toContain('shrink');
+    expect(badge.className.split(/\s+/)).not.toContain('shrink-0');
+    expect(badge.title).toContain('odeme-ekibi');
+    const slot = badge.parentElement!.className;
+    expect(slot).toContain('min-w-0');
+    expect(slot).toMatch(/@max-\S+:basis-full/);
+    expect(document.querySelector('.cosre-head')!.className).toContain('flex-wrap');
+    expect(document.querySelector('[data-act]')!.parentElement!.className).toContain('shrink-0');
   });
 });
 

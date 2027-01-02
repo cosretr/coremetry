@@ -82,13 +82,13 @@ export function CosreSheet({ open, onOpenChange, width, contentProps, headerActi
         // v0.10.1721 — border-border: preflight yok, renksiz border-l currentColor (siyah çerçeve).
         className="w-full gap-0 border-border bg-card p-0 sm:w-(--cosre-sheet-w) sm:max-w-none"
         {...contentProps}>
-        <SheetHeader className="cosre-head h-12 flex-row items-center gap-2 px-4 py-0 pr-12">
+        <SheetHeader className="cosre-head @container min-h-12 flex-row flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 pr-12">
           <AiMark size={20} />
           <SheetTitle>{T.title}</SheetTitle>
           <SheetDescription className="sr-only">{T.description}</SheetDescription>
-          {headerBadge}
-          <span className="flex-1" />
-          <div className="flex shrink-0 items-center">{headerActions}</div>
+          {/* Düğmeler hep ilk satırda ve küçülmez; kapsam rozeti geniş başlıkta kısalır, darda kendi satırına iner. */}
+          {headerBadge && <div className="flex min-w-0 flex-1 @max-[500px]:order-last @max-[500px]:basis-full">{headerBadge}</div>}
+          <div className="ml-auto flex h-8 shrink-0 items-center">{headerActions}</div>
         </SheetHeader>
         {children}
       </SheetContent>

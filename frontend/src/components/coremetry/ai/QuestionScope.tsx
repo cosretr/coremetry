@@ -19,6 +19,8 @@ export interface QuestionScopeProps {
   items: readonly ContextBarItem[];
   onRemove: (key: ContextKey) => void;
   picker: ContextBarPicker;
+  /** Cevabı yazılan açıklamanın etiketi (scopeSummary `pending`). */
+  pending?: string;
   pin?: { pinned: PageContext | null; page: PageContext; setPinned: (p: PageContext | null) => void };
 }
 
@@ -41,7 +43,7 @@ function Lines({ main, hint }: { main: ReactNode; hint?: string }) {
   );
 }
 
-export function QuestionScope({ items, onRemove, picker, pin }: QuestionScopeProps) {
+export function QuestionScope({ items, onRemove, picker, pending, pin }: QuestionScopeProps) {
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState<Menu | null>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -49,7 +51,7 @@ export function QuestionScope({ items, onRemove, picker, pin }: QuestionScopePro
   const pinned = pin?.pinned ?? null;
   const canPin = !!pin && !pinned && hasPinnableContext(pin.page);
   if (!items.length && !adds.length && !pinned && !canPin) return null;
-  const text = [pinned && say('pinnedShort', pinLabelTR(pinned)), scopeSummary(items)].filter(Boolean).join(' · ') || tCosre('cosre.scope.none');
+  const text = [pinned && say('pinnedShort', pinLabelTR(pinned)), scopeSummary(items, pending)].filter(Boolean).join(' · ') || tCosre('cosre.scope.none');
   // Çıkarılan satırla odak da gider; Escape'in çalışması için listede tutulur.
   const act = (fn: () => void) => { setMenu(null); fn(); list.current?.focus({ preventScroll: true }); };
 
@@ -93,7 +95,7 @@ export function QuestionScope({ items, onRemove, picker, pin }: QuestionScopePro
         </Button>
       </PopoverTrigger>
       <PopoverContent ref={list} align="start" side="top" aria-label={tCosre('cosre.scope.title')} data-question-scope-list=""
-        className="w-80 max-w-full border-border p-1.5">
+        className="w-80 max-w-full border-border p-1.5 [--fs-xs:var(--fs-sm)]">
         {pinned && (
           <div className="flex items-center gap-1" data-ctx-key="pin" title={say('pinnedTitle', pinLabelTR(pinned))}>
             <span className="flex min-w-0 flex-1 px-2 py-1"><Lines main={pinLabelTR(pinned)} hint={tCosre('cosre.scope.pinned')} /></span>
