@@ -1010,6 +1010,10 @@ func listServicesTool(d Deps) mcp.Tool {
 			if _, asc := sortHint(chatReadHintsFrom(ctx).serviceSort); asc {
 				readLimit = serviceCatalogueMax
 			}
+			thr, over := ServiceThresholdAsk(chatQuestionFrom(ctx).Text) // "%5 üstü servisler": eşik bütün servislerde uygulanır
+			if over {
+				readLimit, a.NameContains = serviceCatalogueMax, ""
+			}
 			rows, src, err := readServices(ctx, d, from, to, a.NameContains, a.Env, readLimit)
 			if err != nil {
 				return nil, err
@@ -1022,6 +1026,12 @@ func listServicesTool(d Deps) mcp.Tool {
 					shown, zero := leastServices(rows, key, limit)
 					res["services"], res["count"], res["has_more"] = shown, len(shown), len(rows) > limit
 					res["sorted_by"], res["sort_note"] = key+sortAscSuffix, leastNoteTR(len(rows), zero, len(shown))
+				}
+				if over {
+					hit, low := servicesOver(rows, thr)
+					shown := hit[:min(50, len(hit))]
+					res["services"], res["count"], res["has_more"] = shown, len(hit), len(hit) > len(shown)
+					res["sorted_by"], res["sort_note"] = thr.Key+" desc", thresholdNoteTR(thr, len(rows), len(hit), len(shown), low, len(rows) >= serviceCatalogueMax)
 				}
 				res["apdex_note"] = apdexNoteTR
 			}

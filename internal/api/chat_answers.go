@@ -42,6 +42,13 @@ const problemHistoryRangeS = 604800
 // answerFixedPlan — SAF: kısa şekil kapılarından (kelime sayısı, "önce") önce
 // bakılan iki soru.
 func answerFixedPlan(in subjectPrefetchIn, service string, rangeS int64) (fixedQuestion, bool) {
+	if _, ok := mcptools.ServiceThresholdAsk(in.Question); ok && !hasTeamSelfSignal(guidedTokens(normalizeGuidedMsg(in.Question))) && !hasWhySignal(guidedTokens(normalizeGuidedMsg(in.Question))) {
+		a := map[string]any{"range_s": rangeS} // "hata oranı %5 üstü servisler": eşiği sunucu uygular (mcptools service_threshold.go)
+		if in.Env != "" {
+			a["env"] = in.Env
+		}
+		return fixedQuestion{Tool: "list_services", Args: a}, true
+	}
 	toks := guidedTokens(normalizeGuidedMsg(in.Question))
 	if placesAsk(toks) && wordsCovered(in, toks, placesAskWords, false) {
 		return fixedQuestion{Tool: "list_services", Args: map[string]any{"range_s": rangeS}, Narrate: true, Places: true}, true

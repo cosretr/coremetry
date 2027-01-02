@@ -56,6 +56,11 @@ func TestAnswersFixedPlans(t *testing.T) {
 		}
 		in := subjectPrefetchIn{Question: q, Offered: allOffered}
 		if f, ok := fixedQuestionPlan(in, "", 3600); ok && (f.Tool == "list_services" || f.Narrate) {
+			// Eşiği sunucu bütün servislerde uygular (service_threshold.go); sıra
+			// tersine dönmez, tavan konmaz, araçlar kapanmaz.
+			if _, thr := mcptools.ServiceThresholdAsk(q); thr && f.Tool == "list_services" && f.Args["limit"] == nil && !f.Narrate {
+				continue
+			}
 			t.Errorf("alt sınır %q: %+v", q, f)
 		}
 	}
