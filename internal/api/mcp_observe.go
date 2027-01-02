@@ -26,6 +26,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -112,6 +113,10 @@ func mcpCallerError(class string) bool {
 	return false
 }
 
+// storeExceptionRe — ClickHouse istisnası metni. "Unknown identifier" sınıfça
+// "bulunamadı"ya düşer ama çağıranın değil sorgunun hatasıdır; gizlenmez.
+var storeExceptionRe = regexp.MustCompile(`(?i)\bcode: \d+, message:`)
+
 // mcpObserve — mcp.Observer implementasyonu (api.SetMCP ile bağlanır).
 func (s *Server) mcpObserve(ctx context.Context, kind, name string, args json.RawMessage) (context.Context, func(mcp.CallOutcome)) {
 	actor := "anonymous"
@@ -139,7 +144,7 @@ func (s *Server) mcpObserve(ctx context.Context, kind, name string, args json.Ra
 		// Çağıranın hatası (yanlış argüman, olmayan ad, iptal) Coremetry'nin
 		// exception'ı değildir: sınıfı attribute'ta kalır, Hatalar sayfasını
 		// kirletmez.
-		if o.Err != nil && !mcpCallerError(o.ErrorClass) {
+		if o.Err != nil && (!mcpCallerError(o.ErrorClass) || storeExceptionRe.MatchString(o.Err.Error())) {
 			span.RecordError(fmt.Errorf("%s", selfobs.SafeAttr(o.Err.Error())))
 			span.SetStatus(codes.Error, "mcp call failed")
 		}

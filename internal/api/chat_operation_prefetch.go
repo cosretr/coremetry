@@ -976,9 +976,8 @@ func (s *Server) opPrefetchForTarget(pctx context.Context, emit func(string, any
 	}
 	if t.listErrors && svc != "" && t.HasSpan {
 		jobs = append(jobs, func() {
-			if prof, perr := s.store.ServiceOperationErrorProfile(pctx, svc, t.Name, "", from, to); perr == nil {
-				p.errMessages = opErrMessagesTR(prof, p.loc)
-			}
+			prof, perr := s.store.ServiceOperationErrorProfile(pctx, svc, t.Name, "", from, to)
+			p.errMessages = opErrMessagesOrUnreadTR(prof, perr, p.loc)
 		})
 	}
 	opParallel(opPrefetchParallel, jobs...)

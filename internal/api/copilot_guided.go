@@ -3050,7 +3050,7 @@ func (s *Server) guidedRootCauseBundle(ctx context.Context, emit func(string, an
 		fmt.Fprintf(&b, "Not: RED değerleri tüm ortamların toplamı (servis bağlamı ortam kırılımı yapmıyor); açık problemler %q ortamına daraltıldı.\n", env)
 	}
 	atCtx := b.Len()
-	b.WriteString(renderServiceSnapshot(cx))
+	b.WriteString(pastSnapshotTR(renderServiceSnapshot(cx), cosreV2Marked(ctx), from, to, time.Now(), viewerLocFrom(ctx)))
 	// v0.10.944 — okuma hatası "span yok" değil: snapshot OKUNAMADI der, çip
 	// hata sınıfını gösterir (yalnız baseline düştüyse adım başarılı kalır).
 	if cx.curErr == nil && cx.Current.Spans == 0 {

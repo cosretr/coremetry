@@ -228,6 +228,18 @@ func slowServiceTextTR(service, window string, traces []slowTrace, listErr error
 	return b.String()
 }
 
+// slowGapsTR — SAF: okumanın söylenmesi gereken eksikleri.
+func slowGapsTR(service, env string, ownErr error) string {
+	out := ""
+	if ownErr != nil {
+		out += "- Kanıt EKSİK: " + service + " servisinin kendi en yavaş isteği okunamadı (" + string(sourcestate.Classify(ownErr)) + "); yukarıdaki örnekler toplam süreye göre seçildi, süre başka serviste geçmiş olabilir.\n"
+	}
+	if env != "" {
+		out += "- Veritabanı satırı bütün ortamları kapsar; yalnız " + env + " ortamının değildir.\n"
+	}
+	return out
+}
+
 // pickSlowTraces — SAF: önce servisin KENDİ en yavaş span'inin trace'i (own),
 // sonra toplam süreye göre en yavaşlar. Yalnız toplam süre, zamanı başka
 // serviste geçen istekleri seçiyordu.
@@ -315,9 +327,9 @@ func (s *Server) slowServiceEvidence(ctx context.Context, emit func(string, any)
 		defer dbDone.Done()
 		db, dbErr = rd.db(ctx, from, to, service)
 	}()
-	own := ""
+	own, ownErr := "", error(nil)
 	if env == "" { // ön toplamda ortam boyutu yok
-		own, _ = rd.own(ctx, service, from, to)
+		own, ownErr = rd.own(ctx, service, from, to)
 	}
 	rows, listErr = rd.list(ctx, guidedTraceFilter(service, env, from, to))
 	if listErr == nil || own != "" {
@@ -338,7 +350,7 @@ func (s *Server) slowServiceEvidence(ctx context.Context, emit func(string, any)
 		readers.Wait()
 	}
 	dbDone.Wait()
-	text := slowServiceTextTR(service, slowWindowTR(from, to, time.Now(), viewerLocFrom(ctx)), traces, listErr, db, dbErr)
+	text := slowServiceTextTR(service, slowWindowTR(from, to, time.Now(), viewerLocFrom(ctx)), traces, listErr, db, dbErr) + slowGapsTR(service, env, ownErr)
 	stepErr := listErr
 	if len(traces) > 0 { // kısmi okuma: eksik olduğu metinde yazılı
 		stepErr = nil

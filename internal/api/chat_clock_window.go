@@ -139,7 +139,9 @@ func clockYearDay(d, y int, mon string, now time.Time, loc *time.Location) (time
 		return time.Date(y, mo, d, 0, 0, 0, 0, loc), true
 	}
 	t := time.Date(now.In(loc).Year(), mo, d, 0, 0, 0, 0, loc)
-	if t.After(now) { // yıl yazılmadı: en son geçen o gün
+	// Yıl yazılmadı: en son geçen o gün. Bir ay içinde gelecek gün geçen yıl
+	// değildir ("3 ocak", bugün 2 ocak); "henüz gelmedi" denir.
+	if t.After(now.AddDate(0, 0, 31)) {
 		t = time.Date(now.In(loc).Year()-1, mo, d, 0, 0, 0, 0, loc)
 	}
 	return t, true
@@ -273,6 +275,23 @@ func clockTo24(h int, part string) int {
 type clockRange struct {
 	at, end        int
 	h1, m1, h2, m2 int
+	zero2          bool // sonu "01" gibi yazıldı: 24 saatlik yazım
+}
+
+// noonCross — SAF: "12-1", "sabah 10-2", "9-5" öğleni geçer (sonu 13, 14, 17);
+// önceden ertesi günün 01:00'ine uzayıp bütün günü okuyordu. Gece ve akşam
+// dilimi, 24 saatlik yazım ve iki ayrı gün dışarıda kalır.
+func noonCross(r clockRange, part string, days []clockDay) clockRange {
+	if part == "gece" || strings.HasPrefix(part, "akşam") || r.zero2 || r.h1 < 1 || r.h1 > 12 || r.h2 < 1 || r.h2 > 11 || r.h2*60+r.m2 > r.h1*60+r.m1 {
+		return r
+	}
+	for _, d := range days {
+		if d.at > r.at && d.at < r.end {
+			return r
+		}
+	}
+	r.h2 += 12
+	return r
 }
 
 func clockHM(s string, m []int, i int) (h, min int, ok bool) {
@@ -344,7 +363,7 @@ func clockRanges(s string, dated, pairOnly bool) []clockRange {
 			}
 			continue
 		}
-		out = append(out, clockRange{at: m[0], end: m[1], h1: h1, m1: m1, h2: h2, m2: m2})
+		out = append(out, clockRange{at: m[0], end: m[1], h1: h1, m1: m1, h2: h2, m2: m2, zero2: s[m[10]] == '0'})
 		pos = next
 		if m[1] > pos {
 			pos = m[1]
@@ -502,6 +521,9 @@ func resolveTurnClock(norm string, prev ChatContext, follow, pinned bool, now ti
 
 	pairOnly := follow && prev.RangeExplicit && onlyClockPair(bare)
 	rs := clockRanges(bare, len(days) > 0 || part != "", pairOnly)
+	for i := range rs {
+		rs[i] = noonCross(rs[i], part, days)
+	}
 	switch {
 	case len(rs) == 2:
 		f1, t1, fu1 := build(rs[0].at, rs[0].h1, rs[0].m1, rs[0].h2, rs[0].m2)
@@ -599,6 +621,10 @@ func resolveTurnClock(norm string, prev ChatContext, follow, pinned bool, now ti
 		}
 	}
 	if m := clockAgoRe.FindStringSubmatch(s); m != nil && !compareAgoRe.MatchString(s) && !strings.Contains(s, "deploy") && !strings.Contains(s, "sürüm") {
+		// "2 saat önce başladı, hâlâ sürüyor mu": o andan şimdiye.
+		if from, ok := clockAgoStart(m, now, loc); ok && clockNowRe.MatchString(s) {
+			return turnClock{Win: win(from, now, true, clockSinceLabel(from, loc)), Set: true}
+		}
 		if w, ok := clockAgoWindow(m, now, loc); ok {
 			return turnClock{Win: w, Set: true}
 		}
@@ -724,6 +750,24 @@ func clockWordSince(s string, now time.Time, loc *time.Location) (time.Time, boo
 		return from, true
 	}
 	return time.Time{}, false
+}
+
+// clockAgoStart — SAF: "N saat önce"nin başı; yarım saat pay, günde o günün başı.
+func clockAgoStart(m []string, now time.Time, loc *time.Location) (time.Time, bool) {
+	n, ok := clockNumber(m[2])
+	unit := clockUnits[m[3]]
+	if f, fok := clockNumber(m[1]); m[1] != "" && fok {
+		n = max(n, f)
+	}
+	switch {
+	case !ok || unit == 0:
+		return time.Time{}, false
+	case unit >= 24*time.Hour:
+		return dayStart(now, loc).AddDate(0, 0, -int(n*unit.Hours()/24)), true
+	case unit == time.Minute:
+		return now.Add(-time.Duration(n*float64(unit)) - 15*time.Minute), true
+	}
+	return now.Add(-time.Duration(n*float64(unit)) - 30*time.Minute), true
 }
 
 // clockAgoWindow — SAF: "2 saat önce" → o anın etrafı; "3-4 saat önce" → aradaki

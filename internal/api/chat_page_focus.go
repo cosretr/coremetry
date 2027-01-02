@@ -78,6 +78,19 @@ func flowBaselineShift(base string, rangeS int64) time.Duration {
 	return d
 }
 
+// podPageAsk — SAF: soru açık pod'u soruyor; başka bir servisin adı yazıldıysa
+// pod sayfası onun yerine geçmez ("auth-service nasıl").
+func podPageAsk(in subjectPrefetchIn) bool {
+	if in.Pod == "" || in.PodService == "" {
+		return false
+	}
+	q := strings.ReplaceAll(strings.ReplaceAll(in.Question, in.Pod, " "), in.PodService, " ")
+	if namesIdentifier(q) || in.Service != "" && !strings.EqualFold(in.Service, in.PodService) && dbNameInText(q, in.Service) {
+		return false
+	}
+	return podSubjectAsk(q)
+}
+
 // podSubjectAsk — SAF: pod sayfasında pod'un durumu, belleği, limiti, restart'ı.
 func podSubjectAsk(q string) bool {
 	low := normalizeGuidedMsg(q)
@@ -161,6 +174,11 @@ func fleetSlowAsk(q string) bool {
 	return serviceSortAsk(q) == "p99_ms" && tokenHasPrefix(toks, "servis") && hasTok(toks, "hangi", "hangisi", "hangileri") &&
 		!hasErrorSignal(toks) && !hasHowToShape(toks) && !hasWhySignal(toks) && !namesIdentifier(q) && !externalHostsAsk(q) &&
 		!tokenHasPrefix(toks, "operasyon", "endpoint", "trace", "sorgu", "takım", "ekip", "veritaban", "kuyru")
+}
+
+// fleetSlowedAsk — SAF: "hangi servisler yavaşladı": sıralama değil değişim.
+func fleetSlowedAsk(q string) bool {
+	return fleetSlowAsk(q) && tokenHasPrefix(guidedTokens(normalizeGuidedMsg(q)), "yavaşla", "gecikmeye", "uzadı", "arttı")
 }
 
 // problemSlowFollowUp — SAF: problem kapsamında servisin yavaşlığı soruluyor;

@@ -10,10 +10,13 @@ package mcptools
 //     mu bozdu"ya artık kendi pencere aritmetiğini kurmadan cevap verir.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
@@ -25,6 +28,22 @@ func round2(v float64) float64 { return math.Round(v*100) / 100 }
 
 // correlatedChangesMax — modele giden satır (skor sırasıyla); toplam ayrıca yazılır.
 const correlatedChangesMax = 10
+
+// correlatedSlowPool — "hangi servisler yavaşladı" okumasının adayı (sorgu tavanı).
+const correlatedSlowPool = 500
+
+// slowedServices — SAF: p99'u belirgin artanlar, artışa göre. Birleşik skor
+// trafiği değişenleri öne alıyor, yavaşlayan servis listeye girmiyordu.
+func slowedServices(in []chstore.ChangedService) []chstore.ChangedService {
+	out := []chstore.ChangedService{}
+	for _, c := range in {
+		if c.BaselineP99Ms > 0 && c.P99DeltaPct > 25 && slices.ContainsFunc(c.Reasons, func(r string) bool { return strings.HasPrefix(r, "P99 ") }) {
+			out = append(out, c)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b chstore.ChangedService) int { return cmp.Compare(b.P99DeltaPct, a.P99DeltaPct) })
+	return out
+}
 
 // correlatedChangeRow — UI satırının modele giden hâli: oranlar 0..100 yüzde
 // (*_pct). UI tipi 0..1 kesir taşıyor; öbür araçlar yüzde verdiği için model
@@ -229,15 +248,27 @@ func getCorrelatedChangesTool(d Deps) mcp.Tool {
 			chat, covered := ChatReadsOn(ctx), 0.0
 			var changes []chstore.ChangedService
 			var err error
+			slowed := chat && chatReadHintsFrom(ctx).serviceSort == "p99_ms"
 			if chat {
-				changes, covered, err = d.Store.GetCorrelatedChangesCovered(ctx, at, window, baseline)
+				top := chstore.ChangedServicesTop
+				if slowed { // yavaşlayan servis trafik sıralamasının altında kalabilir
+					top = correlatedSlowPool
+				}
+				changes, covered, err = d.Store.GetCorrelatedChangesCovered(ctx, at, window, baseline, top)
 			} else {
 				changes, err = d.Store.GetCorrelatedChangesMV(ctx, at, window, baseline)
 			}
 			if err != nil {
 				return nil, err
 			}
+			if slowed {
+				changes = slowedServices(changes)
+			}
 			out := correlatedChangesBody(changes, chat)
+			if slowed {
+				out["sorted_by"] = "p99_delta_pct"
+				out["note"] = "Only services whose p99 rose more than 25% against the baseline_s seconds right before this window; total is their count. Empty list = no service slowed down that much; if baseline_gap is present follow it first."
+			}
 			if note := baselineGapNote(covered, float64(baseline)); chat && note != "" {
 				out["baseline_gap"] = note
 			}

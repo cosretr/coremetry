@@ -11,6 +11,7 @@ import (
 
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/mcptools"
+	"github.com/cilcenk/coremetry/internal/sourcestate"
 )
 
 const opErrMessagesMax = 6
@@ -30,6 +31,15 @@ func withPrevLabel(delta, label string) string {
 	}
 	delta = strings.Replace(delta, "önceki eşit pencereye göre", label+" ile kıyas", 1)
 	return strings.Replace(delta, "önceki pencerede trafik yok", label+" için trafik yok", 1)
+}
+
+// opErrMessagesOrUnreadTR — SAF: sorulan hata listesi okunamadıysa bu yazılır;
+// satırın hiç olmaması "mesaj yok" diye anlatılıyordu.
+func opErrMessagesOrUnreadTR(p chstore.ErrorProfile, err error, loc *time.Location) string {
+	if err != nil {
+		return "Hata mesajları okunamadı (" + string(sourcestate.Classify(err)) + "); hangi hataların olduğu bilinmiyor, bunu söyle.\n"
+	}
+	return opErrMessagesTR(p, loc)
 }
 
 // opErrMessagesTR — SAF: "hangi hatalar var" sorusunun cevabı; sınıf sınıf

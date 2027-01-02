@@ -416,7 +416,11 @@ var dayParts = map[string]dayPart{
 
 // dayPartOf — tokenlerdeki gün dilimi anahtarı ("" = yok).
 func dayPartOf(toks []string) string {
-	for _, t := range toks {
+	for i, t := range toks {
+		// "aksama var mı", "aksamalar": arıza demektir; "akşama kadar" akşamdır.
+		if (strings.HasPrefix(t, "aksama") || strings.HasPrefix(t, "akşama")) && (i+1 == len(toks) || !strings.HasPrefix(toks[i+1], "kadar") && !strings.HasPrefix(toks[i+1], "do")) {
+			continue
+		}
 		switch {
 		case strings.HasPrefix(t, "sabah"):
 			return "sabah"

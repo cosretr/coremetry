@@ -6,6 +6,7 @@ package api
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
@@ -36,6 +37,17 @@ func shiftWindowLineTR(from, to time.Time, rangeS int64, loc *time.Location, sco
 	}
 	return fmt.Sprintf("Vardiya penceresi: %s (%s → %s %s), kapsam: %s.\n",
 		kind, evidenceClockTR(from.UnixNano(), loc), evidenceClockTR(to.UnixNano(), loc), loc.String(), scope)
+}
+
+// pastSnapshotTR — SAF: servis özetinin başlığı; v2'de geçmiş pencerede
+// "son 60 dakika" yerine saatler yazılır.
+func pastSnapshotTR(snap string, v2 bool, from, to, now time.Time, loc *time.Location) string {
+	title, rest, ok := strings.Cut(snap, "\n")
+	i := strings.LastIndex(title, " (son ")
+	if !v2 || !ok || i < 0 || now.Sub(to) <= pastWindowSlack {
+		return snap
+	}
+	return title[:i] + " (" + slowWindowTR(from, to, now, loc) + ")\n" + rest
 }
 
 // problemStartNotesTR — SAF: problem satırına başlangıç saati; sorulan

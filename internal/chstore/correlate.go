@@ -302,8 +302,9 @@ func (s *Store) GetCorrelatedChangesMVTop(
 
 // GetCorrelatedChangesCovered — taban penceresinin telemetrisi olan süresini
 // de döner ve tabandaki hızı ona böler; boş saatler "trafik arttı" üretmesin.
-// Tabanda hiç veri yoksa satır dönmez (kıyas yapılamaz).
-func (s *Store) GetCorrelatedChangesCovered(ctx context.Context, at time.Time, windowSec, baselineSec int) ([]ChangedService, float64, error) {
+// Tabanda hiç veri yoksa satır dönmez (kıyas yapılamaz). top: skor sırasıyla
+// tavan (sorgunun kendisi 500 servisle sınırlı).
+func (s *Store) GetCorrelatedChangesCovered(ctx context.Context, at time.Time, windowSec, baselineSec, top int) ([]ChangedService, float64, error) {
 	covered, _, err := s.FleetDataCoverage(ctx, at.Add(-time.Duration(baselineSec)*time.Second), alignBucketStart(at))
 	if err != nil {
 		return nil, 0, err
@@ -311,7 +312,7 @@ func (s *Store) GetCorrelatedChangesCovered(ctx context.Context, at time.Time, w
 	if covered == 0 {
 		return []ChangedService{}, 0, nil
 	}
-	rows, err := s.correlatedChangesMV(ctx, at, windowSec, baselineSec, ChangedServicesTop, covered)
+	rows, err := s.correlatedChangesMV(ctx, at, windowSec, baselineSec, top, covered)
 	return rows, covered, err
 }
 

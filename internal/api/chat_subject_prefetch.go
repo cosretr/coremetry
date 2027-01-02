@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	agenttools "github.com/cilcenk/coremetry/internal/ai/agent/tools"
 	"github.com/cilcenk/coremetry/internal/chstore"
@@ -217,7 +218,8 @@ func productSlowAsk(q string) bool {
 // namesIdentifier — SAF: soruda tanımlayıcı biçimli ad var mı ("orders-api").
 func namesIdentifier(q string) bool {
 	for _, t := range guidedTokens(normalizeGuidedMsg(q)) {
-		if strings.ContainsAny(strings.Trim(t, ".-_"), ".-_") {
+		// "22-23" ve "10.30" saattir, ad değil; ad sayılınca sayfanın servisi düşüyordu.
+		if strings.ContainsAny(strings.Trim(t, ".-_"), ".-_") && strings.IndexFunc(t, unicode.IsLetter) >= 0 {
 			return true
 		}
 	}
@@ -272,7 +274,7 @@ func subjectPrefetchPlan(in subjectPrefetchIn) (tool string, args json.RawMessag
 		tool, v = mcptools.MessagingFlowName, map[string]any{"topic": in.Topic, "range_s": rangeS}
 	case pageTool != "":
 		tool, v = pageTool, pageArgs
-	case in.Pod != "" && in.PodService != "" && podSubjectAsk(strings.ReplaceAll(in.Question, in.Pod, " ")):
+	case podPageAsk(in):
 		tool, v = mcptools.LFServiceHealthName, map[string]any{"service": in.PodService, "aspect": "pods", "range_s": rangeS}
 	// "bu kuyruk" taşınan servisi yener; soruda yazılan servis adı yenmez.
 	case (in.Service == "" || !dbNameInText(in.Question, in.Service)) && focusAsked(in.Question, in.Focus):
@@ -293,6 +295,15 @@ func subjectPrefetchPlan(in subjectPrefetchIn) (tool string, args json.RawMessag
 		tool, v = focusCall(in.Explained, rangeS)
 	case in.Service == "" && messagingFleetAsk(in.Question):
 		tool, v = messagingHealthTool, map[string]any{"range_s": rangeS}
+	case fleetSlowedAsk(in.Question):
+		// "hangi servisler yavaşladı" değişimdir; şu an en yavaş olanların
+		// listesi cevabı değildir.
+		w := min(max(rangeS, 300), 21600)
+		a := map[string]any{"window_s": w, "baseline_s": min(4*w, 86400)}
+		if in.Baseline == "yesterday" {
+			a["baseline_s"] = 86400
+		}
+		tool, v = "get_correlated_changes", a
 	case fleetSlowAsk(in.Question):
 		tool, v = "list_services", map[string]any{"range_s": rangeS, "limit": fleetSlowShown} // sıra bağlamdan (serviceSortAsk)
 	case externalHostsAsk(in.Question):
