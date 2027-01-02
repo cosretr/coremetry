@@ -1891,6 +1891,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		p.Rules = questionRulesFor(lastUserText(req.Messages), lastAssistantText(req.Messages))
 	}
 	narrateBare := false // anlatım turunda araç istendi: tur araçsız yinelenir
+	ctx = agenttools.WithStrictArgs(ctx, cosreV2Marked(ctx)) // modelin çağrıları: şemada olmayan alan yutulmaz
 	for round := 0; round < maxRounds; round++ {
 		if round < apStartRound {
 			continue // S5 — devam önceki turların bütçesini harcamış sayılır

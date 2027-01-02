@@ -157,6 +157,18 @@ func (x *Executor) WithSchemas(schemas map[string]map[string]any) *Executor {
 	return x
 }
 
+type strictArgsKey struct{}
+
+// WithStrictArgs — modelin çağrısında şemada olmayan alan sessizce yutulmaz;
+// araç koşmaz, hangi alanın desteklenmediği hata olarak döner. Sunucunun
+// kendi kurduğu çağrılar ve v1 bu işareti taşımaz.
+func WithStrictArgs(ctx context.Context, on bool) context.Context {
+	if !on {
+		return ctx
+	}
+	return context.WithValue(ctx, strictArgsKey{}, true)
+}
+
 // NewExecutor — byName yürütme haritası, external köken etiketi (ai.tool
 // origin). Bütçe mcp.ToolCallBudget (telle aynı).
 func NewExecutor(byName map[string]Handler, external map[string]bool, hooks Hooks) *Executor {
@@ -229,6 +241,11 @@ func (x *Executor) Call(ctx context.Context, name string, args json.RawMessage) 
 		}
 		delete(x.retryOK, key)
 		x.retried[key] = true
+	}
+	if on, _ := ctx.Value(strictArgsKey{}).(bool); on && !x.external[name] {
+		if uerr := mcp.ArgIssuesError(name, mcp.UnknownArgs(x.schemas[name], args)); uerr != nil {
+			return Outcome{Content: mcp.ToolErrorJSON(uerr), IsError: true, Kind: KindBadArgs, Err: uerr}
+		}
 	}
 	cargs, serr := x.scope.Constrain(ctx, name, args)
 	if serr != nil {

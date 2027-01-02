@@ -312,12 +312,9 @@ func subjectPrefetchPlan(in subjectPrefetchIn) (tool string, args json.RawMessag
 	case fleetSlowedAsk(in.Question):
 		// "hangi servisler yavaşladı" değişimdir; şu an en yavaş olanların
 		// listesi cevabı değildir.
-		w := min(max(rangeS, 300), 21600)
-		a := map[string]any{"window_s": w, "baseline_s": min(4*w, 86400)}
-		if in.Baseline == "yesterday" {
-			a["baseline_s"] = 86400
-		}
-		tool, v = "get_correlated_changes", a
+		tool, v = "get_correlated_changes", fleetChangeArgs(rangeS, in.Baseline)
+	case fleetWorse(in.Question):
+		tool, v = "get_correlated_changes", fleetChangeArgs(rangeS, in.Baseline)
 	case fleetSlowAsk(in.Question):
 		tool, v = "list_services", map[string]any{"range_s": rangeS, "limit": fleetSlowShown} // sıra bağlamdan (serviceSortAsk)
 	case externalHostsAsk(in.Question):
@@ -351,6 +348,20 @@ func subjectPrefetchPlan(in subjectPrefetchIn) (tool string, args json.RawMessag
 	}
 	args, _ = json.Marshal(v)
 	return tool, args, true
+}
+
+// fleetWorse — SAF: fleetWorseAsk'ın evet/hayır hâli.
+func fleetWorse(q string) bool { _, ok := fleetWorseAsk(q); return ok }
+
+// fleetChangeArgs — SAF: get_correlated_changes penceresi; aracın sınırları
+// [300, 21600] pencere ve 86400 taban (correlate_deploy.go).
+func fleetChangeArgs(rangeS int64, baseline string) map[string]any {
+	w := min(max(rangeS, 300), 21600)
+	a := map[string]any{"window_s": w, "baseline_s": min(4*w, 86400)}
+	if baseline == "yesterday" {
+		a["baseline_s"] = 86400
+	}
+	return a
 }
 
 // smallTalkAsk — SAF: "teşekkürler", "tamam sağ ol": veri sorusu değildir.
@@ -400,6 +411,9 @@ func (s *Server) pastedErrorCall(ctx context.Context, in subjectPrefetchIn) (str
 
 // runSubjectPrefetch — plan eşleşirse tek araç döngüden önce koşar.
 func (s *Server) runSubjectPrefetch(ctx context.Context, emit func(string, any), exec *agenttools.Executor, in subjectPrefetchIn, conv []copilot.ChatMessage) pastedIDRun {
+	if run := s.runDBCompare(ctx, emit, in, conv); run.ran { // chat_compare_read.go
+		return run
+	}
 	tool, args, ok := s.namedSubjectCall(ctx, in) // chat_named_subject_prefetch.go
 	if !ok {
 		tool, args, ok = s.pastedErrorCall(ctx, in)
@@ -416,6 +430,11 @@ func (s *Server) runSubjectPrefetch(ctx context.Context, emit func(string, any),
 		}
 		_ = json.Unmarshal(args, &a)
 		ctx = mcptools.WithFlowBaseline(ctx, flowBaselineShift(in.Baseline, a.RangeS))
+	}
+	if tool == "get_correlated_changes" && cosreV2Marked(ctx) {
+		_, rangeS := in.scope()
+		byErr, _ := fleetWorseAsk(in.Question)
+		ctx = mcptools.WithFleetChange(ctx, mcptools.FleetChange{ByError: byErr, AskedS: int(rangeS)})
 	}
 	fixed, isFixed := fixedQuestion{}, false
 	if service, rangeS := in.scope(); !pastedErrorAsk(in.Question) {

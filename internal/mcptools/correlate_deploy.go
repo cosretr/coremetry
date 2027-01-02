@@ -45,6 +45,38 @@ func slowedServices(in []chstore.ChangedService) []chstore.ChangedService {
 	return out
 }
 
+// FleetChange — filo kıyası sorusunun araca sunucudan geçen bilgisi.
+type FleetChange struct {
+	ByError bool // sıra hata oranı artışına göre
+	AskedS  int  // sorulan dönem (sn); aracın pencere tavanını aşıyorsa söylenir
+}
+
+type fleetChangeKey struct{}
+
+// WithFleetChange — "en çok kötüleşen servisler, hata oranına göre": yalnız
+// sohbet okumasında etkilidir.
+func WithFleetChange(ctx context.Context, f FleetChange) context.Context {
+	return context.WithValue(ctx, fleetChangeKey{}, f)
+}
+
+// worseErrorMinSpans — bundan az span'li pencerede hata oranı sıralanmaz.
+const worseErrorMinSpans = 300
+
+// worseByError — SAF: hata oranı en az bir puan artanlar, artışa göre. Yeni ya
+// da az çağrılı servisin oranı sıralamaya girmez.
+func worseByError(in []chstore.ChangedService, windowS, baselineS float64) []chstore.ChangedService {
+	out := []chstore.ChangedService{}
+	for _, c := range in {
+		if (c.CurrentErr-c.BaselineErr)*100 > 1 && c.BaselineRate*baselineS >= worseErrorMinSpans && c.CurrentRate*windowS >= worseErrorMinSpans {
+			out = append(out, c)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b chstore.ChangedService) int {
+		return cmp.Compare(b.CurrentErr-b.BaselineErr, a.CurrentErr-a.BaselineErr)
+	})
+	return out
+}
+
 // correlatedChangeRow — UI satırının modele giden hâli: oranlar 0..100 yüzde
 // (*_pct). UI tipi 0..1 kesir taşıyor; öbür araçlar yüzde verdiği için model
 // 100 kat yanılıyordu.
@@ -252,10 +284,12 @@ func getCorrelatedChangesTool(d Deps) mcp.Tool {
 			}
 			chat, covered := ChatReadsOn(ctx), 0.0
 			var changes []chstore.ChangedService
-			slowed := chat && chatReadHintsFrom(ctx).serviceSort == "p99_ms"
+			fleet, _ := ctx.Value(fleetChangeKey{}).(FleetChange)
+			byErr := chat && fleet.ByError
+			slowed := chat && !byErr && chatReadHintsFrom(ctx).serviceSort == "p99_ms"
 			if chat {
 				top := chstore.ChangedServicesTop
-				if slowed { // yavaşlayan servis trafik sıralamasının altında kalabilir
+				if slowed || byErr { // yavaşlayan servis trafik sıralamasının altında kalabilir
 					top = correlatedSlowPool
 				}
 				changes, covered, err = d.Store.GetCorrelatedChangesCovered(ctx, at, window, baseline, top)
@@ -268,10 +302,24 @@ func getCorrelatedChangesTool(d Deps) mcp.Tool {
 			if slowed {
 				changes = slowedServices(changes)
 			}
+			if byErr {
+				baseS := float64(baseline)
+				if covered > 0 { // hız tabanın dolu süresine bölündü
+					baseS = covered
+				}
+				changes = worseByError(changes, float64(window), baseS)
+			}
 			out := correlatedChangesBody(changes, chat)
 			if slowed {
 				out["sorted_by"] = "p99_delta_pct"
 				out["note"] = "Only services whose p99 rose more than 25% against the baseline_s seconds right before this window; total is their count. Empty list = no service slowed down that much; if baseline_gap is present follow it first."
+			}
+			if byErr {
+				out["sorted_by"] = "error_rate_increase"
+				out["note"] = fmt.Sprintf("Only services whose error rate rose by more than 1 percentage point, largest rise first; services with fewer than %d spans in either period are left out. Empty list = no service worsened that much; if baseline_gap is present follow it first.", worseErrorMinSpans)
+			}
+			if chat && fleet.AskedS > window {
+				out["window_limit_note"] = fmt.Sprintf("The question covers %d hours but this read compares only the last %d hours with the %d hours before them. Say this limit in the answer.", (fleet.AskedS+1800)/3600, window/3600, baseline/3600)
 			}
 			if note := baselineGapNote(covered, float64(baseline)); chat && note != "" {
 				out["baseline_gap"] = note

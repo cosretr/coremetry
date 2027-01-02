@@ -273,10 +273,10 @@ type opTarget struct {
 	// pencerede (MV). 0 = RED penceresi (bayt bayt eski). Yalnız v2 sohbet
 	// ön-getirmesi doldurur.
 	traceMaxS int64
-	// prevShift / prevLabel — soru düne ya da geçen haftaya kıyas istiyor: önceki
-	// pencere o kadar geriden okunur. 0 = hemen önceki eşit pencere.
-	prevShift time.Duration
-	prevLabel string
+	// prevFrom / prevTo / prevLabel — sorunun kıyas dönemi (turnCompare.window).
+	// Sıfır = hemen önceki eşit pencere.
+	prevFrom, prevTo time.Time
+	prevLabel        string
 	// listErrors — "hangi hatalar var": hata mesajları sayılarıyla okunur (ham, ≤ HealthErrProfileMax).
 	listErrors bool
 }
@@ -386,6 +386,8 @@ type opPrefetch struct {
 	// collectExplainPool). nil = okunmadı / okunamadı → seçim gösterilenden
 	// (bayt bayt eski). JSON'a girmez; gösterilen liste değişmez.
 	explainPool  []exGroupLine
+	baseNotes    bool   // v2: taban okunamadı / boş / az ise söylenir
+	prevSpanS    int64  // taban döneminin uzunluğu (baseNotes ile)
 	prevLabel    string // kıyas penceresinin adı ("" = önceki eşit pencere)
 	errMessages  string // operasyonun hata mesajları, sayılarıyla ("" = sorulmadı)
 	errCauses    string // gösterilen hatalı trace'lerin nedenleri, sayılarıyla
@@ -517,9 +519,25 @@ func (p *opPrefetch) summary() string {
 		fmt.Fprintf(&b, "RED ölçülemedi (rota katalogda yok; url.path üzerinden arandı: %q).\n", p.searchText)
 	} else if p.Current.Measured {
 		c, pr := p.Current, p.Previous
-		fmt.Fprintf(&b, "Çağrı %d ("+p.prevName()+" %d, %s) · hata oranı %s (önce %s) · p99 %s (önce %s, %s)\n",
-			c.Calls, pr.Calls, opPctDelta(float64(c.Calls), float64(pr.Calls)), p.rateTR(c.ErrorRate()), p.rateTR(pr.ErrorRate()),
-			p.durTR(c.P99Ms), p.durTR(pr.P99Ms), opPctDelta(c.P99Ms, pr.P99Ms))
+		note := ""
+		if p.baseNotes {
+			note = baseNoteTR(p.prevName(), pr.Measured, pr.Calls, c.Calls)
+		}
+		if note != "" && pr.Calls == 0 { // olmayan tabanın "%0"ı yazılmaz
+			fmt.Fprintf(&b, "Çağrı %d · hata oranı %s · p99 %s\n", c.Calls, p.rateTR(c.ErrorRate()), p.durTR(c.P99Ms))
+		} else {
+			fmt.Fprintf(&b, "Çağrı %d ("+p.prevName()+" %d, %s) · hata oranı %s (önce %s) · p99 %s (önce %s, %s)\n",
+				c.Calls, pr.Calls, opPctDelta(float64(c.Calls), float64(pr.Calls)), p.rateTR(c.ErrorRate()), p.rateTR(pr.ErrorRate()),
+				p.durTR(c.P99Ms), p.durTR(pr.P99Ms), opPctDelta(c.P99Ms, pr.P99Ms))
+		}
+		if note != "" {
+			b.WriteString("NOT: " + note + " Bunu cevapta söyle.\n")
+		} else if p.baseNotes && p.prevLabel != "" {
+			b.WriteString("KISACA: " + redCompareLineTR(strings.TrimSpace(p.Operation), p.prevLabel, true, pr, c) + " İlk değer " + p.prevLabel + ", ikinci değer bu pencere.\n")
+			if p.prevSpanS > 0 && p.prevSpanS != p.RangeS {
+				fmt.Fprintf(&b, "Dönemler farklı uzunlukta (%s ve %s); çağrı sayıları doğrudan kıyaslanmaz.\n", fmtAgoTR(p.prevSpanS), fmtAgoTR(p.RangeS))
+			}
+		}
 		b.WriteString(opLatencyDetailTR(c, pr))
 		b.WriteString(p.history.onsetText(p.loc))
 	} else {
@@ -823,10 +841,17 @@ func (s *Server) chatOperationPrefetch(ctx context.Context, emit func(string, an
 	if !codeQ && s.endpointPrefixPrefetch(pctx, ctx, emit, raw, rangeS, anchor) {
 		return nil, true
 	}
-	baseline, mention := "", raw
+	baseline, mention, cmpr := "", raw, turnCompare{}
 	if cosreV2Marked(ctx) {
 		norm := normalizeGuidedMsg(raw)
-		baseline = compareAskBaseline(norm, guidedTokens(norm), time.Now(), viewerLocFrom(ctx))
+		stt := stateTurnFrom(ctx)
+		if cmpr = stt.compare(); cmpr.Baseline == "" && !stt.windowStated() { // durum çözücüsü kapalıysa sorudan
+			cmpr.Baseline = compareAskBaseline(norm, guidedTokens(norm), time.Now(), viewerLocFrom(ctx))
+		}
+		if stt.windowStated() && stt.st.ctx.RangeS > 0 { // "9-11" iki saattir; sorudaki "bugün" 24 saat okutmasın
+			rangeS = stt.st.ctx.RangeS
+		}
+		baseline = cmpr.Baseline
 		if pm := pageEndpointMention(ctx, raw, baseline, s.guidedServiceNames(pctx)); pm != "" {
 			mention = pm // endpoint sayfasında özne sayfadadır
 		}
@@ -885,12 +910,6 @@ func (s *Server) chatOperationPrefetch(ctx context.Context, emit func(string, an
 		}
 		t, kind = opTargetFor(m.Ops[0], cands), m.Kind
 	}
-	switch baseline {
-	case "yesterday":
-		t.prevShift, t.prevLabel = 24*time.Hour, "dün aynı saatler"
-	case "last_week":
-		t.prevShift, t.prevLabel = 7*24*time.Hour, "geçen hafta aynı saatler"
-	}
 	t.listErrors = cosreV2Marked(ctx) && errorListAsk(raw)
 	t.ErrorAsk = opErrorWhyAsk(raw) // v0.10.1399 — "neden hata veriyor" → Exceptions açıklaması sohbet içinde
 	if cosreV2Marked(ctx) {         // v0.10.2137 — karar 3: ham span okumaları ≤24 sa (chat_operation_why.go)
@@ -904,6 +923,9 @@ func (s *Server) chatOperationPrefetch(ctx context.Context, emit func(string, an
 		to = time.Now()
 	}
 	from := to.Add(-time.Duration(rangeS) * time.Second)
+	if bf, bt, label, ok := cmpr.window(from, to, viewerLocFrom(ctx)); ok && baseline != "previous" {
+		t.prevFrom, t.prevTo, t.prevLabel = bf, bt, label
+	}
 	return s.opPrefetchForTarget(pctx, emit, t, kind, rangeS, from, to), false
 }
 
@@ -918,13 +940,16 @@ func (s *Server) opPrefetchForTarget(pctx context.Context, emit func(string, any
 		return nil
 	}
 	shift := time.Duration(rangeS) * time.Second
-	if t.prevShift > 0 {
-		shift = t.prevShift
-	}
 	prevFrom, prevTo := from.Add(-shift), to.Add(-shift)
+	if !t.prevFrom.IsZero() {
+		prevFrom, prevTo = t.prevFrom, t.prevTo
+	}
 	sc := s.oracleOpScope()
 	p := &opPrefetch{loc: v2Loc(pctx), Operation: t.Name, MatchKind: kind, Services: t.Services, Codes: t.Codes, RangeS: rangeS, From: from, To: to,
 		Route: t.Route, Method: t.Method, Alternatives: t.Alternatives, endpoint: t.Endpoint, errorAsk: t.ErrorAsk, prevLabel: t.prevLabel} // v0.10.1399 errorAsk
+	if p.baseNotes = cosreV2Marked(pctx); p.baseNotes {
+		p.prevSpanS = int64(prevTo.Sub(prevFrom) / time.Second)
+	}
 	p.codeNames = traceIdentityNames(t.Codes, bizcodes.Function, bizCodesSvc.Name) // v0.10.2525 — iş kodları sözlüğü
 	argm := map[string]any{"operation": t.Name, "match": kind, "range_s": rangeS}
 	if t.HasRoute {
@@ -1054,6 +1079,12 @@ func (s *Server) opPrefetchForTarget(pctx context.Context, emit func(string, any
 	if p.endpoint && cosreV2Marked(pctx) { // v0.10.1783 — deterministik değişim satırı (chat_endpoint_delta.go); v1 bayt bayt eski
 		p.DeltaText, _ = endpointDeltaTR(p.Current, p.Previous, rangeS)
 		p.DeltaText = withPrevLabel(p.DeltaText, p.prevLabel)
+		if note := baseNoteTR(p.prevName(), p.Previous.Measured, p.Previous.Calls, p.Current.Calls); note != "" && p.DeltaText != "" && (p.Previous.Calls > 0 || !p.Previous.Measured) {
+			if !p.Previous.Measured {
+				p.DeltaText = strings.Replace(p.DeltaText, "; "+withPrevLabel("önceki pencerede trafik yok", p.prevLabel), "", 1)
+			}
+			p.DeltaText += " " + note
+		}
 		p.DeltaText += p.history.onsetSentence(p.DeltaText, p.loc)
 	}
 	emit("block", map[string]any{"id": "op-prefetch", "type": blocks.TypeOperation, "seq": 1000, "final": true, "payload": p})

@@ -76,6 +76,41 @@ func ValidateArgs(schema map[string]any, raw json.RawMessage) []ArgIssue {
 	return out
 }
 
+// UnknownArgs — SAF: aracın şemasında olmayan üst düzey alanlar (ada göre
+// sıralı). Handler bunları sessizce yok sayar: istenen pencere (at_iso)
+// uygulanmadan dönen sonuç o pencereninmiş gibi okunuyordu. null alan yok
+// sayılır; şemada properties yoksa denetlenmez.
+func UnknownArgs(schema map[string]any, raw json.RawMessage) []ArgIssue {
+	props, ok := schema["properties"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	v, _ := decodeArgs(raw)
+	m, _ := v.(map[string]any)
+	var out []ArgIssue
+	for k, val := range m {
+		if _, known := props[k]; !known && val != nil {
+			out = append(out, ArgIssue{Path: k, Rule: "unsupported", Got: describeValue(val)})
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(props))
+	for k := range props {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
+	for i := range out {
+		out[i].Want = "bu araç bu alanı desteklemiyor, uygulanmadı; desteklenenler: " + strings.Join(names, ", ")
+	}
+	if len(out) > argIssuesMax {
+		out = out[:argIssuesMax]
+	}
+	return out
+}
+
 // decodeArgs — boş / null gövde boş nesnedir; UseNumber tam sayıları kayıpsız tutar.
 func decodeArgs(raw json.RawMessage) (any, bool) {
 	t := bytes.TrimSpace(raw)
@@ -458,6 +493,9 @@ func issueHint(is ArgIssue) string {
 	}
 	if is.Rule == "required" {
 		return p + ": zorunlu alan eksik — doldur"
+	}
+	if is.Rule == "unsupported" {
+		return p + ": " + is.Want
 	}
 	s := p + ": " + wantTR(is) + " bekleniyor"
 	if is.Got != "" {
