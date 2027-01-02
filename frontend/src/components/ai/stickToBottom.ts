@@ -120,7 +120,15 @@ export function useStickToBottomState(
   const toEnd = useRef(false); // kullanıcı dibe kendisi indi: cevap aksa da dipte kal
   const seen = useRef<HTMLElement | null>(null); // yeni soru gönderilirken ekranda olan eski cevap
   const elRef = useRef<HTMLElement | null>(null);
-  const [atBottom, setAtBottom] = useState(true);
+  const [atBottom, setAtBottomState] = useState(true);
+  // Yalnız değer DEĞİŞİNCE yazılır. settle() akan cevabın her parçasında effect içinden koşar; aynı değeri
+  // yeniden yazmak React'te ek yenileme kuyruğa alır ve hızlı gelen cevap 50 sınırını aşıp yarıda kalır (#185).
+  const atBottomRef = useRef(true);
+  const setAtBottom = useCallback((v: boolean) => {
+    if (atBottomRef.current === v) return;
+    atBottomRef.current = v;
+    setAtBottomState(v);
+  }, []);
 
   // v0.10.1137 — dinleyici kap DEĞİŞİNCE yeniden bağlanır. Eskiden yalnız
   // ilk commit'te ([ref]) bağlanıyordu: çekmece kapalı / sohbet yüklenirken
@@ -136,7 +144,7 @@ export function useStickToBottomState(
     el.scrollTop = parked.current ? top! : el.scrollHeight;
     lastTop.current = el.scrollTop;
     setAtBottom(!parked.current || isNearBottom(el));
-  }, []);
+  }, [setAtBottom]);
   const bind = useCallback((el: HTMLElement | null) => {
     if (el === elRef.current) return;
     unbindRef.current?.();
@@ -187,7 +195,7 @@ export function useStickToBottomState(
       for (const ev of INTENT) el.removeEventListener(ev, endGuard);
       ro?.disconnect();
     };
-  }, [settle]);
+  }, [settle, setAtBottom]);
   useEffect(() => () => { unbindRef.current?.(); unbindRef.current = null; elRef.current = null; }, []);
 
   useEffect(() => {
@@ -227,7 +235,7 @@ export function useStickToBottomState(
     if (!far && !reduce && typeof el.scrollTo === 'function') el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
     else el.scrollTop = el.scrollHeight;
     lastTop.current = el.scrollTop;
-  }, [ref]);
+  }, [ref, setAtBottom]);
 
   /** "↓ En alta" düğmesi: cevabın başında durma, dibe in ve orada kal. */
   const toBottom = useCallback(() => { pin(); toEnd.current = true; }, [pin]);
