@@ -20,10 +20,16 @@ const guidedShiftProblemRows = 12
 // PROBLEMLER bloğu. Metin bayt-bayt v0.9.416'nın hâli; tek ekleme, okuma
 // 500 satır tavanına dayandığında düşen alt-sınır uyarısı (eski hâl
 // sayaçları kesin gibi gösteriyordu).
-func renderShiftProblemsTR(data mcptools.ProblemWindowData, to time.Time) string {
+//
+// clock nil → v1 ve vardiya sayfası: to'ya göre "N önce" (eski metin).
+// Dolu → v2 sohbeti: saatin kendisi.
+func renderShiftProblemsTR(data mcptools.ProblemWindowData, to time.Time, clock *time.Location) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "\nPROBLEMLER: %d açıldı, %d çözüldü, %d hâlâ açık.\n",
-		data.Opened, data.Resolved, data.StillOpen)
+	counts := "\nPROBLEMLER: %d açıldı, %d çözüldü, %d hâlâ açık.\n"
+	if clock != nil {
+		counts = "\nPROBLEMLER: %d açıldı, %d çözüldü; açılanlardan %d tanesi şu an açık.\n"
+	}
+	fmt.Fprintf(&b, counts, data.Opened, data.Resolved, data.StillOpen)
 	if data.StoreCapped {
 		fmt.Fprintf(&b, "(okuma %d satır tavanına dayandı — sayılar ALT SINIR)\n", data.StoreRowLimit)
 	}
@@ -34,14 +40,22 @@ func renderShiftProblemsTR(data mcptools.ProblemWindowData, to time.Time) string
 		for _, p := range data.Rows {
 			state := p.Status
 			if p.ResolvedAtNs > 0 {
-				state = fmt.Sprintf("çözüldü %s önce", fmtAgoTR((to.UnixNano()-p.ResolvedAtNs)/1e9))
+				state = "çözüldü " + shiftTimeTR(p.ResolvedAtNs, to, clock)
 			}
-			fmt.Fprintf(&b, "- [%s/%s] %s · %s · %s (açılış: %s önce)\n",
+			fmt.Fprintf(&b, "- [%s/%s] %s · %s · %s (açılış: %s)\n",
 				p.Priority, p.Severity, p.Service, p.RuleName, state,
-				fmtAgoTR((to.UnixNano()-p.StartedAtNs)/1e9))
+				shiftTimeTR(p.StartedAtNs, to, clock))
 		}
 	}
 	return b.String()
+}
+
+// shiftTimeTR — SAF: satırdaki an (renderShiftProblemsTR'nin clock kuralı).
+func shiftTimeTR(ns int64, to time.Time, clock *time.Location) string {
+	if clock != nil {
+		return evidenceClockTR(ns, clock)
+	}
+	return fmtAgoTR((to.UnixNano()-ns)/1e9) + " önce"
 }
 
 // copilot_shift.go — vardiya özeti bundle'ı (v0.9.416, CoSRE fikir #2).
@@ -60,8 +74,16 @@ func (s *Server) guidedShiftSummaryBundle(ctx context.Context, emit func(string,
 	if service != "" {
 		scope = service + " servisi"
 	}
-	fmt.Fprintf(&b, "Vardiya penceresi: son %s (%s → %s %s), kapsam: %s.\n",
-		fmtAgoTR(rangeS), from.In(loc).Format("15:04"), to.In(loc).Format("15:04"), loc.String(), scope)
+	var clock *time.Location // yeni yazım yalnız v2 sohbetinde
+	if cosreV2Marked(ctx) {
+		clock = loc
+	}
+	if clock != nil {
+		b.WriteString(shiftWindowLineTR(from, to, rangeS, loc, scope, time.Now()))
+	} else {
+		fmt.Fprintf(&b, "Vardiya penceresi: son %s (%s → %s %s), kapsam: %s.\n",
+			fmtAgoTR(rangeS), from.In(loc).Format("15:04"), to.In(loc).Format("15:04"), loc.String(), scope)
+	}
 
 	// ── Problemler: pencerede açılan + çözülen (v0.9.394 pencere sorgusu) ─
 	//
@@ -75,7 +97,7 @@ func (s *Server) guidedShiftSummaryBundle(ctx context.Context, emit func(string,
 		emitGuidedStepResult(emit, nProb, "problem_window_events", "", perr)
 		return "", "", perr
 	}
-	probBlk := renderShiftProblemsTR(pw, to)
+	probBlk := renderShiftProblemsTR(pw, to, clock)
 	emitGuidedStepResult(emit, nProb, "problem_window_events", probBlk, nil)
 	b.WriteString(probBlk)
 
@@ -99,7 +121,11 @@ func (s *Server) guidedShiftSummaryBundle(ctx context.Context, emit func(string,
 				if i >= 8 {
 					break
 				}
-				fmt.Fprintf(&b, "- %s · %s · tepe %.1fx baseline · %s\n", e.Service, e.Pattern, e.PeakRatio, e.Status)
+				fmt.Fprintf(&b, "- %s · %s · tepe %.1fx baseline · %s", e.Service, e.Pattern, e.PeakRatio, e.Status)
+				if clock != nil {
+					b.WriteString(" · başlangıç " + evidenceClockTR(e.StartedAt, clock))
+				}
+				b.WriteString("\n")
 			}
 		}
 	}
@@ -109,7 +135,7 @@ func (s *Server) guidedShiftSummaryBundle(ctx context.Context, emit func(string,
 	// ── Deploy'lar ───────────────────────────────────────────────────────
 	nDep := emitGuidedStep(emit, "recent_deploys", "")
 	atDep := b.Len()
-	deps, derr := s.store.GetRecentDeploys(ctx, time.Since(from), 100)
+	deps, derr := s.store.GetDeploysInWindow(ctx, from, to, 100) // pencereli: sürüm pencerede DOĞMUŞ olmalı
 	if derr == nil {
 		inWin := make([]chstore.RecentDeployEntry, 0, 10)
 		for _, d := range deps {
@@ -126,8 +152,7 @@ func (s *Server) guidedShiftSummaryBundle(ctx context.Context, emit func(string,
 			}
 			fmt.Fprintf(&b, "\nDEPLOY'LAR (%d):\n", len(inWin))
 			for _, d := range inWin {
-				fmt.Fprintf(&b, "- %s → %s (%s önce)\n", d.Service, d.Version,
-					fmtAgoTR((to.UnixNano()-d.FirstSeenNs)/1e9))
+				fmt.Fprintf(&b, "- %s → %s (%s)\n", d.Service, d.Version, shiftTimeTR(d.FirstSeenNs, to, clock))
 			}
 		}
 	}
@@ -146,7 +171,7 @@ func (s *Server) guidedShiftSummaryBundle(ctx context.Context, emit func(string,
 	if gerr == nil {
 		born := make([]chstore.ExceptionGroup, 0, 8)
 		for _, g := range groups {
-			if g.FirstSeen >= from.UnixNano() && (service == "" || g.Service == service) {
+			if g.FirstSeen >= from.UnixNano() && g.FirstSeen <= to.UnixNano() && (service == "" || g.Service == service) {
 				born = append(born, g)
 			}
 		}
@@ -161,8 +186,8 @@ func (s *Server) guidedShiftSummaryBundle(ctx context.Context, emit func(string,
 				fmt.Fprintf(&b, "\nYENİ EXCEPTION GRUPLARI (%d):\n", len(born))
 			}
 			for _, g := range born {
-				fmt.Fprintf(&b, "- %s · %s · %d occurrence (ilk: %s önce)\n",
-					g.Service, g.Type, g.Occurrences, fmtAgoTR((to.UnixNano()-g.FirstSeen)/1e9))
+				fmt.Fprintf(&b, "- %s · %s · %d occurrence (ilk: %s)\n",
+					g.Service, g.Type, g.Occurrences, shiftTimeTR(g.FirstSeen, to, clock))
 			}
 		}
 	}

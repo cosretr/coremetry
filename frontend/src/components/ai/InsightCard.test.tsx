@@ -16,6 +16,7 @@
 //       silinir (yarım bir kök-neden cümlesi tam sanılırsa operatör
 //       yanlış yere koşar);
 //   (5) re-render yeniden ÜRETMEZ (LLM + ES maliyeti), unmount akışı KESER.
+import { insightQuestion } from '@/lib/insightCard';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react';
@@ -332,22 +333,34 @@ describe('InsightCard — maliyet disiplini', () => {
 });
 
 describe('InsightCard — köprüler', () => {
-  it('Chat\'te devam et konuya uygun soruyla `coremetry:ai-ask` atar', async () => {
+  it.each([
+    ['problem', 'p1', { kind: 'problem', id: 'p1' }],
+    ['exception', 'a3f19c', { kind: 'exception', id: 'a3f19c' }],
+  ] as const)('%s: Chat\'te devam et açıklama turunu özneyle gönderir', async (kind, id, want) => {
     const f = fakeInsight();
-    const seen: string[] = [];
-    const h = (e: Event) => {
-      const q = (e as CustomEvent<{ question?: string }>).detail?.question;
-      if (q) seen.push(q);
-    };
+    const seen: unknown[] = [];
+    const h = (e: Event) => { seen.push((e as CustomEvent<{ explainAsk?: unknown }>).detail?.explainAsk); };
     window.addEventListener('coremetry:ai-ask', h);
     try {
-      await mount(<InsightCard kind="problem" id="p1" />);
+      await mount(<InsightCard kind={kind} id={id} />);
       await f.call(0).finish({ prose: 'anlatı', exchangeId: 'x1' });
       await act(async () => { button('Chat\'te devam et')!.click(); });
-      expect(seen).toEqual(['Bu problemin kök nedeni ne? (problem p1)']);
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toMatchObject(want);
     } finally {
       window.removeEventListener('coremetry:ai-ask', h);
     }
+  });
+
+  it('yavaş sorgu: soru kartın sinyallerini taşır, kimlik hash\'ini taşımaz', () => {
+    const q = insightQuestion('slow-query', 'deadbeef', [
+      { kind: 'generic', label: 'Servis', value: 'orders-api' },
+      { kind: 'generic', label: 'p95', value: '412 ms' },
+      { kind: 'generic', label: '', value: 'x' },
+    ]);
+    expect(q).toContain('(Servis: orders-api · p95: 412 ms)');
+    expect(q).not.toContain('deadbeef');
+    expect(insightQuestion('slow-query', 'deadbeef')).not.toContain('(');
   });
 
   it('onClose verilirse kapat düğmesi çizilir', async () => {

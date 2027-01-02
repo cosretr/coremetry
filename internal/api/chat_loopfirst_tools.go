@@ -49,10 +49,12 @@ import (
 type lfAnswerKind string
 
 const (
-	lfAnswerNone        lfAnswerKind = ""
-	lfAnswerTopology    lfAnswerKind = "topology"
-	lfAnswerOutbound    lfAnswerKind = "outbound"
-	lfAnswerHealthcheck lfAnswerKind = "healthcheck"
+	lfAnswerNone     lfAnswerKind = ""
+	lfAnswerTopology lfAnswerKind = "topology"
+	lfAnswerOutbound lfAnswerKind = "outbound"
+	// lfAnswerExternalHosts — hedefsiz outbound (chat_external_hosts.go).
+	lfAnswerExternalHosts lfAnswerKind = "external_hosts"
+	lfAnswerHealthcheck   lfAnswerKind = "healthcheck"
 )
 
 // lfTelemetry değerleri: servisin bu pencerede span gönderip göndermediği.
@@ -274,20 +276,31 @@ func lfPlanCompareWindows(a mcptools.LFCompareWindowsArgs) (lfCall, error) {
 	if err != nil {
 		return lfCall{}, err
 	}
-	base, err := lfPick("baseline", a.Baseline, "previous", mcptools.LFBaselines)
-	if err != nil {
-		return lfCall{}, err
+	base := strings.TrimSpace(a.Baseline)
+	if _, ok := compareShift(base); !ok { // serbest kaymayı yalnız sunucu yazar (chat_compare_ask.go)
+		if base, err = lfPick("baseline", a.Baseline, "previous", mcptools.LFBaselines); err != nil {
+			return lfCall{}, err
+		}
 	}
 	c := lfCall{View: base, RangeS: int64(mcptools.LFRangeS(a.RangeS)), Route: guidedRoute{Service: svc, Env: strings.TrimSpace(a.Env)}}
 	if base == "deploy" {
 		c.Route.Intent = guidedDeployImpact
 		return c, nil
 	}
-	c.Route.Intent, c.Baseline = guidedWindowCompare, base
+	c.Route.Intent, c.Baseline, c.RangeS = guidedWindowCompare, base, compareWindowS(base, c.RangeS)
+	if _, ok := compareShift(base); ok {
+		c.View = "earlier"
+	}
 	return c, nil
 }
 
 func lfPlanDependencies(a mcptools.LFDependenciesArgs) (lfCall, error) {
+	if strings.TrimSpace(a.View) == "outbound" && strings.TrimSpace(a.Target) == "" {
+		// Hedefsiz giden çağrı: bütün dış hedeflerin sağlığı (chat_external_hosts.go).
+		// Servis verildiyse yalnız onun çağırdıkları.
+		return lfCall{View: "outbound", Answer: lfAnswerExternalHosts, RangeS: int64(mcptools.LFRangeS(a.RangeS)),
+			Route: guidedRoute{Intent: guidedOutboundCall, Service: strings.TrimSpace(a.Service), Env: strings.TrimSpace(a.Env)}}, nil
+	}
 	svc, err := lfNeedService(a.Service)
 	if err != nil {
 		return lfCall{}, err
@@ -311,9 +324,6 @@ func lfPlanDependencies(a mcptools.LFDependenciesArgs) (lfCall, error) {
 			c.Route.TopoOperation = target
 		}
 	case "outbound":
-		if target == "" {
-			return lfCall{}, lfBadArgs("outbound için target boş", "URL yolunu (/ ile başlar) ya da tam dış host adını ver")
-		}
 		c.Route.Intent, c.Answer = guidedOutboundCall, lfAnswerOutbound
 		if strings.HasPrefix(target, "/") {
 			c.ProbePath = target
@@ -342,6 +352,9 @@ func lfBaselineShift(baseline string, rangeS int64) time.Duration {
 		return 24 * time.Hour
 	case "last_week":
 		return 7 * 24 * time.Hour
+	}
+	if d, ok := compareShift(baseline); ok {
+		return d
 	}
 	return time.Duration(rangeS) * time.Second
 }
@@ -561,6 +574,8 @@ type lfTurn struct {
 	// verify: dikişin eki model metninden ayırması için (nil = doğrulama kapalı).
 	tails  lfTails
 	verify *answerVerifyTurn
+	// noPodCharts — restart / bellek sorusunda pod görünümünün HTTP grafikleri çizilmez.
+	noPodCharts bool
 }
 
 type lfTurnKey struct{}
@@ -599,7 +614,10 @@ func (t *lfTurn) drainTo(emit func(string, any), stt *chatStateTurn) (charts []s
 	t.mu.Unlock()
 	for _, o := range pending {
 		lfReplay(emit, o.events)
-		charts, links = append(charts, o.charts...), append(links, o.links...)
+		if !t.noPodCharts || o.route.Intent != guidedPodHealth {
+			charts = append(charts, o.charts...)
+		}
+		links = append(links, o.links...)
 		if o.route.Intent != "" {
 			stt.noteRouteRows(o.route)
 			t.outs = append(t.outs, o)
@@ -684,7 +702,7 @@ type lfResult struct {
 	Service string `json:"service,omitempty"`
 	Team    string `json:"team,omitempty"`
 	Env     string `json:"env,omitempty"`
-	WindowS int64  `json:"window_s"`
+	WindowS int64  `json:"window_s,omitempty"`
 	// Telemetry — yalnız tek servisli çağrıda: present | none. none = servis bu
 	// pencerede span göndermedi (ad yanlış ya da servis sessiz); "veri yok"
 	// kanıtın içindeki boş sonuçtan AYRI bir durumdur.
@@ -710,6 +728,7 @@ const (
 	lfTelemetryNoneNote = "bu servisten bu pencerede hiç span gelmedi: ad tam değilse resolve_entity ile doğrula; doğruysa servis sessiz (sağlıklı demek değil) — pencereyi genişlet ya da bunu söyle"
 	lfEmptyEvidenceNote = "rota bu girdiyle kanıt üretmedi; sayı uydurma, bunu söyle"
 	lfMaxLinks          = 3
+	lfOpenProblemsNote  = "şu an açık olan problemler; zaman aralığı uygulanmadı, cevapta aralık söyleme"
 )
 
 // lfServiceTelemetry — servisin penceredeki span varlığı (service_summary_5m;
@@ -726,6 +745,38 @@ func (s *Server) lfServiceTelemetry(ctx context.Context, service string, from, t
 		return lfTelemetryNone
 	}
 	return lfTelemetryPresent
+}
+
+// lfTelemetryNoneNoteFor — "hiç span yok"un nedeni: ad katalogda yok mu
+// (yakın adlarla), o saatlerde hiçbir servisten veri yok mu, yoksa yalnız bu
+// servis mi sessiz.
+func (s *Server) lfTelemetryNoneNoteFor(ctx context.Context, service string, from, to time.Time) string {
+	names := s.guidedServiceNames(ctx)
+	known := len(names) == 0 || containsString(names, service)
+	var near []string
+	if !known {
+		near = nearNames(service, names, 3)
+	}
+	fleetEmpty := false
+	if s.store != nil {
+		if has, err := s.store.FleetHasSpans(ctx, from, to); err == nil {
+			fleetEmpty = !has
+		}
+	}
+	return telemetryNoneNoteTR(service, known, near, fleetEmpty)
+}
+
+// telemetryNoneNoteTR — SAF.
+func telemetryNoneNoteTR(service string, known bool, near []string, fleetEmpty bool) string {
+	switch {
+	case fleetEmpty:
+		return "bu saatlerde HİÇBİR servisten trace verisi yok: kayıt o kadar geriye gitmiyor ya da toplama durmuştu. " + service + " için hüküm verme; trace verisi yok de (metrik olabilir, hiç veri yok deme) ve daha yakın bir zaman öner"
+	case !known && len(near) > 0:
+		return service + " adında bir servis yok; yakın adlar: " + strings.Join(near, ", ") + ". Hangisi olduğunu sor, servise 'sessiz' deme"
+	case !known:
+		return service + " adında bir servis yok ve yakın ad da bulunamadı; servise 'sessiz' deme, adı sor"
+	}
+	return lfTelemetryNoneNote
 }
 
 // lfPairKind — çağrılan düğümün türü: guided yönlendiricisiyle aynı ayrım
@@ -749,6 +800,10 @@ func (s *Server) lfRun(ctx context.Context, c lfCall) (any, error) {
 		route = rankScopeRoute(route, p.Scope, p.FleetAsked)
 	}
 	route.RedOnly = route.RedOnly || lfHealthRedOnly(v2LoopPlanFrom(ctx), c.Tool, route.Intent) // qa5 — tek ölçü sorusu
+	var nearNote string
+	if c.Tool == mcptools.LFServiceHealthName && route.Service != "" && len(route.Family) == 0 {
+		route.Service, nearNote = nearService(route.Service, s.guidedServiceNames(ctx)) // chat_near_service.go
+	}
 	if c.Baseline != "" {
 		route.Windows = lfCompareWindows(c.Baseline, from, to, c.RangeS, loc)
 	}
@@ -807,9 +862,20 @@ func (s *Server) lfRun(ctx context.Context, c lfCall) (any, error) {
 	}
 	switch {
 	case res.Telemetry == lfTelemetryNone:
-		res.Note = lfTelemetryNoneNote
+		res.Note = s.lfTelemetryNoneNoteFor(ctx, route.Service, from, to)
 	case res.Evidence == "" && res.Ask == "" && res.Note == "":
 		res.Note = lfEmptyEvidenceNote
+	}
+	if nearNote != "" {
+		res.Note = strings.TrimSpace(nearNote + " " + res.Note)
+	}
+	if c.Tool == mcptools.LFProblemsName && c.View == "open" {
+		// Açık problemler anlık listedir; pencere yazılınca model "son 1 saatte
+		// şu kadar problem" diyordu.
+		res.WindowS = 0
+		if res.Note == "" {
+			res.Note = lfOpenProblemsNote
+		}
 	}
 	if res.Telemetry == lfTelemetryNone || (res.Evidence == "" && res.Ask == "") {
 		res.Returned = new(int)
@@ -846,6 +912,8 @@ func (s *Server) lfAnswer(ctx context.Context, cp *lfRecorder, c lfCall, rp *gui
 		return s.lfExceptionDetail(ctx, cp, route, c.Exception, from, to)
 	case lfAnswerErrSearch:
 		return s.lfErrorSearch(ctx, cp, route, c.Contains, from, to)
+	case lfAnswerExternalHosts:
+		return s.lfExternalHosts(ctx, cp, route, from, to)
 	case lfAnswerTopology:
 		handled, _ := s.guidedTopologyAnswer(ctx, cp.emit, route, nil, from, to, c.RangeS)
 		return handled, nil

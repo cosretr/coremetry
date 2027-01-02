@@ -36,7 +36,9 @@ type ChatContext struct {
 	Namespace string `json:"namespace,omitempty"`
 	Workload  string `json:"workload,omitempty"`
 	Service   string `json:"service,omitempty"`
-	Pod       string `json:"pod,omitempty"`
+	// Mark — v2: konuşmanın ilk sorusunun izi (chat_explain_loop.go checkBridge).
+	Mark string `json:"mark,omitempty"`
+	Pod  string `json:"pod,omitempty"`
 	// PodService — pod yuvasının bağlı olduğu servis ("" = bilinmiyor);
 	// yalnız cosre_conversation.argFill açıkken durum çözücüsü yazar
 	// (chat_slots.go resolvePodSlot) → kapalıyken JSON bayt bayt eski.
@@ -113,6 +115,16 @@ type ChatContext struct {
 	// başta, ≤ verifyGroundedMax). Sonraki turda aynı değer yeniden yazılınca
 	// "bu turun verisinde bulunamadı" işareti almaz. İstemciye yansımaz.
 	Grounded []string `json:"grounded,omitempty"`
+	// Focus / TraceErr — servis dışındaki özne ve okunan trace'in hata kaynağı
+	// (chat_focus.go).
+	Focus    *chatFocus `json:"focus,omitempty"`
+	TraceErr string     `json:"traceErr,omitempty"`
+	// EchoAt — istemciye son yollanan durumun damgası (data-state updatedAt,
+	// unix ms): aynı cümleyle başlayan iki konuşmanın köprüsü karışmasın.
+	EchoAt int64 `json:"echoAt,omitempty"`
+	// Read — son veri okuyan turun ölçümleri (chat_read_values.go). İstemciye
+	// yansımaz; yankıdan kurulan durumda kanıt sayılmaz (noteState).
+	Read []string `json:"read,omitempty"`
 	// Corrections — v0.10.2334 (G, chat_state_correction.go): bu konuşmanın
 	// varlık düzeltmeleri (≤5); aynı deyim konuşmada doğrudan yeni varlığa
 	// çözülür, öneri kartı bir kez çıkar. Yalnız v2 + durum açıkken yazılır.
@@ -166,6 +178,15 @@ func chatContextKey(user, conv string) string {
 	return "copilot:ctx:" + user + ":" + conv
 }
 
+// chatBridgeKey — kimliksiz turun anahtarı. v2'de konuşma izi taşır: kullanıcı
+// başına tek köprü, başka sekmedeki konuşmayla eziliyordu.
+func chatBridgeKey(user, mark string) string {
+	if mark == "" {
+		return chatContextKey(user, "")
+	}
+	return chatContextKey(user, "_:"+mark)
+}
+
 // chatContextState — istek ömrü boyunca ctx'te taşınan durum.
 type chatContextState struct {
 	user, conv string
@@ -174,6 +195,8 @@ type chatContextState struct {
 	// bridged — v0.10.487: id'li konuşma bağlamı "_" köprüsünden devraldı;
 	// flush köprüyü siler (başka konuşmaya sızmasın).
 	bridged bool
+	// bridge — v2: kimliksiz köprünün konuşma izi ("" = ortak "_" anahtarı).
+	bridge string
 	// codeRead / codeLockSent — v0.10.1465 (chat_code_sticky.go): bu turda kod
 	// okundu ya da konuşma zaten yapışkan (flush CodeSticky'yi yazar ve TTL'i
 	// tazeler); code-lock olayı tur başına bir kez yayınlandı. Atomik: işaret
@@ -204,11 +227,17 @@ func chatContextFromCtx(ctx context.Context) *chatContextState {
 // OKUNMAZ. conv boş + takip turu → "_"; conv dolu → kendi anahtarı, yoksa "_"
 // köprüsünden devralır (bridged) ve flush köprüyü siler.
 func (s *Server) loadChatContext(ctx context.Context, conv string, firstTurn bool) *chatContextState {
+	return s.loadChatContextFor(ctx, conv, firstTurn, "")
+}
+
+// loadChatContextFor — mark: konuşmanın izi (v2; conversationMark), köprü yalnız o
+// konuşmanındır.
+func (s *Server) loadChatContextFor(ctx context.Context, conv string, firstTurn bool, mark string) *chatContextState {
 	user := ""
 	if claims := auth.FromContext(ctx); claims != nil {
 		user = claims.UserID
 	}
-	st := &chatContextState{user: user, conv: strings.TrimSpace(conv)}
+	st := &chatContextState{user: user, conv: strings.TrimSpace(conv), bridge: mark}
 	if user == "" || s.cache == nil {
 		return st
 	}
@@ -226,7 +255,7 @@ func (s *Server) loadChatContext(ctx context.Context, conv string, firstTurn boo
 			st.ctx = c
 			return st
 		}
-		if c, ok := read(chatContextKey(user, "")); ok {
+		if c, ok := read(chatBridgeKey(user, mark)); ok {
 			st.ctx, st.bridged, st.dirty = c, true, true
 		}
 		return st
@@ -234,7 +263,7 @@ func (s *Server) loadChatContext(ctx context.Context, conv string, firstTurn boo
 	if firstTurn {
 		return st
 	}
-	if c, ok := read(chatContextKey(user, "")); ok {
+	if c, ok := read(chatBridgeKey(user, mark)); ok {
 		st.ctx = c
 	}
 	return st
@@ -258,11 +287,11 @@ func (s *Server) flushChatContext(ctx context.Context, st *chatContextState) {
 		return
 	}
 	if st.conv == "" {
-		_ = s.cache.Set(ctx, chatContextKey(st.user, ""), b, chatContextBridgeTTL)
+		_ = s.cache.Set(ctx, chatBridgeKey(st.user, st.bridge), b, chatContextBridgeTTL)
 	} else {
 		_ = s.cache.Set(ctx, chatContextKey(st.user, st.conv), b, chatContextTTL)
 		if st.bridged {
-			_ = s.cache.Del(ctx, chatContextKey(st.user, ""))
+			_ = s.cache.Del(ctx, chatBridgeKey(st.user, st.bridge))
 			st.bridged = false
 		}
 	}

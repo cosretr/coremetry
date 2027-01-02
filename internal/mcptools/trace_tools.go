@@ -480,8 +480,8 @@ func (e traceToolEnvelope) MarshalJSON() ([]byte, error) {
 
 // marshalOrderedMap — SAF (v0.10.944): map'i `first` sırasıyla, sonra
 // listelenmemiş anahtarları alfabetik, en sonda `last` sırasıyla yazar.
-// Olmayan anahtar atlanır. Değerler encoding/json ile (HTML kaçışı dıştaki
-// kodlayıcının varsayılanıyla aynı). compare_periods zarfı da kullanır.
+// Olmayan anahtar atlanır. Değerler HTML kaçışsız (kaçış isteyen dış
+// kodlayıcı zaten kendisi ekler). compare_periods zarfı da kullanır.
 func marshalOrderedMap(m map[string]any, first, last []string) ([]byte, error) {
 	if m == nil {
 		return []byte("null"), nil
@@ -508,11 +508,11 @@ func marshalOrderedMap(m map[string]any, first, last []string) ([]byte, error) {
 		if !ok {
 			return nil
 		}
-		kb, err := json.Marshal(k)
+		kb, err := mcp.MarshalResult(k)
 		if err != nil {
 			return err
 		}
-		vb, err := json.Marshal(v)
+		vb, err := mcp.MarshalResult(v)
 		if err != nil {
 			return err
 		}

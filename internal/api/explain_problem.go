@@ -79,6 +79,9 @@ func (s *Server) buildProblemExplain(ctx context.Context, id string) (explainBui
 	// when the problem is scoped to a concrete service.
 	if p.Service != "" {
 		user += s.serviceCorrelationContext(ctx, p.Service, time.Unix(0, p.StartedAt))
+		if latencyMetricName(p.Metric) {
+			user += s.latencyProblemContext(ctx, p.Service, time.Unix(0, p.StartedAt), time.Now())
+		}
 	}
 	b := newExplainBuilt(copilot.SystemPromptProblem(), user)
 	b.Label = firstNonEmpty(p.RuleName, p.Metric)
@@ -144,6 +147,59 @@ func (s *Server) serviceCorrelationContext(ctx context.Context, service string, 
 		}
 	}
 
+	return b.String()
+}
+
+// latencyMetricName — SAF: problem ölçüsü bir süre mi.
+func latencyMetricName(m string) bool {
+	m = strings.ToLower(m)
+	return strings.HasSuffix(m, "_ms") || strings.Contains(m, "latency") || strings.Contains(m, "duration")
+}
+
+// latencyProblemContext — gecikme problemine gecikme kanıtı: açılış penceresinin
+// ve son 15 dakikanın yüzdelikleri (MV), açılış penceresinde p95'in üstündeki
+// trace'ler. Hata örnekleri süreyi açıklamıyordu. Okunamayan parça öyle yazılır.
+func (s *Server) latencyProblemContext(ctx context.Context, service string, anchor, now time.Time) string {
+	st := s.explainReads()
+	from, to := anchor.Add(-30*time.Minute), anchor.Add(5*time.Minute)
+	if to.After(now) {
+		to = now
+	}
+	var b strings.Builder
+	line := func(label string, r chstore.ServiceWindowRED) {
+		fmt.Fprintf(&b, "\n  %s: p50 %.0fms, p95 %.0fms, p99 %.0fms (%d spans, all operations)", label, r.P50Ms, r.P95Ms, r.P99Ms, r.Spans)
+	}
+	b.WriteString("\n\nService latency (span percentiles; not the same source as the problem metric):")
+	head := b.Len()
+	opened, err := st.ServiceWindowRED(ctx, service, from, to)
+	unread := func(label string) { b.WriteString("\n  " + label + ": could not be read (unknown, not zero)") }
+	switch {
+	case err != nil:
+		unread("around problem start")
+	case opened.Spans > 0:
+		line("around problem start", opened)
+	}
+	if cur, cerr := st.ServiceWindowRED(ctx, service, now.Add(-15*time.Minute), now); cerr != nil {
+		unread("last 15 min (now)")
+	} else if cur.Spans > 0 {
+		line("last 15 min (now)", cur)
+	}
+	if b.Len() == head {
+		return ""
+	}
+	if err != nil || opened.P95Ms <= 0 {
+		return b.String()
+	}
+	traces, _, _, terr := st.GetTraces(ctx, chstore.TraceFilter{Service: service, MinMs: opened.P95Ms, From: from, To: to,
+		Limit: 5, Sort: "time", Order: "desc", CountMode: "skip"})
+	if terr != nil {
+		b.WriteString("\n\nSlow-trace exemplars could not be read.")
+	} else if len(traces) > 0 {
+		b.WriteString("\n\nSlow-trace exemplars (slower than that p95, around problem start; use these for the latency cause, not the error traces):")
+		for _, t := range traces {
+			fmt.Fprintf(&b, "\n  %s — %.0fms, %d spans, trace %s", t.RootName, t.DurationMs, t.SpanCount, t.TraceID)
+		}
+	}
 	return b.String()
 }
 

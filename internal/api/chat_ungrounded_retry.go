@@ -53,6 +53,8 @@ var ungroundedNoReadTools = map[string]bool{"render_chart": true, "build_link": 
 type ungroundedRetry struct {
 	used  bool
 	draft *copilot.ChatTurn
+	// served — ikinci deneme de okumadı, sunucu kendisi okudu (chat_unread_fallback.go).
+	served bool
 }
 
 // ungroundedIn — kararın girdisi.
@@ -73,32 +75,42 @@ type ungroundedIn struct {
 // next — cevap turu ek tur gerektiriyorsa konuşmaya eklenecek iki mesaj
 // (taslak + düzeltme notu); nil = cevap teslim edilir.
 func (u *ungroundedRetry) next(ctx context.Context, in ungroundedIn) []copilot.ChatMessage {
-	text := strings.TrimSpace(in.Turn.Text)
-	if u.used || text == "" || in.Turn.Degenerated || in.Turn.Truncated() || !in.HasSpecs || in.CodeTurn || in.ApprovalRun ||
-		in.Round+1 >= in.Max || in.CallsLeft <= 0 || !verifyEnforceOn(ctx) || !ungroundedSubject(ctx) {
+	if u.used {
 		return nil
 	}
-	for _, t := range in.Tools {
-		if !ungroundedNoReadTools[t] {
-			return nil
-		}
-	}
-	if dl, ok := ctx.Deadline(); ctx.Err() != nil || (ok && time.Until(dl) < ungroundedMinTime) {
-		return nil
-	}
-	var note string
-	if toks := verifyTurnFrom(ctx).ungroundedValues(text); len(toks) >= ungroundedMinClaims {
-		note = copilot.ChatUngroundedValuesNote(toks)
-	} else if st := chatContextFromCtx(ctx); st != nil && noToolTelemetryAnswer(in.FollowUp, len(in.Tools), in.Question, st.ctx, text) {
-		note = copilot.ChatNoToolReadNote() // QA 2026-12-19 — rakamsız iddia ya da yer tutucu
-	}
+	note := unreadNote(ctx, in)
 	if note == "" {
 		return nil
 	}
 	draft := in.Turn
 	u.used, u.draft = true, &draft
 	verifyTurnFrom(ctx).noteReread()
-	return []copilot.ChatMessage{{Role: "assistant", Text: text}, {Role: "user", Text: note}}
+	return []copilot.ChatMessage{{Role: "assistant", Text: strings.TrimSpace(in.Turn.Text)}, {Role: "user", Text: note}}
+}
+
+// unreadNote — cevap bu turda okunmamış veri hakkında iddia taşıyor mu: modele
+// verilecek düzeltme notu, "" = cevap teslim edilebilir.
+func unreadNote(ctx context.Context, in ungroundedIn) string {
+	text := strings.TrimSpace(in.Turn.Text)
+	if text == "" || in.Turn.Degenerated || in.Turn.Truncated() || !in.HasSpecs || in.CodeTurn || in.ApprovalRun ||
+		in.Round+1 >= in.Max || in.CallsLeft <= 0 || !verifyEnforceOn(ctx) || !ungroundedSubject(ctx) {
+		return ""
+	}
+	for _, t := range in.Tools {
+		if !ungroundedNoReadTools[t] {
+			return ""
+		}
+	}
+	if dl, ok := ctx.Deadline(); ctx.Err() != nil || (ok && time.Until(dl) < ungroundedMinTime) {
+		return ""
+	}
+	if toks := verifyTurnFrom(ctx).ungroundedValues(text); len(toks) >= ungroundedMinClaims {
+		return copilot.ChatUngroundedValuesNote(toks)
+	}
+	if st := chatContextFromCtx(ctx); st != nil && noToolTelemetryAnswer(in.FollowUp, len(in.Tools), in.Question, st.ctx, text) {
+		return copilot.ChatNoToolReadNote() // QA 2026-12-19 — rakamsız iddia ya da yer tutucu
+	}
+	return ""
 }
 
 // noToolTelemetryAnswer — SAF (QA 2026-12-19): devam turunda hiçbir araç
@@ -118,8 +130,44 @@ func noToolTelemetryAnswer(followUp bool, tools int, question string, st ChatCon
 		return false
 	}
 	a := strings.TrimSpace(answer)
+	if noReadNeeded(a) {
+		return false
+	}
 	return !(strings.HasSuffix(a, "?") && !strings.ContainsAny(a, ".!\n") && !strings.ContainsAny(a, "0123456789"))
 }
+
+// noReadNeeded — SAF: cevabın her cümlesi sohbet ("Rica ederim."), dürüst
+// "yapamam" ya da teklif; okunabilecek bir veri hakkında iddia yok. Cümlelerden
+// biri bile iddiaysa ("… yapamam, ama deploy yok") ek tur açılır.
+func noReadNeeded(answer string) bool {
+	n := 0
+	for _, sent := range noReadSplitRe.Split(normalizeGuidedMsg(answer), -1) {
+		sent = strings.TrimSpace(sent)
+		if sent == "" {
+			continue
+		}
+		if n++; strings.ContainsAny(sent, "0123456789") && !offerRe.MatchString(sent) {
+			return false
+		}
+		if !smallTalkRe.MatchString(sent) && !honestInabilityRe.MatchString(sent) && !offerRe.MatchString(sent) {
+			return false
+		}
+	}
+	return n > 0
+}
+
+var (
+	noReadSplitRe = regexp.MustCompile(`[.!?;\n]+`)
+	// smallTalkRe — cümlenin TAMAMI sohbet.
+	smallTalkRe = regexp.MustCompile(`^(tamam|peki|olur|elbette|tabii|ne demek|rica ederim|önemli değil|bir şey değil|görüşürüz|görüşmek üzere|hoşça ?kal(ın)?|güle güle|kolay gelsin|iyi (günler|akşamlar|geceler|çalışmalar)|sen de sağ ?ol|sağ ?ol|teşekkür(ler| ederim)?|her zaman|sevindim|merhaba|selam|buradayım|,|\s)+$`)
+	// offerRe — bir sonraki adımı teklif eder, ölçüm söylemez.
+	offerRe = regexp.MustCompile(`(yapabilirim|bakabilirim|gösterebilirim|kıyaslayabilirim|istersen \p{L}+[ae]y[ıi]m)$`)
+)
+
+// honestInabilityRe — SAF: cevap verinin okunmadığını değil, ürünün bunu
+// yapamadığını / ölçmediğini söylüyor. "deploy yok", "telemetride hata yok" ve
+// "bakmadım" buraya girmez: onlar okunabilecek bir şey hakkında iddiadır.
+var honestInabilityRe = regexp.MustCompile(`(^|[^\p{L}])(yap|kur|değiştir|hesapla|başlat|durdur|sil|aç|kapat|düzelt|bil|çevir|ekle|gönder)(y?[ea])(mem|mam|miyorum|mıyorum|meyiz|mayız)($|[^\p{L}])|yetkim yok|salt okunur|(bir|uygun) (aracım|yolum) yok|telemetride (bu(nun)? |böyle )?(bir )?((veri|bilgi|alan|ölçü|sayı)\p{L}* )?yok|telemetri(de)? [^.!?\n]{0,40}(tutulmuyor|tutulmaz|ölçülmüyor)`)
 
 // restore — ek turdan sonra döngü cevapsız kaldıysa ilk cevap geri gelir.
 // Kullanıcı iptalinde gelmez (cevabı bekleyen yok).

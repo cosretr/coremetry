@@ -15,6 +15,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/cilcenk/coremetry/internal/copilot"
 )
 
 // answerSubject — turun başarılı çağrılarının `service` argümanları (sırayla,
@@ -112,9 +114,33 @@ func ensureAnswerNamesService(answer, svc string) string {
 	return "`" + svc + "`: " + head
 }
 
+// known — SAF: kullanıcı servisi zaten biliyor: o servisin sayfasında ya da
+// ad bu konuşmada geçti (kendisi yazdı ya da önceki cevap söyledi). Ad o
+// zaman cevabın başına konmaz.
+func (a *answerSubject) known(pageService string, msgs []copilot.ChatMessage) bool {
+	if a == nil || len(a.svcs) != 1 {
+		return false
+	}
+	svc := strings.ToLower(a.svcs[0])
+	if strings.EqualFold(pageService, svc) {
+		return true
+	}
+	for _, m := range msgs {
+		if nameInText(strings.ToLower(m.Text), svc) {
+			return true
+		}
+	}
+	return false
+}
+
+// howToAsk — SAF: soru ürünün nasıl kullanılacağını soruyor.
+func howToAsk(question string) bool {
+	return hasHowToShape(guidedTokens(normalizeGuidedMsg(question)))
+}
+
 // ensureNamed — döngünün cevap kapısı: yalnız v2 turunda (v1 bayt aynı).
 func (a *answerSubject) ensureNamed(on bool, question, answer string) string {
-	if !on || a == nil {
+	if !on || a == nil || howToAsk(question) { // yol tarifi bir servise ait değildir
 		return answer
 	}
 	return ensureAnswerNamesService(answer, answerSubjectService(question, a.svcs))

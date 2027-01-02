@@ -83,8 +83,8 @@ func unfence(t *testing.T, raw []byte) []byte {
 			if strings.Contains(inner, "</tool_output") {
 				t.Fatalf("içerikte kapanış çiti kaldı: %q", inner)
 			}
-			// json.Marshal sonucu `<` → `\u003c` yazar; kaçış o biçimi de etkisizleştirir.
-			mm["content"] = strings.ReplaceAll(inner, " tool-output", `\u003c/tool_output`)
+			// Araç sonucu kaçışsız gelir (mcp.MarshalResult); çit `<` biçimini etkisizleştirir.
+			mm["content"] = strings.ReplaceAll(inner, " tool-output", `</tool_output`)
 		}
 	}
 	out, _ := json.Marshal(body)

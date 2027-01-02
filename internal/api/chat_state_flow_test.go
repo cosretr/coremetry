@@ -438,9 +438,6 @@ func TestChatStateNoRedisClientEcho(t *testing.T) {
 	noop, _ := cache.NewNoop()
 	cat := rg.mc.m
 	rg.s.cache = &catalogOnlyCache{Cache: noop, m: cat}
-	prevR := chatStateRedisless
-	chatStateRedisless = func(s *Server) bool { return cache.IsNoop(s.cache.(*catalogOnlyCache).Cache) }
-	t.Cleanup(func() { chatStateRedisless = prevR })
 	now := rg.now
 	echo := map[string]any{"service": "checkout", "window": map[string]any{"rangeS": 3600, "toMs": now.Add(-time.Hour).UnixMilli(), "label": "dün aynı saatte", "explicit": true},
 		"offer": map[string]any{"kind": "logs", "at": now.UnixMilli()}, "updatedAt": now.UnixMilli()}

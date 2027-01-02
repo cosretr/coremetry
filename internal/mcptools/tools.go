@@ -183,6 +183,7 @@
 package mcptools
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1005,6 +1006,9 @@ func listServicesTool(d Deps) mcp.Tool {
 				return nil, err
 			}
 			res := map[string]any{"services": rows, "count": len(rows), "source": src, "has_more": len(rows) >= limit} // v0.10.407 — sayfa doluysa "hepsi bu" değil (CoSRE denetimi M3)
+			if ChatReadsOn(ctx) {                                                                                      // kesik liste hangi ölçüye göre kesildi
+				res["sorted_by"] = cmp.Or(chatReadHintsFrom(ctx).serviceSort, "span_count") + " desc"
+			}
 			// v0.10.464 (D3) — alt-dize eşleşmedi ("mobile bff" tireli adla asla
 			// eşleşmez): canlı katalogda jeton/bulanık eşleşme. Çözülen adlar
 			// pencerede trafiksiz olsa bile matched_names'te döner — model tam
@@ -1139,9 +1143,14 @@ func getProblemRootCauseTool(d Deps) mcp.Tool {
 			// investigate:true ile canlı. Kalıcı yazım YOK (tek yazıcı: sentezleyici).
 			var families []string
 			var prob *chstore.Problem
-			if p, perr := d.Store.GetProblem(ctx, pid); perr == nil && p != nil {
+			if p, perr := d.Store.GetProblem(ctx, pid); perr == nil {
+				if p == nil && h == nil {
+					return problemNotFound(a.ProblemID), nil
+				}
 				prob = p
-				families = anomaly.PlanFamilies(*p)
+			}
+			if prob != nil {
+				families = anomaly.PlanFamilies(*prob)
 			}
 			var stored *chstore.DeepEvidence
 			if h != nil {

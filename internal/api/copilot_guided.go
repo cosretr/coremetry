@@ -20,6 +20,7 @@ import (
 	"github.com/cilcenk/coremetry/internal/mcptools"
 	"github.com/cilcenk/coremetry/internal/reqid"
 	"github.com/cilcenk/coremetry/internal/sourcestate"
+	"github.com/cilcenk/coremetry/internal/trword"
 )
 
 // Guided chat mode (v0.8.397 — AI audit A3, Davis-CoPilot-style).
@@ -475,8 +476,10 @@ type guidedRoute struct {
 // normalizeGuidedMsg lowercases for matching. Go's ToLower maps the
 // Turkish dotted capital İ to "i"+U+0307 (combining dot above); we
 // strip the combining dot so "İstek" matches keyword "istek".
+// Aksansız yazım da burada düzelir ("yavas" → "yavaş"; internal/trword): bütün
+// sözcük listeleri aynı metni görür.
 func normalizeGuidedMsg(s string) string {
-	return strings.ReplaceAll(strings.ToLower(s), "̇", "")
+	return trword.Restore(strings.ReplaceAll(strings.ToLower(s), "̇", ""))
 }
 
 // guidedTokens splits a normalized message into word tokens. The
@@ -574,6 +577,11 @@ func hasHealthSignal(tokens []string) bool {
 	return hasHealthDomainSignal(tokens) || tokenHasPrefix(tokens, "durum", "nasıl", "iyi", "analiz", "analy", "incele")
 }
 
+// howToVerbStems — bir şeyi kurma / ekleme eylemi; olayı anlatan "oluştu",
+// "eklendi", "kuruldu" girmez.
+// Yalnız v2 açık kurulumda okunur (cosre_v2_flag.go syncChatMatching).
+var howToVerbStems = []string{"ayarlanır", "ayarlanıyo", "ayarlarım", "ayarlayab", "tanımlan", "tanımlay", "eklenir", "ekleniyo", "eklerim", "ekleyeb", "kurar", "kurcam", "kuraca", "kurab", "kurulur", "kuruluyo", "yapılıyo", "oluşturur", "oluşturulur", "oluşturuluyo", "oluşturab"}
+
 // hasHowToShape — v0.10.1225, SAF: nasıl-yapılır sorusu ("nasıl kurabilirim",
 // "nasıl yapılır", "how to install"). Telemetri sağlığı değil, bilgi isteği.
 func hasHowToShape(tokens []string) bool {
@@ -581,7 +589,11 @@ func hasHowToShape(tokens []string) bool {
 		return true
 	}
 	if !tokenHasPrefix(tokens, "nasıl", "how") {
-		return false
+		// "nereden ayarlanır", "nerden eklerim": yer soran yol tarifi.
+		return trword.Enabled() && tokenHasPrefix(tokens, "nereden", "nerden", "nereye") && tokenHasPrefix(tokens, howToVerbStems...)
+	}
+	if trword.Enabled() && tokenHasPrefix(tokens, howToVerbStems...) {
+		return true
 	}
 	for _, t := range tokens {
 		for _, suf := range []string{"bilirim", "bilir", "ilir", "ılır", "ulur", "ülür", "malıyım", "meliyim", "abilir", "ebilir"} {
@@ -2718,6 +2730,7 @@ func (s *Server) guidedServiceNames(ctx context.Context) []string {
 	if b, ok, _ := s.cache.Get(ctx, key); ok && len(b) > 0 {
 		var names []string
 		if json.Unmarshal(b, &names) == nil {
+			trword.Protect(names)
 			return names
 		}
 	}
@@ -2728,6 +2741,7 @@ func (s *Server) guidedServiceNames(ctx context.Context) []string {
 	// v0.10.2451 — span'siz (tail sampling / trace'lenmeyen) metrik servisleri de
 	// varlık çıkarımına girer; VM yoksa ya da okunamazsa nil (yalnız span).
 	names = mcptools.UnionServiceNames(names, s.metricServiceCatalogue(ctx))
+	trword.Protect(names) // adın parçası olan sözcük aksan düzeltmesine girmez
 	if b, merr := json.Marshal(names); merr == nil {
 		_ = s.cache.Set(ctx, key, b, 60*time.Second)
 	}
@@ -2986,6 +3000,11 @@ func guidedTraceFilter(service, env string, from, to time.Time) chstore.TraceFil
 func (s *Server) guidedRootCauseBundle(ctx context.Context, emit func(string, any), service, env string, from, to time.Time, rangeS int64, slowAsk, errAsk bool) (string, string, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "SORU ŞEKLİ: nedensellik — %q servisinde NE OLDU değil NEDEN OLDU sorusu.\n\n", service)
+	// 2027-01-02 — v2 "neden yavaş": süre nerede geçti, kanıtın başında (chat_service_slow.go).
+	slowFirst := cosreV2Marked(ctx) && serviceSlowAsk(stateTurnFrom(ctx).askedText(), service)
+	if slowFirst {
+		b.WriteString(s.slowServiceEvidence(ctx, emit, service, env, from, to) + "\n")
+	}
 
 	// v0.10.808 (dış skill denetimi V4 — Honeycomb: oryantasyon SLO'yla
 	// başlar): hedef/bütçe/tükenme, problemlerden ÖNCE.
@@ -3001,10 +3020,10 @@ func (s *Server) guidedRootCauseBundle(ctx context.Context, emit func(string, an
 		// sıradaki çip aynı listeyi hipotezle gösteriyor, yani
 		// zenginleştirmenin NE KATTIĞI operatörde görünür oluyor.
 		emitGuidedStepResult(emit, nProb, "list_problems",
-			renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(to), probTotal), nil)
+			renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(to), probTotal, problemClockNotes(ctx, probs, evidenceAsOf(to))), nil)
 		nRC := emitGuidedStep(emit, "root_cause_hypotheses", "")
 		probs = s.store.EnrichProblemsWithRootCause(ctx, probs)
-		blk := renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(to), probTotal)
+		blk := renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(to), probTotal, s.problemNotes(ctx, probs, evidenceAsOf(to)))
 		emitGuidedStepResult(emit, nRC, "root_cause_hypotheses", blk, nil)
 		b.WriteString(blk)
 		// v0.10.1287 (AI SRE Faz 1b) — problemin kayıtlı AI SRE araştırması:
@@ -3031,7 +3050,7 @@ func (s *Server) guidedRootCauseBundle(ctx context.Context, emit func(string, an
 		fmt.Fprintf(&b, "Not: RED değerleri tüm ortamların toplamı (servis bağlamı ortam kırılımı yapmıyor); açık problemler %q ortamına daraltıldı.\n", env)
 	}
 	atCtx := b.Len()
-	b.WriteString(renderServiceSnapshot(cx))
+	b.WriteString(pastSnapshotTR(renderServiceSnapshot(cx), cosreV2Marked(ctx), from, to, time.Now(), viewerLocFrom(ctx)))
 	// v0.10.944 — okuma hatası "span yok" değil: snapshot OKUNAMADI der, çip
 	// hata sınıfını gösterir (yalnız baseline düştüyse adım başarılı kalır).
 	if cx.curErr == nil && cx.Current.Spans == 0 {
@@ -3042,7 +3061,9 @@ func (s *Server) guidedRootCauseBundle(ctx context.Context, emit func(string, an
 	// v0.10.992 (dış skill denetimi V1) — BubbleUp: sorun hangi rota / pod /
 	// sürümde yoğunlaşıyor. RED'den hemen sonra: "ne değişti"nin ardından
 	// "nerede". Ortam süzgeci uygulanmaz (RED notu gibi, tüm ortamlar).
-	s.guidedBubbleUpStep(ctx, emit, &b, service, probs, cx, to)
+	if !slowFirst { // hatalı span dağılımı yavaşlığın nedeni diye sunuluyordu
+		s.guidedBubbleUpStep(ctx, emit, &b, service, probs, cx, to)
+	}
 	if errAsk {
 		s.guidedRootCauseErrorStep(ctx, emit, &b, service, env, from, to)
 	}
@@ -3089,7 +3110,7 @@ func (s *Server) guidedRootCauseBundle(ctx context.Context, emit func(string, an
 	// trace'lerin logları; yalnız p99 tabana göre yükseldiyse ya da soru
 	// yavaşlık/timeout soruyorsa (chat_trace_drill.go).
 	drilled := false
-	if rootCauseWantsTraceDrill(cx.Current, cx.Baseline, cx.curErr, slowAsk) {
+	if !slowFirst && rootCauseWantsTraceDrill(cx.Current, cx.Baseline, cx.curErr, slowAsk) {
 		// v0.10.2136 — karar 3: v2'de kırılım (ham span) en çok son 24 sa; RED yukarıda tam pencere.
 		drillS := drillWindowS(rangeS, cosreV2Marked(ctx))
 		drillFrom := from
@@ -3106,11 +3127,16 @@ func (s *Server) guidedRootCauseBundle(ctx context.Context, emit func(string, an
 	}
 
 	// v0.10.557 — yapısal kanıt bloğu (FE kartı; anlatımdan bağımsız, tek sıralayıcı).
-	emit("evidence", guidedEvidencePayload(service, rangeS, cx, probs, probErr, changes, pats))
+	card := guidedEvidencePayload(service, rangeS, cx, probs, probErr, changes, pats)
+	setEvidenceWindow(card, from, to, time.Now(), viewerLocFrom(ctx))
+	emit("evidence", card)
 
 	b.WriteString(rootCauseNarrationRuleTR)
 
 	src := fmt.Sprintf("SLO durumu + kök-neden hipotezi + açık problemler + servis RED değişimi + ayrışan boyutlar (BubbleUp) + deploy geçmişi + pencere değişiklikleri (rollout) + log desenleri (son %s)", fmtAgoTR(rangeS))
+	if slowFirst { // bu dalda BubbleUp okunmadı
+		src = strings.Replace(src, "ayrışan boyutlar (BubbleUp)", "en yavaş istekler + veritabanı özeti", 1)
+	}
 	if errAsk {
 		src += " + hata dağılımı (hatalı operasyonlar, teknik hatalar, aşağı hedefler)"
 	}
@@ -3162,10 +3188,10 @@ func (s *Server) guidedProblemsRead(ctx context.Context, emit func(string, any),
 	probs = s.enrichProblemsForRead(ctx, probs) // v0.9.553 — deploy+öncelik, sırası sabit
 	// v0.9.1229 — çipin kanıtı: hipotez eklenmeden ÖNCEKİ liste.
 	emitGuidedStepResult(emit, nProb, "list_problems",
-		renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(asOf), probTotal), nil)
+		renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(asOf), probTotal, problemClockNotes(ctx, probs, evidenceAsOf(asOf))), nil)
 	nRC := emitGuidedStep(emit, "root_cause_hypotheses", "")
 	probs = s.store.EnrichProblemsWithRootCause(ctx, probs)
-	evidence := renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(asOf), probTotal)
+	evidence := renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(asOf), probTotal, s.problemNotes(ctx, probs, evidenceAsOf(asOf)))
 	emitGuidedStepResult(emit, nRC, "root_cause_hypotheses", evidence, nil)
 	src := "açık problemler + triage önceliği + kök-neden hipotezleri (canlı)"
 	if env != "" {
@@ -3220,7 +3246,7 @@ func (s *Server) guidedServiceHealthBundle(ctx context.Context, emit func(string
 	defer cancelSweep()
 	go func() {
 		res, err := mcptools.ReadServiceSweep(sweepCtx, s.mcpDeps(), mcptools.SweepRequest{
-			Service: service, Env: env, From: from, To: to, Window: fmt.Sprintf("%ds", rangeS), Deep: deep, SkipPatterns: true})
+			Service: service, Env: env, From: from, To: to, Window: fmt.Sprintf("%ds", rangeS), Deep: deep, SkipPatterns: true, ExceptionsApart: cosreV2Marked(ctx)})
 		sweepCh <- sweepOut{res, err}
 	}()
 	// v0.10.2454 — operatörün sağlık raporu (get_service_health ile AYNI okuma
@@ -3279,7 +3305,7 @@ func (s *Server) guidedServiceHealthBundle(ctx context.Context, emit func(string
 		if len(probs) == 0 {
 			b.WriteString("Açık problem yok.\n")
 		} else {
-			parts.ProbsText = renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(to), probTotal)
+			parts.ProbsText = renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(to), probTotal, problemClockNotes(ctx, probs, evidenceAsOf(to)))
 			b.WriteString(parts.ProbsText)
 		}
 		emitGuidedStepResult(emit, nProb, "list_problems", guidedStepSegment(&b, atProb), nil)
@@ -3371,6 +3397,9 @@ func (s *Server) guidedServiceHealthBundle(ctx context.Context, emit func(string
 	}
 	emitGuidedStepResult(emit, nRep, "get_service_health", reportText, ro.err)
 	verdict := renderServiceHealthVerdictTR(vl, vr, vn) + verdictErrSourceNoteTR // S4: HÜKÜM hangi orana dayanır
+	if cosreV2Marked(ctx) {                                                      // model HÜKÜM'ü kopyalar; oran kuraldaki adıyla yazılır
+		verdict = strings.ReplaceAll(verdict, "hata oranı %", "hatalı span payı %")
+	}
 	facts.Verdict = vl
 	nV := emitGuidedStep(emit, "health_verdict", `{"service":"`+service+`"}`)
 	emitGuidedStepResult(emit, nV, "health_verdict", verdict, nil)
@@ -3438,7 +3467,7 @@ func (s *Server) guidedOperationHealthBundle(ctx context.Context, emit func(stri
 			b.WriteString("Servis düzeyinde açık problem yok.\n")
 		} else {
 			b.WriteString("Servis düzeyinde açık problemler (operasyon-özel değil):\n")
-			b.WriteString(renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(to), probTotal))
+			b.WriteString(renderProblemsEvidenceTR(probs, service, env, evidenceAsOf(to), probTotal, s.problemNotes(ctx, probs, evidenceAsOf(to))))
 		}
 		emitGuidedStepResult(emit, nProb, "list_problems", guidedStepSegment(&b, atProb), nil)
 	} else {
@@ -3575,7 +3604,7 @@ func (s *Server) guidedMyTeamBundle(ctx context.Context, emit func(string, any),
 		}
 		probs = s.enrichProblemsForRead(ctx, probs) // v0.9.553 — deploy+öncelik, sırası sabit
 		emitGuidedStepResult(emit, nProb, "list_problems",
-			renderProblemsEvidenceTR(probs, "", env, evidenceAsOf(to), probTotal), nil)
+			renderProblemsEvidenceTR(probs, "", env, evidenceAsOf(to), probTotal, problemClockNotes(ctx, probs, evidenceAsOf(to))), nil)
 		nRC := emitGuidedStep(emit, "root_cause_hypotheses", "")
 		probs = s.store.EnrichProblemsWithRootCause(ctx, probs)
 		var b strings.Builder
@@ -3584,7 +3613,7 @@ func (s *Server) guidedMyTeamBundle(ctx context.Context, emit func(string, any),
 		if len(probs) == 0 {
 			fmt.Fprintf(&b, "Takımın servislerinde açık problem yok.\n")
 		} else {
-			b.WriteString(renderProblemsEvidenceTR(probs, "", env, evidenceAsOf(to), probTotal))
+			b.WriteString(renderProblemsEvidenceTR(probs, "", env, evidenceAsOf(to), probTotal, problemClockNotes(ctx, probs, evidenceAsOf(to))))
 		}
 		emitGuidedStepResult(emit, nRC, "root_cause_hypotheses", guidedStepSegment(&b, atProb), nil)
 		src := fmt.Sprintf("takım: %s (%d servis) — açık problemler + triage önceliği + kök-neden hipotezleri", u.Team, len(svcs)+trimmed)
@@ -4322,6 +4351,7 @@ type guidedDeployRef struct {
 	Service string
 	Version string
 	TimeNs  int64
+	Clock   string // geçmiş pencerede saat ("01.01 11:07"); boş = "N önce"
 }
 
 // (d) "deploy etkisi/son deploy" → recent rollouts + before/after RED
@@ -4367,7 +4397,8 @@ func (s *Server) guidedDeployBundle(ctx context.Context, emit func(string, any),
 			refs = append(refs, guidedDeployRef{Service: service, Version: d.Version, TimeNs: d.TimeUnixNs})
 		}
 	} else {
-		deps, err := s.store.GetRecentDeploys(ctx, lookback, 10)
+		end := evidenceAsOf(anchorTo)
+		deps, err := s.store.GetDeploysInWindow(ctx, end.Add(-lookback), end, 10) // sürüm pencerede DOĞMUŞ olmalı
 		if err != nil {
 			emitGuidedStepResult(emit, nRecent, "recent_deploys", "", err)
 			return "", "", err
@@ -4380,6 +4411,11 @@ func (s *Server) guidedDeployBundle(ctx context.Context, emit func(string, any),
 	sort.Slice(refs, func(i, j int) bool { return refs[i].TimeNs > refs[j].TimeNs })
 	if len(refs) > 5 {
 		refs = refs[:5]
+	}
+	if !anchorTo.IsZero() && time.Since(anchorTo) > pastWindowSlack && viewerLocFrom(ctx) != nil {
+		for i := range refs { // "53dk önce" pencere sonuna göreydi, şimdiye göre okunuyordu
+			refs[i].Clock = evidenceClockTR(refs[i].TimeNs, viewerLocFrom(ctx))
+		}
 	}
 	// v0.9.1229 — işaretçi okumasının kanıtı: etki HESAPLANMADAN önceki
 	// liste, aynı renderer'la. Her etki adımı kendi satırını ayrıca
@@ -4522,11 +4558,28 @@ func filterGuidedPatterns(pats []anomaly.LogPatternAnomaly, service string, max 
 		}
 		pats = kept
 	}
-	sort.SliceStable(pats, func(i, j int) bool { return pats[i].CurrentCount > pats[j].CurrentCount })
+	count := func(p anomaly.LogPatternAnomaly) uint64 {
+		if n, ok := patternServiceCount(p, service); ok {
+			return n
+		}
+		return p.CurrentCount
+	}
+	sort.SliceStable(pats, func(i, j int) bool { return count(pats[i]) > count(pats[j]) })
 	if len(pats) > max {
 		pats = pats[:max]
 	}
 	return pats
+}
+
+// patternServiceCount — SAF: desenin o servisteki satırı; CurrentCount bütün
+// servislerin toplamıdır. ok=false: servis kırılımı yok.
+func patternServiceCount(p anomaly.LogPatternAnomaly, service string) (uint64, bool) {
+	for _, ts := range p.TopServices {
+		if ts.Service == service {
+			return ts.Count, true
+		}
+	}
+	return 0, false
 }
 
 // renderLogPatternsTR — v0.10.557: kök-neden rotasının desen satırları (histogramsız).
@@ -4539,7 +4592,11 @@ func renderLogPatternsTR(pats []anomaly.LogPatternAnomaly, service string, range
 	}
 	b.WriteString("\n")
 	for _, p := range pats {
-		fmt.Fprintf(&b, "- %s ×%d (%s", p.Pattern, p.CurrentCount, p.Kind)
+		if own, ok := patternServiceCount(p, service); ok && own < p.CurrentCount {
+			fmt.Fprintf(&b, "- %s: bu serviste %d, bütün servislerde %d (%s", p.Pattern, own, p.CurrentCount, p.Kind)
+		} else {
+			fmt.Fprintf(&b, "- %s ×%d (%s", p.Pattern, p.CurrentCount, p.Kind)
+		}
 		if p.BaselineCount > 0 {
 			fmt.Fprintf(&b, ", baseline %d, ×%.1f", p.BaselineCount, p.Ratio)
 		}
@@ -4635,7 +4692,7 @@ func guidedScopeTR(service, env string) string {
 	return ", " + strings.Join(parts, ", ")
 }
 
-func renderProblemsEvidenceTR(probs []chstore.Problem, service, env string, now time.Time, total problemsTotal) string {
+func renderProblemsEvidenceTR(probs []chstore.Problem, service, env string, now time.Time, total problemsTotal, notes ...map[string]string) string {
 	scope := ""
 	if sc := guidedScopeTR(service, env); sc != "" {
 		scope = " (" + sc[2:] + ")" // strip the leading ", " — header form
@@ -4665,6 +4722,13 @@ func renderProblemsEvidenceTR(probs []chstore.Problem, service, env string, now 
 	fmt.Fprintf(&b, "Açık problemler%s: %s (kritik %d, uyarı %d, bilgi %d%s)\n",
 		scope, problemsCountPhraseTR(total, len(probs)), crit, warn, info,
 		problemsBreakdownCaveatTR(total, len(probs)))
+	v2 := false // not haritası yalnız v2'de dolu gelir (chat_problem_notes.go); v1 metni değişmez
+	for _, n := range notes {
+		v2 = v2 || n != nil
+	}
+	if v2 {
+		b.WriteString(problemRecordNoteTR)
+	}
 	shown := len(probs)
 	if shown > guidedMaxLines {
 		shown = guidedMaxLines
@@ -4674,6 +4738,9 @@ func renderProblemsEvidenceTR(probs []chstore.Problem, service, env string, now 
 			break
 		}
 		name := p.RuleName
+		if v2 {
+			name = problemRuleNameTR(name)
+		}
 		if name == "" {
 			name = p.Metric
 		} else if p.Metric != "" && p.Metric != p.RuleName {
@@ -4682,9 +4749,12 @@ func renderProblemsEvidenceTR(probs []chstore.Problem, service, env string, now 
 			name += " [" + p.Metric + "]"
 		}
 		// Denetim 2026-12-19 S1 (B5): ölçek + Türkçe sözcükler guided_problem_line.go.
-		fmt.Fprintf(&b, "- [%s] %s — %s (%s, %s önce): %s",
-			p.Priority, p.Service, name, severityTR(p.Severity),
-			fmtAgoTR(now.UnixNano()/1e9-p.StartedAt/1e9), problemValuePairTR(p))
+		ago := ""
+		if d := now.UnixNano() - p.StartedAt; d >= 0 {
+			ago = ", " + fmtAgoTR(d/1e9) + " önce"
+		}
+		fmt.Fprintf(&b, "- [%s] %s — %s (%s%s): %s",
+			p.Priority, p.Service, name, severityTR(p.Severity), ago, problemValuePairTR(p))
 		if p.Status == "acknowledged" {
 			b.WriteString(" | üstlenildi, sürüyor")
 		}
@@ -4694,6 +4764,11 @@ func renderProblemsEvidenceTR(probs []chstore.Problem, service, env string, now 
 		}
 		if r := priorityReasonTR(p); r != "" {
 			fmt.Fprintf(&b, " | öncelik nedeni: %s", r)
+		}
+		for _, n := range notes { // v2: sahibi takım, monitörün son sonucu (chat_problem_notes.go)
+			if n[p.ID] != "" {
+				b.WriteString(" | " + n[p.ID])
+			}
 		}
 		b.WriteString("\n")
 	}
@@ -4730,8 +4805,11 @@ func renderDeployEvidenceTR(refs []guidedDeployRef, impacts []*chstore.DeployImp
 	var b strings.Builder
 	fmt.Fprintf(&b, "Son deploylar (son %s):\n", fmtAgoTR(int64(lookback.Seconds())))
 	for i, ref := range refs {
-		fmt.Fprintf(&b, "- %s %s (%s önce)", ref.Service, ref.Version,
-			fmtAgoTR(now.UnixNano()/1e9-ref.TimeNs/1e9))
+		at := ref.Clock
+		if at == "" {
+			at = fmtAgoTR(now.UnixNano()/1e9-ref.TimeNs/1e9) + " önce"
+		}
+		fmt.Fprintf(&b, "- %s %s (%s)", ref.Service, ref.Version, at)
 		if i < len(impacts) && impacts[i] != nil {
 			imp := impacts[i]
 			// QA 2026-12-19: bir pencerede trafik yoksa "p99 0ms→1399ms, error
@@ -5107,6 +5185,7 @@ func (s *Server) guidedWindowCompareBundle(ctx context.Context, emit func(string
 	}
 	scoped := route.Env != "" && s.store.EnvSummaryCovers(ctx, earliest)
 	reds := make([]aiRED, 0, 2)
+	v2, partial := cosreV2Marked(ctx), ""
 	for i, w := range route.Windows {
 		// v0.10.444 — yalnız RED (service_summary_5m): buildServiceContext
 		// pencere başına 8 okuma yapıyordu (exception ham tarama, komşu
@@ -5131,11 +5210,22 @@ func (s *Server) guidedWindowCompareBundle(ctx context.Context, emit func(string
 			emitGuidedStepResult(emit, n, "service_red", "", err)
 			return "", "", err
 		}
-		red := windowRED(wr, w.To.Sub(w.From).Seconds())
+		sec := chstore.WindowReadSeconds(w.From, w.To, time.Now())
+		if v2 && wr.Spans > 0 && float64(wr.Buckets)*300 < 0.9*sec { // servis mi sakin, telemetri mi yok
+			if cov, first, cerr := s.store.FleetDataCoverage(ctx, w.From, w.To); cerr == nil {
+				if note := partialWindowNoteTR(i+1, cov, sec, first, loc); note != "" {
+					partial, sec = partial+note, cov
+				}
+			}
+		}
+		red := windowRED(wr, sec)
 		reds = append(reds, red)
 		emitGuidedStepResult(emit, n, "service_red", fmt.Sprintf("pencere %d: %d span", i+1, red.Spans), nil)
 	}
 	ev, src := windowCompareEvidenceTR(route.Service, route.Env, scoped, route.Windows, reds, loc)
+	if v2 {
+		ev = compareSummaryTR(route.Service, route.Windows, reds, loc) + partial + ev
+	}
 	return ev, src, nil
 }
 

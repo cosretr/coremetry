@@ -415,6 +415,82 @@ func getLinkedTracesTool(d Deps) mcp.Tool {
 
 // ─── get_metrics_for_span ──────────────────────────────────────
 
+// spanPivotMetric — bir serinin span anına göre özeti.
+type spanPivotMetric struct {
+	Name   string         `json:"name"`
+	Unit   string         `json:"unit"`
+	At     *float64       `json:"at_span,omitempty"` // span'ın düştüğü kova
+	Before *float64       `json:"avg_before,omitempty"`
+	After  *float64       `json:"avg_after,omitempty"`
+	Points []spanPivotPnt `json:"points"`
+}
+
+type spanPivotPnt struct {
+	Time  string  `json:"time"`
+	Value float64 `json:"value"`
+}
+
+const spanPivotPoints = 12
+
+// spanPivotMetrics — SAF: seri → önce ort. / anında / sonra ort. + ≤12 nokta.
+// "Servis o anda bozuk muydu" sorusunun cevabı sunucuda hesaplanır.
+func spanPivotMetrics(in []chstore.SpanMetricSeries, atNs int64) []spanPivotMetric {
+	out := make([]spanPivotMetric, 0, len(in))
+	for _, s := range in {
+		m := spanPivotMetric{Name: strings.Join(s.GroupKey, " "), Points: []spanPivotPnt{}}
+		switch {
+		case strings.Contains(m.Name, "error"):
+			m.Unit = "percent"
+		case strings.Contains(m.Name, "rate"):
+			m.Unit = "spans/s"
+		default:
+			m.Unit = "ms"
+		}
+		at := -1
+		for i, p := range s.Points {
+			if p.Time <= atNs {
+				at = i
+			}
+		}
+		avg := func(ps []chstore.SpanMetricPoint) *float64 {
+			if len(ps) == 0 {
+				return nil
+			}
+			t := 0.0
+			for _, p := range ps {
+				t += p.Value
+			}
+			v := sig4(t / float64(len(ps)))
+			return &v
+		}
+		if at >= 0 {
+			v := sig4(s.Points[at].Value)
+			m.At, m.Before, m.After = &v, avg(s.Points[:at]), avg(s.Points[at+1:])
+		} else {
+			m.After = avg(s.Points)
+		}
+		for _, p := range thinEvery(s.Points, spanPivotPoints) {
+			m.Points = append(m.Points, spanPivotPnt{iso(time.Unix(0, p.Time)), sig4(p.Value)})
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+// spanPivotPayload — SAF: sohbete yalnız özet; dış istemciye eski alanlar
+// (metrics = ham seri) ve yanında özet.
+func spanPivotPayload(a getMetricsForSpanArgs, from, to time.Time, windowS int, series []chstore.SpanMetricSeries, chat bool) map[string]any {
+	out := map[string]any{"service": a.Service, "at_iso": iso(time.Unix(0, a.AtUnixNs)), "from_iso": iso(from), "to_iso": iso(to),
+		"window_s": windowS, "count": len(series),
+		"from_ns": from.UnixNano(), "to_ns": to.UnixNano()} // sohbetin hata oranı grafiği penceresini buradan okur (api chat_error_rate_chart.go)
+	if chat {
+		out["metrics"] = spanPivotMetrics(series, a.AtUnixNs)
+		return out
+	}
+	out["metrics"], out["summary"] = series, spanPivotMetrics(series, a.AtUnixNs)
+	return out
+}
+
 type getMetricsForSpanArgs struct {
 	Service  string `json:"service"`
 	AtUnixNs int64  `json:"at_unix_ns"`
@@ -472,14 +548,7 @@ func getMetricsForSpanTool(d Deps) mcp.Tool {
 			if series == nil {
 				series = []chstore.SpanMetricSeries{}
 			}
-			return map[string]any{
-				"service":  a.Service,
-				"from_ns":  from.UnixNano(),
-				"to_ns":    to.UnixNano(),
-				"window_s": windowS,
-				"metrics":  series,
-				"count":    len(series),
-			}, nil
+			return spanPivotPayload(a, from, to, windowS, series, ChatReadsOn(ctx)), nil
 		},
 	}
 }

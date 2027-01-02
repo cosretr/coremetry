@@ -611,7 +611,7 @@ func assembleExceptionPromptChainN(g *chstore.ExceptionGroup, loc *time.Location
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "Exception GRUBU:\n```json\n%s\n```", promptfmt.FenceSafe(string(mp))) // v0.10.404 — çit kaçışı
 	if trend != "" {
-		sb.WriteString("\n\nOccurrence trendi: " + trend)
+		sb.WriteString("\n\nOccurrence trendi: " + trend + "\n(trend ham hata kaydını sayar; yukarıdaki occurrences ve firstSeen grup kaydınındır ve daha az / daha geç olabilir. Sayıyı yazarken hangisi olduğunu söyle.)")
 	}
 	sb.WriteString(chain) // v0.10.1379 — "" → bayt bayt eski
 	if stack != "" {

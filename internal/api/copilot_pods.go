@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -57,6 +58,9 @@ func (s *Server) guidedPodHealthBundle(ctx context.Context, emit func(string, an
 		emitGuidedStepResult(emit, nInst, "service_instances", "", err)
 		return "", "", err
 	}
+	if !cosreV2Marked(ctx) { // pod başına trafik bloğu yalnız v2 kanıtında
+		data.Traffic, data.TrafficUnavailable = nil, false
+	}
 	ev, src, rerr := renderPodHealthEvidenceTR(data)
 	// v0.9.1229 — envanter ve heap TEK ortak katman çağrısından geliyor ve
 	// tek bloğa render ediliyor; blok iki çipe de veriliyor (servis modunda
@@ -72,17 +76,39 @@ func (s *Server) guidedPodHealthBundle(ctx context.Context, emit func(string, an
 		th = s.guidedThanosPods(ctx, service)
 		tev := renderThanosPodsTR(th, service)
 		emitGuidedStepResult(emit, nTh, "thanos_pods", tev, nil)
+		if cosreV2Marked(ctx) && len(th.Rows) > 0 {
+			ev = appPodMemoryTR(ev)
+		}
+		if tev != "" && cosreV2Marked(ctx) && time.Since(to) > pastWindowSlack {
+			tev = "Aşağıdaki envanter ŞU ANKİ pod'lardır, sorulan geçmiş pencerenin değil; bellek konteynerin toplamıdır (JVM heap ayrı ölçüdür).\n" + tev
+		} else if tev != "" && cosreV2Marked(ctx) {
+			tev = "Bellek değerleri konteynerin toplamıdır; JVM heap ayrı ölçüdür.\n" + tev
+		}
 		if tev != "" {
 			ev += tev
 			src += " + Thanos pod envanteri (kube-state)"
 			rerr = nil // Thanos kanıtı tek başına cevap sayılır
 		}
-		ev += podHTTPChartFences(service, int64(to.Sub(from).Seconds()))
+		if cosreV2Marked(ctx) && time.Since(to) > pastWindowSlack {
+			ev += podHTTPChartFencesAt(service, from, to) // geçmiş pencere: grafik de o saatleri çizer
+		} else {
+			ev += podHTTPChartFences(service, int64(to.Sub(from).Seconds()))
+		}
 		src += " + HTTP metrikleri (VictoriaMetrics)"
 	}
 	stateTurnFrom(ctx).noteRows(podHealthRows(data, th)) // v0.10.2473 — "ikincisini aç" (chat_turn_rows.go)
 	return ev, src, rerr
 }
+
+// appPodMemoryTR — SAF: konteyner envanteri okunduysa OTel satırlarındaki bellek
+// uygulamanın kendi ölçüsüdür ve restart notu düşer (sayılar aşağıda var).
+// Gerçek model iki ölçüyü aynı podun iki "konteyner toplamı" diye yazmıştı.
+func appPodMemoryTR(ev string) string {
+	ev = strings.Replace(ev, guidedPodRestartNoteTR, "", 1)
+	return appPodMemRe.ReplaceAllString(ev, "${1} (uygulamanın kendi ölçüsü; bellek sorusunda aşağıdaki konteyner değerini yaz)")
+}
+
+var appPodMemRe = regexp.MustCompile(`(?m)^(- .*, cpu %\d+, bellek \d+MB)$`)
 
 // podHealthRows — SAF (v0.10.2473): kanıtta İLK listelenen pod'lar, aynı
 // sırayla. Servis modu: OTel envanteri; o boşsa Thanos'un sıralı listesi
@@ -141,6 +167,14 @@ func renderPodHealthEvidenceTR(data mcptools.PodHealthData) (string, string, err
 	}
 	if data.InstanceTotal == 0 {
 		b.WriteString("Bu pencerede metrik yayınlayan pod yok.\n")
+	}
+	if len(data.Traffic) > 0 {
+		b.WriteString("Pod başına çağrı, hata ve ORTALAMA süre (p95 / p99 pod kırılımında yok), yavaştan hızlıya:\n")
+		for _, r := range data.Traffic {
+			fmt.Fprintf(&b, "- %s: ortalama %s ms, %s span, %s hata (%%%s)\n", r.Pod, trDec(r.AvgMs, 0), trThousands(uint64(r.Spans)), trThousands(uint64(max(r.Errors, 0))), trDec(r.ErrorRatePct, 2))
+		}
+	} else if data.TrafficUnavailable {
+		b.WriteString("Pod başına süre ve hata okunamadı; pod'ları süreye göre kıyaslama.\n")
 	}
 	if !data.HeapUnavailable {
 		if len(data.Heap) == 0 {

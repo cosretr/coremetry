@@ -429,7 +429,11 @@ func TestStoredResultsLoopOn(t *testing.T) {
 	if err := json.Unmarshal([]byte(parseWire(t, bodies[2]).lastTool()), &p); err != nil {
 		t.Fatalf("sayfa JSON değil: %v", err)
 	}
-	if p.Offset != offset || p.Returned == 0 || !strings.HasPrefix(string([]rune(big)[offset:]), p.Text) {
+	sent, err := mcp.MarshalResult(json.RawMessage(big)) // modele giden biçim (HTML kaçışsız)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Offset != offset || p.Returned == 0 || !strings.HasPrefix(string([]rune(string(sent))[offset:]), p.Text) {
 		t.Fatalf("sayfa ilk parçanın devamı değil: %+v", p.Offset)
 	}
 }

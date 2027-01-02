@@ -243,7 +243,7 @@ func TestEvalLFDefaultStubsMirrorRealTool(t *testing.T) {
 	// Geçersiz argüman: gerçek planlayıcının adlandırılmış hatası.
 	for name, args := range map[string]string{
 		mcptools.LFCompareWindowsName: `{}`,
-		mcptools.LFDependenciesName:   `{"service":"checkout","view":"outbound"}`,
+		mcptools.LFDependenciesName:   `{"service":"checkout","view":"fanout"}`,
 		mcptools.LFMetricChartName:    `{"service":"checkout"}`,
 		mcptools.LFTopErrorsName:      `{"breakdown":"operations"}`,
 		mcptools.LFTeamOverviewName:   `{"team":"takim-z","view":"problems"}`,

@@ -13,10 +13,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 
 	"github.com/cilcenk/coremetry/internal/mcp"
+	"github.com/cilcenk/coremetry/internal/trword"
 )
 
 // GuideLink — uygulama-köklü bağlantı; FE "Aç →" çipi olarak çizer (tıklanır).
@@ -299,6 +301,19 @@ var productGuideV2 = []GuideTopic{
 		},
 		Related: []string{"trace_detail", "error_traces"},
 	},
+	{
+		ID: "dashboards", Title: "Dashboard oluşturmak", Ask: "Dashboard nasıl oluşturulur?",
+		Keywords: []string{"dashboard", "dashboard nasıl", "dashboard oluştur", "dashboard ekle", "dashboard kur", "pano oluştur", "pano nasıl", "pano ekle", "panoya"},
+		Steps: []string{
+			"Dashboards sayfasında yeni dashboard düğmesine bas ve ad ver (admin ya da editor yetkisi gerekir).",
+			"Açılan dashboard'da Düzenle'ye, sonra \"+ Panel ekle\"ye bas; panel türünü ve sorgusunu seçip kaydet.",
+			"Explore'da hazırladığın bir grafiği de panoya ekleyebilirsin.",
+		},
+		Links: func(_, _ string) []GuideLink {
+			return []GuideLink{{Label: "Dashboards", Href: "/dashboards"}, {Label: "Explore", Href: "/explore"}}
+		},
+		Related: []string{"explore", "slo"},
+	},
 }
 
 // GuideTopicsV2 — v2 sohbet yol tarifinin konuları (v1 ++ v2-yalnız).
@@ -358,7 +373,7 @@ func MatchGuideTopics(question string) []GuideTopic {
 
 // matchGuideTopicsIn — SAF: MatchGuideTopics'in gövdesi (tablo parametreli).
 func matchGuideTopicsIn(table []GuideTopic, question string) []GuideTopic {
-	q := strings.ToLower(strings.TrimSpace(question))
+	q := trword.Restore(strings.ToLower(strings.TrimSpace(question)))
 	if q == "" {
 		return nil
 	}
@@ -375,6 +390,7 @@ func matchGuideTopicsIn(table []GuideTopic, question string) []GuideTopic {
 				n++
 			}
 		}
+		n += guideIntentScore(t.ID, q)
 		if n > 0 {
 			hits = append(hits, scored{t, n, i})
 		}
@@ -393,6 +409,35 @@ func matchGuideTopicsIn(table []GuideTopic, question string) []GuideTopic {
 		out = append(out, h.t)
 	}
 	return out
+}
+
+// guideIntentRe — sorunun ne YAPMAK istediğini söyleyen kalıplar. Anahtar
+// sayımı konuyu değil sözcüğü ölçer: "hata oranına alarm kurmak istiyorum"da
+// "hata" ve "hata oranı" error_traces'e iki puan verir, asıl istek (alarm
+// kurmak) tek puanda kalırdı. Kalıp eşleşirse o konu öne geçer.
+var guideIntentRe = map[string]*regexp.Regexp{
+	"alerts": regexp.MustCompile(`(alarm|alert|uyarı|eşik|kural|bildirim|notification)\S*\s+(\S+\s+){0,2}(kur|tanımla|ekle|oluştur|ayarla|yarat|yaz|koy|gir|create|set ?up|add)|` +
+		`(create|set ?up|add|configure)\s+(\S+\s+){0,3}(alert|alarm|notification)|(haber ver|bildirim (al|gel)|mail (at|gel)|notify me)`),
+	// "loglara nereden bakarım": trace_logs "log" anahtarıyla öne geçiyordu.
+	"logs_search": regexp.MustCompile(`\blog\S*\s+(\S+\s+){0,3}(nere|nasıl|ara|bak|bul|gör|search)|(nere|nasıl|where|how)\S*\s+(\S+\s+){0,3}log|^log\S* ara`),
+	"slo":         regexp.MustCompile(`\bslo\S*\s+(\S+\s+){0,2}(kur|tanımla|ekle|oluştur|ayarla|create|define)`),
+}
+
+// guideIntentWeight — kalıbın anahtar sayımına üstünlüğü (bir konuda aynı anda
+// eşleşebilen anahtar sayısından büyük).
+const guideIntentWeight = 10
+
+// guideTraceWordRe — soru trace'in logunu soruyorsa genel log araması öne geçmez.
+var guideTraceWordRe = regexp.MustCompile(`trace|span|\biz(in|i|e|ler)?\b`)
+
+func guideIntentScore(id, q string) int {
+	if id == "logs_search" && guideTraceWordRe.MatchString(q) {
+		return 0
+	}
+	if re := guideIntentRe[id]; re != nil && re.MatchString(q) {
+		return guideIntentWeight
+	}
+	return 0
 }
 
 // GuideAnswer — model/FE'ye giden şekil.
@@ -501,14 +546,18 @@ func productGuideTool(_ Deps) mcp.Tool {
 				"trace_id": map[string]any{"type": "string", "description": "Trace id to fill into trace/log links (optional)."},
 			},
 		},
-		Handler: func(_ context.Context, raw json.RawMessage) (any, error) {
+		Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
 			var a productGuideArgs
 			if len(raw) > 0 {
 				if err := json.Unmarshal(raw, &a); err != nil {
 					return nil, fmt.Errorf("decode args: %w", err)
 				}
 			}
-			ans, ok := GuideFor(a.Topic, a.Question, a.Service, a.TraceID)
+			guide := GuideFor
+			if ChatReadsOn(ctx) {
+				guide = GuideForV2 // sohbetin ek konuları; dış istemcinin gövdesi aynı
+			}
+			ans, ok := guide(a.Topic, a.Question, a.Service, a.TraceID)
 			if !ok {
 				idx := make([]map[string]string, 0, len(productGuide))
 				for _, t := range productGuide {

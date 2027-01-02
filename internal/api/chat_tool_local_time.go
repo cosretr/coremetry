@@ -104,6 +104,7 @@ type toolWindowFields struct {
 	WindowS     *int64          `json:"window_s"`
 	WindowLocal json.RawMessage `json:"window_local"`
 	FromISO     json.RawMessage `json:"from_iso"`
+	AtISO       string          `json:"at_iso"` // pencerenin başı (get_correlated_changes)
 }
 
 // toolWindowLocalLabel — SAF: JSON nesne sonucunun `window_s`'inden yerel
@@ -121,6 +122,12 @@ func toolWindowLocalLabel(raw string, window func(rangeS int) (time.Time, time.T
 		return ""
 	}
 	from, to := window(int(*f.WindowS))
+	if at, err := time.Parse(time.RFC3339, f.AtISO); err == nil {
+		from, to = at, at.Add(time.Duration(*f.WindowS)*time.Second)
+		if to.After(now) {
+			to = now
+		}
+	}
 	if from.IsZero() || to.IsZero() {
 		return ""
 	}

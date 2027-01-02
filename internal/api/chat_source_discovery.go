@@ -267,6 +267,11 @@ func (s *Server) chatSourceDiscoveryTier(ctx context.Context, emit func(string, 
 	if len(cands) >= 2 {
 		emitGuidedContextStep(emit, discoverStepLabel(cands))
 	}
+	if len(choice.Tie) > 0 && pastedErrorAsk(q) {
+		// Yapıştırılan hatanın kaynağı bellidir: istisna grubu ön okuması cevaplar
+		// (chat_subject_prefetch.go); "nerede arayayım?" sorulmaz.
+		return false, false, emit, true, ""
+	}
 	if len(choice.Tie) > 0 {
 		return s.discoveryTieAsk(ctx, emit, msgs, q, choice.Tie)
 	}

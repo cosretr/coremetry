@@ -135,10 +135,10 @@ func TestRankTailRender(t *testing.T) {
 	out := renderRankTailTR(v)
 	for _, w := range []string{
 		"\n\n**En çok hata veren servisler** — team-orion takımının servisleri (takım kapsamın), son 1 saat; hata sayısına göre ilk 8 servis içinde hata oranına göre:",
-		"| svc-05 | **%50.00** | 3,000 | 6,000 | 600 ms |",
-		"| svc-02 | **%29.84** | 19,073 | 63,921 | 300 ms |",
-		"| svc-01 | **%2.90** | **59,187** | 2,040,931 | 200 ms |", // hata sayısında öne çıkan: eklendi, sayısı kalın
-		"| svc-08 | **%10.00** | 120 | 1,200 | — |",                // oran listesinde; p99 okunamadı
+		"| svc-05 | **%50,00** | 3.000 | 6.000 | 600 ms |",
+		"| svc-02 | **%29,84** | 19.073 | 63.921 | 300 ms |",
+		"| svc-01 | **%2,90** | **59.187** | 2.040.931 | 200 ms |", // hata sayısında öne çıkan: eklendi, sayısı kalın
+		"| svc-08 | **%10,00** | 120 | 1.200 | — |",                // oran listesinde; p99 okunamadı
 		"_Hata sayısında öne çıktığı için eklendi: svc-01._",
 		"+2 servis daha bu sıralamada. Tümü: [Servisler · team-orion](/services?ownerTeam=team-orion)",
 	} {
@@ -149,14 +149,14 @@ func TestRankTailRender(t *testing.T) {
 	if strings.Contains(out, "| svc-07 |") || strings.Contains(out, "| svc-04 |") {
 		t.Error("oran listesinde olmayan ve sayıca öne çıkmayan servis gösterilmemeli")
 	}
-	if !strings.Contains(renderRankTailTR(rankTailView{RangeS: 3600, Rows: rankRowsOf(raRanked()[:2], nil)}), "| svc-02 | **%29.84** | 19,073 | 63,921 | — |\n") {
+	if !strings.Contains(renderRankTailTR(rankTailView{RangeS: 3600, Rows: rankRowsOf(raRanked()[:2], nil)}), "| svc-02 | **%29,84** | 19.073 | 63.921 | — |\n") {
 		t.Error("p99 okunamazsa — yazılmalı")
 	}
 	if renderRankTailTR(rankTailView{RangeS: 3600}) != "" {
 		t.Error("satır yoksa ek yok")
 	}
 	fleet := rankTailView{RangeS: 3600, Rows: rows}
-	if b := rankTailBriefTR(fleet); !strings.Contains(b, "kapsam: tüm servisler") || !strings.Contains(b, "oranca en kötü: svc-05 %50.00") || strings.Contains(b, "**") {
+	if b := rankTailBriefTR(fleet); !strings.Contains(b, "kapsam: tüm servisler") || !strings.Contains(b, "oranca en kötü: svc-05 %50,00") || strings.Contains(b, "**") {
 		t.Errorf("modele giden olgular: %q", b)
 	}
 	if !strings.Contains(renderRankTailTR(fleet), "Tümü: [Servisler](/services)") {
@@ -442,7 +442,7 @@ func TestRankAnswerTeamScopedLoopFirst(t *testing.T) {
 	}
 	for _, w := range []string{
 		"**En çok hata veren servisler** — team-orion takımının servisleri (takım kapsamın)",
-		"| svc-05 | **%50.00** |", "| svc-01 |", "Tümü: [Servisler · team-orion](/services?ownerTeam=team-orion)",
+		"| svc-05 | **%50,00** |", "| svc-01 |", "Tümü: [Servisler · team-orion](/services?ownerTeam=team-orion)",
 	} {
 		if !strings.Contains(ans, w) {
 			t.Errorf("cevapta %q yok:\n%s", w, ans)
@@ -457,7 +457,7 @@ func TestRankAnswerTeamScopedLoopFirst(t *testing.T) {
 	if c, _ := nar["context"].(string); c != "Servisler sayfasındasın, 03.12 18:37 → 03.12 22:37 aralığına bakıyorsun." {
 		t.Errorf("anlatım satırı yerel saat + 'sen' olmalı: %q", c)
 	}
-	if sys := raSystem(t, l); !strings.Contains(sys, "2026-12-03 22:37 (Europe/Istanbul)'de BİTİYOR") || strings.Contains(sys, "19:37 UTC") {
+	if sys := raSystem(t, l); !strings.Contains(sys, "03/12 perşembe 18:37–22:37 (Europe/Istanbul)") || strings.Contains(sys, "19:37 UTC") {
 		t.Errorf("modele giden ekran bağlamı yerel + dilim adlı olmalı:\n%s", sys)
 	}
 	if !strings.Contains(body, `"label":"pencere: 03.12 22:37'de bitiyor"`) {

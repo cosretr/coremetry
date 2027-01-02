@@ -283,10 +283,10 @@ func LoopFirstNewTools(h func(name string) mcp.ToolHandler) []mcp.Tool {
 			ShortDescription: "Servisin bağımlılıkları: topoloji komşuları, bir dış hedefe giden çağrı, a→b→c yayılımı ya da iki düğüm arasındaki çağrı periyodu.",
 			WhenToUse:        "'Who calls whom', calls to an external host or path, call frequency between two nodes.",
 			WhenNot:          "The spans of one request; use explain_trace.",
-			InputSchema: lfObject([]string{"service"}, map[string]any{
-				"service": lfStr(lfServiceDesc),
+			InputSchema: lfObject(nil, map[string]any{
+				"service": lfStr(lfServiceDesc + " Required, except outbound without target."),
 				"view":    lfEnum(LFDependencyViews, "Default topology."),
-				"target":  lfStr("outbound: URL path (starts with /) or exact host. fanout, call_period: the called service or node. trace_topology: operation or trace ID; draws one sample trace."),
+				"target":  lfStr("outbound: URL path (starts with /) or exact host; empty = all external hosts ranked by errors. fanout, call_period: the called service or node. trace_topology: operation or trace ID; draws one sample trace."),
 				"then":    lfStr("fanout only: the third node."),
 				"env":     lfStr("Environment. Empty = all."),
 				"range_s": lfRange(),

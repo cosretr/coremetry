@@ -42,7 +42,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cilcenk/coremetry/internal/cache"
 	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/copilot"
 	"github.com/cilcenk/coremetry/internal/mcptools"
@@ -59,6 +58,8 @@ type chatOffer struct {
 	// RangeS — dilim 8 (yalnız argFill açıkken): öneri cümlesindeki pencere
 	// ("son 24 saate bakayım mı"); kabulde turun penceresi olur.
 	RangeS int64 `json:"rangeS,omitempty"`
+	// ToMs — önerilen pencerenin bitişi (0 = şimdiye göreli).
+	ToMs int64 `json:"toMs,omitempty"`
 }
 
 // chatFact — kanıt defterinin bir satırı.
@@ -165,10 +166,6 @@ func chatStateOn(ctx context.Context) bool {
 // chatStateNow — test dikişi (üretimde time.Now).
 var chatStateNow = time.Now
 
-// chatStateRedisless — sohbet durumu Redis'siz mi (no-op önbellek). Test
-// dikişi: store'suz test sunucusu guided kataloğunu önbellekten okur.
-var chatStateRedisless = func(s *Server) bool { return cache.IsNoop(s.cache) }
-
 // chatStateTurn — bir turun durum işlemi. nil = kapalı (her metot nil-güvenli).
 type chatStateTurn struct {
 	st       *chatContextState
@@ -177,8 +174,11 @@ type chatStateTurn struct {
 	svcNames []string
 	loc      *time.Location
 	facts    []chatFact
+	read     []string // okunan ölçümler (chat_read_values.go)
 	offer    *chatOffer
-	answered bool
+	// fixedOffer — cevabı sunucu yazdıysa önerisi de ondan (metinden okunmaz).
+	fixedOffer *chatOffer
+	answered   bool
 	// otherSource — cevap konuşmanın dışında bir kaynağa dayandı (araç adımı ya
 	// da belge kaynağı): telemetri işareti biter. Araçsız cevap işareti korur.
 	otherSource bool
@@ -200,7 +200,14 @@ type chatStateTurn struct {
 	steps []string
 	// telemetry — v0.10.2623: bu turda başarılı bir telemetri okuması oldu.
 	telemetry bool
-	picked    int
+	// dataRead — bu turda veri okuyan bir adım başarıyla koştu (yol tarifi, ad
+	// çözümü ve çizim sayılmaz); varsayım cümlesi yalnız o zaman yazılır.
+	dataRead bool
+	// readSvcs / readRanges — başarılı çağrıların servis ve range_s argümanları;
+	// varsayım cümlesi yalnız bunlarla uyuşursa yazılır.
+	readSvcs   []string
+	readRanges []int64
+	picked     int
 	// skills — v0.10.2501 (chat_skill_mode.go): skill kipi etkin turda duruma
 	// yazılacak küme; nil = kip kapalı (alan yazılmaz).
 	skills func() []string
@@ -213,6 +220,50 @@ type chatStateTurn struct {
 	// tail — v0.10.2550: turun sunucu eki (döngü-önce; nil = yok). Öneri
 	// algısı yalnız modelin metnini okur.
 	tail func() string
+	// msgTopic — bu turda sorulan kuyruk / topic (operasyon eşleşmesinden
+	// çözüldü; chat_subject_prefetch.go). "" = yok.
+	msgTopic string
+	// question — turun kullanıcı metni.
+	question string
+}
+
+// nowWindowS — "şu an" sorusunun penceresi.
+const nowWindowS = 3600
+
+// nowAsked — SAF: soru şimdiyi soruyor; süre ya da tavsiye değil.
+func nowAsked(q string) bool {
+	low := normalizeGuidedMsg(q)
+	return clockNowRe.MatchString(low) && !clockAdviceRe.MatchString(low) && !guidedRangeRe.MatchString(low)
+}
+
+// setMsgTopic / topicAsked — nil-güvenli.
+func (t *chatStateTurn) setMsgTopic(topic string) {
+	if t != nil {
+		t.msgTopic = topic
+	}
+}
+
+func (t *chatStateTurn) topicAsked() string {
+	if t == nil {
+		return ""
+	}
+	return t.msgTopic
+}
+
+// focus — konuşmanın servis dışındaki öznesi (nil-güvenli).
+func (t *chatStateTurn) focus() *chatFocus {
+	if t == nil || t.st == nil {
+		return nil
+	}
+	return t.st.ctx.Focus
+}
+
+// askedText — turun kullanıcı metni (nil-güvenli).
+func (t *chatStateTurn) askedText() string {
+	if t == nil {
+		return ""
+	}
+	return t.question
 }
 
 // setTailSource — v0.10.2550: sunucu ekinin kaynağı (nil-güvenli).
@@ -242,7 +293,9 @@ func (s *Server) beginChatStateTurn(ctx context.Context, req *chatRequest, st *c
 	now := chatClockNow(ctx, chatStateNow) // v0.10.2582 — değerlendirmede vakanın sabit saati
 	loc := chatLocationNamed(req.Context.Tz, req.Context.TzOffsetMin)
 	svcs, envs := s.guidedServiceNames(ctx), s.guidedEnvNames(ctx)
-	if req.Context.State != nil && chatStateRedisless(s) && st.ctx.UpdatedAt == 0 && st.ctx.Service == "" && st.ctx.RangeS == 0 {
+	// 2027-01-02 — konuşmanın sunucuda kaydı yoksa (Redis yok, süresi doldu ya da
+	// köprü başka sekmenindi) istemcinin geri yolladığı durum geçer.
+	if req.Context.State != nil && st.ctx.UpdatedAt == 0 && st.ctx.Service == "" && st.ctx.RangeS == 0 {
 		if echo, ok := validateStateEcho(*req.Context.State, svcs, envs, now); ok {
 			st.ctx, st.fromClient = mergeStateEcho(st.ctx, echo), true
 		}
@@ -252,7 +305,7 @@ func (s *Server) beginChatStateTurn(ctx context.Context, req *chatRequest, st *c
 			st.ctx, st.dirty = next, true
 		}
 	}
-	stt := &chatStateTurn{st: st, svcNames: svcs, loc: loc, s: s, verify: verifyTurnFrom(ctx)}
+	stt := &chatStateTurn{st: st, svcNames: svcs, loc: loc, s: s, verify: verifyTurnFrom(ctx), question: lastUserText(req.Messages)}
 	// v0.10.2334 (G) — kullanıcının kaydı (önbellekli tek nokta okuma; değerlendirmede yok).
 	uid, prefs := s.cosreUserTurnPrefs(ctx)
 	stt.uid = uid
@@ -268,6 +321,11 @@ func (s *Server) beginChatStateTurn(ctx context.Context, req *chatRequest, st *c
 	if chatArgFillOn(ctx) { // chat_slots.go — pod yuvası (kapalıyken girdi aynı)
 		rin.ArgFill, stt.argFill = true, true
 		rin.PagePod, rin.PagePodService = pagePod(req.Context.Page, req.Context.PinnedPage)
+		if rin.PagePod != "" && rin.PagePodService == "" { // pod sayfası servisi yazmaz; sahibi entity modelinden
+			if ok, owner := chatQuestionPodVerify(ctx, s, rin.PagePod); ok {
+				rin.PagePodService = owner
+			}
+		}
 		// dilim 8 — soruda pod adı biçiminde tek aday: entity modelinden doğrula (tur başına ≤ 1 çözümleme)
 		if cand := questionPodCandidate(req.Messages[last].Text, svcs); cand != "" {
 			if ok, owner := chatQuestionPodVerify(ctx, s, cand); ok {
@@ -276,6 +334,12 @@ func (s *Server) beginChatStateTurn(ctx context.Context, req *chatRequest, st *c
 		}
 	}
 	res := resolveChatState(rin)
+	// 2027-01-02 — ekranın servisi konuşmanın servisidir: yazılmazsa ilk aracın
+	// argümanı (modelin tahmini) sonraki turların servisi olurdu.
+	if svc := strings.TrimSpace(req.Context.Service); stt.argFill && res.Next.Service == "" && !res.Next.FleetScope && !res.ServiceSet &&
+		containsFold(svcs, svc) && !scopeWiderThanPage(rin.Question) {
+		res.Next.Service = svc
+	}
 	stt.noteCorrection(&res, prevState, req.Messages, svcs, envs, hasPrior)
 	if label := stt.applyRowPick(&res, prevState, req, hasPrior); label != "" { // v0.10.2472 — "ikincisini aç"
 		emit("step", map[string]string{"label": label})
@@ -292,6 +356,9 @@ func (s *Server) beginChatStateTurn(ctx context.Context, req *chatRequest, st *c
 		} else if res.Offer.Kind == offerKindWindow && stt.argFill { // dilim 8 — önceki soru önerinin penceresiyle
 			if q := prevUserText(req.Messages); q != "" && !isOfferAccept(normalizeGuidedMsg(q)) && !isOfferAcceptExt(normalizeGuidedMsg(q)) {
 				req.Messages[last].Text = q
+				if res.Offer.ToMs > 0 {
+					req.Messages[last].Text = pastQuestion(q, res.Offer.ToMs, now, loc)
+				}
 			}
 			emit("step", map[string]string{"label": "öneri yürütülüyor: " + res.Offer.Label})
 		}
@@ -304,7 +371,9 @@ func (s *Server) beginChatStateTurn(ctx context.Context, req *chatRequest, st *c
 	if res.InheritService && !screenDeixis(req.Messages[last].Text) && req.Context.Service != c.Service {
 		req.Context.Service = c.Service
 		inherited = append(inherited, c.Service)
-		stt.assumedSvc = c.Service // v0.10.2332
+		if !stt.argFill || !serviceTraced(c.Service, lastAssistantText(req.Messages)) { // konu aynıysa önek yok
+			stt.assumedSvc = c.Service // v0.10.2332
+		}
 	}
 	if res.EnvSet || (res.InheritEnv && concreteEnv(req.Context.Env) != c.Env) {
 		req.Context.Env = c.Env
@@ -318,11 +387,23 @@ func (s *Server) beginChatStateTurn(ctx context.Context, req *chatRequest, st *c
 	if pickerKeepsWindow(res.WindowSet, res.InheritWindow, req.Context.RangePicked, req.Context.RangeS) {
 		res.InheritWindow, stt.res.InheritWindow = false, false
 	}
+	// 2027-01-02 — "şu an" diyen soru ekranın saatler süren varsayılanını okumaz.
+	if rc := &req.Context; stt.argFill && !res.WindowSet && !res.InheritWindow && !rc.RangePicked && rc.ToMs == 0 && rc.RangeS > nowWindowS && nowAsked(rin.Question) {
+		rc.RangeS = nowWindowS
+		emit("step", map[string]string{"label": "pencere: " + fmtRangeTR(nowWindowS)})
+	}
 	if res.WindowSet || res.InheritWindow {
 		req.Context.RangeS, req.Context.ToMs = c.RangeS, c.WinToMs
 		if res.InheritWindow {
 			inherited = append(inherited, stateWindowLabel(c, loc))
 			stt.assumedWin = assumedWindowPhrase(c, loc) // v0.10.2332
+		}
+	}
+	// 2027-01-02 — "son deploy ne zaman" ekranın bir saatine bakıp "deploy yok" diyordu.
+	if rc := &req.Context; stt.argFill && !res.WindowSet && !res.InheritWindow && !rc.RangePicked && rc.ToMs == 0 && rc.RangeS > 0 {
+		if rs := deployWindowFloor(guidedTokens(normalizeGuidedMsg(rin.Question)), false, ChatContext{RangeS: int64(rc.RangeS)}); rs > 0 {
+			rc.RangeS = rs
+			emit("step", map[string]string{"label": "pencere: " + fmtRangeTR(rs)})
 		}
 	}
 	inherited = append(inherited, searchSlotLabels(res, c)...) // v0.10.2356 — S2 arama yuvaları
@@ -333,6 +414,16 @@ func (s *Server) beginChatStateTurn(ctx context.Context, req *chatRequest, st *c
 		emit("step", map[string]string{"label": "pencere: " + stateWindowLabel(c, loc)})
 	}
 	return stt
+}
+
+// lastAssistantText — SAF: kullanıcının gördüğü son cevap ("" = ilk tur).
+func lastAssistantText(msgs []copilot.ChatMessage) string {
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if msgs[i].Role == "assistant" && strings.TrimSpace(msgs[i].Text) != "" {
+			return msgs[i].Text
+		}
+	}
+	return ""
 }
 
 // screenDeixis — soru ekrandakini işaret ediyor ("bu servis", "bu sayfa",
@@ -460,6 +551,13 @@ func noteSearchTool(c ChatContext, name string, m map[string]any, content string
 	return c
 }
 
+// topicMoved — aracın okuduğu servis konuşmanın yeni konusu mu: soruda çözücünün
+// tanımadığı bir yazımla anıldı ("card servis") ve konuşmanınki anılmadı.
+func (t *chatStateTurn) topicMoved(cur, read string) bool {
+	return cur != "" && read != "" && !t.res.ServiceSet && !strings.EqualFold(cur, read) && !strings.EqualFold(read, t.avoid) &&
+		containsFold(t.svcNames, read) && serviceTraced(read, t.question) && !serviceTraced(cur, t.question)
+}
+
 // noteTool — döngünün başarılı araç çağrısı: argümandan kapsam (boş alana),
 // sonuçtan defter olguları.
 func (t *chatStateTurn) noteTool(name string, args json.RawMessage, content string, isErr bool) {
@@ -470,9 +568,14 @@ func (t *chatStateTurn) noteTool(name string, args json.RawMessage, content stri
 	if json.Unmarshal(args, &m) != nil {
 		return
 	}
+	t.noteReadArgs(name, m)
 	c := t.st.ctx
 	if v := argStr(m, "service"); v != "" && c.Service == "" && containsFold(t.svcNames, v) && !strings.EqualFold(v, t.avoid) {
 		c.Service = v
+	}
+	if v := argStr(m, "service"); t.topicMoved(c.Service, v) {
+		c = withoutFocus(c)
+		c.Service, c.Services, c.Operation, c.Trace, c.Filters, c.FleetScope = v, nil, "", "", nil, false
 	}
 	if v := concreteEnv(argStr(m, "env")); v != "" && c.Env == "" {
 		c.Env = v
@@ -487,10 +590,19 @@ func (t *chatStateTurn) noteTool(name string, args json.RawMessage, content stri
 		c.RangeS = int64(f)
 		c.WinLabel = fmtRangeTR(c.RangeS)
 	}
+	c = noteFocus(c, name, m, content, t.svcNames)
 	c = noteSearchTool(c, name, m, content) // v0.10.2356 — S2
+	if svc, rows := exceptionSampleRows(name, content); svc != "" {
+		// Okunan istisna grubunun servisi ve trace'leri sonraki tura taşınır.
+		if c.Service == "" || pastedErrorAsk(t.question) {
+			c.Service = svc
+		}
+		t.noteRows(rows)
+	}
 	if !chatContextEqual(t.st.ctx, c) {
 		t.st.ctx, t.st.dirty = c, true
 	}
+	t.read = readValuesOf(t.read, content)
 	scope := strings.Trim(argStr(m, "service")+" "+concreteEnv(argStr(m, "env")), " ")
 	for _, f := range ledgerFacts(name, scope, stateWindowLabel(c, t.loc), content) {
 		if len(t.facts) >= chatLedgerMax {
@@ -552,7 +664,7 @@ func containsFold(list []string, v string) bool {
 
 // ledgerFactKeys — sayısal olgu adları (son ek eşleşmesi).
 var ledgerFactKeys = []string{"p50_ms", "p90_ms", "p95_ms", "p99_ms", "avg_ms", "latency_ms", "duration_ms",
-	"error_rate", "error_pct", "err_pct", "error_count", "errors", "rps", "request_count", "requests", "count", "open_problems"}
+	"error_rate", "error_pct", "err_pct", "error_count", "errors", "rps", "request_count", "requests", "open_problems"}
 
 // ledgerFacts — SAF: araç JSON çıktısının üst ve bir alt düzeyindeki bilinen
 // sayısal alanlar (sıra: anahtar adına göre deterministik).
@@ -562,6 +674,9 @@ func ledgerFacts(tool, scope, window, content string) []chatFact {
 		return nil
 	}
 	var out []chatFact
+	if f, ok := criticalStepFact(root, tool, window); ok {
+		out = append(out, f) // "neden yavaştı" takibinin cevabı; sayaçlardan önce
+	}
 	var walk func(m map[string]any, prefix string, depth int)
 	walk = func(m map[string]any, prefix string, depth int) {
 		keys := make([]string, 0, len(m))
@@ -624,11 +739,17 @@ func (t *chatStateTurn) wrapEmit(emit func(string, any)) func(string, any) {
 			t.answered = true
 			if text := stripEnforceNote(stateAnswerText(payload)); text != "" { // v0.10.2439 — sunucu notu modelin önerisini örtmez
 				text = t.modelText(text) // v0.10.2550 — sunucu eki öneri sanılmaz
-				t.offer = detectOffer(text, t.offerService(), chatStateNow(), t.argFill)
-				if t.offer != nil && t.offer.Service == "" { // v0.10.2550 — öneri cümlesindeki tek servis adı özne
-					if svc := offerNamedService(text, t.svcNames); svc != "" {
-						t.offer.Service, t.offer.Label = svc, svc+" "+t.offer.Label
+				if t.offer = detectOffer(text, t.offerService(), chatStateNow(), t.argFill); t.argFill {
+					t.offer = detectOfferIn(text, t.offerService(), chatStateNow(), t.st.ctx, chatLocOr(t.loc))
+				}
+				if t.offer != nil { // v0.10.2550 — öneri cümlesindeki tek servis adı özne; 2027-01-02 — durumdaki servisi de yener
+					if svc := offerNamedService(text, t.svcNames); svc != "" && svc != t.offer.Service {
+						t.offer.Label = svc + " " + strings.TrimPrefix(t.offer.Label, t.offer.Service+" ")
+						t.offer.Service = svc
 					}
+				}
+				if t.fixedOffer != nil {
+					t.offer = t.fixedOffer
 				}
 				if m, ok := payload.(map[string]any); ok { // v0.10.2550 — tanınan öneri tıklanabilir çip (chat_offer_chip.go)
 					withOfferChip(m, t.offer)
@@ -638,6 +759,7 @@ func (t *chatStateTurn) wrapEmit(emit func(string, any)) func(string, any) {
 			t.finalize()
 			// v0.10.2325 — data-state: turun çözülmüş kapsamı (defter değerleri yok), "done"dan hemen önce.
 			if w := chatStateWireOf(t.st.ctx, chatStateNow(), t.loc); !stateWireEmpty(w) {
+				t.st.ctx.EchoAt, t.st.dirty = w.UpdatedAt, true
 				emit(chatStateEventKind, w)
 			}
 			emit(kind, payload)
@@ -709,7 +831,10 @@ func (t *chatStateTurn) finalize() {
 	if len(c.Ledger) == 0 {
 		c.Ledger = nil
 	}
-	c.Grounded = carryGrounded(t.verify.groundedValues(), c.Grounded)           // QA 2026-12-19 — doğrulanmış değerler sonraki turun kanıtı
+	c.Grounded = carryGrounded(t.verify.groundedValues(), c.Grounded) // QA 2026-12-19 — doğrulanmış değerler sonraki turun kanıtı
+	if len(t.read) > 0 {
+		c.Read = t.read // okumayan tur ("teşekkürler") öncekinin kanıtını silmez
+	}
 	c.Rows, c.Steps, c.Picked = finalRows(c.Rows, t.rows, t.picked), t.steps, 0 // v0.10.2472
 	if len(t.rows) == 0 && t.picked > 0 {
 		c.Picked = t.picked
@@ -755,6 +880,12 @@ func chatStateLineTR(c ChatContext, loc *time.Location) string {
 	}
 	if c.Problem != "" {
 		lines = append(lines, "- problem: "+c.Problem)
+	}
+	if l := focusLineTR(c.Focus, loc); l != "" {
+		lines = append(lines, l)
+	}
+	if c.TraceErr != "" {
+		lines = append(lines, "- okunan trace: "+c.TraceErr)
 	}
 	if c.ClientIP != "" { // v0.10.2356 — S2
 		lines = append(lines, "- istemci IP: "+c.ClientIP)
@@ -843,7 +974,7 @@ func chatStateIntentLine(c ChatContext, loc *time.Location) string {
 // stateHasSubject — karar 14: durumda özne (servis, trace, operasyon,
 // problem) var mı.
 func stateHasSubject(c ChatContext) bool {
-	return c.Service != "" || c.Trace != "" || c.Operation != "" || c.Problem != ""
+	return c.Service != "" || c.Trace != "" || c.Operation != "" || c.Problem != "" || c.Focus != nil
 }
 
 // ── istemci yankısı (Redis yok, karar 2) ───────────────────────────────────
@@ -878,6 +1009,9 @@ type chatStateWireOff struct {
 	Kind  string `json:"kind"`
 	Label string `json:"label,omitempty"`
 	At    int64  `json:"at,omitempty"`
+	// RangeS / ToMs — önerilen pencere (yoksa öneri yalnız türdür).
+	RangeS int64 `json:"rangeS,omitempty"`
+	ToMs   int64 `json:"toMs,omitempty"`
 }
 
 var stateCodeRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,16}$`)
@@ -925,8 +1059,14 @@ func validateStateEcho(in chatStateWire, svcs, envs []string, now time.Time) (ch
 	if v, _, ok := mcptools.ParseClientIP(in.ClientIP, true); ok { // v0.10.2356
 		out.ClientIP = v
 	}
-	if o := in.Offer; o != nil && offerKinds[o.Kind] != "" && out.Service != "" {
-		out.Offer = &chatStateWireOff{Kind: o.Kind, At: o.At}
+	if o := in.Offer; o != nil {
+		v := chatStateWireOff{Kind: o.Kind, At: o.At}
+		if _, anchored := chatAnchorTime(o.ToMs, now); o.RangeS >= 60 && o.RangeS <= 30*86400 && (o.ToMs == 0 || anchored) {
+			v.RangeS, v.ToMs = o.RangeS, o.ToMs
+		}
+		if offerKinds[o.Kind] != "" && out.Service != "" || o.Kind == offerKindWindow && v.RangeS > 0 {
+			out.Offer = &v
+		}
 	}
 	return out, true
 }
@@ -953,7 +1093,10 @@ func mergeStateEcho(c ChatContext, e chatStateWire) ChatContext {
 	c.ChannelCode, c.FunctionCode, c.Problem, c.Trace, c.Address = e.ChannelCode, e.FunctionCode, e.Problem, e.Trace, e.Address
 	c.ClientIP = e.ClientIP // v0.10.2356
 	if o := e.Offer; o != nil {
-		c.Offer = &chatOffer{Kind: o.Kind, Service: e.Service, Label: e.Service + " " + offerKinds[o.Kind], At: o.At}
+		c.Offer = &chatOffer{Kind: o.Kind, Service: e.Service, Label: e.Service + " " + offerKinds[o.Kind], At: o.At, RangeS: o.RangeS, ToMs: o.ToMs}
+		if o.Kind == offerKindWindow {
+			c.Offer.Label = fmtRangeTR(o.RangeS)
+		}
 	}
 	c.UpdatedAt = e.UpdatedAt * int64(time.Millisecond)
 	c.Ledger = nil
@@ -969,7 +1112,7 @@ func chatStateWireOf(c ChatContext, now time.Time, loc *time.Location) chatState
 		w.Window = &chatStateWireWin{RangeS: c.RangeS, ToMs: c.WinToMs, Label: stateWindowLabel(c, loc), Explicit: c.RangeExplicit}
 	}
 	if o := c.Offer; o != nil {
-		w.Offer = &chatStateWireOff{Kind: o.Kind, Label: o.Label, At: o.At}
+		w.Offer = &chatStateWireOff{Kind: o.Kind, Label: o.Label, At: o.At, RangeS: o.RangeS, ToMs: o.ToMs}
 	}
 	return w
 }
@@ -1001,6 +1144,7 @@ func applyStatePatch(c ChatContext, p chatStatePatch, svcs, envs []string, now t
 		switch f {
 		case "service":
 			c.Service, c.Services, c.Operation, c.Trace = "", nil, "", ""
+			c = withoutFocus(c)
 		case "env":
 			c.Env = ""
 		case "window":
@@ -1018,6 +1162,7 @@ func applyStatePatch(c ChatContext, p chatStatePatch, svcs, envs []string, now t
 		}
 		if v != c.Service {
 			c.Operation, c.Trace = "", ""
+			c = withoutFocus(c)
 		}
 		c.Service, c.Services = v, nil
 	}
@@ -1058,6 +1203,7 @@ func (t *chatStateTurn) noteCorrection(res *stateResolveOut, prev ChatContext, m
 		case !res.ServiceSet:
 			res.InheritService = false
 			res.Next.Service, res.Next.Services, res.Next.Operation, res.Next.Trace = "", nil, "", ""
+			res.Next = withoutFocus(res.Next)
 			t.corr = &chatCorrection{Phrase: phrase, Wrong: prev.Service}
 		}
 		if t.corr != nil {

@@ -117,10 +117,10 @@ func TestProductGuideToolHandler(t *testing.T) {
 // v0.10.2140 — CoSRE router boşlukları D7: v2-yalnız konular. v1 tablosu,
 // GuideFor ve MCP aracı bunları görmez.
 func TestProductGuideV2Table(t *testing.T) {
-	pages := map[string]bool{"/traces": true, "/trace": true, "/databases": true, "/databases/slow-queries": true}
+	pages := map[string]bool{"/traces": true, "/trace": true, "/databases": true, "/dashboards": true, "/explore": true, "/databases/slow-queries": true}
 	all := GuideTopicsV2()
-	if len(all) != len(GuideTopics())+len(productGuideV2) || len(productGuideV2) != 3 {
-		t.Fatalf("v2 tablosu = v1 ++ 3 konu olmalı (%d, %d)", len(all), len(productGuideV2))
+	if len(all) != len(GuideTopics())+len(productGuideV2) || len(productGuideV2) != 4 {
+		t.Fatalf("v2 tablosu = v1 ++ 4 konu olmalı (%d, %d)", len(all), len(productGuideV2))
 	}
 	ids := map[string]bool{}
 	for _, tp := range all {

@@ -182,7 +182,7 @@ func TestAnswerStyleNarrationOffIsIdentity(t *testing.T) {
 	setConversationStyle(t, true)
 	ctx = withAnswerStyle(withCosreV2Loop(context.Background()), nil)
 	nctx, line = answerStyleNarration(ctx, classStatus)
-	if line != answerClassLines[classStatus] || copilot.AnswerCapOf(nctx) != 384 {
+	if line != answerClassLines[classStatus] || copilot.AnswerCapOf(nctx) != 640 {
 		t.Fatalf("açıkken satır %q tavan %d", line, copilot.AnswerCapOf(nctx))
 	}
 	nctx, line = answerStyleNarration(ctx, classReport)

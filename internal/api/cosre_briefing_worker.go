@@ -202,7 +202,7 @@ type briefingFleet struct {
 }
 
 func (s *Server) readBriefingFleet(ctx context.Context, cfg briefing.Config, now time.Time, cost *briefing.Cost) briefingFleet {
-	deps, err := s.store.GetRecentDeploys(ctx, time.Duration(cfg.WindowS)*time.Second, briefingFleetDeployMax)
+	deps, err := s.store.GetDeploysInWindow(ctx, now.Add(-time.Duration(cfg.WindowS)*time.Second), now, briefingFleetDeployMax) // sürüm pencerede DOĞMUŞ olmalı
 	cost.AddCH(1)
 	return briefingFleet{Deploys: deps, DeploysErr: err, Oracle: s.readBriefingOracleFleet(ctx, cfg, now, cost)}
 }

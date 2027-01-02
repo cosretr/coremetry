@@ -269,7 +269,6 @@ func TestLoopFirstPlanRejectsOpenValues(t *testing.T) {
 		"metric":            second(lfPlanMetricChart(mcptools.LFMetricChartArgs{Metric: "disk"})),
 		"metric boş":        second(lfPlanMetricChart(mcptools.LFMetricChartArgs{Service: "a"})),
 		"baseline":          second(lfPlanCompareWindows(mcptools.LFCompareWindowsArgs{Service: "a", Baseline: "last_year"})),
-		"outbound hedefsiz": second(lfPlanDependencies(mcptools.LFDependenciesArgs{Service: "a", View: "outbound"})),
 		"fanout eksik":      second(lfPlanDependencies(mcptools.LFDependenciesArgs{Service: "a", View: "fanout", Target: "b"})),
 	} {
 		var te mcp.ToolErrorer

@@ -45,6 +45,11 @@ const (
 	nsProblems         = "next_problems"
 	nsTopErrors        = "next_top_errors"
 	nsTraceLogs        = "next_trace_logs"
+	// Servis dışı özne (chat_focus.go) — konuşulan şeyin takibi.
+	nsQueueErrors    = "next_queue_errors"
+	nsDBQueries      = "next_db_queries"
+	nsExternalTraces = "next_external_traces"
+	nsExceptionWhere = "next_exception_where"
 )
 
 // nextStepMax — cevap başına en çok soru çipi.
@@ -57,6 +62,7 @@ const nextStepSubject = "{subject}"
 const (
 	nsSubjectService = "service"
 	nsSubjectTrace   = "trace"
+	nsSubjectFocus   = "focus"
 	nsSubjectNone    = ""
 )
 
@@ -82,7 +88,14 @@ var nextStepRules = map[string]nextStepRule{
 	nsProblems:         {nsProblems, "Açık problemler", "{subject} açık problemlerini göster", mcptools.LFProblemsName, nsSubjectService},
 	nsTopErrors:        {nsTopErrors, "En çok hata verenler", "en çok hata veren servisler hangileri?", mcptools.LFTopErrorsName, nsSubjectNone},
 	nsTraceLogs:        {nsTraceLogs, "Bu trace'in logları", "{subject} trace'inin loglarını göster", mcptools.SearchLogsV2Name, nsSubjectTrace},
+	nsQueueErrors:      {nsQueueErrors, "Bu kuyruğun hataları", "{subject} kuyruğunda hata veren tüketici var mı?", mcptools.FindTracesName, nsSubjectFocus},
+	nsDBQueries:        {nsDBQueries, "En yavaş sorgular", "{subject} veritabanının en yavaş sorguları hangileri?", mcptools.SearchLogsV2Name, nsSubjectFocus},
+	nsExternalTraces:   {nsExternalTraces, "Bu hedefe giden hatalı çağrılar", "{subject} adresine giden hatalı çağrıların trace'lerini göster", mcptools.FindTracesName, nsSubjectFocus},
+	nsExceptionWhere:   {nsExceptionWhere, "Hatanın görüldüğü yerler", "{subject} hatası hangi operasyonlarda görülüyor?", mcptools.LFTopErrorsName, nsSubjectFocus},
 }
+
+// focusSteps — taşınan öznenin çipi; satırın adaylarından önce gelir.
+var focusSteps = map[string]string{focusQueue: nsQueueErrors, focusDatabase: nsDBQueries, focusExternal: nsExternalTraces, focusException: nsExceptionWhere}
 
 // Tetikleyici alanlar.
 const (
@@ -124,6 +137,9 @@ var nextStepRowByTool = map[string]string{
 	mcptools.LFMetricChartName:    nsRowMetrics,
 	mcptools.LFCompareWindowsName: nsRowChanges,
 	mcptools.LFDependenciesName:   nsRowTopology,
+	// İstisna araçları: açık problem değil hata satırı.
+	"list_exception_groups": nsRowErrors,
+	"get_exception_samples": nsRowErrors,
 }
 
 // nextStepRowBySkill — uzman aracın skill'i → tetikleyici alan (skill kipi
@@ -152,6 +168,8 @@ type nextStepIn struct {
 	Service string   // konuşma durumundaki servis
 	Trace   string   // konuşma durumundaki trace kimliği
 	Asked   []string // konuşmadaki kullanıcı metinleri
+	Focus   *chatFocus
+	Prior   []string // önceki turda başarıyla yürüyen araçlar
 }
 
 // nextStepChips — SAF: cevabın sonraki adım çipleri (en çok üç; yoksa nil).
@@ -175,9 +193,13 @@ func nextStepChips(in nextStepIn) []chatFollowup {
 		trace = ""
 	}
 	var cands []chatFollowup
-	for _, kind := range nextStepRows[row] {
+	kinds := nextStepRows[row]
+	if f := in.Focus; f != nil && focusSteps[f.Kind] != "" {
+		kinds = append([]string{focusSteps[f.Kind]}, kinds...)
+	}
+	for _, kind := range kinds {
 		r := nextStepRules[kind]
-		if called[r.Tool] {
+		if called[r.Tool] || (containsString(in.Prior, r.Tool) && r.Tool == mcptools.LFCompareWindowsName && kind == nsCompareYesterday) {
 			continue // bu alışverişte zaten bakıldı
 		}
 		subject := ""
@@ -186,6 +208,8 @@ func nextStepChips(in nextStepIn) []chatFollowup {
 			subject = svc
 		case nsSubjectTrace:
 			subject = trace
+		case nsSubjectFocus:
+			subject = in.Focus.Name
 		}
 		if r.Subject != nsSubjectNone && subject == "" {
 			continue // özne durumda yok: çip tahmin etmez
@@ -200,6 +224,18 @@ func nextStepChips(in nextStepIn) []chatFollowup {
 type nextSteps struct {
 	stt    *chatStateTurn
 	called []string
+}
+
+// okStepTools — SAF: saklanan adım özetlerinden ("araç · ok · …") başarılı araçlar.
+func okStepTools(steps []string) []string {
+	var out []string
+	for _, s := range steps {
+		p := strings.SplitN(s, " · ", 3)
+		if len(p) >= 2 && p[1] == "ok" {
+			out = append(out, p[0])
+		}
+	}
+	return out
 }
 
 // newNextSteps — ayar kapalıyken nil (cevap olayı ve akış bayt aynı).
@@ -233,6 +269,8 @@ func (n *nextSteps) apply(ans map[string]any, asked []string) {
 	in := nextStepIn{Called: n.called, Asked: asked}
 	if n.stt != nil && n.stt.st != nil {
 		in.Service, in.Trace = n.stt.st.ctx.Service, n.stt.st.ctx.Trace
+		in.Focus = n.stt.st.ctx.Focus
+		in.Prior = okStepTools(n.stt.st.ctx.Steps)
 	}
 	chips := nextStepChips(in)
 	if len(chips) == 0 {

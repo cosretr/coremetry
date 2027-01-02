@@ -710,7 +710,7 @@ func TestGuidedParityHandlersReturnViaPurePayloads(t *testing.T) {
 	src := guidedParitySource(t)
 	for _, want := range []string{
 		"return withDBReadWindow(dbHealthPayload(data, windowS), from, to), nil",
-		"return messagingHealthPayload(data, windowS), nil",
+		"body := messagingHealthPayload(data, windowS)",
 		"return podHealthPayload(data, windowS), nil",
 		"out := problemWindowPayload(data, service, windowS)", // v0.10.1274 — env künyesi sonra
 	} {

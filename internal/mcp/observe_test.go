@@ -128,7 +128,7 @@ func TestEveryExecutionPathObserves(t *testing.T) {
 	if strings.Count(src, "s.runGate(") != 4 {
 		t.Fatal("runGate sayısı değişti — gözlem eşlemesini güncelle")
 	}
-	if !strings.Contains(src, "tool.Handler(tctx, p.Arguments)") {
+	if !strings.Contains(src, "tool.Handler(tctx, callArgs)") {
 		t.Fatal("araç handler'ı gözlem ctx'inden türeyen bütçeli ctx ile çağrılmalı")
 	}
 	// v0.10.430 — dört çıkış da sınıfı aynı yardımcıdan alır.

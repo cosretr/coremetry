@@ -340,7 +340,9 @@ export function parseDataState(p: { type: string; data?: unknown }): CosreConvSt
   }
   if (isRecord(d.offer) && optStr(d.offer.kind)) {
     const at2 = finiteNum(d.offer.at);
-    out.offer = { kind: d.offer.kind as string, ...(optStr(d.offer.label) ? { label: d.offer.label as string } : {}), ...(at2 ? { at: at2 } : {}) };
+    const oRs = finiteNum(d.offer.rangeS), oTo = finiteNum(d.offer.toMs); // önerilen pencere sunucuya geri gider
+    out.offer = { kind: d.offer.kind as string, ...(optStr(d.offer.label) ? { label: d.offer.label as string } : {}), ...(at2 ? { at: at2 } : {}),
+      ...(oRs && oRs > 0 ? { rangeS: oRs } : {}), ...(oTo ? { toMs: oTo } : {}) };
   }
   return out;
 }

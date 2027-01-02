@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
+	"github.com/cilcenk/coremetry/internal/mcptools"
 	"github.com/cilcenk/coremetry/internal/runtimesig"
 	"github.com/cilcenk/coremetry/internal/vmetrics"
 )
@@ -60,16 +61,22 @@ func (s *Server) getRuntimeSignals(w http.ResponseWriter, r *http.Request) {
 
 // mcpRuntimeSignals — CoSRE servis taraması (mcptools.Deps.RuntimeSignals).
 func (s *Server) mcpRuntimeSignals(ctx context.Context, service string) (runtimesig.Report, error) {
-	return s.runtimeSignalReport(ctx, s.metricSource(), service, nil)
+	// Sohbetin penceresi geçmişte bitiyorsa o anın ölçümü okunur; canlı değer
+	// geçmiş saatin bulgusu gibi görünüyordu.
+	_, at := mcptools.LoopFirstWindow(ctx, 60)
+	return s.runtimeSignalReportAt(ctx, s.metricSource(), service, nil, at)
 }
 
 // runtimeSignalReport — API + CoSRE ortak gövde (mcp_deps RuntimeSignals).
 // terms: ortam / küme kapsamı (yalnız VM; çözüm runtime metriğinin kendi
 // etiket değerleriyle, cluster → ortam varlık haritası dahil).
 func (s *Server) runtimeSignalReport(ctx context.Context, src runtimesig.MetricReader, service string, terms map[string]string) (runtimesig.Report, error) {
+	return s.runtimeSignalReportAt(ctx, src, service, terms, time.Now())
+}
+
+func (s *Server) runtimeSignalReportAt(ctx context.Context, src runtimesig.MetricReader, service string, terms map[string]string, now time.Time) (runtimesig.Report, error) {
 	ctx, cancel := context.WithTimeout(ctx, runtimeSignalsTimeout)
 	defer cancel()
-	now := time.Now()
 	lang, rtName := "", ""
 	if rt, err := s.store.GetServiceRuntime(ctx, service, now); err == nil && rt != nil {
 		lang, rtName = rt.Language, rt.RuntimeName

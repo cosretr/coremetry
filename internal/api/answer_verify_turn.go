@@ -190,6 +190,21 @@ func (v *answerVerifyTurn) addFacts(facts []chatFact) {
 	}
 }
 
+// noteAsked — kullanıcının kendi yazdığı değerler kanıt sayılır (onun sözüdür).
+// Modelin önceki cevabı ve kart açıklaması kanıt DEĞİLDİR: bir kez uydurulan
+// sayı yinelendikçe doğrulanmış sayılırdı. Önceki turdan yalnız araçların
+// okuduğu değerler taşınır (ChatContext.Read, Grounded; noteState).
+func (v *answerVerifyTurn) noteAsked(msgs []copilot.ChatMessage) {
+	if v == nil {
+		return
+	}
+	for _, m := range msgs {
+		if m.Role == "user" {
+			v.addText(m.Text)
+		}
+	}
+}
+
 // addWindow — pencere sınırları (saat/tarih) ve uzunluğu (saniye; "son 15 dakika").
 func (v *answerVerifyTurn) addWindow(from, to time.Time, rangeS int64) {
 	if v == nil {
@@ -223,6 +238,12 @@ func (v *answerVerifyTurn) noteState(st *chatContextState) {
 	v.addFacts(c.Ledger)
 	if len(c.Grounded) > 0 { // QA 2026-12-19 — önceki turların doğrulanmış değerleri (answer_verify_carry.go)
 		v.addText(strings.Join(c.Grounded, "\n"))
+	}
+	if l := focusLineTR(c.Focus, time.UTC); l != "" || c.TraceErr != "" {
+		v.addText(l + "\n" + c.TraceErr)
+	}
+	if len(c.Read) > 0 {
+		v.addText(strings.Join(c.Read, "\n"))
 	}
 	if c.RangeS > 0 && c.WinToMs > 0 {
 		to := time.UnixMilli(c.WinToMs)
@@ -284,6 +305,8 @@ func (v *answerVerifyTurn) addConversation(conv []copilot.ChatMessage) {
 			if !tr.IsError {
 				v.addText(chatFollowUpEvidence(tr.Name, tr.Content))
 				v.addCodeEvidence(tr.Name, tr.Content) // v0.10.2542
+			} else {
+				v.addText(clipRunes(tr.Content, 800)) // hata metnindeki aday adlar ("şunu mu demek istedin") uydurma değildir
 			}
 			v.noteSources(negSourcesOf(tr.Name, tr.Content, tr.IsError)) // v0.10.2535 — hata sonucu da (kaynak erişilemedi)
 		}

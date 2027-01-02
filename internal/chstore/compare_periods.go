@@ -1061,6 +1061,46 @@ func (s *Store) ServiceWindowRED(ctx context.Context, service string, from, to t
 	return out, nil
 }
 
+// FleetHasSpans — pencerede HERHANGİ bir servisten span var mı (tek satır,
+// 5 dk ön-toplam). "Bu servis sessiz" ile "o saatlerde hiç veri yok"u ayırır.
+func (s *Store) FleetHasSpans(ctx context.Context, from, to time.Time) (bool, error) {
+	rows, err := s.telemetryReadConn().Query(ctx, fleetHasSpansSQL, alignBucketStart(from), to)
+	if err != nil {
+		return false, fmt.Errorf("fleet has spans: %w", err)
+	}
+	defer rows.Close()
+	return rows.Next(), rows.Err()
+}
+
+// WindowReadSeconds — SAF: [from, to) okumasının gerçekten kapsadığı süre.
+// Okuma 5 dk kovalara genişler; hız istenen saniyeye bölününce bir saatlik
+// pencerede %10'a varan fazla çıkıyordu. Son kova hâlâ doluyorsa `to`da biter.
+func WindowReadSeconds(from, to, now time.Time) float64 {
+	start, end := alignBucketStart(from), alignBucketStart(to)
+	if end.Before(to) {
+		end = end.Add(mvBucketWidth)
+	}
+	if end.After(now) && to.Before(end) {
+		end = to
+	}
+	return end.Sub(start).Seconds()
+}
+
+// FleetDataCoverage — pencerede telemetrisi olan süre (saniye, 5 dk kova) ve
+// ilk dolu kova. Boş bir pencere ile sakin bir servisi ayırır.
+func (s *Store) FleetDataCoverage(ctx context.Context, from, to time.Time) (float64, time.Time, error) {
+	var n uint64
+	var first time.Time
+	if err := s.telemetryReadConn().QueryRow(ctx, fleetDataCoverageSQL, alignBucketStart(from), to).Scan(&n, &first); err != nil {
+		return 0, time.Time{}, fmt.Errorf("fleet coverage: %w", err)
+	}
+	return float64(n) * mvBucketWidth.Seconds(), first, nil
+}
+
+const fleetDataCoverageSQL = `SELECT uniqExact(time_bucket), min(time_bucket) FROM service_summary_5m WHERE time_bucket >= ? AND time_bucket < ? LIMIT 1 SETTINGS max_execution_time = 5`
+
+const fleetHasSpansSQL = `SELECT 1 FROM service_summary_5m WHERE time_bucket >= ? AND time_bucket <= ? LIMIT 1 SETTINGS max_execution_time = 5`
+
 // ServiceEnvWindowRED — v0.10.944: tek servis + TEK ortam, tek pencere
 // (service_env_summary_5m). MV geriye dolmaz: çağıran pencere başını
 // EnvSummaryCovers ile ölçer; kapsamıyorsa ortamları birleşik okuma +

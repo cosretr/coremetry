@@ -240,11 +240,11 @@ func TestRenderShiftProblemsTRByteShape(t *testing.T) {
 	want := "\nPROBLEMLER: 2 açıldı, 1 çözüldü, 1 hâlâ açık.\n" +
 		"- [P1/critical] checkout · error rate · open (açılış: 10dk önce)\n" +
 		"- [P2/warning] billing · latency · çözüldü 15dk önce (açılış: 1sa önce)\n"
-	if got := renderShiftProblemsTR(data, to); got != want {
+	if got := renderShiftProblemsTR(data, to, nil); got != want {
 		t.Errorf("vardiya problem bloğu değişti:\n--- gelen ---\n%s\n--- beklenen ---\n%s", got, want)
 	}
 	// Sıfır olay: yalnız sayaç satırı (eski davranış — satır bloğu hiç açılmaz).
-	if got := renderShiftProblemsTR(mcptools.ProblemWindowData{}, to); got != "\nPROBLEMLER: 0 açıldı, 0 çözüldü, 0 hâlâ açık.\n" {
+	if got := renderShiftProblemsTR(mcptools.ProblemWindowData{}, to, nil); got != "\nPROBLEMLER: 0 açıldı, 0 çözüldü, 0 hâlâ açık.\n" {
 		t.Errorf("boş blok değişti: %q", got)
 	}
 }
@@ -256,14 +256,14 @@ func TestRenderShiftProblemsTRTruncationAndCap(t *testing.T) {
 		rows[i] = mcptools.ProblemWindowRow{Priority: "P3", Severity: "info", Service: "s", RuleName: "r",
 			Status: "open", StartedAtNs: time.Unix(9_000, 0).UnixNano()}
 	}
-	got := renderShiftProblemsTR(mcptools.ProblemWindowData{Rows: rows, Total: 40, Truncated: true, Opened: 40}, to)
+	got := renderShiftProblemsTR(mcptools.ProblemWindowData{Rows: rows, Total: 40, Truncated: true, Opened: 40}, to, nil)
 	if !strings.Contains(got, "(en yeni 12 satır gösteriliyor, toplam 40)\n") {
 		t.Errorf("kesme satırı değişti:\n%s", got)
 	}
 	// Kasıtlı EKLEME: 500'lük store tavanında sayaçlar ALT SINIR.
 	capped := renderShiftProblemsTR(mcptools.ProblemWindowData{
 		Rows: rows[:1], Total: 500, StoreCapped: true, StoreRowLimit: 500, Opened: 500,
-	}, to)
+	}, to, nil)
 	if !strings.Contains(capped, "(okuma 500 satır tavanına dayandı — sayılar ALT SINIR)\n") {
 		t.Errorf("tavan uyarısı yok:\n%s", capped)
 	}

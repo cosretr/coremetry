@@ -20,7 +20,7 @@ import (
 func TestFilterGuidedPatternsAndRender(t *testing.T) {
 	pats := []anomaly.LogPatternAnomaly{
 		{Pattern: "a", CurrentCount: 3, Service: "x", Kind: "new"},
-		{Pattern: "b", CurrentCount: 9, Service: "y", Kind: "spike", TopServices: []logstore.PatternServiceHit{{Service: "x"}}, BaselineCount: 3, Ratio: 3},
+		{Pattern: "b", CurrentCount: 9, Service: "y", Kind: "spike", TopServices: []logstore.PatternServiceHit{{Service: "x", Count: 4}}, BaselineCount: 3, Ratio: 3},
 		{Pattern: "c", CurrentCount: 1, Service: "z"},
 	}
 	got := filterGuidedPatterns(pats, "x", 5)
@@ -31,7 +31,7 @@ func TestFilterGuidedPatternsAndRender(t *testing.T) {
 		t.Fatal("tavan")
 	}
 	txt := renderLogPatternsTR(got, "x", 1800)
-	for _, w := range []string{"Log desenleri", "- b ×9 (spike, baseline 3, ×3.0)", "- a ×3 (new)"} {
+	for _, w := range []string{"Log desenleri", "- b: bu serviste 4, bütün servislerde 9 (spike, baseline 3, ×3.0)", "- a ×3 (new)"} {
 		if !strings.Contains(txt, w) {
 			t.Errorf("metin %q taşımalı:\n%s", w, txt)
 		}
@@ -110,7 +110,7 @@ func TestRootCauseBundleEmitsEvidence(t *testing.T) {
 	i := strings.Index(body, "func (s *Server) guidedRootCauseBundle(")
 	j := strings.Index(body[i:], "\nfunc ")
 	fn := body[i : i+j]
-	for _, w := range []string{`emitGuidedStep(emit, "list_deployments"`, `emitGuidedStep(emit, "log_patterns"`, `emit("evidence", guidedEvidencePayload(`} {
+	for _, w := range []string{`emitGuidedStep(emit, "list_deployments"`, `emitGuidedStep(emit, "log_patterns"`, `card := guidedEvidencePayload(`, `emit("evidence", card)`} {
 		if !strings.Contains(fn, w) {
 			t.Errorf("kök-neden demeti %q taşımalı", w)
 		}

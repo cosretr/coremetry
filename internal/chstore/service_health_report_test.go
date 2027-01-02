@@ -28,7 +28,7 @@ func TestServiceErrorProfileSQLBounds(t *testing.T) {
 		if (env != "") != strings.Contains(sql, "deploy_env = ?") {
 			t.Errorf("env=%q: deploy_env koşulu uyuşmuyor", env)
 		}
-		if lim := args[len(args)-1].(int); lim != HealthErrProfileGroups+2 {
+		if lim := args[len(args)-1].(int); lim != HealthErrProfileGroups+2+healthErrMessageRows {
 			t.Errorf("limit %d", lim)
 		}
 	}

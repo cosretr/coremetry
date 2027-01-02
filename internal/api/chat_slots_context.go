@@ -24,6 +24,7 @@ package api
 //     penceresi olur. Metin kayıtlı asistan cevabından, modelden değil.
 
 import (
+	"cmp"
 	"context"
 	"regexp"
 	"strconv"
@@ -271,6 +272,9 @@ const offerKindWindow = "window"
 // offerCueExtRe — öneri dili; offerCueRe + soru biçimli fiiller.
 var offerCueExtRe = regexp.MustCompile(`(?i)(istersen|isterseniz|ister misin|ister misiniz|bakayım mı|bakalım mı|bakabilirim|bakabiliriz|sonraki adım|bir sonraki adım|bakmamı ister|genişleteyim mi|açayım mı|göstereyim mi|getireyim mi|inceleyeyim mi|kontrol edeyim mi|karşılaştırayım mı)`)
 
+// offerAdviceRe — işi kullanıcıya bırakan cümle.
+var offerAdviceRe = regexp.MustCompile(`(bakabilirsin|bakabilirsiniz|inceleyebilirsin|inceleyebilirsiniz|edebilirsin|edebilirsiniz|görebilirsin|görebilirsiniz|açabilirsin|açabilirsiniz)`)
+
 // offerSentenceStopRe — cümle / yan cümle sınırı (ondalık "2.840" bölmez).
 var offerSentenceStopRe = regexp.MustCompile(`[.!?…;:](?:\s|$)|\n`)
 
@@ -322,6 +326,12 @@ func offerRangeS(s string) int64 {
 // işaretten ÖNCE aranır. Birden çok tür → nil. Tür yoksa cümlede süre
 // varsa pencere önerisi; o da yoksa nil.
 func detectOfferExt(answer, service string, now time.Time) *chatOffer {
+	return detectOfferIn(answer, service, now, ChatContext{}, nil)
+}
+
+// detectOfferIn — prev: konuşmanın penceresi; öneri cümlesi saat aralığı
+// söylüyorsa ("18:00–19:00 arasına bakayım mı?") günü ondan gelir.
+func detectOfferIn(answer, service string, now time.Time, prev ChatContext, loc *time.Location) *chatOffer {
 	t := normalizeGuidedMsg(strings.TrimSpace(answer))
 	if i := strings.LastIndex(t, "\n\n"); i >= 0 {
 		t = t[i+2:]
@@ -329,32 +339,43 @@ func detectOfferExt(answer, service string, now time.Time) *chatOffer {
 	if r := []rune(t); len(r) > 400 {
 		t = string(r[len(r)-400:])
 	}
-	loc := offerCueExtRe.FindStringIndex(t)
-	if loc == nil {
+	cue := offerCueExtRe.FindStringIndex(t)
+	if cue == nil {
 		return nil
 	}
 	start := 0
-	for _, m := range offerSentenceStopRe.FindAllStringIndex(t[:loc[0]], -1) {
+	for _, m := range offerSentenceStopRe.FindAllStringIndex(t[:cue[0]], -1) {
 		start = m[1]
 	}
-	end := len(t)
-	if m := offerSentenceStopRe.FindStringIndex(t[loc[1]:]); m != nil {
-		end = loc[1] + m[1]
+	end, from := len(t), cue[1]
+	if from < len(t) && t[from] == ':' { // "Sonraki adım: …" cümlenin başıdır
+		from++
 	}
-	kinds := offerKindsIn(t[loc[0]:])
+	if m := offerSentenceStopRe.FindStringIndex(t[from:]); m != nil {
+		end = from + m[1]
+	}
+	if offerAdviceRe.MatchString(t[start:end]) {
+		return nil // "trace'lerden bakabilirsin" tavsiyedir, öneri değil
+	}
+	kinds := offerKindsIn(t[cue[0]:end])
 	if len(kinds) == 0 {
-		kinds = offerKindsIn(t[start:loc[0]])
+		kinds = offerKindsIn(t[start:cue[0]])
 	}
 	if len(kinds) > 1 {
 		return nil
 	}
-	rs := offerRangeS(t[start:end])
-	o := &chatOffer{Service: service, At: now.UnixMilli(), RangeS: rs}
+	rs, toMs, label := offerRangeS(t[start:end]), int64(0), ""
+	if loc != nil {
+		if c := resolveTurnClock(t[start:end], prev, prev.WinToMs > 0, false, now, loc); c.Set && c.Base == "" && c.Win.ToMs > 0 {
+			rs, toMs, label = c.Win.RangeS, c.Win.ToMs, c.Win.Label
+		}
+	}
+	o := &chatOffer{Service: service, At: now.UnixMilli(), RangeS: rs, ToMs: toMs}
 	switch {
 	case len(kinds) == 1:
 		o.Kind, o.Label = kinds[0], offerKinds[kinds[0]]
 	case rs > 0:
-		o.Kind, o.Label = offerKindWindow, fmtRangeTR(rs)
+		o.Kind, o.Label = offerKindWindow, cmp.Or(label, fmtRangeTR(rs))
 	default:
 		return nil
 	}

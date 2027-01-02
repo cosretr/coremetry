@@ -106,13 +106,14 @@ func TestUngroundedRetrySkipped(t *testing.T) {
 // QA 2026-12-19 — döngü-önce devam turu: model araç çağırmadan rakamsız
 // telemetri iddiası yazdı ("deploy yok"); ≥2 ölçüm kapısına takılmadığı için
 // "⚠ hiçbir telemetri aracı çağrılmadı" notuyla teslim ediliyordu. Şimdi tek
-// ek tur aracı ister; ikinci kez de araçsız kalırsa cevap çıkar (QA 2026-12-20'den beri notsuz).
+// ek tur aracı ister; ikinci kez de araçsız kalırsa tekrarlanan cevap teslim edilmez, veriyi
+// sunucu okur (2027-01-02) ve model o okumanın üstüne yazar.
 func TestNoToolFollowUpIsReread(t *testing.T) {
 	for _, c := range []struct {
 		name      string
 		obeys     bool
 		wantTools int
-	}{{"araç çağırır", true, 2}, {"yine araçsız", false, 1}} {
+	}{{"araç çağırır", true, 3}, {"yine araçsız: sunucu okur", false, 3}} { // ilk turun penceresini sunucu okur (2027-01-02)
 		t.Run(c.name, func(t *testing.T) {
 			setLoopFirst(t, chstore.CosreLoopFirstAll)
 			setVerification(t, chstore.CosreVerifyEnforce)
@@ -143,7 +144,10 @@ func TestNoToolFollowUpIsReread(t *testing.T) {
 				t.Fatalf("cevap: %q", got)
 			}
 			if !c.obeys && !strings.Contains(got, "deploy yok") {
-				t.Fatalf("araçsız cevap teslim edilmeli: %q", got)
+				t.Fatalf("okuma sonrası cevap teslim edilmeli: %q", got)
+			}
+			if !c.obeys && strings.Count(body, chatServerReadLabel) != 1 {
+				t.Fatalf("sunucu bir kez okumalı: %q", got)
 			}
 		})
 	}

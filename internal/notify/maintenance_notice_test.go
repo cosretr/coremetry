@@ -232,18 +232,23 @@ func TestMaintenanceNoticeTouchingWindows(t *testing.T) {
 func TestMaintenanceNoticeRecurringEachOccurrence(t *testing.T) {
 	r := newMaintRig(t, "slack")
 	n := r.attach(New(nil))
+	// Gönderim yolu pencereye gerçek saatle de bakar: pencere koşu saatinden uzak seçilir.
+	start := 2
+	if time.Now().UTC().Hour() < 8 {
+		start = 14
+	}
 	r.wins = []chstore.MaintenanceWindow{{ID: "r", Service: "*", Severity: "*", Recurrence: &chstore.Recurrence{
-		Freq: chstore.RecurrenceDaily, From: "02:00", To: "04:00", TZ: "UTC", Since: "2027-01-01"}}}
+		Freq: chstore.RecurrenceDaily, From: fmt.Sprintf("%02d:00", start), To: fmt.Sprintf("%02d:00", start+2), TZ: "UTC", Since: "2027-01-01"}}}
 	for day := 5; day <= 6; day++ {
 		id := fmt.Sprintf("p-%d", day)
 		at := func(h, m int) time.Time { return time.Date(2027, 1, day, h, m, 0, 0, time.UTC) }
 		r.rows[id] = holdProblem(id, time.Second)
-		r.notices[chstore.MaintenanceNotice{ProblemID: id, HeldAt: at(3, 0).UnixNano()}] = true
-		n.maintNoticeRound(context.Background(), at(3, 59), leads)
+		r.notices[chstore.MaintenanceNotice{ProblemID: id, HeldAt: at(start+1, 0).UnixNano()}] = true
+		n.maintNoticeRound(context.Background(), at(start+1, 59), leads)
 		if len(r.funnel) != day-5 {
 			t.Fatalf("gün %d: açılış sürerken gönderildi", day)
 		}
-		n.maintNoticeRound(context.Background(), at(4, 1), leads)
+		n.maintNoticeRound(context.Background(), at(start+2, 1), leads)
 		if len(r.funnel) != day-4 {
 			t.Fatalf("gün %d: açılış bitince gönderilmedi", day)
 		}

@@ -139,6 +139,9 @@ func v2SubjectPatch(c ChatContext, route guidedRoute) ChatContext {
 // withContextTrace / withContextOperation — SAF yamalar (geçersiz değer yok sayılır).
 func withContextTrace(c ChatContext, id string) ChatContext {
 	if traceIDRe.MatchString(id) {
+		if !strings.EqualFold(c.Trace, id) {
+			c.TraceErr = "" // başka trace'in hatası
+		}
 		c.Trace = strings.ToLower(id)
 	}
 	return c

@@ -54,7 +54,7 @@ func renderTopErrorsTR(title string, rows []chstore.ErrorRank, rangeS int64, nou
 		if r.Spans > 0 {
 			rate = float64(r.Errors) / float64(r.Spans) * 100
 		}
-		fmt.Fprintf(&b, "- %s: %d hata / %d istek (%%%.2f)\n", r.Name, r.Errors, r.Spans, rate)
+		fmt.Fprintf(&b, "- %s: %d hata / %d span (%%%.2f)\n", r.Name, r.Errors, r.Spans, rate)
 	}
 	return b.String()
 }

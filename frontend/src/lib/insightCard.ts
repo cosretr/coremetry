@@ -1,5 +1,5 @@
 import { aiSubjectQuestion } from '@/components/ai/drawerChat';
-import type { InsightKind, InsightResponse } from './types';
+import type { InsightKind, InsightResponse, InsightSignal } from './types';
 import { isSafeAppPath } from './safeAppPath';
 
 // insightCard — gömülü insight kartının SAF yardımcıları (v0.9.1130,
@@ -60,6 +60,15 @@ export function insightHasEvidence(r: InsightResponse | null): boolean {
   return r.signals.length > 0 || r.links.length > 0 || r.prose.trim() !== '';
 }
 
+/** insightSignalText — SAF: sinyaller → " (Servis: x · p95: y)", en çok 6 alan. */
+export function insightSignalText(signals: InsightSignal[]): string {
+  const parts = signals
+    .filter(s => s.label.trim() !== '' && s.value.trim() !== '')
+    .slice(0, 6)
+    .map(s => `${s.label.trim()}: ${s.value.trim().slice(0, 160)}`);
+  return parts.length ? ` (${parts.join(' · ')})` : '';
+}
+
 /**
  * insightQuestion — kartın "💬 Chat'te devam et" köprüsünün seed
  * sorusu (v0.9.1137, Faz 2.4).
@@ -76,7 +85,7 @@ export function insightHasEvidence(r: InsightResponse | null): boolean {
  * Bu yüzden switch TÜKETİCİ ve `default`SIZ: beşinci bir tür eklenirse
  * tsc kırılır, sessizce yanlış soru üretilmez.
  */
-export function insightQuestion(kind: InsightKind, id: string): string {
+export function insightQuestion(kind: InsightKind, id: string, signals: InsightSignal[] = []): string {
   switch (kind) {
     case 'exception':
     case 'problem':
@@ -86,8 +95,9 @@ export function insightQuestion(kind: InsightKind, id: string): string {
     case 'log-pattern':
       return `"${id}" log deseni bu pencerede neden arttı, ne yapmalıyım?`;
     case 'slow-query':
-      // id bir hash — modele göstermenin değeri yok; soru sınıfın
-      // KENDİSİNE dair (kanıt zaten explain bağlamında gidiyor).
-      return 'Bu yavaş sorgu sınıfı neden yavaş, en yüksek etkili düzeltme ne?';
+      // id bir hash — modele göstermenin değeri yok. Sohbet kartı görmez:
+      // kartın ekrandaki sinyalleri soruya yazılır, yoksa "bu sorgu"nun
+      // hangisi olduğu bilinmiyordu.
+      return `Bu yavaş sorgu sınıfı neden yavaş, en yüksek etkili düzeltme ne?${insightSignalText(signals)}`;
   }
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -62,9 +63,38 @@ const (
 	problemNoteMaxRunes  = 1500
 )
 
+// noteProse — SAF: araç gövdesinin okunur metni. Gövde JSON'sa nota ham hâli
+// değil kanıtın düz satırları gider; modele yazılmış kural satırları düşer.
+func noteProse(content string) string {
+	var b struct {
+		Evidence string `json:"evidence"`
+		Summary  string `json:"summary"`
+	}
+	if json.Unmarshal([]byte(content), &b) != nil {
+		return content
+	}
+	text := b.Evidence
+	if text == "" {
+		text = b.Summary
+	}
+	var keep []string
+	for _, l := range strings.Split(text, "\n") {
+		if l = strings.TrimSpace(l); l != "" && !noteRuleLineRe.MatchString(l) {
+			keep = append(keep, l)
+		}
+	}
+	if len(keep) == 0 {
+		return content
+	}
+	return strings.Join(keep, " ")
+}
+
+// noteRuleLineRe — kanıttaki modele yönelik satırlar ("KURAL: …", "Yorum: …").
+var noteRuleLineRe = regexp.MustCompile(`^(KURAL|Cevap kuralı|SORU ŞEKLİ|Yorum|Kaynak notu|Kıyaslanan oran|NOT)\s*[:(—]`)
+
 // problemNoteText — SAF: tool sonucundan not metni (boşluk sıkıştırılmış, kırpılmış).
 func problemNoteText(tool, content string) string {
-	body := clampChatRunes(collapseChatWS(content), problemNoteMaxRunes)
+	body := clampChatRunes(collapseChatWS(noteProse(content)), problemNoteMaxRunes)
 	if body == "" {
 		return ""
 	}

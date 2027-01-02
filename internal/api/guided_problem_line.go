@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
@@ -23,6 +24,23 @@ func problemValuePairTR(p chstore.Problem) string {
 	}
 	return fmt.Sprintf("değer %.2f%s / eşik %.2f%s", v, unit, thr, unit)
 }
+
+// problemRuleNameTR — SAF: kural adındaki süre kalıpları Türkçe. Ham İngilizce
+// ("sustained 10 min") modelde "10 dakikada bir" gibi yanlış çevriliyordu; kural
+// adının gerisi kullanıcının verdiği addır, dokunulmaz.
+func problemRuleNameTR(name string) string {
+	name = ruleSustainedRe.ReplaceAllString(name, "$1 dk boyunca")
+	return ruleOverRe.ReplaceAllString(name, "$1 dk içinde")
+}
+
+var (
+	ruleSustainedRe = regexp.MustCompile(`\bsustained (\d+) ?min\b`)
+	ruleOverRe      = regexp.MustCompile(`\bover (\d+) ?min\b`)
+)
+
+// problemRecordNoteTR — problem satırlarındaki değerin ne olduğu: kayıttaki
+// değer şu anki ölçüm sanılıyordu ("p99 şu an 7,4 sn" denirken canlı p99 400 ms'ydi).
+const problemRecordNoteTR = "(Satırlardaki değer problem KAYDINDAKİ ölçümdür, şu anki ölçüm değildir; şu anki değeri ayrıca okumadıysan öyle söyle.)\n"
 
 // severityTR — problem şiddeti Türkçe; tanınmayan değer olduğu gibi.
 func severityTR(sev string) string {

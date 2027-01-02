@@ -50,3 +50,14 @@ func chatContextPreambleFor(ctx context.Context, c ChatContext) string {
 	}
 	return p
 }
+
+// stateBeyondScreen — SAF: durumun taşıdığı tek bilgi ekranın servisiyse boş
+// döner (o satırı ekran önsözü yazar); başka alan varsa durum aynen.
+func stateBeyondScreen(c ChatContext, screenService string) ChatContext {
+	rest := c
+	rest.Service = ""
+	if c.Service != "" && c.Service == screenService && rest.Empty() && rest.Trace == "" && rest.Operation == "" {
+		return rest
+	}
+	return c
+}

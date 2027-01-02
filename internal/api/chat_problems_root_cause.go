@@ -23,6 +23,8 @@ package api
 import (
 	"context"
 	"fmt"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
@@ -98,6 +100,15 @@ func problemsRootCauseFrame(probs []chstore.Problem) (header, tail string) {
 	return header, tail
 }
 
+var oneProblemRe = regexp.MustCompile(`(^|\s)(bu|şu|o|ilk|birinci|ikinci|üçüncü|this|that|first|second)\s+(problem|sorun|alarm|incident|olay)(\p{L}*)`)
+
+// asksOneProblem — SAF: soru listedeki TEK bir problemi işaret ediyor ("bu
+// problemin nedeni ne"); listenin tamamını sayan sunucu eki o zaman yazılmaz.
+func asksOneProblem(q string) bool {
+	m := oneProblemRe.FindStringSubmatch(normalizeGuidedMsg(q))
+	return m != nil && !strings.HasPrefix(m[4], "ler") && !strings.HasPrefix(m[4], "lar") && m[4] != "s"
+}
+
 // guidedProblemsRootCauseBundle — problems demeti (aynı okuma, aynı adımlar)
 // + hipotez çerçevesi. Açık problem yoksa route.DirectAnswer (modelsiz).
 func (s *Server) guidedProblemsRootCauseBundle(ctx context.Context, emit func(string, any), route *guidedRoute, asOf time.Time) (string, string, guidedSummaryFacts, error) {
@@ -110,6 +121,8 @@ func (s *Server) guidedProblemsRootCauseBundle(ctx context.Context, emit func(st
 		return evidence, src, facts, nil
 	}
 	header, tail := problemsRootCauseFrame(probs)
-	route.AnswerTail += tail
+	if !asksOneProblem(answerStyleFrom(ctx).questionText()) {
+		route.AnswerTail += tail
+	}
 	return header + evidence, src, facts, nil
 }

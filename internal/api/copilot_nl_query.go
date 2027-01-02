@@ -183,9 +183,9 @@ func (s *Server) copilotNLToQuery(w http.ResponseWriter, r *http.Request) {
 	clean := nlToQueryResponse{
 		Explain: parsed.Explain,
 	}
-	clean.Range.Preset = parsed.Range.Preset
-	if !allowedPresets[clean.Range.Preset] {
-		clean.Range.Preset = "1h"
+	var note string
+	if clean.Range.Preset, note = snapNLPreset(parsed.Range.Preset); note != "" {
+		clean.Explain = strings.TrimSpace(clean.Explain + " (" + note + ")")
 	}
 	clean.Filters = cleanNLFilters(parsed.Filters)
 

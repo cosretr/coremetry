@@ -19,7 +19,7 @@ export function EvidenceCard({ ev }: { ev: ChatEvidence }) {
   const linkProps = chatLinkTargetProps(useChatLinkNewTab());
   return (
     <section className="ev-card" aria-label={`${t('mlRecord.card.evidence', lang)} · ${ev.service}`}>
-      <div className="ev-head">{t('mlRecord.card.evidence', lang)} · <span className="mono">{ev.service}</span> · {fmtRangeTR(ev.rangeS, lang)}</div>
+      <div className="ev-head">{t('mlRecord.card.evidence', lang)} · <span className="mono">{ev.service}</span> · {ev.window || fmtRangeTR(ev.rangeS, lang)}</div>
       <div className={hasHyp ? 'ev-verdict' : 'ev-verdict ev-verdict--none'}>
         <span aria-hidden>{hasHyp ? '●' : '○'}</span>{' '}
         {ev.verdict}
@@ -27,7 +27,7 @@ export function EvidenceCard({ ev }: { ev: ChatEvidence }) {
       </div>
       {rows.length > 0 && (
         <table className="ev-table" aria-label={t('chatEv.tableAria', lang)}>
-          <thead><tr><th>RED</th><th className="num">{t('chatEv.now', lang)}</th><th className="num">{t('chatEv.base', lang)}</th><th>Δ</th></tr></thead>
+          <thead><tr><th>RED</th><th className="num">{t(ev.window ? 'chatEv.past' : 'chatEv.now', lang)}</th><th className="num">{t('chatEv.base', lang)}</th><th>Δ</th></tr></thead>
           <tbody>
             {rows.map(r => (
               <tr key={r.key}>

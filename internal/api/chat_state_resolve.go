@@ -131,8 +131,12 @@ type stateResolveOut struct {
 	// CompareBaseline — QA 2026-12-20: soru kendisi bir kıyas ("dün bu
 	// saatlerde", "geçen hafta bu zaman", "dünküyle kıyasla"); pencere
 	// KAYDIRILMAZ, compare_windows'un baseline'ı buradan gelir
-	// ("yesterday" | "last_week"; "" = kıyas deyişi yok).
+	// (compareAskBaseline; "" = kıyas deyişi yok).
 	CompareBaseline string
+	// FutureWindow — 2027-01-02: istenen saat henüz gelmedi (etiketi); cevabı
+	// sunucu verir (chat_future_window.go). FutureBack dünün aynı saatleri.
+	FutureWindow string
+	FutureBack   stateWindow
 }
 
 // freshChatState — SAF: TTL'i geçmiş durumun kapsamı düşer (kalıcı işaretler
@@ -141,7 +145,22 @@ func freshChatState(c ChatContext, now time.Time) (ChatContext, bool) {
 	if c.UpdatedAt <= 0 || now.Sub(time.Unix(0, c.UpdatedAt)) <= chatStateTTL {
 		return c, false
 	}
-	return ChatContext{CodeSticky: c.CodeSticky, Pending: c.Pending, Address: c.Address, CodeOffer: c.CodeOffer, CodeTargets: c.CodeTargets}, true
+	return unscopedState(c), true
+}
+
+// unscopedState — SAF: kapsamı (servis, pencere, özne, okunanlar) düşmüş durum;
+// kalıcı işaretler kalır.
+func unscopedState(c ChatContext) ChatContext {
+	return ChatContext{CodeSticky: c.CodeSticky, Pending: c.Pending, Address: c.Address, CodeOffer: c.CodeOffer, CodeTargets: c.CodeTargets}
+}
+
+// dropsSubjectRe — konuşulanı bırakma sözü.
+var dropsSubjectRe = regexp.MustCompile(`(?:^|\s)(?:boş\s?ver\p{L}*|bos\s?ver\p{L}*|vazge[çc]\p{L}*|neyse)(?:\s|[.,!;:]|$)`)
+
+// dropsSubject — SAF: konu bırakıldı VE yeni soru ürünün nasıl kullanılacağı.
+// "boşver, loglara bak" aynı servistedir: özne kalır.
+func dropsSubject(norm string, toks []string) bool {
+	return dropsSubjectRe.MatchString(norm) && hasHowToShape(toks)
 }
 
 // resolveChatState — SAF çözücü.
@@ -167,12 +186,21 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 		out.InheritPod = in.ArgFill && prev.Pod != ""
 		out.Follow = true
 		if in.ArgFill && acc.RangeS > 0 { // dilim 8 — önerinin penceresi ("son 24 saate bakayım mı")
-			out.Next.RangeS, out.Next.WinToMs, out.Next.WinLabel, out.Next.RangeExplicit = acc.RangeS, 0, fmtRangeTR(acc.RangeS), true
+			out.Next.RangeS, out.Next.WinToMs, out.Next.WinLabel, out.Next.RangeExplicit = acc.RangeS, acc.ToMs, fmtRangeTR(acc.RangeS), true
+			if acc.ToMs > 0 {
+				to := time.UnixMilli(acc.ToMs)
+				out.Next.WinLabel = clockLabel(to.Add(-time.Duration(acc.RangeS)*time.Second), to, in.Loc)
+			}
 			out.WindowSet, out.InheritWindow = true, false
 		}
 		return out
 	}
 	out.Next.Offer = nil
+	if in.ArgFill && in.HasPrior && dropsSubject(norm, toks) { // "neyse boşver, alarm nasıl kurulur": eski özne bırakıldı
+		prev = unscopedState(prev)
+		out.Next = prev
+		out.Next.Address = resolveAddress(toks, prev.Address)
+	}
 
 	wNorm, wToks := norm, toks
 	if in.ArgFill { // dilim 8 — tırnak içi metin pencere değildir; göreli gün ifadeleri önce
@@ -184,11 +212,37 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 	// kaydırıyor, model de üstüne compare_windows(baseline=last_week) çağırıyordu
 	// → 11/12–12/12 ile 18/12–19/12 kıyaslandı. Kıyas deyişi pencereyi
 	// kaydırmaz; bugünkü pencere kalır, kıyasın tabanı deyişten gelir.
-	out.CompareBaseline = compareCueBaseline(wNorm, wToks)
-	if in.ArgFill && out.CompareBaseline == "" {
+	// 2027-01-02 — önce saat ifadesi: gün + gün dilimi + saat tek yerde birleşir
+	// (chat_clock_window.go); kıyas deyişi saatlerden arta kalan metinde aranır.
+	clock := turnClock{}
+	if in.ArgFill {
+		pinned := in.HasPrior && prev.RangeExplicit && prev.WinToMs > 0
+		clock = resolveTurnClock(wNorm, prev, in.HasPrior && inheritsScope(in.Question, norm, toks), pinned, in.Now, in.Loc)
+	}
+	switch {
+	case clock.Future != "":
+		out.FutureWindow, out.FutureBack = clock.Future, clock.Back
+	case clock.Set && clock.Base != "":
+		w, ok, out.CompareBaseline = clock.Win, true, clock.Base
+	case clock.Set:
+		w, ok = clock.Win, true
+		if clock.Rest != "" {
+			out.CompareBaseline = compareAskBaseline(clock.Rest, guidedTokens(clock.Rest), in.Now, in.Loc)
+		}
+	default:
+		out.CompareBaseline = compareAskBaseline(wNorm, wToks, in.Now, in.Loc)
+	}
+	known := ok || clock.Future != ""
+	if !known && out.CompareBaseline != "" {
+		w, ok = compareTurnWindow(out.CompareBaseline, wNorm, prev, in.Now, in.Loc)
+	}
+	if !known && in.ArgFill && out.CompareBaseline == "" {
 		w, ok = relativeDayWindow(wToks, in.Now, in.Loc)
 	}
-	if !ok && out.CompareBaseline == "" {
+	if !known && !ok && out.CompareBaseline == "" {
+		if in.ArgFill {
+			wNorm = withoutCountPairs(wNorm) // "en yavaş 10-15 servis" saat değildir
+		}
 		w, ok = resolveTurnWindow(wNorm, wToks, prev, in.Now, in.Loc)
 	}
 	if ok {
@@ -199,11 +253,16 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 		out.Next.Env = ms[0].Values[0]
 		out.EnvSet = true
 	}
-	if svcs := explicitStateServices(in.Question, in.Services); len(svcs) > 0 {
+	svcs := explicitStateServices(in.Question, in.Services)
+	if len(svcs) == 0 && in.ArgFill {
+		svcs = spacedServices(norm, in.Services) // "card servis" → card-service
+	}
+	if len(svcs) > 0 {
 		if svcs[0] != prev.Service {
 			out.Next.Operation, out.Next.Trace = "", "" // eski servisin öznesi yeni servise taşınmaz
 		}
 		if svcs[0] != prev.Service {
+			out.Next = withoutFocus(out.Next)
 			out.Next.Filters = nil // v0.10.2356 — süzgeçler eski servise aitti
 		}
 		out.Next.Service = svcs[0]
@@ -215,6 +274,7 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 	} else if svc, a := aliasStateService(in.Question, in.Services, in.Aliases); a != nil {
 		if svc != prev.Service {
 			out.Next.Operation, out.Next.Trace = "", ""
+			out.Next = withoutFocus(out.Next)
 		}
 		out.Next.Service, out.Next.Services = svc, nil
 		out.ServiceSet, out.Alias = true, a
@@ -356,7 +416,11 @@ var dayParts = map[string]dayPart{
 
 // dayPartOf — tokenlerdeki gün dilimi anahtarı ("" = yok).
 func dayPartOf(toks []string) string {
-	for _, t := range toks {
+	for i, t := range toks {
+		// "aksama var mı", "aksamalar": arıza demektir; "akşama kadar" akşamdır.
+		if (strings.HasPrefix(t, "aksama") || strings.HasPrefix(t, "akşama")) && (i+1 == len(toks) || !strings.HasPrefix(toks[i+1], "kadar") && !strings.HasPrefix(toks[i+1], "do")) {
+			continue
+		}
 		switch {
 		case strings.HasPrefix(t, "sabah"):
 			return "sabah"
@@ -517,6 +581,33 @@ func explicitStateServices(question string, services []string) []string {
 	return out
 }
 
+// spacedServices — SAF: tiresiz yazılmış tam servis adları ("card servis",
+// "mobile bff", "fraud scoring servisi"); katalogda birebir karşılığı olan.
+func spacedServices(norm string, services []string) []string {
+	toks := guidedTokens(norm)
+	byKey := make(map[string]string, len(services))
+	for _, s := range services {
+		byKey[strings.ToLower(s)] = s
+	}
+	var out []string
+	for i := 0; i < len(toks); i++ {
+		for n := min(5, len(toks)-i); n >= 2; n-- { // uzun ad önce
+			parts := append([]string(nil), toks[i:i+n]...)
+			if l := parts[n-1]; strings.HasPrefix(l, "servis") && !strings.HasPrefix(l, "servisler") {
+				parts[n-1] = "service"
+			}
+			if s := byKey[strings.Join(parts, "-")]; s != "" {
+				if !containsString(out, s) {
+					out = append(out, s)
+				}
+				i += n - 1
+				break
+			}
+		}
+	}
+	return out
+}
+
 // aliasStateService — v0.10.2334 (G): eş ad → servis; iki çözücü yolunun
 // ORTAK fonksiyonu (mcptools.ApplyEntityAliases) servis kataloğuyla. Bayat
 // hedef (katalogda yok) yok sayılır.
@@ -616,7 +707,8 @@ func addressMarker(toks []string) string {
 // deploy aramasının tabanı guidedDeployMinLookback (24 sa) uygulanır. Canlı
 // örnek: servis ~2 saat önce deploy olmuştu, cevap "son 1 saatte deploy yok"
 // dedi. Dönüş = yeni pencere (s); 0 = dokunma (soruda pencere var, deploy
-// sorusu değil, geçmişte biten pencere ya da pencere zaten ≥ taban).
+// sorusu değil, geçmişte biten pencere ya da pencere zaten ≥ taban). Konuşmanın
+// penceresi yoksa ekranın kısa aralığı beginChatStateTurn'de aynı tabana çıkar.
 func deployWindowFloor(toks []string, windowSet bool, c ChatContext) int64 {
 	floor := int64(guidedDeployMinLookback / time.Second)
 	if windowSet || c.WinToMs != 0 || c.RangeS <= 0 || c.RangeS >= floor || !tokenHasPrefix(toks, "deploy", "rollout") {

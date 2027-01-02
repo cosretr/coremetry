@@ -55,8 +55,8 @@ const (
 // answerClassLines — sınıf başına TEK satır (istemin sonuna). Yalnız uzunluk;
 // içerik, biçim ve cümle kalıbı vermez. report ve "" satırsız.
 var answerClassLines = map[answerClass]string{
-	classStatus:    "\n\nCEVAP UZUNLUĞU: 1-2 cümle.",
-	classErrorHunt: "\n\nCEVAP UZUNLUĞU: 3-5 cümle; bağlantılar ayrıca kart olarak gösterilir.",
+	classStatus:    "\n\nCEVAP UZUNLUĞU: 2-4 cümle, düz yazı; başlık, kalın başlık satırı ve rapor düzeni yok.",
+	classErrorHunt: "\n\nCEVAP UZUNLUĞU: 3-5 cümle, başlıksız düz yazı; bağlantılar ayrıca kart olarak gösterilir.",
 	classExplain:   "\n\nCEVAP UZUNLUĞU: tek kısa paragraf.",
 	classCompare:   "\n\nCEVAP UZUNLUĞU: 2-4 cümle.",
 	classKnowledge: "\n\nCEVAP UZUNLUĞU: kısa bir paragraf.",
@@ -70,7 +70,7 @@ var answerClassLines = map[answerClass]string{
 // 128'e yuvarlanmış: normal bir cevap tavana hiç değmez; tavan yalnız
 // kaçağı (rapor yazan, kendini tekrar eden) keser.
 var answerClassCaps = map[answerClass]int{
-	classStatus:    384, // ≤2 cümle ≈ 140
+	classStatus:    640, // ≤4 cümle ≈ 280
 	classChat:      384, // ≤2 cümle ≈ 140
 	classCompare:   640, // ≤4 cümle ≈ 280
 	classErrorHunt: 768, // ≤5 cümle ≈ 350 (+ çit payı)
@@ -113,7 +113,8 @@ func answerClassOfIntent(intent guidedIntent) answerClass {
 
 // Soru biçimi sözcükleri (normalizeGuidedMsg küçük harf; önek eşleşmesi).
 var (
-	classChatWords    = []string{"merhaba", "selam", "teşekkür", "tesekkür", "sağol", "sağ", "eyvallah", "tamam", "günaydın", "iyi", "akşamlar", "kolay", "gelsin", "nasılsın", "ok", "okey", "süper", "harika", "ol"}
+	classChatWords = []string{"merhaba", "selam", "teşekkür", "tesekkür", "sağol", "sağ", "eyvallah", "tamam", "günaydın", "iyi", "akşamlar", "kolay", "gelsin", "nasılsın", "ok", "okey", "süper", "harika", "ol",
+		"tşk", "tsk", "teşk", "tesekk", "saol", "sagol", "eyw", "eyv"}
 	classWhyStems     = []string{"neden", "niye", "niçin", "sebep", "sebeb", "kök"}
 	classCompareStems = []string{"karşılaştır", "kıyas", "fark", "dünle", "öncekiyle", "versus", "vs"}
 	classErrorStems   = []string{"hata", "error", "exception", "istisna", "yavaş", "timeout", "patl", "çök", "crash", "başarısız", "fail"}

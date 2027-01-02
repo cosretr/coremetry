@@ -37,6 +37,9 @@ func offerChipLabelTR(o *chatOffer) string {
 	if o == nil {
 		return ""
 	}
+	if o.Kind == offerKindWindow && o.ToMs > 0 {
+		return "Evet, " + o.Label + " arasına bak"
+	}
 	if o.Kind == offerKindWindow {
 		if w := windowDativeTR(o.RangeS); w != "" {
 			return "Evet, " + w + " bak"

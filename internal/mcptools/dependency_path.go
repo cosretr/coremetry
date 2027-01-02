@@ -276,6 +276,26 @@ func judgeAll(edges []dpEdge, winS int) {
 		}
 		edges[i].Degraded, edges[i].Signals, edges[i].Score = judgeEdge(edges[i].m, dpCurCalls(edges[i].m, winS))
 	}
+	if dpNoBaseline(edges) {
+		for i := range edges {
+			for j, s := range edges[i].Signals {
+				if s == "new_edge" {
+					edges[i].Signals[j] = "no_baseline"
+				}
+			}
+		}
+	}
+}
+
+// dpNoBaseline — SAF: kıyas penceresinde HİÇ kenar yok. Bütün kenarlar "yeni"
+// değildir; o pencere için veri yoktur ve hüküm verilemez.
+func dpNoBaseline(edges []dpEdge) bool {
+	for _, e := range edges {
+		if e.m.RefVol > 0 {
+			return false
+		}
+	}
+	return len(edges) > 0
 }
 
 // likelySource — SAF: sorulan servisten başlayan, her kenarı kötüleşmiş
@@ -575,7 +595,14 @@ func runDependencyPath(ctx context.Context, d Deps, r depPathReader, a dependenc
 			}
 		}
 		out["downstream_degraded"] = nDeg
-		if src >= 0 {
+		if src < 0 && dpNoBaseline(down) {
+			out["comparison"] = "no_baseline"
+			out["likely_source"] = nil
+			notes = append(notes, "no data in the baseline window: the edges were NOT compared. Say the comparison could not be made (not 'no problem', not 'new dependency'); try reference=previous")
+		} else if src < 0 && len(down) == 0 {
+			out["likely_source"] = nil
+			notes = append(notes, "no dependency edge in this window: the service made no traced calls, or the name is wrong (verify with list_services)")
+		} else if src >= 0 {
 			out["likely_source"] = buildLikelySource(ctx, r, p, down[src], path, deploys, &unread)
 		} else {
 			out["likely_source"] = nil

@@ -197,3 +197,13 @@ func podHTTPChartFences(service string, rangeS int64) string {
 	return chartFence(guidedChartSpec{Title: service + " · istek hızı (HTTP metrikleri)", Service: service, Agg: "rate", RangeS: rangeS, Source: "metric"}) +
 		chartFence(guidedChartSpec{Title: service + " · p99 (HTTP metrikleri)", Service: service, Agg: "p99", RangeS: rangeS, Source: "metric"})
 }
+
+// podHTTPChartFencesAt — podHTTPChartFences'in mutlak pencereli hâli.
+func podHTTPChartFencesAt(service string, from, to time.Time) string {
+	out := ""
+	for _, c := range [][2]string{{"rate", "istek hızı"}, {"p99", "p99"}} {
+		out += chartFence(guidedChartSpec{Title: service + " · " + c[1] + " (HTTP metrikleri)", Service: service, Agg: c[0], RangeS: int64(to.Sub(from).Seconds()),
+			FromNs: from.UnixNano(), ToNs: to.UnixNano(), Source: "metric"})
+	}
+	return out
+}

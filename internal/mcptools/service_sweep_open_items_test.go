@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cilcenk/coremetry/internal/chstore"
 	"github.com/cilcenk/coremetry/internal/healthverdict"
 )
 
@@ -87,24 +88,36 @@ func TestSweepOpenProblemsPriority(t *testing.T) {
 		{Kind: "problem", Priority: "P1"}, {Kind: "problem", Priority: "P2"},
 		{Kind: "exception", Priority: "P1"}, {Kind: "problem", Priority: "P3"}, {Kind: "problem"},
 	}}
-	if got := sweepOpenProblems(oi); got != (healthverdict.OpenProblems{Total: 5, Severe: 2}) {
-		t.Fatalf("got %+v", got)
+	if got := sweepOpenProblems(oi, false); got != (healthverdict.OpenProblems{Total: 5, Severe: 2}) {
+		t.Fatalf("v2 dışı yüzeyin sayımı değişti: %+v", got)
+	}
+	if got := sweepOpenProblems(oi, true); got != (healthverdict.OpenProblems{Total: 4, Severe: 2, Exceptions: 1}) {
+		t.Fatalf("v2: %+v", got)
+	}
+	plain, apart := sweepReq(), sweepReq()
+	apart.ExceptionsApart = true
+	if a := chstore.DefaultRuntimeAlerts(); sweepCacheKey(plain, nil, a) == sweepCacheKey(apart, nil, a) {
+		t.Fatal("iki hüküm aynı önbellek girdisini paylaşıyor")
 	}
 	for _, c := range []struct {
-		name string
-		rows []InboxRow
-		want string // RED hükmünün açık problem gerekçesi (taban okuyucuların bulguları etiketi zaten Sorunlu yapar)
+		name  string
+		apart bool
+		rows  []InboxRow
+		want  string // RED hükmünün açık problem gerekçesi (taban okuyucuların bulguları etiketi zaten Sorunlu yapar)
 	}{
-		{"P1 problem", []InboxRow{{Kind: "problem", Priority: "P1", Title: "x"}}, "1 açık P1/P2 problem"},
-		{"P3 problem", []InboxRow{{Kind: "problem", Priority: "P3", Title: "x"}}, "1 açık problem"},
-		{"P1 exception", []InboxRow{{Kind: "exception", Priority: "P1", Title: "x"}}, "1 açık problem"},
+		{"P1 problem", true, []InboxRow{{Kind: "problem", Priority: "P1", Title: "x"}}, "1 açık P1/P2 problem"},
+		{"P3 problem", false, []InboxRow{{Kind: "problem", Priority: "P3", Title: "x"}}, "1 açık problem"},
+		{"P1 exception, v2", true, []InboxRow{{Kind: "exception", Priority: "P1", Title: "x"}}, "1 açık exception grubu"},
+		{"P1 exception, öbür yüzeyler", false, []InboxRow{{Kind: "exception", Priority: "P1", Title: "x"}}, "1 açık problem"},
 	} {
 		r := baseSweepReaders()
 		rows := c.rows
 		r.openItems = func(context.Context, InboxOpenQuery) (InboxOpenResult, error) {
 			return InboxOpenResult{Total: len(rows), Rows: rows}, nil
 		}
-		res, err := runServiceSweep(context.Background(), r, sweepReq(), nil)
+		req := sweepReq()
+		req.ExceptionsApart = c.apart
+		res, err := runServiceSweep(context.Background(), r, req, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

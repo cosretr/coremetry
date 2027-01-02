@@ -347,6 +347,7 @@ export function aiSubjectTitle(s: AISubject, lang: Lang = currentLang()): string
 // oldu; model eski semantik konuları görmeye devam eder.
 const TOPIC: Partial<Record<AIKind, string>> = {
   exception: 'Explain root cause',
+  trace: 'Trace açıklaması',
   problem: 'Explain problem',
   anomaly: 'Explain anomaly',
   log: 'Log satırını açıkla',         // v0.10.1338

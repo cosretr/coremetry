@@ -547,6 +547,24 @@ func blastRadiusPayload(br chstore.BlastRadius, windowS int) map[string]any {
 	return body
 }
 
+// noteNotAService — SAF: çağıran yok ve ad katalogda da yok → "etkilenen yok"
+// değil "bu bir servis değil" (dış host, veritabanı ya da kuyruk adı). Katalog
+// okunamadıysa ya da boşsa karar verilmez.
+func noteNotAService(body map[string]any, service string, catalogue []string) {
+	if len(catalogue) == 0 {
+		return
+	}
+	for _, n := range catalogue {
+		if strings.EqualFold(n, service) {
+			return
+		}
+	}
+	body["found"] = false
+	body["reasons"] = []string{fmt.Sprintf("%q is not a service in the catalogue — it may be an external host, a database or a queue, or a misspelled name", service)}
+	body["note"] = "Do NOT say 'nobody is affected': impact was not measured. Say this name is not a service. " +
+		"For an external host read its callers with dependencies view=outbound; for a database use get_db_health; for a queue use messaging_flow."
+}
+
 type getBlastRadiusArgs struct {
 	Service string `json:"service"`
 	RangeS  int    `json:"range_s,omitempty"`
@@ -607,7 +625,13 @@ func getBlastRadiusTool(d Deps) mcp.Tool {
 			if err != nil {
 				return nil, err
 			}
-			return blastRadiusPayload(br, windowS), nil
+			body := blastRadiusPayload(br, windowS)
+			if len(br.Callers) == 0 {
+				if names, cerr := serviceCatalogue(ctx, d); cerr == nil {
+					noteNotAService(body, service, names)
+				}
+			}
+			return body, nil
 		},
 	}
 }

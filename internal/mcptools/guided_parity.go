@@ -300,8 +300,8 @@ func dbHealthPayload(data DBHealthData, windowS int) map[string]any {
 		body["store_row_limit"] = data.StoreRowLimit
 		body["note"] = fmt.Sprintf("The store-side read hit its %d-row ceiling, so `total` is a LOWER bound on how many database instances exist.", data.StoreRowLimit)
 	}
-	body["callers"] = "not included — reading per-database caller lists is a second aggregate pass; use get_topology and read the `database` target edges for who calls what."
-	body["next"] = "Bir DB yavaşsa onu çağıran servisin RED'i için get_service_health; yavaş sorgunun kendisi için /databases sayfası (tool yok); eş zamanlı değişim için get_correlated_changes."
+	body["callers"] = "not included in the fleet view — call again with `database` set: that form lists the calling services and the slowest queries."
+	body["next"] = "Bir DB yavaşsa onu çağıran servisin RED'i için get_service_health; çağıranlar ve en yavaş sorgular için aynı aracı `database` ile çağır; eş zamanlı değişim için get_correlated_changes."
 	return body
 }
 
@@ -688,6 +688,12 @@ func messagingHealthPayload(data MessagingHealthData, windowS int) map[string]an
 		"truncated":       data.Truncated,
 		"lag_note":        messagingLagNote,
 	}
+	if s := messagingSlowestConsumeTR(data.Rows); s != "" {
+		body["slowest_consume"] = s // satırlar çağrı sayısına göre; en yavaşı model yanlış seçiyordu
+	}
+	if s := messagingMostErrorsTR(data.Rows); s != "" {
+		body["most_errors"] = s
+	}
 	if len(data.Rows) == 0 {
 		body["reasons"] = messagingEmptyReasons()
 		body["note"] = "Say plainly that no messaging span was observed in this window; do NOT invent topics, queues or lag numbers."
@@ -713,6 +719,58 @@ func messagingHealthPayload(data MessagingHealthData, windowS int) map[string]an
 	}
 	body["next"] = "Tüketici yavaşsa o servisin RED'i için get_service_health; üretici/tüketici zincirini iz üzerinde takip için get_linked_traces; hata patlamasında get_log_histogram."
 	return body
+}
+
+// messagingSummaryTop — özet satırında anılan kuyruk sayısı.
+const messagingSummaryTop = 3
+
+// messagingSlowestConsumeTR — SAF: tüketim p95'ine göre en yavaş kuyruklar,
+// hazır Türkçe satır ("" = tüketim yok).
+func messagingSlowestConsumeTR(rows []MessagingHealthRow) string {
+	in := make([]MessagingHealthRow, 0, len(rows))
+	for _, r := range rows {
+		if r.ConsumeCalls > 0 && r.ConsumeP95Ms > 0 {
+			in = append(in, r)
+		}
+	}
+	sort.SliceStable(in, func(i, j int) bool { return in[i].ConsumeP95Ms > in[j].ConsumeP95Ms })
+	parts := make([]string, 0, messagingSummaryTop)
+	for i, r := range in {
+		if i == messagingSummaryTop {
+			break
+		}
+		parts = append(parts, fmt.Sprintf("%s %s ms", r.Destination, trCount(uint64(r.ConsumeP95Ms+0.5))))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "Tüketim p95'i en yüksek olanlar, yavaştan hızlıya: " + strings.Join(parts, ", ") + " (işleme süresi, lag değil)."
+}
+
+// messagingMostErrorsTR — SAF: hata sayısına göre ilk kuyruklar; hata yoksa
+// bunu açıkça söyler (satır yoksa "").
+func messagingMostErrorsTR(rows []MessagingHealthRow) string {
+	if len(rows) == 0 {
+		return ""
+	}
+	in := make([]MessagingHealthRow, 0, len(rows))
+	for _, r := range rows {
+		if r.Errors > 0 {
+			in = append(in, r)
+		}
+	}
+	if len(in) == 0 {
+		return "Listelenen kuyrukların hiçbirinde hata yok."
+	}
+	sort.SliceStable(in, func(i, j int) bool { return in[i].Errors > in[j].Errors })
+	parts := make([]string, 0, messagingSummaryTop)
+	for i, r := range in {
+		if i == messagingSummaryTop {
+			break
+		}
+		parts = append(parts, fmt.Sprintf("%s %s hata (%%%s)", r.Destination, trCount(r.Errors), dbPctTR(r.ErrorRatePct)))
+	}
+	return "En çok hata: " + strings.Join(parts, ", ") + "."
 }
 
 type getMessagingHealthArgs struct {
@@ -772,7 +830,15 @@ func getMessagingHealthTool(d Deps) mcp.Tool {
 				return nil, err
 			}
 			data.Lag = readMessagingHealthLag(ctx, d, data.Rows, from, to) // v0.10.2457
-			return messagingHealthPayload(data, windowS), nil
+			body := messagingHealthPayload(data, windowS)
+			if ChatReadsOn(ctx) {
+				if s, err := readMessagingProblems(ctx, d, data.Rows); err != nil {
+					body["open_problems"] = "okunamadı"
+				} else {
+					body["open_problems"] = s
+				}
+			}
+			return body, nil
 		},
 	}
 }
@@ -857,6 +923,43 @@ type PodHealthData struct {
 	// ÖLÜMCÜL DEĞİL: envanter tek başına da cevap. Filo modunda heap tek
 	// veri olduğu için hata çağırana döner.
 	HeapUnavailable bool
+	// Traffic — pod başına çağrı / hata / ortalama süre (entity_seen_5m);
+	// pod'lar arasında "hangisi yavaş / hatalı" sorusunun cevabı.
+	Traffic            []PodTrafficRow
+	TrafficUnavailable bool
+}
+
+// PodTrafficRow — bir pod'un span trafiği.
+type PodTrafficRow struct {
+	Pod          string  `json:"pod"`
+	Cluster      string  `json:"cluster,omitempty"`
+	Namespace    string  `json:"namespace,omitempty"`
+	Spans        int64   `json:"spans"`
+	Errors       int64   `json:"errors"`
+	ErrorRatePct float64 `json:"error_rate_pct"`
+	AvgMs        float64 `json:"avg_ms"`
+}
+
+// podTrafficRows — SAF: en yavaş pod önce, tam tiebreak, tavanlı.
+func podTrafficRows(in []chstore.EntitySeenAgg, limit int) []PodTrafficRow {
+	out := make([]PodTrafficRow, 0, len(in))
+	for _, a := range in {
+		if a.Pod == "" || a.Spans <= 0 {
+			continue
+		}
+		out = append(out, PodTrafficRow{Pod: a.Pod, Cluster: a.Cluster, Namespace: a.Namespace, Spans: a.Spans, Errors: a.Errors,
+			ErrorRatePct: mcpFloat(float64(a.Errors) / float64(a.Spans) * 100), AvgMs: mcpFloat(a.AvgMs)})
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].AvgMs != out[j].AvgMs {
+			return out[i].AvgMs > out[j].AvgMs
+		}
+		return out[i].Cluster+out[i].Pod < out[j].Cluster+out[j].Pod
+	})
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out
 }
 
 // podInstanceRows — satır şekli + SIRA: önce DÜŞENLER (SRE ilk onlara
@@ -990,6 +1093,11 @@ func ReadPodHealth(ctx context.Context, d Deps, service string, from, to time.Ti
 		return PodHealthData{}, ierr
 	}
 	data.Instances, data.InstanceTotal, data.UpCount, data.InstancesTruncated = podInstanceRows(inst, instLimit)
+	if seen, serr := d.Store.EntitySeenForService(ctx, service, nil, from, to); serr == nil {
+		data.Traffic = podTrafficRows(seen, instLimit)
+	} else {
+		data.TrafficUnavailable = true
+	}
 	if herr != nil {
 		data.HeapUnavailable = true
 		return data, nil
@@ -1040,6 +1148,13 @@ func podHealthPayload(data PodHealthData, windowS int) map[string]any {
 	body["pods_truncated"] = data.InstancesTruncated
 	body["pods_up"] = data.UpCount
 	body["up_definition"] = "up=true means a metric sample landed in the LAST 2 MINUTES of the window; up=false is 'silent' (crashed, drained, or stopped emitting) — it is not proof of a crash."
+	switch {
+	case data.TrafficUnavailable:
+		body["traffic_note"] = "The per-pod traffic read failed; do not compare pods by latency or errors."
+	case len(data.Traffic) > 0:
+		body["traffic"] = data.Traffic // en yavaş pod önce
+		body["traffic_note"] = "traffic[] = spans, errors and AVERAGE duration per pod over the inventory window, slowest first (no percentiles per pod)."
+	}
 	if data.HeapUnavailable {
 		body["heap_unavailable"] = true
 		body["heap_note"] = "The heap read failed; the pod inventory above is still valid. Do NOT report heap figures."

@@ -18,7 +18,9 @@ package mcptools
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"sort"
@@ -287,7 +289,7 @@ func getRunbookTool(d Deps) mcp.Tool {
 				id, via = rid, v
 			}
 			rb, err := d.Store.GetRunbook(ctx, id)
-			if err != nil {
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return nil, err
 			}
 			if rb == nil || rb.ID == "" {
@@ -398,8 +400,14 @@ func searchKnowledgeTool(d Deps) mcp.Tool {
 			if rows == nil {
 				rows = []knowledgeRow{}
 			}
-			return map[string]any{"query": a.Query, "terms": terms, "rows": rows, "count": len(rows), "total": total, "notes": notes,
-				"note": "Lexical match only (no semantic ranking); a runbook row → get_runbook(runbook_id) for full steps."}, nil
+			out := map[string]any{"query": a.Query, "terms": terms, "rows": rows, "count": len(rows), "total": total, "notes": notes,
+				"note": "Lexical match only (no semantic ranking); a runbook row → get_runbook(runbook_id) for full steps."}
+			if len(rows) == 0 && ChatReadsOn(ctx) {
+				if g, ok := knowledgeGuide(a.Query); ok {
+					out["guide"], out["note"] = g, knowledgeGuideNote
+				}
+			}
+			return out, nil
 		},
 	}
 }

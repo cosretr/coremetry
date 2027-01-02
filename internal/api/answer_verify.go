@@ -258,6 +258,29 @@ var (
 	verifyClockRe = regexp.MustCompile(`\d{1,2}:\d{2}(?::\d{2})?`)
 )
 
+// verifyByteRe — kanıtta birimiyle yazılmış boyut ("513 MiB", "1,9 GiB").
+var verifyByteRe = regexp.MustCompile(`(?i)(\d[\d.,]*)\s*(kib|mib|gib|kb|mb|gb|tb)\b`)
+
+// evidenceByteValues — SAF: kanıttaki boyutların bayt karşılığı. Cevaptaki
+// "513 MiB" bayta çevrilip aranıyor, kanıtta ise yalnız 513 duruyordu.
+func evidenceByteValues(s string) []float64 {
+	var out []float64
+	for _, m := range verifyByteRe.FindAllStringSubmatch(s, -1) {
+		for _, u := range verifyUnits {
+			if u.word != strings.ToLower(m[2]) {
+				continue
+			}
+			for _, v := range evidenceNumbers(m[1]) {
+				out = append(out, v*u.factor)
+				if u.alt > 0 {
+					out = append(out, v*u.alt)
+				}
+			}
+		}
+	}
+	return out
+}
+
 func prepareVerifyEvidence(ev verifyEvidence) *verifyPrepared {
 	loc := ev.Loc
 	if loc == nil {
@@ -314,14 +337,21 @@ func prepareVerifyEvidence(ev verifyEvidence) *verifyPrepared {
 	for _, sm := range verifyDayMonRe.FindAllStringSubmatch(masked, -1) { // "19 Aralık 23:14" (pencere etiketi)
 		if mo := verifyMonths[strings.ToLower(sm[2])]; mo > 0 {
 			d, _ := strconv.Atoi(sm[1])
-			p.addDate(time.Now().In(loc).Year(), mo, d)
+			p.addDate(verifyYearOf(mo, d, time.Now().In(loc)), mo, d)
 		}
 	}
 	for _, sm := range verifyDMClockRe.FindAllStringSubmatch(masked, -1) {
 		d, _ := strconv.Atoi(sm[1])
 		mo, _ := strconv.Atoi(sm[2])
 		if mo >= 1 && mo <= 12 && d >= 1 && d <= 31 {
-			p.addDate(time.Now().In(loc).Year(), mo, d)
+			p.addDate(verifyYearOf(mo, d, time.Now().In(loc)), mo, d)
+		}
+	}
+	for _, sm := range verifySlashDayRe.FindAllStringSubmatch(masked, -1) { // "01/01 cuma 18:00" (pencere etiketi)
+		d, _ := strconv.Atoi(sm[1])
+		mo, _ := strconv.Atoi(sm[2])
+		if mo >= 1 && mo <= 12 && d >= 1 && d <= 31 {
+			p.addDate(verifyYearOf(mo, d, time.Now().In(loc)), mo, d)
 		}
 	}
 	// Kanıt metnindeki yerel "HH:MM" (sunucunun kullanıcı diliminde yazdığı).
@@ -337,6 +367,11 @@ func prepareVerifyEvidence(ev verifyEvidence) *verifyPrepared {
 	}
 	nums := evidenceNumbers(joined)
 	nums = append(nums, ev.Numbers...)
+	for _, sm := range verifyCompactDurRe.FindAllStringSubmatch(joined, -1) { // "41m 12s": cevap "41 dakika 12 saniye" yazar
+		if n, err := strconv.Atoi(sm[1]); err == nil {
+			nums = append(nums, float64(n))
+		}
+	}
 	seen := map[float64]bool{}
 	for _, v := range nums {
 		v = math.Abs(v)
@@ -349,6 +384,8 @@ func prepareVerifyEvidence(ev verifyEvidence) *verifyPrepared {
 			addInstant(t, true)
 		}
 	}
+	p.nums = append(p.nums, evidenceByteValues(joined)...) // zaman damgası sanılmasın diye döngünün dışında
+
 	for m := range mins {
 		p.minutes = append(p.minutes, m)
 	}
@@ -379,6 +416,8 @@ func prepareVerifyEvidence(ev verifyEvidence) *verifyPrepared {
 	}
 	return p
 }
+
+var verifyCompactDurRe = regexp.MustCompile(`\b(\d{1,4})[hm](?:\b|\d)`)
 
 func (p *verifyPrepared) addDate(y, m, d int) {
 	p.dates[[3]int{y, m, d}] = true
@@ -571,25 +610,36 @@ type verifyUnit struct {
 	kind   string
 	factor float64 // süre: ms'ye çarpan
 	long   bool
+	alt    float64 // ikinci okuma (bayt: ikilik MiB / GiB); 0 = yok
 }
 
 // verifyUnits — uzun olan önce.
 var verifyUnits = []verifyUnit{
-	{"milisaniye", verifyKindDuration, 1, true},
-	{"saniye", verifyKindDuration, 1000, true},
-	{"dakika", verifyKindDuration, 60000, true},
-	{"saat", verifyKindDuration, 3600000, true},
-	{"req/s", verifyKindNumber, 1, false},
-	{"istek/s", verifyKindNumber, 1, false},
-	{"spans", verifyKindNumber, 1, false},
-	{"span", verifyKindNumber, 1, false},
-	{"rps", verifyKindNumber, 1, false},
-	{"kat", verifyKindNumber, 1, false},
-	{"ms", verifyKindDuration, 1, false},
-	{"sn", verifyKindDuration, 1000, false},
-	{"dk", verifyKindDuration, 60000, false},
-	{"sa", verifyKindDuration, 3600000, false},
-	{"s", verifyKindDuration, 1000, false},
+	{"milisaniye", verifyKindDuration, 1, true, 0},
+	{"saniye", verifyKindDuration, 1000, true, 0},
+	{"dakika", verifyKindDuration, 60000, true, 0},
+	{"saat", verifyKindDuration, 3600000, true, 0},
+	{"req/s", verifyKindNumber, 1, false, 0},
+	{"istek/s", verifyKindNumber, 1, false, 0},
+	{"spans", verifyKindNumber, 1, false, 0},
+	{"span", verifyKindNumber, 1, false, 0},
+	{"rps", verifyKindNumber, 1, false, 0},
+	{"kat", verifyKindNumber, 1, false, 0},
+	{"ms", verifyKindDuration, 1, false, 0},
+	{"sn", verifyKindDuration, 1000, false, 0},
+	{"dk", verifyKindDuration, 60000, false, 0},
+	{"sa", verifyKindDuration, 3600000, false, 0},
+	{"s", verifyKindDuration, 1000, false, 0},
+	// Bellek / boyut: araç bayt verir, cevap MB ya da GB yazar. Onluk ve ikilik okuma da geçerlidir.
+	{"bayt", verifyKindNumber, 1, false, 0},
+	{"byte", verifyKindNumber, 1, false, 0},
+	{"kb", verifyKindNumber, 1e3, false, 1 << 10},
+	{"kib", verifyKindNumber, 1 << 10, false, 0},
+	{"mb", verifyKindNumber, 1e6, false, 1 << 20},
+	{"mib", verifyKindNumber, 1 << 20, false, 0},
+	{"gb", verifyKindNumber, 1e9, false, 1 << 30},
+	{"gib", verifyKindNumber, 1 << 30, false, 0},
+	{"tb", verifyKindNumber, 1e12, false, 1 << 40},
 }
 
 // verifyMagnitudes — büyüklük sözcükleri ve izinli ekleri.
@@ -738,6 +788,9 @@ func verifyNumberClaims(s string, general bool) []verifyNum {
 				half = math.Max(half, 0.05*v)
 			}
 			n.vals = append(n.vals, verifyVal{v: v, half: half})
+			if hasUnit && u.alt > 0 {
+				n.vals = append(n.vals, verifyVal{v: v / u.factor * u.alt, half: half / u.factor * u.alt})
+			}
 		}
 		out = append(out, n)
 	}
@@ -816,7 +869,7 @@ func verifyScales(kind string) []float64 {
 	case verifyKindPercent:
 		return []float64{1, 100} // yüzde ya da oran
 	case verifyKindDuration:
-		return []float64{1, 1000, 60000, 1e-3, 1e-6} // ms, s, dk, µs, ns
+		return []float64{1, 1000, 60000, 3600000, 1e-3, 1e-6} // ms, s, dk, sa, µs, ns
 	}
 	return []float64{1}
 }
@@ -912,6 +965,18 @@ var (
 	verifyDMYRe     = regexp.MustCompile(`(\d{1,2})\.(\d{1,2})\.(\d{4})`)
 	verifyDayMonRe  = regexp.MustCompile(`(?i)(\d{1,2})\s+(ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık)(\s+\d{4})?`)
 )
+
+// verifySlashDayRe — "GG/AA" ve ardından gün adı ya da saat.
+var verifySlashDayRe = regexp.MustCompile(`\b(\d{1,2})/(\d{1,2})(\s+(?:\p{L}+\s+)?\d{1,2}:\d{2})\b`)
+
+// verifyYearOf — SAF: yılsız etiketin yılı; gelecekteki gün geçen yılındır
+// (2 Ocak'ta "31/12" → önceki yıl).
+func verifyYearOf(mo, d int, now time.Time) int {
+	if time.Date(now.Year(), time.Month(mo), d, 0, 0, 0, 0, now.Location()).After(now.AddDate(0, 0, 1)) {
+		return now.Year() - 1
+	}
+	return now.Year()
+}
 
 var verifyMonths = map[string]int{"ocak": 1, "şubat": 2, "mart": 3, "nisan": 4, "mayıs": 5, "haziran": 6,
 	"temmuz": 7, "ağustos": 8, "eylül": 9, "ekim": 10, "kasım": 11, "aralık": 12}

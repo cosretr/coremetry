@@ -40,6 +40,10 @@ var verifyQuoteRes = []*regexp.Regexp{
 	regexp.MustCompile("`([^`\n]{1,800})`"),
 }
 
+// verifyOwnWordsRe — tırnağın ardından "demek / diyebilirim" geliyorsa metin
+// modelin kendi cümlesidir, kaynak alıntısı değil ("… diyor" denetlenir).
+var verifyOwnWordsRe = regexp.MustCompile(`^\s*(demek(le|ten)?|diyebilir(im|iz)?|denebilir|diyemem)([^\p{L}]|$)`)
+
 // verifyQuoteSpan — cevaptaki bir alıntı (bayt aralığı tırnaklar dahil).
 type verifyQuoteSpan struct {
 	start, end int
@@ -69,7 +73,7 @@ func verifyQuoteClaims(s string) []verifyQuoteSpan {
 			if k == 2 && !strings.ContainsAny(strings.TrimSpace(inner), " \t") {
 				continue
 			}
-			if taken(m[0], m[1]) {
+			if taken(m[0], m[1]) || verifyOwnWordsRe.MatchString(s[m[1]:]) {
 				continue
 			}
 			out = append(out, verifyQuoteSpan{start: m[0], end: m[1], text: s[m[0]:m[1]], inner: inner})

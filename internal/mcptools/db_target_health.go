@@ -21,7 +21,9 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cilcenk/coremetry/internal/chstore"
@@ -285,7 +287,11 @@ func dbBaseTR(b *chstore.DBWindowStat) string {
 	case b.Calls < dbTargetMinBaseCalls:
 		return fmt.Sprintf("yalnız %d çağrı var, oran kıyaslanmaz", b.Calls)
 	}
-	return "%" + dbPctTR(b.ErrorRatePct)
+	out := fmt.Sprintf("%%%s (%s çağrı, %s hata", dbPctTR(b.ErrorRatePct), trCount(b.Calls), trCount(b.Errors))
+	if b.P95Ms > 0 {
+		out += ", p95 " + dbMsTR(b.P95Ms) + " ms"
+	}
+	return out + ")"
 }
 
 // dbPctTR — SAF: sıfır olmayan oran asla "0" görünmez.
@@ -316,6 +322,105 @@ func trCount(n uint64) string {
 type dbTargetReads struct {
 	summary func(ctx context.Context, t DBTarget, from, to time.Time) (*chstore.DBErrorSummary, error)
 	catalog func(ctx context.Context, from, to time.Time) ([]DBHealthRow, error)
+	// callers / slow — "kim çağırıyor" ve "en yavaş sorgu hangisi" (nil = okunmaz).
+	callers func(ctx context.Context, t DBTarget, from, to time.Time) ([]chstore.DBTargetCaller, error)
+	slow    func(ctx context.Context, t DBTarget, from, to time.Time) ([]chstore.SlowQueryRow, error)
+}
+
+const (
+	dbTargetSlowQueries = 5
+	dbTargetStmtRunes   = 240
+	// dbTargetExtraTimeout — iki ek okumanın ortak tavanı; aşılırsa satır
+	// "okunamadı" der, sağlık cevabı beklemez.
+	dbTargetExtraTimeout = 8 * time.Second
+)
+
+// withExtras — sağlık gövdesine çağıranlar ve en yavaş sorgular.
+func (rd dbTargetReads) withExtras(ctx context.Context, h DBTargetHealth, t DBTarget, from, to time.Time) DBTargetHealth {
+	if h.Calls == 0 || (rd.callers == nil && rd.slow == nil) {
+		return h
+	}
+	ctx, cancel := context.WithTimeout(ctx, dbTargetExtraTimeout)
+	defer cancel()
+	var (
+		wg           sync.WaitGroup
+		callers      []chstore.DBTargetCaller
+		slow         []chstore.SlowQueryRow
+		cErr, slwErr error
+	)
+	if rd.callers != nil {
+		wg.Add(1)
+		go func() { defer wg.Done(); callers, cErr = rd.callers(ctx, t, from, to) }()
+	}
+	if rd.slow != nil {
+		wg.Add(1)
+		go func() { defer wg.Done(); slow, slwErr = rd.slow(ctx, t, from, to) }()
+	}
+	wg.Wait()
+	if rd.callers != nil {
+		h.Evidence += renderDBCallersTR(t, callers, cErr)
+	}
+	if rd.slow != nil {
+		h.Evidence += renderDBSlowQueriesTR(t, slow, slwErr)
+	}
+	return h
+}
+
+// renderDBCallersTR — SAF: çağıran servisler, çağrı sayısına göre.
+func renderDBCallersTR(t DBTarget, rows []chstore.DBTargetCaller, err error) string {
+	switch {
+	case err != nil:
+		return "Çağıran servisler okunamadı.\n"
+	case len(rows) == 0:
+		return "Çağıran servis kaydı yok.\n"
+	}
+	in := append([]chstore.DBTargetCaller(nil), rows...)
+	sort.SliceStable(in, func(i, j int) bool { return in[i].Calls > in[j].Calls })
+	parts := make([]string, 0, dbTargetTopCallers)
+	for i, c := range in {
+		if i == dbTargetTopCallers {
+			break
+		}
+		parts = append(parts, fmt.Sprintf("%s %s çağrı (%s hata, p95 %s ms)", c.Service, trCount(c.Calls), trCount(c.Errors), dbMsTR(c.P95Ms)))
+	}
+	line := "Çağıran servisler" + dbNameScopeTR(t) + ", en çok çağırandan: " + strings.Join(parts, ", ")
+	if more := len(in) - len(parts); more > 0 {
+		line += fmt.Sprintf(" ve %d servis daha", more)
+	}
+	return line + ".\n"
+}
+
+// renderDBSlowQueriesTR — SAF: p95'e göre en yavaş sorgular.
+func renderDBSlowQueriesTR(t DBTarget, rows []chstore.SlowQueryRow, err error) string {
+	switch {
+	case err != nil:
+		return "En yavaş sorgular okunamadı.\n"
+	case len(rows) == 0:
+		return "Sorgu metni kaydı yok; en yavaş sorgu söylenemez.\n"
+	}
+	var b strings.Builder
+	b.WriteString("En yavaş sorgular" + dbNameScopeTR(t) + ", p95'e göre:\n")
+	for i, r := range rows {
+		if i == dbTargetSlowQueries {
+			break
+		}
+		stmt := []rune(strings.Join(strings.Fields(r.Statement), " "))
+		text := string(stmt)
+		if len(stmt) > dbTargetStmtRunes {
+			text = string(stmt[:dbTargetStmtRunes]) + "…"
+		}
+		fmt.Fprintf(&b, "%d. %s — p95 %s ms, ortalama %s ms, %s çağrı, %s servisinden.\n", i+1, text, dbMsTR(r.P95Ms), dbMsTR(r.AvgMs), trCount(uint64(max(r.Count, 0))), r.Service)
+	}
+	return b.String()
+}
+
+// dbNameScopeTR — bu iki okuma instance ayırmaz; ad başka instance'ta da varsa
+// sayı hepsini kapsar. Cümle bunu söyler.
+func dbNameScopeTR(t DBTarget) string {
+	if t.DBName == "" {
+		return " (" + t.Instance + ")"
+	}
+	return " (" + t.DBName + " adlı veritabanı, bütün instance'ları)"
 }
 
 func (d Deps) dbTargetReads() dbTargetReads {
@@ -326,6 +431,22 @@ func (d Deps) dbTargetReads() dbTargetReads {
 		catalog: func(ctx context.Context, from, to time.Time) ([]DBHealthRow, error) {
 			data, err := ReadDBHealth(ctx, d, from, to, 0)
 			return data.Rows, err
+		},
+		callers: func(ctx context.Context, t DBTarget, from, to time.Time) ([]chstore.DBTargetCaller, error) {
+			field, val := chstore.DBTargetName, t.DBName
+			if val == "" {
+				field, val = chstore.DBTargetInstance, t.Instance
+			}
+			rows, _, err := d.Store.DBTargetCallers(ctx, from, to, field, val, []string{t.System})
+			return rows, err
+		},
+		slow: func(ctx context.Context, t DBTarget, from, to time.Time) ([]chstore.SlowQueryRow, error) {
+			if t.DBName == "" {
+				return nil, nil // sorgu özeti instance taşımaz: sistemin tamamını bu instance diye sunma
+			}
+			page, err := d.Store.GetDBStatements(ctx, from, to, t.System, t.DBName, "", "", dbTargetSlowQueries, 0,
+				chstore.DBStatementsSort{Key: "p95Ms", Desc: true})
+			return page.Rows, err
 		},
 	}
 }
@@ -346,12 +467,12 @@ func readDBTarget(ctx context.Context, rd dbTargetReads, raw string, windowS int
 			return nil, err
 		}
 		if sum.Calls > 0 {
-			return DBTargetHealthPayload(sum, windowS), nil
+			return rd.withExtras(ctx, DBTargetHealthPayload(sum, windowS), t, from, to), nil
 		}
 	}
 	rows, err := rd.catalog(ctx, from, to)
 	if err != nil {
-		if sum != nil {
+		if sum != nil { // çağrısız özet: ek okuma yok
 			return DBTargetHealthPayload(sum, windowS), nil
 		}
 		return nil, err
@@ -362,7 +483,7 @@ func readDBTarget(ctx context.Context, rd dbTargetReads, raw string, windowS int
 		if sum, err = rd.summary(ctx, matches[0], from, to); err != nil {
 			return nil, err
 		}
-		return DBTargetHealthPayload(sum, windowS), nil
+		return rd.withExtras(ctx, DBTargetHealthPayload(sum, windowS), matches[0], from, to), nil
 	case len(matches) > 1:
 		return dbTargetCandidates(rows, matches, raw), nil
 	case sum != nil:

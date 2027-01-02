@@ -495,6 +495,7 @@ func (s *Server) chatExplainExceptionTurn(ctx context.Context, emit func(string,
 		return true, true
 	}
 	emitGuidedStepResult(emit, n, opExceptionExplainTool, in.User, nil)
+	stateTurnFrom(ctx).noteSubjectService(g.Service)
 	chatExchangeFrom(ctx).noteToolModelView(n, in.User) // v0.10.2573
 	// copilotExplainException ile AYNI anahtar (kod dalı kapalı).
 	// v0.10.1406 — ask.Code (yalnız span grubu; normalizeExplainAsk Oracle'da
