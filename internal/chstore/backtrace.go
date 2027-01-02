@@ -168,14 +168,8 @@ func (s *Store) ReadServiceCallersAgg(
 	if limit <= 0 || limit > 500 {
 		limit = 100
 	}
-	if from.IsZero() {
-		from = time.Now().Add(-1 * time.Hour)
-	}
-	if to.IsZero() {
-		to = time.Now()
-	}
-	bucketStart := from.Truncate(5 * time.Minute)
-	rows, err := s.conn.Query(ctx, serviceCallersAggSQL(limit, callersClusterCol.Load()), service, bucketStart, to)
+	from, to = callersWindow(from, to)
+	rows, err := s.conn.Query(ctx, serviceCallersAggSQL(limit, callersClusterCol.Load()), service, from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -200,6 +194,142 @@ func (s *Store) ReadServiceCallersAgg(
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+// callerSummaryCap — servis özetinde dönen çağıran servis tavanı. Genel toplamlar
+// (pencere fonksiyonu) LIMIT'ten önce hesaplanır, tavandan etkilenmez.
+const callerSummaryCap = 500
+
+// callerClusterCap — bir çağıranın adıyla dönen cluster sayısı.
+const callerClusterCap = 50
+
+// serviceCallerSummarySQL — çağıran SERVİS başına toplamlar. Kırılım sorgusu
+// (serviceCallersAggSQL) LIMIT'lidir; ondan toplanan servis değeri liste kesildiğinde
+// eksik kalır ve az çağıran servis hiç görünmez. Burada iç GROUP BY kırılımla aynı
+// beşli, dış GROUP BY servis; süre yüzdelikleri yine en yüksek 5 dk değeridir.
+// Takma adlar kolon adlarını gölgelemez (CH 184).
+func serviceCallerSummarySQL(cluster bool) string {
+	cl := "emptyArrayString()"
+	if cluster {
+		cl = fmt.Sprintf("groupUniqArrayIf(%d)(caller_cluster, caller_cluster != '')", callerClusterCap)
+	}
+	return fmt.Sprintf(`
+		SELECT caller_service, s_calls, s_errors, s_dur_ns,
+		       s_p95_ms, s_p99_ms, s_last_ns,
+		       s_instances, s_rows, s_err_rows, s_clusters,
+		       sum(s_calls) OVER ()     AS t_calls,
+		       sum(s_errors) OVER ()    AS t_errors,
+		       sum(s_instances) OVER () AS t_instances,
+		       sum(s_rows) OVER ()      AS t_rows,
+		       count() OVER ()          AS t_services
+		FROM (
+			SELECT caller_service,
+			       sum(c_calls)           AS s_calls,
+			       sum(c_errors)          AS s_errors,
+			       sum(c_dur_ns)          AS s_dur_ns,
+			       max(c_p95_ms)          AS s_p95_ms,
+			       max(c_p99_ms)          AS s_p99_ms,
+			       toInt64(max(c_last_ns)) AS s_last_ns,
+			       uniqExactIf(c_instance, c_instance != '') AS s_instances,
+			       count()                AS s_rows,
+			       countIf(c_errors > 0)  AS s_err_rows,
+			       arraySort(groupUniqArrayArray(%d)(c_clusters)) AS s_clusters
+			FROM (
+				SELECT caller_service,
+				       if(caller_host != '', caller_host, caller_instance) AS c_instance,
+				       sum(calls)           AS c_calls,
+				       sum(errors)          AS c_errors,
+				       sum(sum_duration_ns) AS c_dur_ns,
+				       max(p95_ms)          AS c_p95_ms,
+				       max(p99_ms)          AS c_p99_ms,
+				       max(last_seen_ns)    AS c_last_ns,
+				       %s AS c_clusters
+				FROM service_callers_5m FINAL
+				WHERE service = ?
+				  AND time_bucket >= ?
+				  AND time_bucket < ?
+				GROUP BY caller_service, caller_host, caller_instance,
+				         client_address, user_agent
+			)
+			GROUP BY caller_service
+		)
+		ORDER BY s_calls DESC, caller_service
+		LIMIT %d
+		SETTINGS max_execution_time = 10`, callerClusterCap, cl, callerSummaryCap)
+}
+
+// callersWindow — iki okumanın ortak penceresi: alt sınır 5 dk kovaya hizalı.
+func callersWindow(from, to time.Time) (time.Time, time.Time) {
+	if from.IsZero() {
+		from = time.Now().Add(-1 * time.Hour)
+	}
+	if to.IsZero() {
+		to = time.Now()
+	}
+	return from.Truncate(5 * time.Minute), to
+}
+
+// CallerServiceSummary — bir çağıran servisin penceredeki toplamı. Rows / ErrorRows:
+// kaç kırılım satırı var, kaçında hata var (kırılım listesinin LIMIT'inden bağımsız).
+type CallerServiceSummary struct {
+	CallerService string   `json:"callerService"`
+	Clusters      []string `json:"clusters"`
+	Instances     uint64   `json:"instances"`
+	Calls         uint64   `json:"calls"`
+	Errors        uint64   `json:"errors"`
+	ErrorRate     float64  `json:"errorRate"`
+	AvgMs         float64  `json:"avgMs"`
+	Max5mP95Ms    float64  `json:"max5mP95Ms"`
+	Max5mP99Ms    float64  `json:"max5mP99Ms"`
+	LastSeenNs    int64    `json:"lastSeenNs"`
+	Rows          uint64   `json:"rows"`
+	ErrorRows     uint64   `json:"errorRows"`
+}
+
+// CallerTotals — bütün çağıranların toplamı (servis tavanından bağımsız).
+type CallerTotals struct {
+	Calls     uint64 `json:"calls"`
+	Errors    uint64 `json:"errors"`
+	Services  uint64 `json:"services"`
+	Instances uint64 `json:"instances"`
+	Rows      uint64 `json:"rows"`
+}
+
+// ReadServiceCallerSummary — service_callers_5m'den çağıran servis başına toplamlar.
+func (s *Store) ReadServiceCallerSummary(
+	ctx context.Context, service string, from, to time.Time,
+) ([]CallerServiceSummary, CallerTotals, error) {
+	var tot CallerTotals
+	from, to = callersWindow(from, to)
+	rows, err := s.conn.Query(ctx, serviceCallerSummarySQL(callersClusterCol.Load()), service, from, to)
+	if err != nil {
+		return nil, tot, err
+	}
+	defer rows.Close()
+	out := []CallerServiceSummary{}
+	for rows.Next() {
+		var r CallerServiceSummary
+		var durNs uint64
+		var p95, p99 float64
+		if err := rows.Scan(
+			&r.CallerService, &r.Calls, &r.Errors, &durNs,
+			&p95, &p99, &r.LastSeenNs,
+			&r.Instances, &r.Rows, &r.ErrorRows, &r.Clusters,
+			&tot.Calls, &tot.Errors, &tot.Instances, &tot.Rows, &tot.Services,
+		); err != nil {
+			return nil, tot, err
+		}
+		if r.Calls > 0 {
+			r.ErrorRate = float64(r.Errors) * 100 / float64(r.Calls)
+			r.AvgMs = float64(durNs) / float64(r.Calls) / 1e6
+		}
+		r.Max5mP95Ms, r.Max5mP99Ms = safeF(&p95), safeF(&p99)
+		if r.Clusters == nil {
+			r.Clusters = []string{}
+		}
+		out = append(out, r)
+	}
+	return out, tot, rows.Err()
 }
 
 // callerStats is the part shared by both sources of the inbound-callers backtrace for a

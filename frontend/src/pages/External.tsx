@@ -69,7 +69,8 @@ import './external/ExternalHostDetail.css';
 // kategorinin kelimesi taşır. v0.10.943 — hücre görünümü kolon bayraklarında
 // (mono / numeric / tone); sayılar arayüz fontunda (S2). Sayı sütunlarının
 // tabanı kırpmaz: yer yoksa düşük öncelikli sütun gizlenir ("+N sütun").
-function extCols(lang: Lang): ColumnDef<ExternalRow>[] {
+// `peakP99`: yedek kaynakta (5 dakikalık topoloji okuması) p99 yerine en yüksek 5 dk p99 var.
+function extCols(lang: Lang, peakP99: boolean): ColumnDef<ExternalRow>[] {
   return [
     { id: 'host',      label: t('outb.col.host', lang),     sortValue: r => r.display || r.host, naturalDir: 'asc', flex: true, minWidth: 272, mono: true, priority: 1 },
     { id: 'calls',     label: t('extd.col.calls', lang),    sortValue: r => r.calls,     numeric: true, width: 96, minWidth: 90, priority: 2 },
@@ -79,7 +80,7 @@ function extCols(lang: Lang): ColumnDef<ExternalRow>[] {
     { id: 'avgMs',     label: t('extd.col.avg', lang),      sortValue: r => r.avgMs,     numeric: true, width: 80, minWidth: 74, priority: 3 },
     { id: 'p50Ms',     label: 'P50',                        sortValue: r => r.p50Ms ?? 0, numeric: true, width: 76, minWidth: 72, priority: 3 },
     { id: 'p95Ms',     label: 'P95',                        sortValue: r => r.p95Ms ?? 0, numeric: true, width: 76, minWidth: 72, priority: 3 },
-    { id: 'p99Ms',     label: t('extd.col.p99', lang),      sortValue: r => r.p99Ms,     numeric: true, width: 80, minWidth: 74, priority: 2,
+    { id: 'p99Ms',     label: t(peakP99 ? 'p99.peak5m' : 'extd.col.p99', lang), sortValue: r => r.p99Ms, numeric: true, width: 80, minWidth: 74, headPx: peakP99 ? 152 : undefined, priority: 2,
       tone: r => (r.p99Ms > 1000 ? 'err' : undefined) },
     // Sparkline (SVG + üzerine gelince okuma) bağlantıya sarılmaz.
     { id: 'trend',     label: t('outb.col.trend', lang),    width: 96, minWidth: 70, priority: 3, ownLink: true },
@@ -169,7 +170,8 @@ export default function ExternalPage() {
       </span>
     );
   };
-  const columns = useMemo(() => extCols(lang), [lang]);
+  const isLegacySource = page?.source === 'topology_edges_5m';
+  const columns = useMemo(() => extCols(lang, isLegacySource), [lang, isLegacySource]);
 
   // 2026-12-20 — satır tıkı tek hostun TAM SAYFASI (/external/host). Hedef
   // entity modelinden (`ext:<host>` → entityTargetHref); pencere + env +
@@ -194,7 +196,6 @@ export default function ExternalPage() {
 
   const fromSec = from / 1e9;
   const toSec = to / 1e9;
-  const isLegacySource = page?.source === 'topology_edges_5m';
   const resultLine = () => {
     if (!page) return null;
     if (!groups) {

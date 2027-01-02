@@ -49,7 +49,7 @@ export function HostStrip({ info = false, help, children }: { info?: boolean; he
  * min / maks / ortalama tablosu düğmeyle açılır.
  * `storageKey` iki kullanım (host / yol odağı) için ayrı panel tercihi.
  */
-export function HostTrendCharts({ points, bucketSec, range, fromSec, toSec, settledSec, pending, failed = false, storageKey, titleSuffix, onZoom, onZoomReset, exploreHref }: {
+export function HostTrendCharts({ points, bucketSec, range, fromSec, toSec, settledSec, pending, failed = false, storageKey, titleSuffix, peakP99 = false, onZoom, onZoomReset, exploreHref }: {
   points: ReadonlyArray<ExternalTrendPoint> | undefined;
   bucketSec: number | undefined;
   range: TimeRange;
@@ -62,13 +62,15 @@ export function HostTrendCharts({ points, bucketSec, range, fromSec, toSec, sett
   failed?: boolean;
   storageKey: string;
   titleSuffix?: string;
+  /** Yedek kaynak: p99 serisi kova başına en yüksek 5 dk p99. */
+  peakP99?: boolean;
   onZoom?: (fromUnixSec: number, toUnixSec: number) => void;
   onZoomReset?: () => void;
   /** Kartın ölçülerini Explore'da açan adres (spanChartHref). */
   exploreHref?: (aggs: readonly SpanChartAgg[]) => string;
 }) {
   const lang = useLang();
-  const s = useMemo(() => externalTrendSeries(points, bucketSec, fromSec, toSec, settledSec), [points, bucketSec, fromSec, toSec, settledSec]);
+  const s = useMemo(() => externalTrendSeries(points, bucketSec, fromSec, toSec, settledSec, peakP99 ? t('p99.peak5m', lang) : 'P99'), [points, bucketSec, fromSec, toSec, settledSec, peakP99, lang]);
   // v0.10.2673 — Hata % ve gecikme kısa sessizliği köprüler: en az 5 dk
   // (10 sn kovada 30 kova; 1 dk / 5 dk'da 5) — /database ile aynı kural.
   const bridge = dbTrendBridgeBuckets(bucketSec);

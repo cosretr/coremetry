@@ -711,13 +711,13 @@ func renderPairEvidenceTR(route guidedRoute, matched, others []chstore.ServiceTo
 		if proto == "" {
 			proto = "-"
 		}
-		fmt.Fprintf(&b, "- %s → %s [%s/%s]: %d çağrı, %d hata (%.1f%%), ort %.0f ms, p99 %.0f ms\n", a, strings.TrimPrefix(strings.TrimPrefix(e.ChildNode, "ext:"), "db:"), e.NodeKind, proto, e.Calls, e.Errors, e.ErrorRate, e.AvgMs, e.P99Ms)
+		fmt.Fprintf(&b, "- %s → %s [%s/%s]: %d çağrı, %d hata (%.1f%%), ort %.0f ms, en yüksek 5 dk p99 %.0f ms\n", a, strings.TrimPrefix(strings.TrimPrefix(e.ChildNode, "ext:"), "db:"), e.NodeKind, proto, e.Calls, e.Errors, e.ErrorRate, e.AvgMs, e.P99Ms)
 	}
 	rate := 0.0
 	if calls > 0 {
 		rate = float64(errs) / float64(calls) * 100
 	}
-	fmt.Fprintf(&b, "Toplam: %d yönlü çağrı, %d hata (%.1f%%), p99 %.0f ms — 5 dk ön-toplamdan, tam sayım.\n", calls, errs, rate, p99)
+	fmt.Fprintf(&b, "Toplam: %d yönlü çağrı, %d hata (%.1f%%), en yüksek 5 dk p99 %.0f ms — 5 dk ön-toplamdan, tam sayım.\n", calls, errs, rate, p99)
 	if len(rows) > 0 {
 		if route.PairToKind == "service" {
 			fmt.Fprintf(&b, "Örnek trace'ler (%s ve %s'ı BİRLİKTE içeren, en yavaş %d — doğrudan kenar garantisi değil, eş-görünüm):\n", a, to, len(rows))
@@ -734,7 +734,7 @@ func renderPairEvidenceTR(route guidedRoute, matched, others []chstore.ServiceTo
 	} else {
 		b.WriteString("Örnek trace bulunamadı (kenar var ama pencerede eşleşen trace yok — örnekleme ya da saklama).\n")
 	}
-	b.WriteString("Yorum: sayı, hata oranı ve p99'u söyle; 'isteklerin tamamı' için linkteki listenin eş-görünüm (ikisini birlikte içeren trace'ler) olduğunu, doğrudan kenar garantisi vermediğini belirt; kanıtta olmayan servis/sayı uydurma.\n")
+	b.WriteString("Yorum: sayı, hata oranı ve en yüksek 5 dk p99'u (bu adla; tüm aralığın p99'u değildir) söyle; 'isteklerin tamamı' için linkteki listenin eş-görünüm (ikisini birlikte içeren trace'ler) olduğunu, doğrudan kenar garantisi vermediğini belirt; kanıtta olmayan servis/sayı uydurma.\n")
 	return b.String()
 }
 

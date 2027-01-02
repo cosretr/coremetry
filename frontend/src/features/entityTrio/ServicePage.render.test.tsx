@@ -96,6 +96,7 @@ const clickTab = async (el: HTMLElement, name: string) => {
   await wait();
 };
 const defaults = (): Record<string, Stub> => ({
+  serviceBacktrace: () => ({ service: 'branch-web', from: 0, to: 1, callers: [], services: [], truncated: false, totals: { calls: 0, errors: 0, services: 0, instances: 0, rows: 0 } }),
   serviceServers: () => srv(),
   serviceBundle: () => TRACED,
   problems: () => ({ items: [], total: 0 }),

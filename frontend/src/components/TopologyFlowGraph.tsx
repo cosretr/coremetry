@@ -745,7 +745,7 @@ export function TopologyFlowGraph({
     const pct = percent(ef, lang, { from: 'ratio' });
     const d = dPctOf(e);
     return {
-      full: `${rate} · ${pct} · p99 ${duration(e.p99Ms, lang)}` +
+      full: `${rate} · ${pct} · ${tn('p99.peak5m')} ${duration(e.p99Ms, lang)}` +
         (d != null && Math.abs(d) >= 5 ? ` · Δ${d > 0 ? '+' : ''}${percent(d, lang, { from: 'pct', digits: 0 })}` : ''),
       compact: chipCompactText(rate, pct, ef),
     };
@@ -989,6 +989,8 @@ export function TopologyFlowGraph({
         const g = edgeGeom[i];
         const shown = chipShown(re, g);
         if (!shown || !g || e.p99Ms == null) return null;
+        // Uzun ad yalnız vurgulu kenarda yazar: hepsi açıkken komşu düğümlerin altına
+        // girip sayıyı örtüyordu. Ad her kenarın üzerine gelme ipucunda da var.
         const { hot } = shown;
         const errPct = (e.errorRate ?? 0) * 100;
         // v0.9.1112 (Faz 5) — compare=prior'da kenar p99 Δ'sı. Göreli
@@ -1018,7 +1020,7 @@ export function TopologyFlowGraph({
             <div key={`chip-${i}`} className={'topo-chip v2' + (hot ? ' hot' : '')}
               style={{ left: fit?.x ?? m.x, top: fit?.y ?? m.y }}>
               {ratePerMinText(e.rate, lang)}{tn('topo.perMin')} · <span className={errPartClass(ef, 'chip')}>{percent(ef, lang, { from: 'ratio' })}</span>
-              {' · '}<span className={(e.p99Ms ?? 0) > SLOW_EDGE_MS ? 'chip-slow' : undefined}>p99 {duration(e.p99Ms, lang)}</span>
+              {' · '}<span className={(e.p99Ms ?? 0) > SLOW_EDGE_MS ? 'chip-slow' : undefined}>{hot && `${tn('p99.peak5m')} `}{duration(e.p99Ms, lang)}</span>
               {dPct != null && Math.abs(dPct) >= 5 && (
                 <span style={{ color: dPct > 0 ? 'var(--err)' : 'var(--text2)' }}
                   title={tn(dPct > 0 ? 'topo.p99Worse' : 'topo.p99Better')}>
@@ -1031,7 +1033,7 @@ export function TopologyFlowGraph({
         return (
           <div key={`chip-${i}`} className={'topo-chip' + (hot ? ' hot' : '')}
             style={{ left: m.x, top: m.y }}>
-            {ratePerMinText(e.rate, lang)}{tn('topo.perMin')} · p99 {fmtMs(e.p99Ms)}
+            {ratePerMinText(e.rate, lang)}{tn('topo.perMin')} · {hot && `${tn('p99.peak5m')} `}{fmtMs(e.p99Ms)}
             {errPct >= 1 && <span className={errPartClass(errPct / 100, 'chip')}> · {fmtPct(errPct, 1)} {tn('topo.err')}</span>}
             {dPct != null && Math.abs(dPct) >= 5 && (
               <span style={{ color: dPct > 0 ? 'var(--err)' : 'var(--text2)' /* v0.10.929 (K5) — iyileşme nötr */ }}
@@ -1203,7 +1205,7 @@ export function TopologyFlowGraph({
                 return (
                   <div className="topo-sum">
                     {ratePerMinText(rate, lang)}{tn('topo.perMin')} · <span className={errPartClass(n.errorRate, 'sum')}>{percent(n.errorRate, lang, { from: 'ratio' })}</span>
-                    {' · '}<span className={p99 > SLOW_EDGE_MS ? 'sum-slow' : undefined}>{duration(p99 || null, lang)}</span>
+                    {' · '}<span className={p99 > SLOW_EDGE_MS ? 'sum-slow' : undefined} title={tn('p99.peak5m')}>{duration(p99 || null, lang)}</span>
                   </div>
                 );
               })()}

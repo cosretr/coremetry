@@ -55,7 +55,7 @@ const (
 )
 
 // v0.10.1388 — bütçeler (onaylı varsayılanlar: 1 hop, 15 düğüm / 30 kenar,
-// ⚠ ≥%1, kırmızı ≥%5, kenar gecikmesi p99).
+// ⚠ ≥%1, kırmızı ≥%5, kenar gecikmesi en yüksek 5 dk p99).
 // v0.10.1392 — 15/30 artık YALNIZ trace topolojisinde; servis komşuluğu
 // Topology sekmesinin sütun tavanını kullanır (topoChatMaxPerCol).
 // topoChatReadLimit 2000 → 20000: sekmenin okuma tavanıyla aynı (servicegraph.go)
@@ -612,10 +612,10 @@ func topoRateMark(pct float64) string {
 	return ""
 }
 
-// topoEdgeLineTR — SAF: "- name → 1.200 çağrı · hata %0.40 · p99 320 ms (http) via host".
+// topoEdgeLineTR — SAF: "- name → 1.200 çağrı · hata %0.40 · en yüksek 5 dk p99 320 ms (http) via host".
 func topoEdgeLineTR(name string, e GraphEdge) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "- %s → %s çağrı · hata %%%.2f%s · p99 %s", name, fmtCountTR(e.Calls), e.ErrorRate, topoRateMark(e.ErrorRate), tracechain.FmtMs(e.P99Ms))
+	fmt.Fprintf(&b, "- %s → %s çağrı · hata %%%.2f%s · en yüksek 5 dk p99 %s", name, fmtCountTR(e.Calls), e.ErrorRate, topoRateMark(e.ErrorRate), tracechain.FmtMs(e.P99Ms))
 	if e.Protocol != "" {
 		fmt.Fprintf(&b, " (%s)", e.Protocol)
 	}
@@ -733,7 +733,7 @@ func renderTopologyEvidenceTR(focus string, nb topoNeighbourhood, hops int, rang
 // topoNoteTR — SAF: kart notu. İç tablo adı kullanıcı metnine yazılmaz; "(dış)"
 // açıklaması yalnız grafta dış hedef varsa.
 func topoNoteTR(g ServiceGraphResponse) string {
-	note := "Not: kenar gecikmesi p99 (5 dakikalık topoloji özeti)"
+	note := "Not: kenar gecikmesi en yüksek 5 dk p99'dur, tüm aralığın p99 değeri değil"
 	for _, n := range g.Nodes {
 		if n.Kind == "external" && !topoIsMore(n.ID) {
 			return note + "; (dış) hedefler enstrümante değil"
@@ -1184,7 +1184,7 @@ func (s *Server) serviceTopologyRun(ctx context.Context, emit func(string, any),
 		return text, nil
 	}
 	win := linkWindowBetween(from, to)
-	note := "kenar gecikmesi p99 · 5 dk topoloji özeti"
+	note := "kenar gecikmesi: en yüksek 5 dk p99"
 	if route.Env != "" {
 		note += " · ortam süzgeç değil"
 	}

@@ -19,6 +19,7 @@ const RED_TOKENS: Readonly<Record<string, string>> = {
 };
 
 export function redSeriesColor(name: string | undefined): string | undefined {
-  const token = RED_TOKENS[(name ?? '').toLowerCase().replace(/ ms$/, '')];
+  // "En yüksek 5 dk p99" p99'un rengini taşır.
+  const token = RED_TOKENS[(name ?? '').toLowerCase().replace(/ ms$/, '').replace(/^.* p99$/, 'p99')];
   return token ? `var(${token})` : undefined;
 }

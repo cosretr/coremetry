@@ -1,18 +1,21 @@
-import { Suspense, useMemo, useRef, useState } from 'react';
+import { Fragment, Suspense, useMemo, useRef, useState, type ReactNode } from 'react';
 import { seriesColor } from '@/lib/chartFmt';
 import { Link } from 'react-router';
 import { useSearchParams } from 'react-router';
 import { Topbar } from '@/components/Topbar';
 import { Spinner, Empty } from '@/components/Spinner';
-import { Button } from '@/components/ui';
+import { Button, DisclosureButton } from '@/components/ui';
 import { useServiceBacktrace } from '@/lib/queries';
-import { fmtNum, tsLong, rangeToSince, timeRangeToNs, fmtMs, fmtPct } from '@/lib/utils';
+import { fmtNum, tsLong, rangeToSince, timeRangeToNs, fmtMs, fmtPct, fromInteractive } from '@/lib/utils';
 import {
   useDataTable, DataTableHead, DataTableColgroup, DataTableState, type DataTableStateProps,
   MiddleEllipsis,
 } from '@/components/ui/DataTable';
-import type { DataTableColumn } from '@/lib/dataTable';
+import { computeSortedRows, type DataTableColumn } from '@/lib/dataTable';
 import type { CallerRow, TimeRange } from '@/lib/types';
+import { rowKeyboard } from '@/lib/a11y';
+import { useMediaQuery } from '@/lib/useMediaQuery';
+import { backtraceView, callerIdentity, type CallerGroup } from '@/pages/service/backtraceGroups';
 import { useUrlRange, DEFAULT_RANGE_PRESET } from '@/lib/useUrlRange';
 import { tracesPivotHref } from '@/lib/pivotHref';
 import { PageShell } from '@/components/coremetry/PageShell';
@@ -21,40 +24,57 @@ import { count } from '@/lib/format/number';
 import { percent } from '@/lib/format/percent';
 import { EntityLink } from '@/components/coremetry/entity/EntityLink';
 
-// Dynatrace-style "service consumers" / backtrace view. One row per
-// distinct (caller service × pod/instance × client IP × user-agent)
-// combination calling the inspected service, with RED stats so the
-// operator can pinpoint which client is driving load or errors.
+// Servisin çağıranları: çağıran servis başına tek satır, açılınca o servisin
+// host / instance × istemci IP × user-agent kırılımı. Servis satırının ve üst
+// satırın toplamları SUNUCUDAN gelir (kırılım listesi 200 satırda kesilir);
+// yalnız arama bir servisin satırlarının bir kısmını seçtiğinde gelen satırlardan
+// hesaplanır (pages/service/backtraceGroups.ts).
 
 // v0.9.257 — local SINCE_MAP replaced by rangeToSince() in lib/utils.ts.
 // This copy was correct; the point is that it no longer has to be. No cap
 // here: the backtrace endpoint already served '720h' for a 30d selection and
 // this change keeps that byte-identical.
 
-// Columns for the shared sortable + resizable DataTable.
-const BACKTRACE_COLS: DataTableColumn<CallerRow>[] = [
-  { id: 'callerService', label: 'Caller service', sortValue: r => r.callerService, naturalDir: 'asc', width: 176, minWidth: 168 },
-  { id: 'hostInstance',  label: 'Host / Instance', width: 168, minWidth: 152, priority: 3 },
-  // v0.10.2584 — çağıranın cluster'ı (operatör: Backtrace'te cluster kolonu)
-  { id: 'callerCluster', label: 'Cluster', sortValue: r => r.callerCluster ?? '', naturalDir: 'asc', width: 132, minWidth: 118, priority: 3 },
-  { id: 'clientUa',      label: 'Client IP / User-Agent', flex: true, minWidth: 166 },
-  { id: 'calls',      label: 'Calls', sortValue: r => r.calls,      numeric: true, naturalDir: 'desc', width: 72 },
-  { id: 'errorRate',  label: 'Err %', sortValue: r => r.errorRate,  numeric: true, naturalDir: 'desc', width: 80 },
-  // Kimlik ve `width` eski p50/p95/p99 sütunlarından kalır: ikisi de kayıtlı genişlik,
-  // sıralama ve bağlantıların anahtarı. Veri: gerçek ortalama + en yüksek 5 dk p95/p99.
-  { id: 'p50Ms',      label: 'Avg',            sortValue: r => r.avgMs,      numeric: true, naturalDir: 'desc', width: 72 },
-  { id: 'p95Ms',      label: 'Highest 5m p95', sortValue: r => r.max5mP95Ms, numeric: true, naturalDir: 'desc', width: 72, headPx: 104 },
-  { id: 'p99Ms',      label: 'Highest 5m p99', sortValue: r => r.max5mP99Ms, numeric: true, naturalDir: 'desc', width: 72, headPx: 104 },
-  { id: 'lastSeenNs', label: 'Last seen', sortValue: r => r.lastSeenNs, naturalDir: 'desc', width: 160, keepWidth: true, priority: 3 },
-  { id: 'actions',    label: '', width: 84, keepWidth: true, priority: 1, hiddenAffordPx: 0 },
+// Kimlikler (p50Ms dahil) sıralama bağlantılarının ve kaydının anahtarı; p50Ms bugün gerçek ortalama.
+// Dar ekranda (1280) genişlikler kısılır ve "Son görülme" iki satıra iner; hiçbir sütun gizlenmez.
+const backtraceCols = (wide: boolean): DataTableColumn<CallerGroup>[] => [
+  { id: 'callerService', label: 'Caller service', sortValue: g => g.service, naturalDir: 'asc', flex: true, minWidth: 168 },
+  { id: 'callerCluster', label: 'Cluster', sortValue: g => g.clusters[0] ?? '', naturalDir: 'asc', width: wide ? 128 : 112, priority: 2 },
+  { id: 'instances',  label: 'Instances', sortValue: g => g.instances, numeric: true, naturalDir: 'desc', width: wide ? 92 : 86, priority: 2 },
+  { id: 'calls',      label: 'Calls', sortValue: g => g.calls,      numeric: true, naturalDir: 'desc', width: 76 },
+  { id: 'errorRate',  label: 'Err %', sortValue: g => g.errorRate,  numeric: true, naturalDir: 'desc', width: wide ? 84 : 80 },
+  { id: 'p50Ms',      label: 'Average',        sortValue: g => g.avgMs,      numeric: true, naturalDir: 'desc', width: wide ? 98 : 94 },
+  { id: 'p95Ms',      label: 'Highest 5m p95', sortValue: g => g.max5mP95Ms, numeric: true, naturalDir: 'desc', width: wide ? 104 : 86 },
+  { id: 'p99Ms',      label: 'Highest 5m p99', sortValue: g => g.max5mP99Ms, numeric: true, naturalDir: 'desc', width: wide ? 104 : 86 },
+  { id: 'lastSeenNs', label: 'Last seen', sortValue: g => g.lastSeenNs, numeric: true, naturalDir: 'desc', width: wide ? 152 : 98, keepWidth: true, priority: 3 },
+  { id: 'actions',    label: '', width: 76, keepWidth: true, priority: 1, hiddenAffordPx: 0 },
 ];
+// Kırılım satırları servis satırlarıyla aynı sütun ve yönde sıralanır.
+const DETAIL_SORT: DataTableColumn<CallerRow>[] = [
+  { id: 'callerService', label: '', sortValue: r => callerIdentity(r)[0] ?? '' },
+  { id: 'callerCluster', label: '', sortValue: r => r.callerCluster ?? '' },
+  { id: 'instances',  label: '', sortValue: r => callerIdentity(r)[0] ?? '' },
+  { id: 'calls',      label: '', sortValue: r => r.calls },
+  { id: 'errorRate',  label: '', sortValue: r => r.errorRate },
+  { id: 'p50Ms',      label: '', sortValue: r => r.avgMs },
+  { id: 'p95Ms',      label: '', sortValue: r => r.max5mP95Ms },
+  { id: 'p99Ms',      label: '', sortValue: r => r.max5mP99Ms },
+  { id: 'lastSeenNs', label: '', sortValue: r => r.lastSeenNs },
+];
+// Kırılım satırının kimlik hücresi bu sütunların yerini kaplar.
+const IDENTITY_COLS: ReadonlySet<string> = new Set(['callerService', 'callerCluster', 'instances']);
+
+function errClass({ errorRate }: { errorRate: number }): string {
+  const errBad = errorRate >= 5;
+  const errWarn = !errBad && errorRate > 0;
+  return errBad ? 'cell-err' : errWarn ? 'cell-warn' : '';
+}
 
 // Uzun başlık kesilmez, iki satıra iner; ipucu değerin ne olduğunu söyler.
 const PEAK_TIP: Record<string, string> = { p95Ms: 'p95', p99Ms: 'p99' };
-function peakHead(c: { id: string; label: string }) {
+function backtraceHead(c: { id: string; label: string }) {
   const q = PEAK_TIP[c.id];
-  if (!q) return c.label;
-  return <span title={uiT('ui.m.highest5mTip', { q })}
+  return <span title={q ? uiT('ui.m.highest5mTip', { q }) : undefined}
     style={{ display: 'inline-block', maxWidth: 'calc(100% - 16px)', whiteSpace: 'normal', verticalAlign: 'bottom' }}>{c.label}</span>;
 }
 
@@ -85,8 +105,16 @@ function BacktraceInner() {
 export function BacktraceBody({ svc, range, embedded = false }: { svc: string; range: TimeRange; embedded?: boolean }) {
   const tn = useT();
   const lang = useLang(); // v0.10.2488 — hover kartı ölçüleri
-  const [filter, setFilter] = useState('');
+  const [filter, setFilterRaw] = useState('');
   const filterRef = useRef<HTMLInputElement>(null);
+  // Elle açılan / kapatılan servisler; yoksa arama eşleşmesi kendisi açar.
+  const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const [howOpen, setHowOpen] = useState(false);
+  // Yeni arama eski "kapattım"ı taşımaz: eşleşen servis yine kendisi açılır.
+  const setFilter = (v: string) => {
+    setFilterRaw(v);
+    setToggled(m => new Map([...m].filter(([, open]) => open)));
+  };
 
   // Keyed on (service, since) — the hook skips the fetch entirely
   // when svc is empty (the "Missing service name" branch below).
@@ -97,171 +125,191 @@ export function BacktraceBody({ svc, range, embedded = false }: { svc: string; r
     ? { ...timeRangeToNs(range), limit: 200 }
     : { since: rangeToSince(range).since, limit: 200 }, [range]);
   const btQ = useServiceBacktrace(svc, btOpts);
-  // Memoized so the tri-state mapping keeps a stable identity for
-  // the filtered/totals memos below.
-  const data = useMemo<CallerRow[] | null | undefined>(
-    () => btQ.isPending ? undefined : btQ.isError ? null : btQ.data?.callers ?? [],
-    [btQ.isPending, btQ.isError, btQ.data]);
+  const view = useMemo(() => backtraceView(btQ.data, filter), [btQ.data, filter]);
 
-  const filtered = useMemo(() => {
-    if (!data) return [];
-    const f = filter.trim().toLowerCase();
-    return !f ? data : data.filter(r =>
-      r.callerService.toLowerCase().includes(f) ||
-      r.callerHost.toLowerCase().includes(f) ||
-      r.callerInstance.toLowerCase().includes(f) ||
-      (r.callerCluster ?? '').toLowerCase().includes(f) ||
-      r.clientAddress.toLowerCase().includes(f) ||
-      r.userAgent.toLowerCase().includes(f)
-    );
-  }, [data, filter]);
-
-  // Shared sortable + resizable table over the filtered callers.
-  const dt = useDataTable<CallerRow>({
-    storageKey: 'backtrace', columns: BACKTRACE_COLS,
-    rows: filtered, initialSort: { id: 'calls', dir: 'desc' },
+  const wide = useMediaQuery('(min-width: 1360px)');
+  const columns = useMemo(() => backtraceCols(wide), [wide]);
+  const dt = useDataTable<CallerGroup>({
+    storageKey: 'backtrace', columns,
+    rows: view.groups, initialSort: { id: 'calls', dir: 'desc' },
   });
-
-  // Top-line KPIs across the visible (filtered) row set so the
-  // operator gets a quick "scope of inbound traffic" feel without
-  // tallying calls themselves.
-  const totals = useMemo(() => {
-    const t = { calls: 0, errors: 0, services: new Set<string>(), instances: new Set<string>() };
-    for (const r of filtered) {
-      t.calls += r.calls;
-      t.errors += r.errors;
-      t.services.add(r.callerService);
-      if (r.callerHost) t.instances.add(`${r.callerService}/${r.callerHost}`);
-    }
-    return t;
-  }, [filtered]);
+  const isOpen = (g: CallerGroup) => toggled.get(g.service) ?? g.hit;
+  const allOpen = view.groups.length > 0 && view.groups.every(isOpen);
+  const toggle = (g: CallerGroup) => setToggled(m => new Map(m).set(g.service, !isOpen(g)));
+  const toggleAll = () => setToggled(new Map(view.groups.map(g => [g.service, !allOpen])));
+  const sortDetail = (rows: CallerRow[]) => computeSortedRows(rows, DETAIL_SORT, dt.sort, false);
 
   // v0.10.954 — tablo standardı T12: yükleniyor / hata / boş / eşleşme yok
   // tablonun İÇİNDE, sütun başlıkları durur. "Eşleşme yok" yalnız süzgeç
   // gerçekten etkinken (listeyi süzen AYNI koşul: trim); süzgeç yokken boş
   // liste pencerenin boşluğudur.
-  const tableState: Omit<DataTableStateProps<CallerRow>, 'dt'> =
-    data === undefined ? { kind: 'loading' }
-    : data === null ? { kind: 'error' }
+  const tableState: Omit<DataTableStateProps<CallerGroup>, 'dt'> =
+    btQ.isPending ? { kind: 'loading' }
+    : btQ.isError ? { kind: 'error' }
     : filter.trim() ? { kind: 'no-match', onClearFilters: () => setFilter(''), returnFocusRef: filterRef }
     : { kind: 'empty', message: tf('ui.g.noCallerOfWasSeen', lang, { a: svc }) };
 
-  return (
+  const t = view.totals;
+  const errRate = t.calls > 0 ? t.errors * 100 / t.calls : 0;
+  const ge = t.partial ? '≥' : '';
+  const shown = dt.shownColumns;
+  const identitySpan = shown.filter(c => IDENTITY_COLS.has(c.id)).length;
+
+  const body = (
     <>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 14, flexWrap: 'wrap' }}>
-          {!embedded && <EntityLink to={{ kind: 'service', name: svc, opts: { range } }} card={false} className="sec" style={{
-            padding: '5px 12px', border: '1px solid var(--border)',
-            borderRadius: 6, fontSize: 12, color: 'var(--text)', textDecoration: 'none',
-          }}>{uiT('ui.m.serviceOverview')}</EntityLink>}
-          <KPI label={uiT('ui.m.inboundCalls')}      value={fmtNum(totals.calls)} />
-          <KPI label={uiT('ui.m.errors')}             value={fmtNum(totals.errors)}
-               cls={totals.calls > 0 && totals.errors / totals.calls > 0.05 ? 'err' : 'ok'} />
-          <KPI label={uiT('ui.m.callerServices')}    value={String(totals.services.size)} />
-          <KPI label={uiT('ui.m.callerInstances')}   value={String(totals.instances.size)} />
-        </div>
+      <div style={{ display: 'flex', gap: '8px 24px', alignItems: 'baseline', marginBottom: 12, flexWrap: 'wrap' }}>
+        {!embedded && <EntityLink to={{ kind: 'service', name: svc, opts: { range } }} card={false}>{uiT('ui.m.serviceOverview')}</EntityLink>}
+        {!btQ.isPending && !btQ.isError && (
+          <>
+            <Figure value={ge + fmtNum(t.calls)} label={tn('bt.calls')} />
+            <Figure value={ge + fmtNum(t.errors)} tone={errRate > 5 ? 'var(--err)' : undefined}
+              label={t.calls > 0 ? tf('bt.errorsPct', lang, { p: (t.partial ? '≈' : '') + fmtPct(errRate, 2) }) : tn('bt.errors')} />
+            <Figure value={ge + fmtNum(t.services)} label={tn('bt.services')} />
+            <Figure value={ge + fmtNum(t.instances)} label={tn('bt.instances')} />
+          </>
+        )}
+      </div>
 
-        <div className="controls" style={{ marginBottom: 8 }}>
-          <input ref={filterRef} placeholder={uiT('ui.m.filterByServiceHostClusterIp')}
-            aria-label={uiT('ui.m.filterBacktraceByServiceHostIp')}
-            value={filter} onChange={e => setFilter(e.target.value)}
-            style={{ flex: 1, minWidth: 280 }} />
-          {filter && <Button variant="secondary" onClick={() => setFilter('')}>{uiT('ui.m.clear')}</Button>}
+      {view.cut && (
+        <div className="dep-strip" data-testid="bt-cut">
+          <span>
+            {tf('bt.cut', lang, { total: fmtNum(view.cut.total), shown: fmtNum(view.cut.shown) })}
+            {t.partial && ` ${tn('bt.cutPartial')}`}
+          </span>
         </div>
+      )}
+      {view.servicesCut && (
+        <div className="dep-strip" data-testid="bt-services-cut">
+          <span>{tf('bt.servicesCut', lang, { total: fmtNum(view.servicesCut.total), shown: fmtNum(view.servicesCut.shown) })}</span>
+        </div>
+      )}
 
-        <div className="table-wrap">
-          <table {...dt.tableProps}>
-            <DataTableColgroup dt={dt} />
-            <DataTableHead dt={dt} renderLabel={peakHead} />
-            <tbody>
-              {dt.sortedRows.length === 0 ? <DataTableState dt={dt} {...tableState} /> : dt.sortedRows.map((r, i) => {
-                const color = seriesColor(r.callerService);
-                const errBad = r.errorRate >= 5;
-                const errWarn = !errBad && r.errorRate > 0;
-                return (
-                  <tr key={i} className="cv-row">
+      <div className="controls" style={{ marginBottom: 8 }}>
+        <input ref={filterRef} placeholder={uiT('ui.m.filterByServiceHostClusterIp')}
+          aria-label={uiT('ui.m.filterBacktraceByServiceHostIp')}
+          value={filter} onChange={e => setFilter(e.target.value)}
+          style={{ flex: 1, minWidth: 280 }} />
+        {filter && <Button variant="secondary" onClick={() => setFilter('')}>{uiT('ui.m.clear')}</Button>}
+        {view.groups.length > 0 && <Button variant="secondary" onClick={toggleAll}>{tn(allOpen ? 'bt.closeAll' : 'bt.openAll')}</Button>}
+      </div>
+
+      <div className="table-wrap">
+        <table {...dt.tableProps}>
+          <DataTableColgroup dt={dt} />
+          <DataTableHead dt={dt} renderLabel={backtraceHead} />
+          <tbody>
+            {dt.sortedRows.length === 0 ? <DataTableState dt={dt} {...tableState} /> : dt.sortedRows.map(g => {
+              const open = isOpen(g);
+              const least = g.partial ? '≥' : '';
+              const about = g.partial ? '≈' : '';
+              const notes = [
+                g.hit ? tf('bt.matched', lang, { total: fmtNum(g.rowsTotal), m: fmtNum(g.rows.length) }) : '',
+                !open && g.errorRows > 0 ? tf('bt.errorRows', lang, { total: fmtNum(g.hit ? g.rows.length : g.rowsTotal), m: fmtNum(g.errorRows) }) : '',
+              ].filter(Boolean);
+              return (
+                <Fragment key={g.service}>
+                  <tr className="cv-row" data-row-action="" data-testid="bt-service" {...rowKeyboard(() => toggle(g))} aria-expanded={open} onClick={e => { if (!fromInteractive(e)) toggle(g); }}>
                     <td>
-                      {/* v0.10.2488 — hover kartı satırın kendi sayılarıyla (istek yok, A5). */}
-                      <EntityLink to={{ kind: 'service', name: r.callerService, opts: { range } }}
-                            card={{ metrics: [
-                              { label: tn('ek.m.calls'), value: count(r.calls, lang) },
-                              { label: tn('ek.m.errors'), value: percent(r.errorRate, lang, { from: 'pct', digits: 2 }) },
-                            ] }}
-                            style={{ display: 'inline-flex', alignItems: 'center', gap: 8, maxWidth: '100%', color: 'var(--text)', textDecoration: 'none' }}>
-                        <span style={{ flex: 'none', width: 8, height: 8, borderRadius: '50%', background: color }} />
-                        <span className="dt-trunc" title={r.callerService}>{r.callerService}</span>
-                      </EntityLink>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                        <DisclosureButton expanded={open} aria-label={tf('bt.toggle', lang, { a: g.service })} onClick={() => toggle(g)} />
+                        {/* v0.10.2488 — hover kartı satırın kendi sayılarıyla (istek yok, A5). */}
+                        <EntityLink to={{ kind: 'service', name: g.service, opts: { range } }}
+                          card={{ metrics: [
+                            { label: tn('ek.m.calls'), value: least + count(g.calls, lang) },
+                            { label: tn('ek.m.errors'), value: about + percent(g.errorRate, lang, { from: 'pct', digits: 2 }) },
+                          ] }}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0, color: 'var(--text)', fontWeight: 600, textDecoration: 'none' }}>
+                          <span style={{ flex: 'none', width: 8, height: 8, borderRadius: '50%', background: seriesColor(g.service) }} />
+                          <span className="dt-trunc" title={g.service}>{g.service}</span>
+                        </EntityLink>
+                      </div>
+                      {notes.length > 0 && <div className="cell-muted" style={{ paddingLeft: NOTE_INDENT, fontSize: 'var(--fs-xs)', whiteSpace: 'normal' }}>{notes.join(' · ')}</div>}
                     </td>
-                    {/* v0.10.943 — host/IP kimliği satırın birincil adının (caller) yanında ikincil: 11px → renk (S3). */}
-                    <td className="mono cell-muted">
-                      {r.callerHost ? <MiddleEllipsis text={r.callerHost} title={[r.callerHost, r.callerInstance].filter((v, j, a) => v && a.indexOf(v) === j).join(' · ')} />
-                        : <em style={{ color: 'var(--text3)' }}>—</em>}
-                      {r.callerInstance && (
-                        <div style={{ color: 'var(--text3)', fontSize: 'var(--fs-2xs)' }}><MiddleEllipsis text={r.callerInstance} /></div>
-                      )}
+                    <td className="mono cell-muted" title={g.clusters.join(', ')}>
+                      {g.clusters.length > 1 ? tf('bt.clusters', lang, { n: fmtNum(g.clusters.length) })
+                        : g.clusters[0] ? <MiddleEllipsis text={g.clusters[0]} /> : '—'}
                     </td>
-                    <td className="mono cell-muted">{r.callerCluster ? <MiddleEllipsis text={r.callerCluster} /> : <em style={{ color: 'var(--text3)' }}>—</em>}</td>
-                    <td className="mono cell-muted">
-                      <div>{r.clientAddress || <em style={{ color: 'var(--text3)' }}>—</em>}</div>
-                      {r.userAgent && (
-                        <div className="dt-trunc" style={{ color: 'var(--text3)', fontSize: 'var(--fs-2xs)' }} title={r.userAgent}>{r.userAgent}</div>
-                      )}
-                    </td>
-                    <td className="num">{fmtNum(r.calls)}</td>
-                    <td className={`num ${errBad ? 'cell-err' : errWarn ? 'cell-warn' : ''}`}>
-                      {fmtPct(r.errorRate, 2)}
-                    </td>
-                    <td className="num">{fmtMs(r.avgMs)}</td>
-                    <td className="num">{fmtMs(r.max5mP95Ms)}</td>
-                    <td className="num">{fmtMs(r.max5mP99Ms)}</td>
-                    <td className="cell-muted" title={tsLong(r.lastSeenNs)}>
-                      {tsLong(r.lastSeenNs)}
-                    </td>
+                    <td className="num">{least}{fmtNum(g.instances)}</td>
+                    <td className="num">{least}{fmtNum(g.calls)}</td>
+                    <td className={`num ${errClass(g)}`}>{about}{fmtPct(g.errorRate, 2)}</td>
+                    <td className="num">{about}{fmtMs(g.avgMs)}</td>
+                    <td className="num">{least}{fmtMs(g.max5mP95Ms)}</td>
+                    <td className="num">{least}{fmtMs(g.max5mP99Ms)}</td>
+                    <td className="num cell-muted" style={{ whiteSpace: 'normal' }} title={tsLong(g.lastSeenNs)}>{tsLong(g.lastSeenNs)}</td>
                     <td className="col-actions">
-                      {/* Drill-in: open the trace list filtered to traces
-                          where BOTH services co-occur. ?services=A,B
-                          applies a HAVING-based fan-in check on the
-                          backend so we land on actual caller × callee
-                          traces rather than all traces from either side.
-                          v0.7.42 — Operator-reported: these traces were
-                          hidden because /traces defaults rootOnly=ON, but a
-                          caller→callee hop is mid-trace, not a root span.
-                          Force rootOnly=false so the co-occurring traces
-                          actually show. (view=list is the default tab since
-                          v0.7.37 but kept explicit.) */}
-                      <Link
-                        to={tracesPivotHref({
-                          window: range,
-                          services: [r.callerService, svc],
-                          view: 'list',
-                        })}
-                        title={uiT('ui.m.tracesWhereCalled', { a: r.callerService, b: svc })}
-                        style={embedded ? { fontSize: 'var(--fs-sm)', color: 'var(--accent2)' } : {
-                          fontSize: 11, padding: '3px 10px',
-                          background: 'var(--bg3)', border: '1px solid var(--border)',
-                          borderRadius: 4, color: 'var(--accent2)', textDecoration: 'none',
-                        }}>
-                        {uiT('ui.m.traces3')}
+                      {/* İki servisin BİRLİKTE geçtiği trace'ler (?services=A,B). Servis
+                          başına bir kez: kırılım satırlarının hepsi aynı hedefe gidiyordu.
+                          v0.7.42 — rootOnly=false: çağıran → çağrılan adımı kök span değil. */}
+                      <Link to={tracesPivotHref({ window: range, services: [g.service, svc], view: 'list' })}
+                        title={uiT('ui.m.tracesWhereCalled', { a: g.service, b: svc })}
+                        style={{ fontSize: 'var(--fs-sm)', color: 'var(--accent2)' }}>
+                        {tn('bt.traces')}
                       </Link>
                     </td>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                  {open && (
+                    <>
+                      {g.rows.length > 0 && (
+                        <tr><td colSpan={shown.length} className="cell-muted" style={{ paddingLeft: DETAIL_INDENT }}><span style={{ fontSize: 'var(--fs-xs)' }}>{tn('bt.detailHead')}</span></td></tr>
+                      )}
+                      {sortDetail(g.rows).map((r, i) => (
+                        <tr key={i} className="cv-row" data-testid="bt-detail">
+                          <td colSpan={identitySpan} style={{ paddingLeft: DETAIL_INDENT, whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
+                            <div className="mono">
+                              {callerIdentity(r).join(' · ') || '—'}
+                              <span className="cell-muted">{' · '}{r.clientAddress || '—'}{g.clusters.length > 1 && ` · ${r.callerCluster || '—'}`}</span>
+                            </div>
+                            {r.userAgent && <div className="cell-muted" style={{ fontSize: 'var(--fs-xs)' }}>{r.userAgent}</div>}
+                          </td>
+                          {shown.filter(c => !IDENTITY_COLS.has(c.id)).map(c => detailCell(c.id, r))}
+                        </tr>
+                      ))}
+                      {g.rowsMissing > 0 && (
+                        <tr><td colSpan={shown.length} className="cell-muted" style={{ paddingLeft: DETAIL_INDENT, whiteSpace: 'normal' }}>
+                          {tf('bt.rowsMissing', lang, { total: fmtNum(g.rowsTotal), m: fmtNum(g.rowsMissing) })}
+                        </td></tr>
+                      )}
+                    </>
+                  )}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <div style={{ marginTop: 10 }}>
+        <DisclosureButton expanded={howOpen} onClick={() => setHowOpen(v => !v)}>{tn('bt.how')}</DisclosureButton>
+        {howOpen && <div className="cell-muted" style={{ marginTop: 6, maxWidth: 900 }}>{tn('bt.howRows')} {tn('bt.howPeak')}</div>}
+      </div>
     </>
   );
+  // Servis sekmesinde yüzeyi sekme gövdesi verir; ayrı sayfada kart.
+  return embedded ? body : <div className="card">{body}</div>;
 }
 
-function KPI({ label, value, cls }: { label: string; value: string; cls?: string }) {
+// Kırılım ve notlar servis adının altında hizalanır (ok + nokta).
+const DETAIL_INDENT = 48;
+const NOTE_INDENT = 36; // hücrenin kendi dolgusu 12
+
+function detailCell(id: string, r: CallerRow): ReactNode {
+  switch (id) {
+    case 'calls': return <td key={id} className="num">{fmtNum(r.calls)}</td>;
+    case 'errorRate': return <td key={id} className={`num ${errClass(r)}`}>{fmtPct(r.errorRate, 2)}</td>;
+    case 'p50Ms': return <td key={id} className="num">{fmtMs(r.avgMs)}</td>;
+    case 'p95Ms': return <td key={id} className="num">{fmtMs(r.max5mP95Ms)}</td>;
+    case 'p99Ms': return <td key={id} className="num">{fmtMs(r.max5mP99Ms)}</td>;
+    case 'lastSeenNs': return <td key={id} className="num cell-muted" style={{ whiteSpace: 'normal' }} title={tsLong(r.lastSeenNs)}>{tsLong(r.lastSeenNs)}</td>;
+    default: return <td key={id} />;
+  }
+}
+
+function Figure({ value, label, tone }: { value: string; label: string; tone?: string }) {
   return (
-    <div className="stat-box" style={{
-      padding: '4px 12px', border: '1px solid var(--border)',
-      borderRadius: 6, background: 'var(--bg2)',
-    }}>
-      <div style={{ fontSize: 'var(--fs-2xs)', color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: 0.4 }}>{label}</div>
-      <div className={cls} style={{ fontSize: 14, fontWeight: 600 }}>{value}</div>
-    </div>
+    <span className="cell-muted">
+      <b style={{ fontSize: 16, fontWeight: 600, marginRight: 6, color: tone ?? 'var(--text)', fontVariantNumeric: 'tabular-nums' }}>{value}</b>
+      {label}
+    </span>
   );
 }
 

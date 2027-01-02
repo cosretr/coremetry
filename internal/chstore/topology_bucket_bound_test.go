@@ -134,7 +134,7 @@ func TestBlastRadiusRateDenominatorMatchesQueriedWindow(t *testing.T) {
 func TestTopologyReadsAlignLowerBound(t *testing.T) {
 	for _, f := range []struct{ file, sig string }{
 		{"repo.go", "func (s *Store) GetServiceGraphTopN("},
-		{"backtrace.go", "func (s *Store) ReadServiceCallersAgg("},
+		{"backtrace.go", "func callersWindow("},
 		{"blast_radius.go", "func (s *Store) GetServiceBlastRadius("},
 	} {
 		body := funcBody(t, f.file, f.sig)
@@ -142,12 +142,18 @@ func TestTopologyReadsAlignLowerBound(t *testing.T) {
 			t.Errorf("%s: alt sınır 5dk ızgarasına inmiyor (v0.9.555 deseni)", f.sig)
 		}
 	}
+	// Backtrace'in iki okuması (kırılım + servis toplamı) pencereyi aynı yardımcıdan alır.
+	for _, sig := range []string{"func (s *Store) ReadServiceCallersAgg(", "func (s *Store) ReadServiceCallerSummary("} {
+		if !strings.Contains(funcBody(t, "backtrace.go", sig), "from, to = callersWindow(from, to)") {
+			t.Errorf("%s: pencere callersWindow'dan gelmiyor", sig)
+		}
+	}
 	// Kapı: bu üç dosyada serviceCallersAggSQL/blast/graph okumaları
 	// `<= ?` taşıyamaz. repo.go dosya-geneli DEĞİL (traces ailesi ayrı
 	// dilim, orada `<=` bilinçli — bkz. v0.9.1169 commit gövdesi), o
 	// yüzden gövde-kapsamlı.
 	for _, src := range []string{
-		serviceGraphSQL(true, 300),
+		serviceGraphSQL(true, 300), serviceCallerSummarySQL(true),
 		serviceCallersAggSQL(100, false),
 		funcBody(t, "blast_radius.go", "func (s *Store) GetServiceBlastRadius("),
 	} {

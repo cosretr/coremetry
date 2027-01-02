@@ -168,7 +168,7 @@ type topologyEdgeRow struct {
 	Errors         uint64   `json:"errors"`
 	ErrorRatePct   float64  `json:"error_rate_pct"`
 	AvgMs          float64  `json:"avg_ms"`
-	P99Ms          float64  `json:"p99_ms"`
+	P99Ms          float64  `json:"p99_ms"` // en yüksek 5 dk kovası, pencerenin p99'u değil
 	TopLabels      []string `json:"top_labels,omitempty"`
 	DistinctLabels uint64   `json:"distinct_labels,omitempty"`
 	// SourceEnv/TargetEnv — ANNOTATION (v0.5.410). Filtre değil: aynı
@@ -358,8 +358,9 @@ func getTopologyTool(d Deps) mcp.Tool {
 		ShortDescription: "Servis grafı — kim kimi çağırıyor, her kenarda RED. `service` ile o servisin upstream (çağıranlar) + downstream (bağımlılıklar) komşuları, boşken en yoğun kenarlar. TEK hop.",
 		WhenToUse:        "Seeing one service's direct callers and dependencies with edge RED.",
 		WhenNot:          "Walking a multi-hop chain; use dependency_path.",
-		Description: "Read the SERVICE GRAPH — who calls whom — with RED metrics on every edge: calls, errors, error rate, avg + p99 latency, the protocol " +
+		Description: "Read the SERVICE GRAPH — who calls whom — with RED metrics on every edge: calls, errors, error rate, avg latency and p99_ms, the protocol " +
 			"(http / rpc / db / kafka / internal) and the busiest operation labels riding that edge. " +
+			"p99_ms is the HIGHEST 5-minute-bucket p99 in the window, not the p99 of the whole window: call it 'highest 5m p99' ('en yüksek 5 dk p99'). " +
 			"Pass `service` to get that service's DIRECT neighbours, split by direction: `upstream` = the services that CALL it, `downstream` = what it " +
 			"depends on (other services plus infrastructure targets, which arrive prefixed `db:` / `queue:` / `ext:`). Leave `service` empty for the " +
 			"busiest edges across the whole estate. " +

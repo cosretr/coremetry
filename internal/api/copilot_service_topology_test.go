@@ -237,9 +237,9 @@ func TestRenderTopologyEvidenceTR(t *testing.T) {
 	text := renderTopologyEvidenceTR("payment-service", nb, 2, 3600, "prod", false, len(topoGraph().Edges))
 	for _, want := range []string{
 		"payment-service topolojisi (son 1sa, 2 hop · 4 komşu: 1 çağıran, 3 bağımlılık · 4 kenar)",
-		"ÇAĞIRANLAR (upstream):\n- checkout-service → 1.200 çağrı · hata %0.42 · p99 320 ms (http)",
+		"ÇAĞIRANLAR (upstream):\n- checkout-service → 1.200 çağrı · hata %0.42 · en yüksek 5 dk p99 320 ms (http)",
 		"BAĞIMLILIKLAR (downstream):",
-		"- ledger-service → 900 çağrı · hata %6.11 ⚠ · p99 1.20 s (grpc)",
+		"- ledger-service → 900 çağrı · hata %6.11 ⚠ · en yüksek 5 dk p99 1.20 s (grpc)",
 		"- api.stripe.example (dış) → 300 çağrı",
 		"- postgresql (veritabanı) → 5.000 çağrı",
 		"Komşular arası 1 yan bağlantı",

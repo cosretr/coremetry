@@ -603,7 +603,7 @@ export function FocusedNeighborhood({ range, focus, hops, errorsOnly, onHops, on
                 ↓ inbound (normal), ↑ outbound = giriş-servis fallback'i;
                 gateway'in ERR'i bağımlılıklarının hatası olabilir. */}
             <Stat l={`${tn('topo.stat.calls')} ${hoverNode.callsBasis === 'outbound' ? '↑' : '↓'}`} v={fmtNum(hoverNode.calls)} />
-            <Stat l="P99" v={p99Text(nb.p99Of(hoverNode.id))} />
+            <Stat l={tn('p99.peak5m')} v={p99Text(nb.p99Of(hoverNode.id))} />
             <Stat l={`${tn('topo.stat.err')}${hoverNode.callsBasis === 'outbound' ? ' ↑' : ''}`} v={fmtPct(hoverNode.errorRate, 1)} tone={healthToken(hoverNode.errorRate)} />
           </div>
           {hoverNode.callsBasis === 'outbound' && (

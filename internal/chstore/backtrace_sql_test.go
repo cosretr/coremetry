@@ -104,3 +104,31 @@ func TestServiceCallersClusterColumn(t *testing.T) {
 		t.Errorf("spans cluster kolonu yokken boş: %q", sub)
 	}
 }
+
+// Servis başına toplam kırılımın LIMIT'inden bağımsız hesaplanır: iç GROUP BY kırılımla
+// aynı beşli, genel toplam LIMIT'ten önceki pencere fonksiyonundan. Önyüz kesik listeyi
+// toplasaydı az çağıran servisler sessizce kaybolurdu.
+func TestServiceCallerSummarySQL(t *testing.T) {
+	sql := serviceCallerSummarySQL(true)
+	for _, want := range []string{
+		"FROM service_callers_5m FINAL", "WHERE service = ?", "time_bucket >= ?", "time_bucket < ?",
+		"LIMIT 500", "max_execution_time = 10",
+		"sum(s_calls) OVER ()", "sum(s_rows) OVER ()", "count() OVER ()",
+		"countIf(c_errors > 0)", "groupUniqArrayIf(50)(caller_cluster, caller_cluster != '')",
+	} {
+		if !strings.Contains(sql, want) {
+			t.Errorf("sorguda %q yok:\n%s", want, sql)
+		}
+	}
+	if strings.Count(sql, "LIMIT") != 1 {
+		t.Errorf("iç sorguda LIMIT olmamalı, toplam eksik kalır:\n%s", sql)
+	}
+	for _, bad := range []string{"AS calls", "AS errors", "AS p95_ms", "AS p99_ms", "p50"} {
+		if strings.Contains(sql, bad) {
+			t.Errorf("takma ad kolonu gölgeliyor ya da p50 okunuyor (%q):\n%s", bad, sql)
+		}
+	}
+	if sql := serviceCallerSummarySQL(false); strings.Contains(sql, "caller_cluster") || !strings.Contains(sql, "emptyArrayString()") {
+		t.Errorf("cluster kolonu yokken sorgu onu okumamalı:\n%s", sql)
+	}
+}

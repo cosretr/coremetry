@@ -9010,6 +9010,36 @@ export interface CallerRow {
   lastSeenNs: number;
 }
 
+/** Çağıran servis başına toplam (sunucuda; kırılım listesinin sınırından bağımsız). */
+export interface CallerServiceSummary {
+  callerService: string;
+  clusters: string[];
+  instances: number;
+  calls: number;
+  errors: number;
+  errorRate: number;
+  avgMs: number;
+  max5mP95Ms: number;
+  max5mP99Ms: number;
+  lastSeenNs: number;
+  /** Kırılım satırı sayısı ve kaçında hata olduğu. */
+  rows: number;
+  errorRows: number;
+}
+
+/** GET /api/services/{name}/backtrace. */
+export interface ServiceBacktrace {
+  service: string;
+  from: number;
+  to: number;
+  /** En çok çağrı yapan `limit` kırılım satırı. */
+  callers: CallerRow[];
+  services: CallerServiceSummary[];
+  totals: { calls: number; errors: number; services: number; instances: number; rows: number };
+  /** `callers` kesildi: `totals.rows` satırın bir kısmı geldi. */
+  truncated: boolean;
+}
+
 // Meta-observability snapshot — what /admin/stats renders. All
 // fields are optional so a partial / lagging payload still parses.
 export interface SystemStats {

@@ -49,6 +49,8 @@ export function externalTrendSeries(
   toSec: number,
   /** Sunucunun settledToSec'i: bitişi bunu aşan kovanın sayısı eksiktir, çağrı / hata çizgisine girmez. */
   settledSec: number = toSec,
+  /** p99 serisinin adı; yedek kaynakta "en yüksek 5 dk p99". */
+  p99Name = 'P99',
 ): ExternalTrendSeries {
   const pts = [...(points ?? [])].sort((a, b) => a.bucket - b.bucket);
   if (pts.length === 0) return { calls: [], errors: [], latency: [] };
@@ -120,7 +122,7 @@ export function externalTrendSeries(
   for (const [name, pick] of [
     ['Avg', (p: ExternalTrendPoint) => p.avgMs], // v0.10.2689 (operatör: "P50 yerine average olsun")
     ['P95', (p: ExternalTrendPoint) => p.p95Ms],
-    ['P99', (p: ExternalTrendPoint) => p.p99Ms],
+    [p99Name, (p: ExternalTrendPoint) => p.p99Ms],
   ] as const) {
     if (hasValue(pick)) latency.push({ groupKey: [name], points: onGrid(pick) });
   }

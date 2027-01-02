@@ -137,7 +137,8 @@ export default function ExternalHostDetailPage() {
   const entRec = entQ.data?.entity;
   const live = entRec ? entityLiveness(entRec) : null;
 
-  const cols = useMemo(() => callerCols(lang), [lang]);
+  const legacy = detail?.source === 'topology_edges_5m';
+  const cols = useMemo(() => callerCols(lang, legacy), [lang, legacy]);
   const listHref = useListBackHref(externalListPath(scope), 'host');
 
   if (!host) {
@@ -175,7 +176,6 @@ export default function ExternalHostDetailPage() {
   const s = detail?.summary;
   const errTone = errorTone(s?.errorRate);
   const p99Tone = s ? (s.p99Ms > 1000 ? 'err' : undefined) : undefined;
-  const legacy = detail?.source === 'topology_edges_5m';
   const callers = detail?.callers ?? [];
   const pctl = (ms: number | undefined) => (s && s.calls > 0 && ms ? duration(ms, lang) : '—');
 
@@ -238,7 +238,7 @@ export default function ExternalHostDetailPage() {
                 sub={tf('extd.tile.perMin', lang, { n: fixed(s.calls / windowMin, 1, lang) })} />
               <Stat label={t('extd.tile.errRate', lang)} value={percent(s.errorRate, lang, { from: 'pct', digits: 2 })} tone={errTone}
                 sub={tf('extd.tile.errCalls', lang, { n: count(s.errors, lang) })} />
-              <Stat label={t('extd.tile.latency', lang)} value={duration(s.p99Ms, lang)} tone={p99Tone}
+              <Stat label={t(legacy ? 'p99.peak5m' : 'extd.tile.latency', lang)} value={duration(s.p99Ms, lang)} tone={p99Tone}
                 sub={tf('extd.tile.latencySub', lang, { avg: duration(s.avgMs, lang), p50: pctl(s.p50Ms), p95: pctl(s.p95Ms) })} />
             </>
           )}
@@ -247,7 +247,7 @@ export default function ExternalHostDetailPage() {
         {/* Üç seri — sunucunun kovaları (10 sn / 1 dk / 5 dk; başlıkta). v0.10.2673:
             trendin kendi kovası (trendBucketSec), yoksa detayın kovası. */}
         <HostTrendCharts points={detail?.trend} bucketSec={detail?.trendBucketSec ?? detail?.bucketSec} range={range}
-          fromSec={fromSec} toSec={toSec} settledSec={detail?.settledToSec} pending={detail === undefined} failed={detail === null} storageKey="ext" exploreHref={chartHref('')}
+          fromSec={fromSec} toSec={toSec} settledSec={detail?.settledToSec} pending={detail === undefined} failed={detail === null} storageKey="ext" peakP99={legacy} exploreHref={chartHref('')}
           onZoom={handleZoom} onZoomReset={handleZoomReset} />
 
         {detail === null && <Empty icon="⚠" title={t('extd.loadErr', lang)} compact />}
