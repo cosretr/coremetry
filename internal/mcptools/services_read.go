@@ -64,7 +64,10 @@ func readServices(
 	ctx context.Context, d Deps, from, to time.Time,
 	nameContains, env string, limit int,
 ) ([]chstore.ServiceSummary, string, error) {
-	sortKey := cmp.Or(chatReadHintsFrom(ctx).serviceSort, "rps")
+	sortKey, asc := sortHint(cmp.Or(chatReadHintsFrom(ctx).serviceSort, "rps"))
+	if asc { // depo yalnız azalan sıralar; artan sırayı list_services kurar (leastServices)
+		sortKey = "rps"
+	}
 	if servicesReadUseMV(to.Sub(from), env) {
 		rows, err := d.Store.GetServicesAggFiltered2(
 			ctx, from, to, nameContains, nil, sortKey, "desc", limit, 0,

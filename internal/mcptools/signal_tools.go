@@ -192,7 +192,7 @@ func logPatternsTool(d Deps) mcp.Tool {
 				"note": logPatternsNote(asked, int(window.Seconds()), len(rows)),
 			}
 			if ChatReadsOn(ctx) {
-				out["note"] = logPatternsChatNote(asked, int(window.Seconds()), len(rows)) // chat_wording.go
+				out["note"] = logPatternsChatNote(asked, int(window.Seconds()), len(rows)) + patternsWindowGapTR(ctx, window) // chat_wording.go, chat_question.go
 			}
 			if past {
 				out["from_iso"], out["to_iso"] = iso(to.Add(-window)), iso(to)

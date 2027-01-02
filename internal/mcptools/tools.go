@@ -997,19 +997,32 @@ func listServicesTool(d Deps) mcp.Tool {
 				}
 			}
 			from, to := rangeWindow(ctx, a.RangeS)
+			if servicePlacesOn(ctx) {
+				return readServicePlaces(ctx, d, from, to)
+			}
 			limit := clampLimit(a.Limit, 50, 500)
 			// v0.8.398 — same read, env-capable variant (GetServicesFiltered
 			// delegates here with env=""; an env-less call stays byte-
 			// identical). Non-empty env adds the typed deploy_env conjunct.
 			// v0.10.25 — MV yolu. Açıklama "ön-toplam okur" diyordu ama
 			// handler KOŞULSUZ ham spans tarıyordu (services_read.go).
-			rows, src, err := readServices(ctx, d, from, to, a.NameContains, a.Env, limit)
+			readLimit := limit
+			if _, asc := sortHint(chatReadHintsFrom(ctx).serviceSort); asc {
+				readLimit = serviceCatalogueMax
+			}
+			rows, src, err := readServices(ctx, d, from, to, a.NameContains, a.Env, readLimit)
 			if err != nil {
 				return nil, err
 			}
 			res := map[string]any{"services": rows, "count": len(rows), "source": src, "has_more": len(rows) >= limit} // v0.10.407 — sayfa doluysa "hepsi bu" değil (CoSRE denetimi M3)
 			if ChatReadsOn(ctx) {                                                                                      // kesik liste hangi ölçüye göre kesildi
-				res["sorted_by"] = cmp.Or(chatReadHintsFrom(ctx).serviceSort, "span_count") + " desc"
+				key, asc := sortHint(cmp.Or(chatReadHintsFrom(ctx).serviceSort, "span_count"))
+				res["sorted_by"] = key + " desc"
+				if asc {
+					shown, zero := leastServices(rows, key, limit)
+					res["services"], res["count"], res["has_more"] = shown, len(shown), len(rows) > limit
+					res["sorted_by"], res["sort_note"] = key+sortAscSuffix, leastNoteTR(len(rows), zero, len(shown))
+				}
 				res["apdex_note"] = apdexNoteTR
 			}
 			// v0.10.464 (D3) — alt-dize eşleşmedi ("mobile bff" tireli adla asla
