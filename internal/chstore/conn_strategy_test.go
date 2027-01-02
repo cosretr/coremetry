@@ -382,6 +382,8 @@ func TestTelemetryReadConnCallSurface(t *testing.T) {
 		// 2026-12-20 (CoSRE QA live6, top_errors contains) — SAF telemetri: span hata
 		// mesajı araması, tek FROM'u spans (zaman sınırlı + tavan, LIMIT, max_execution_time).
 		"error_message_search.go": true,
+		// SAF telemetri: db_caller_summary_5m + spans (veritabanı kullanıcıları).
+		"db_user_activity.go": true,
 		// 2026-12-26 (Explore S4) — SAF telemetri: /api/spans/compare'in iki okuması, tek
 		// FROM'ları spans (zaman sınırlı, LIMIT, max_execution_time).
 		"spans_compare.go":      true,

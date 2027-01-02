@@ -284,6 +284,8 @@ func evalLFTopErrorsEvidence(t *evalConvTurn, c lfCall, args json.RawMessage) st
 		return ""
 	case lfErrSearchView:
 		return evalLFErrSearchEvidence(svc, c)
+	case dbUsersView, logPatternsViewName:
+		return "" // nötr fikstür yok; vaka kendi sahtesini taşır
 	}
 	return evalLFFleetErrors("", c.RangeS)
 }
@@ -427,6 +429,8 @@ func evalLFMetricEvidence(_ *evalConvTurn, c lfCall, _ json.RawMessage) string {
 		}
 		n, b := evalLFNow[ref], evalLFBefore[ref]
 		switch c.View {
+		case mcErrorRate:
+			now, before, unit = "%"+evalLFNum(n.ErrPct), "%"+evalLFNum(b.ErrPct), " hatalı span payı"
 		case "http_5xx":
 			now, before, unit = "%"+evalLFNum(n.ErrPct), "%"+evalLFNum(b.ErrPct), " 5xx oranı"
 		case "http_rps":

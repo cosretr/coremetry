@@ -75,8 +75,8 @@ var (
 	LFServiceAspects  = []string{"general", "pods", "database", "messaging", "resources", "checklist", "report"}
 	LFTeamViews       = []string{"services", "problems", "exceptions", "top_errors"}
 	LFProblemViews    = []string{"open", "root_cause", "window_events"}
-	LFErrorBreakdowns = []string{"services", "operations", "exceptions", "status"} // v0.10.2587 — status: HTTP kod × route × pod (VM)
-	LFMetricFamilies  = []string{"jvm_heap", "jvm_gc", "cpu", "memory", "threads", "db_pool", "kafka_lag", "http_5xx", "http_rps", "http_p99", "http_p95"}
+	LFErrorBreakdowns = []string{"services", "operations", "exceptions", "status", "db_users", "log_patterns"} // v0.10.2587 — status: HTTP kod × route × pod (VM)
+	LFMetricFamilies  = []string{"jvm_heap", "jvm_gc", "cpu", "memory", "threads", "db_pool", "kafka_lag", "http_5xx", "http_rps", "http_p99", "http_p95", "error_rate"}
 	LFMetricGroupBys  = []string{"env", "pod"}
 	LFBaselines       = []string{"previous", "yesterday", "last_week", "deploy"}
 	LFDependencyViews = []string{"topology", "outbound", "fanout", "call_period", "trace_topology"}
@@ -114,16 +114,21 @@ type LFTopErrorsArgs struct {
 	// Contains — span hata mesajında (status_msg, exception tip / mesajı) harf
 	// duyarsız metin araması; service boş = kapsam kuralları (api).
 	Contains string `json:"contains,omitempty"`
+	// Database / DBUser — breakdown=db_users (api/chat_db_users.go).
+	Database string `json:"database,omitempty"`
+	DBUser   string `json:"db_user,omitempty"`
 	RangeS   int    `json:"range_s,omitempty"`
 }
 
 type LFMetricChartArgs struct {
 	Service string `json:"service,omitempty"`
-	Metric  string `json:"metric,omitempty"`
-	PromQL  string `json:"promql,omitempty"`
-	GroupBy string `json:"group_by,omitempty"`
-	Env     string `json:"env,omitempty"`
-	RangeS  int    `json:"range_s,omitempty"`
+	// Others — aynı grafikte karşılaştırılacak öteki servisler.
+	Others  []string `json:"others,omitempty"`
+	Metric  string   `json:"metric,omitempty"`
+	PromQL  string   `json:"promql,omitempty"`
+	GroupBy string   `json:"group_by,omitempty"`
+	Env     string   `json:"env,omitempty"`
+	RangeS  int      `json:"range_s,omitempty"`
 }
 
 type LFCompareWindowsArgs struct {
@@ -179,7 +184,7 @@ func lfEnum(vals []string, desc string) map[string]any {
 }
 
 func lfRange() map[string]any {
-	return map[string]any{"type": "integer", "minimum": 0, "maximum": lfMaxRangeS, "description": "Lookback seconds. Default 3600."}
+	return map[string]any{"type": "integer", "minimum": 0, "maximum": lfMaxRangeS, "description": "Seconds back. Default 3600."}
 }
 
 func lfObject(required []string, props map[string]any) map[string]any {
@@ -204,9 +209,9 @@ func LoopFirstNewTools(h func(name string) mcp.ToolHandler) []mcp.Tool {
 			WhenNot:   "A whole team or the fleet; use team_overview or top_errors.",
 			InputSchema: lfObject([]string{"service"}, map[string]any{
 				"service": lfStr(lfServiceDesc),
-				"others":  map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "maxItems": 4, "description": "More exact service names to show side by side (aspect general only)."},
+				"others":  map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "maxItems": 4, "description": "Side-by-side services (aspect general)."},
 				"aspect":  lfEnum(LFServiceAspects, "Default general."),
-				"env":     lfStr("Environment. Empty = all."),
+				"env":     lfStr("Empty = all."),
 				"range_s": lfRange(),
 			}),
 		},
@@ -219,7 +224,7 @@ func LoopFirstNewTools(h func(name string) mcp.ToolHandler) []mcp.Tool {
 			InputSchema: lfObject(nil, map[string]any{
 				"team":    lfStr("Team name. Empty = the caller's own team."),
 				"view":    lfEnum(LFTeamViews, "Default services."),
-				"env":     lfStr("Environment. Empty = all."),
+				"env":     lfStr("Empty = all."),
 				"range_s": lfRange(),
 			}),
 		},
@@ -232,37 +237,40 @@ func LoopFirstNewTools(h func(name string) mcp.ToolHandler) []mcp.Tool {
 			InputSchema: lfObject(nil, map[string]any{
 				"service": lfStr("Exact service name. Empty = all services."),
 				"view":    lfEnum(LFProblemViews, "Default open."),
-				"env":     lfStr("Environment. Empty = all."),
+				"env":     lfStr("Empty = all."),
 				"range_s": lfRange(),
 			}),
 		},
 		{
 			Name: LFTopErrorsName,
-			ShortDescription: "Hata sıralaması: servisler, operasyonlar, exception grupları, HTTP kod × route × pod. " +
+			ShortDescription: "Hata sıralaması: servis, operasyon, exception grubu, HTTP kod × route × pod, veritabanı kullanıcısı, log deseni. " +
 				"exception=<ad> grubu açar; contains=<metin> hata mesajı arar.",
 			WhenToUse: "'Which service / operation / exception fails most', '4xx rate', 'pod with most 500s'. " +
-				"'Why that exception': exception=<name>. 'Any X error / timeout, since when': contains=<keyword> before logs.",
+				"'Any X error / timeout, since when': contains=<keyword> before logs. " +
+				"Who connects to a database: db_users. Analyse logs: log_patterns.",
 			WhenNot: "Individual failing requests; use find_traces.",
 			InputSchema: lfObject(nil, map[string]any{
-				"service":   lfStr("Exact service name; needed for operations, exceptions, exception. Empty = fleet."),
-				"breakdown": lfEnum(LFErrorBreakdowns, "Default services (fleet) or operations (with service)."),
-				"exception": lfStr("Group name as breakdown=exceptions listed it."),
-				"contains":  lfStr("Keyword in error span messages, case-insensitive."),
+				"service":   lfStr("Exact service name; needed except services, contains. Empty = fleet."),
+				"breakdown": lfEnum(LFErrorBreakdowns, "Default services, or operations with service."),
+				"exception": lfStr("Group name from breakdown=exceptions."),
+				"contains":  lfStr("Keyword or code (ORA-nnnnn) in error messages."),
+				"database":  lfStr("For db_users."),
+				"db_user":   lfStr("One database user."),
 				"range_s":   lfRange(),
 			}),
 		},
 		{
-			Name: LFMetricChartName,
-			ShortDescription: "Metrik grafiği ve sayıları (şimdi, önce, fark): hazır aile ya da kullanıcının yapıştırdığı PromQL. " +
-				"Grafiği sunucu çizer; sen yalnız sayıları yorumla.",
-			WhenToUse: "CPU, memory, JVM, pool, Kafka lag or HTTP charts, or a PromQL the user pasted.",
-			WhenNot:   "A service's overall health; use service_health.",
+			Name:             LFMetricChartName,
+			ShortDescription: "Metrik grafiği ve sayıları (en az, ortalama, tepe, son). Grafiği sunucu çizer; sen yalnız sayıları yorumla.",
+			WhenToUse:        "Any metric or error rate chart, or a PromQL the user pasted.",
+			WhenNot:          "A service's overall health; use service_health.",
 			InputSchema: lfObject(nil, map[string]any{
 				"service":  lfStr(lfServiceDesc),
-				"metric":   lfEnum(LFMetricFamilies, "Metric family. Omit only when promql is given."),
-				"promql":   lfStr("PromQL exactly as the user pasted it. Never write one yourself."),
-				"group_by": lfEnum(LFMetricGroupBys, "Optional breakdown."),
-				"env":      lfStr("Environment. Empty = all."),
+				"others":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "maxItems": 4, "description": "Same-chart services."},
+				"metric":   lfEnum(LFMetricFamilies, "Omit only with promql. Failure rate = error_rate."),
+				"promql":   lfStr("PromQL exactly as pasted; never write one."),
+				"group_by": lfEnum(LFMetricGroupBys, "Breakdown."),
+				"env":      lfStr("Empty = all."),
 				"range_s":  lfRange(),
 			}),
 		},
@@ -274,7 +282,7 @@ func LoopFirstNewTools(h func(name string) mcp.ToolHandler) []mcp.Tool {
 			InputSchema: lfObject([]string{"service"}, map[string]any{
 				"service":  lfStr(lfServiceDesc),
 				"baseline": lfEnum(LFBaselines, "previous = the window just before; deploy = around the last deploy. Default previous."),
-				"env":      lfStr("Environment. Empty = all."),
+				"env":      lfStr("Empty = all."),
 				"range_s":  lfRange(),
 			}),
 		},
@@ -288,7 +296,7 @@ func LoopFirstNewTools(h func(name string) mcp.ToolHandler) []mcp.Tool {
 				"view":    lfEnum(LFDependencyViews, "Default topology."),
 				"target":  lfStr("outbound: URL path (starts with /) or exact host; empty = all external hosts ranked by errors. fanout, call_period: the called service or node. trace_topology: operation or trace ID; draws one sample trace."),
 				"then":    lfStr("fanout only: the third node."),
-				"env":     lfStr("Environment. Empty = all."),
+				"env":     lfStr("Empty = all."),
 				"range_s": lfRange(),
 			}),
 		},

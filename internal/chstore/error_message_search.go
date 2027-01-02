@@ -40,6 +40,9 @@ type ErrorMessageQuery struct {
 	Services []string
 	Text     string
 	From, To time.Time
+	// Wide — özgül hata kodu: servis boşken de ErrorSearchScopedMax'a kadar
+	// (çağıran süreyi bağlamıyla sınırlar; db-hata kodu sohbet araması).
+	Wide bool
 }
 
 // ErrorMessageGroup — bir (servis, span, tür, karşı taraf, mesaj) grubu.
@@ -135,7 +138,7 @@ func (s *Store) ErrorMessageSearch(ctx context.Context, q ErrorMessageQuery) (Er
 		return res, fmt.Errorf("text required")
 	}
 	maxWin := ErrorSearchFleetMax
-	if len(q.Services) > 0 {
+	if len(q.Services) > 0 || q.Wide {
 		maxWin = ErrorSearchScopedMax
 	}
 	from, to := boundWindow(q.From, q.To, time.Hour)

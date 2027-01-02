@@ -28,6 +28,8 @@ type teamScopeCtx struct {
 	Explain    bool   // context.explain / subject / explainAsk dolu
 	Problem    string // page.problemId / page.exceptionId (Explain bağlamı)
 	BriefingID string // brifing "Sor" satırı — takım biçimli
+	// Named — soru servis, veritabanı ya da hata kodu adı veriyor (chatNamesSubject).
+	Named bool
 	// Page — açık sayfa; sayfanın kendi listesini soran soru çapalıdır (pageOwnAsk).
 	Page *agentctx.PageContext
 }
@@ -61,7 +63,7 @@ func needsTeamScope(ctx teamScopeCtx, question string) bool {
 	if strings.TrimSpace(ctx.BriefingID) != "" || teamShapedQuestion(question) {
 		return true
 	}
-	anchored := ctx.Explain ||
+	anchored := ctx.Explain || ctx.Named ||
 		strings.TrimSpace(ctx.Trace) != "" ||
 		strings.TrimSpace(ctx.Service) != "" ||
 		strings.TrimSpace(ctx.Problem) != "" || pageOwnAsk(ctx.Page, question)

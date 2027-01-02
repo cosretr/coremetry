@@ -80,6 +80,10 @@ type lfCall struct {
 	Exception string
 	// Contains — top_errors contains=<metin>: hata mesajı araması (chat_error_message_search.go).
 	Contains string
+	// DBUsers — top_errors breakdown=db_users (chat_db_users.go).
+	DBUsers dbUsersAsk
+	// ChartServices — metric_chart: aynı grafiğin servisleri (chat_metric_chart_series.go).
+	ChartServices []string
 }
 
 // lfArgErr — adlandırılmış argüman hatası (mcp.ToolErrorer): model sınıfı ve ipucunu görür.
@@ -218,6 +222,9 @@ func lfPlanTopErrors(a mcptools.LFTopErrorsArgs) (lfCall, error) {
 	if exc := strings.TrimSpace(a.Exception); exc != "" {
 		return lfPlanExceptionDetail(svc, exc, a)
 	}
+	if c, err, ok := lfPlanDBUsers(svc, a); ok {
+		return c, err
+	}
 	def := "services"
 	if svc != "" {
 		def = "operations"
@@ -233,6 +240,11 @@ func lfPlanTopErrors(a mcptools.LFTopErrorsArgs) (lfCall, error) {
 	switch bd {
 	case "services":
 		c.Route = guidedRoute{Intent: guidedTopErrorServices}
+	case logPatternsViewName:
+		if svc, err = lfNeedService(svc); err != nil {
+			return lfCall{}, err
+		}
+		c.Route, c.Answer = guidedRoute{Intent: guidedTopErrorOps, Service: svc}, lfAnswerLogPatterns
 	case "status": // v0.10.2587 — HTTP durum kodu dağılımı (chat_http_status_breakdown.go)
 		if svc, err = lfNeedService(svc); err != nil {
 			return lfCall{}, err
@@ -268,8 +280,21 @@ func lfPlanMetricChart(a mcptools.LFMetricChartArgs) (lfCall, error) {
 	if promql != "" {
 		view, metric = "promql", ""
 	}
-	return lfCall{View: view, RangeS: int64(mcptools.LFRangeS(a.RangeS)), Route: guidedRoute{Intent: guidedMetricChart,
-		Service: strings.TrimSpace(a.Service), Env: env, ChartTemplate: metric, ChartGroupBy: groupBy, ChartEnvAsked: env != "", ChartPromQL: promql}}, nil
+	svc := strings.TrimSpace(a.Service)
+	if metric == mcErrorRate {
+		if svc, err = lfNeedService(svc); err != nil {
+			return lfCall{}, err
+		}
+	}
+	c := lfCall{View: view, RangeS: int64(mcptools.LFRangeS(a.RangeS)), Route: guidedRoute{Intent: guidedMetricChart,
+		Service: svc, Env: env, ChartTemplate: metric, ChartGroupBy: groupBy, ChartEnvAsked: env != "", ChartPromQL: promql}}
+	if promql == "" {
+		c.Answer = lfAnswerChart
+		if svc != "" {
+			c.ChartServices = lfUniqueServices(svc, a.Others)
+		}
+	}
+	return c, nil
 }
 
 func lfPlanCompareWindows(a mcptools.LFCompareWindowsArgs) (lfCall, error) {
@@ -917,6 +942,12 @@ func (s *Server) lfAnswer(ctx context.Context, cp *lfRecorder, c lfCall, rp *gui
 		return s.lfExceptionDetail(ctx, cp, route, c.Exception, from, to)
 	case lfAnswerErrSearch:
 		return s.lfErrorSearch(ctx, cp, route, c.Contains, from, to)
+	case lfAnswerLogPatterns:
+		return s.lfLogPatterns(ctx, cp, route.Service, from, to)
+	case lfAnswerChart:
+		return s.lfMetricChart(ctx, cp, &route, c.ChartServices, from, to, c.RangeS)
+	case lfAnswerDBUsers:
+		return s.lfDBUsers(ctx, cp, route, c.DBUsers, from, to)
 	case lfAnswerExternalHosts:
 		return s.lfExternalHosts(ctx, cp, route, from, to)
 	case lfAnswerTopology:

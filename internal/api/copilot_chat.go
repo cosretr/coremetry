@@ -1559,6 +1559,7 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 		tsc := teamScopeCtxFrom(req.Context.Trace, req.Context.Service,
 			req.Context.Explain != "" || req.Context.Subject != "" || req.Context.ExplainAsk != nil,
 			req.Context.BriefingID, req.Context.Page, req.Context.PinnedPage)
+		tsc.Named = s.chatNamesSubject(ctx, lastUserText(req.Messages))
 		need := needsTeamScope(tsc, lastUserText(req.Messages)) && !servicePicked(tsc, req.Context.Unscoped)
 		emit(chatScopeEventKind, scopeEventFor(us, need, req.Context.Unscoped)) // v0.10.1725 teamPick
 		v2p := &v2LoopPlan{Scope: us, Addendum: scopeAddendumFor(us, req.Messages, need, req.Context.Unscoped) +
