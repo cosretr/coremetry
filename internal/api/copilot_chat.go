@@ -737,6 +737,11 @@ func (s *Server) copilotChatWith(w http.ResponseWriter, r *http.Request, newSink
 	// v0.10.2381 — soru TEK kaynak sorusu; hatırlanan seçim varsa sormadan o
 	// kaynaktan cevaplanır (telemetri → zincir sürer, doküman kademeleri atlanır).
 	if !skipDocs && !evm.singleTurn() {
+		if handled, dok := s.chatInventoryDirectTier(ctx, emit, req.Messages, wikiTC); handled { // chat_inventory_direct.go
+			cspan.tier("doc-rows", dok)
+			emit("done", map[string]bool{"ok": dok})
+			return
+		}
 		sr := s.chatDocOrEntityAskTier(ctx, emit, req.Messages, wikiTC, cst)
 		if sr.handled {
 			cspan.tierNamed(sr.tier, sr.ok)

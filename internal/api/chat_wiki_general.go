@@ -47,7 +47,7 @@ func (s *Server) wikiGeneralFallback(ctx context.Context, question string, ans m
 	gi := emitStepChipOrigin(emit, gtool, intentStepArgs(question), "wiki")
 	t0 := time.Now()
 	emit("delta", map[string]string{"text": wikiGeneralNoteTR + "\n\n"})
-	raw, err := s.copilotStreamSurface(ctx, "chat-general", copilot.SystemPromptWikiGeneral(), question, // v0.10.1550 — ayrıntılı teknik istem
+	raw, err := s.copilotStreamSurface(ctx, "chat-general", copilot.SystemPromptSource(copilot.SourceWikiGeneral, cosreV2Marked(ctx)), question, // v1: ayrıntılı teknik istem; v2: kısa
 		func(d string) { emit("delta", map[string]string{"text": d}) })
 	if err != nil {
 		emitStepEvidence(emit, gi, gtool, "", err)
