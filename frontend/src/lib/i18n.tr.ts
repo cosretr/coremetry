@@ -2379,6 +2379,8 @@ export const TR: Record<string, string> = {
   'ai.tc.log.more': 'devamı',
   'ai.tc.log.less': 'kısalt',
   'ai.tc.flow.branch': 'Ayrı kol',
+  'ai.tc.flow.inside': '{n}. adımın içinde',
+  'ai.tc.flow.apart': 'Ayrıca',
   'ai.tc.flow.gap': 'önceki adımla bağlantısı görünmüyor',
   'ai.tc.flow.inner': 'aynı servisin içinde',
   'ai.tc.flow.skipped': '… {n} adım daha',

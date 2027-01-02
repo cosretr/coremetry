@@ -2327,6 +2327,8 @@ export const EN: Record<string, string> = {
   'ai.tc.log.more': 'more',
   'ai.tc.log.less': 'less',
   'ai.tc.flow.branch': 'Separate branch',
+  'ai.tc.flow.inside': 'Inside step {n}',
+  'ai.tc.flow.apart': 'Also',
   'ai.tc.flow.gap': 'no visible link to the previous step',
   'ai.tc.flow.inner': 'within the same service',
   'ai.tc.flow.skipped': '… {n} more steps',

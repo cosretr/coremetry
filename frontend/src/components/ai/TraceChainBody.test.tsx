@@ -203,13 +203,19 @@ describe('traceChain', () => {
     expect(t('ai.tc.flow.slowest', 'en')).toBe('slowest step · {n}% of root duration');
   });
 
-  it('ayrı kol, kesik bağlantı, kendi adımı ve atlanan adım metinle de okunur', () => {
+  it('önceki adımın içi, ayrı kol, kesik bağlantı, kendi adımı ve atlanan adım metinle de okunur', () => {
     const row = (spanId: string, from: string, to: string, o = {}) => ({ spanId, from, to, op: `OP ${spanId}`, result: 'HTTP 200', failed: false, durMs: 5, ...o });
-    const h = html(TEXT, { ...VIEW, slowest: undefined, flow: [row('1', '', 'a-web'), row('2', 'a-web', 'b-api'), row('3', 'b-api', ''), row('4', 'x-svc', 'y-svc', { skip: 2 }), row('5', 'a-web', 'c-api', { failed: true, errOrigin: true })] });
+    const h = html(TEXT, { ...VIEW, slowest: undefined, flow: [row('1', '', 'a-web'), row('2', 'a-web', 'b-api'), row('3', 'b-api', ''), row('4', 'x-svc', 'y-svc', { skip: 2 }), row('5', 'x-svc', 'c-api', { failed: true, errOrigin: true })] });
     const flow = h.slice(h.indexOf('data-tc-flow='), h.indexOf('data-tc-logs='));
     expect(flow).toContain('… 2 adım daha');
     expect(flow).toContain('aynı servisin içinde');
-    expect(flow).toMatch(/data-tc-arm=""[\s\S]*Ayrı kol · <b>a-web<\/b>[\s\S]*data-tc-flowrow="5"[\s\S]*c-api[\s\S]*data-tc-origin/);
+    expect(flow).toMatch(/data-tc-arm="inside"[\s\S]*4\. adımın içinde · <b>x-svc<\/b>[\s\S]*data-tc-flowrow="5"[\s\S]*c-api[\s\S]*data-tc-origin/);
+    expect(flow).not.toContain('Ayrı kol');
+    const extra = (rows: ReturnType<typeof row>[]) => html(TEXT, { ...VIEW, flow: rows, slowest: { ...row('9', 'a-web', 'db', { durMs: 900 }), sharePct: 80 } });
+    expect(extra([row('1', '', 'a-web'), row('2', 'a-web', 'b-api')])).toMatch(/data-tc-arm="branch"[\s\S]*Ayrı kol · <b>a-web<\/b>[\s\S]*data-tc-slowest=""/);
+    const capped = extra([row('1', '', 'a-web'), row('2', 'c-api', 'd-api', { skip: 2 })]);
+    expect(capped).toMatch(/data-tc-arm="apart"[\s\S]*Ayrıca · <b>a-web<\/b>[\s\S]*data-tc-slowest=""/);
+    expect(capped).not.toContain('Ayrı kol');
     expect(flow.match(/data-tc-flowrow=/g)).toHaveLength(5);
     expect(flow.match(/data-tc-result=/g)).toHaveLength(5);
     expect(html(TEXT, { ...VIEW, flow: [row('1', '', 'a-web'), row('2', 'x-svc', 'y-svc')] })).toContain('önceki adımla bağlantısı görünmüyor');

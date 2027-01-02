@@ -88,15 +88,15 @@ export function TraceCallChain({ rows, slowestRow, slowTag, separateSlowest, tr 
     }
     const first = x.items.find((i): i is ChainCall => i.t === 'call');
     return (
-      <li key={key} className="tcc-arm" data-tc-arm="">
+      <li key={key} className="tcc-arm" data-tc-arm={x.kind}>
         <div className={`tcc-row${tint(first?.row)}`}>
           <Rail rail={x.linked ? { side: x.rail.side } : { side: x.rail.side, out: { bad: x.bad } }} node={x.linked ? undefined : 'stop'} />
-          <span className="tcc-hint tcc-from">{tr('ai.tc.flow.branch')} · <b>{x.from}</b></span>
+          <span className="tcc-hint tcc-from">{fill(`ai.tc.flow.${x.kind}`, { n: x.inside ?? '' })} · <b>{x.from}</b></span>
         </div>
         <ol className="tcc">{x.items.map(item)}</ol>
       </li>
     );
   };
 
-  return <ol className="tcc tcc--root" data-tc-flowbox="">{traceCallChain(rows, tr('ai.tc.flow.client')).map(item)}</ol>;
+  return <ol className="tcc tcc--root" data-tc-flowbox="">{traceCallChain(rows, tr('ai.tc.flow.client'), separateSlowest).map(item)}</ol>;
 }
