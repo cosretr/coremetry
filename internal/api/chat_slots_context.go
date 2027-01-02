@@ -59,7 +59,7 @@ var trNumberWords = map[string]int{"bir": 1, "iki": 2, "üç": 3, "uc": 3, "dör
 	"altı": 6, "alti": 6, "yedi": 7, "sekiz": 8, "dokuz": 9, "on": 10}
 
 // dayPartLabels — gün dilimi anahtarı → etiket sözcüğü.
-var dayPartLabels = map[string]string{"sabah": "sabah", "öğleden": "öğleden sonra", "akşam": "akşam", "gece": "gece"}
+var dayPartLabels = map[string]string{"sabah": "sabah", "öğlen": "öğlen", "öğleden": "öğleden sonra", "akşam": "akşam", "gece": "gece"}
 
 func weekdayOf(tok string) (time.Weekday, bool) {
 	for _, w := range trWeekdays {

@@ -37,7 +37,8 @@ var (
 	compareSameRe = regexp.MustCompile(`(?:^|\s)(dün|geçen hafta)\s+[dt][ae]\s+(?:.*m[ıiuü]yd|böyle|öyle|aynı)`)
 	// compareBaseWordsRe — tabanı adlandıran sözcükler; pencere bunlardan okunmaz.
 	compareBaseWordsRe = regexp.MustCompile(`(^|\s)(dün(kü\p{L}*|e|le)?(\s+(aynı|ayni|bu)\s+(saat|zaman)\p{L}*)?|(geçen|gecen|(bir\s+)?önceki|evvelki|evvelsi)\s+(hafta|gün)\p{L}*(\s+(aynı|ayni|bu)\s+(gün|saat|zaman)\p{L}*)?|(bir\s+)?önceki\s+(saat|pencere|dönem|periyo|aralı)\p{L}*|(aynı|ayni)\s+(saat|zaman|gün)\p{L}*)`)
-	compareShiftRe     = regexp.MustCompile(`^shift_(\d{1,5})m$`)
+	// shift_<kayma>m[_<taban uzunluğu>m]: taban istenen pencereden kısaysa uzunluğu da yazılır.
+	compareShiftRe = regexp.MustCompile(`^shift_(\d{1,5})m(?:_(\d{1,5})m)?$`)
 )
 
 // compareShift — SAF: sunucunun yazdığı serbest kayma tabanı ("shift_120m").
@@ -58,6 +59,28 @@ func compareShiftBase(d time.Duration) string {
 		return ""
 	}
 	return "shift_" + strconv.Itoa(int(d/time.Minute)) + "m"
+}
+
+// comparePairBase — SAF: iki açık pencerenin taban yazımı. Taban kısaysa
+// bitişler hizalanır ve uzunluk yazılır; yoksa taban kendi saatlerinden taşardı.
+func comparePairBase(f1, t1, f2, t2 time.Time) string {
+	if d := t1.Sub(f1); d < t2.Sub(f2) {
+		b := compareShiftBase(t2.Sub(t1))
+		if b == "" || d < compareMinWindowS*time.Second {
+			return b
+		}
+		return b + "_" + strconv.Itoa(int(d/time.Minute)) + "m"
+	}
+	return compareShiftBase(f2.Sub(f1))
+}
+
+// compareBaseLen — SAF: tabanın kendi uzunluğu (0 = istenen pencereyle aynı).
+func compareBaseLen(base string) time.Duration {
+	m := compareShiftRe.FindStringSubmatch(base)
+	if m == nil {
+		return 0
+	}
+	return time.Duration(atoiOr(m[2], 0)) * time.Minute
 }
 
 // compareAskBaseline — SAF: sorudaki göreli kıyasın tabanı ("" = kıyas değil):
@@ -189,6 +212,9 @@ func compareWindowS(base string, rangeS int64) int64 {
 	default:
 		if d, ok := compareShift(base); ok {
 			max = int64(d / time.Second)
+			if n := int64(compareBaseLen(base) / time.Second); n > 0 && n < max {
+				max = n
+			}
 		}
 	}
 	if max > 0 && rangeS > max {

@@ -100,14 +100,17 @@ type ChatContext struct {
 	// durumu: YALNIZ v2 + cosre_conversation.state açıkken yazılır; v1'de hep
 	// boş → JSON bayt bayt eski (D5 emsali). Pencere = RangeS + WinToMs (0 =
 	// şimdiye göreli) + WinLabel + RangeExplicit.
-	Services     []string `json:"services,omitempty"`
-	Env          string   `json:"env,omitempty"`
-	WinToMs      int64    `json:"winToMs,omitempty"`
-	WinLabel     string   `json:"winLabel,omitempty"`
-	ChannelCode  string   `json:"channelCode,omitempty"`
-	FunctionCode string   `json:"functionCode,omitempty"`
-	Problem      string   `json:"problem,omitempty"`
-	Address      string   `json:"address,omitempty"` // sen | siz
+	Services []string `json:"services,omitempty"`
+	Env      string   `json:"env,omitempty"`
+	WinToMs  int64    `json:"winToMs,omitempty"`
+	WinLabel string   `json:"winLabel,omitempty"`
+	// CompareBase — son turun kıyas tabanı; düzeltme turu ("18-22 arası ile bak")
+	// yalnız tabanı değiştirir.
+	CompareBase  string `json:"compareBase,omitempty"`
+	ChannelCode  string `json:"channelCode,omitempty"`
+	FunctionCode string `json:"functionCode,omitempty"`
+	Problem      string `json:"problem,omitempty"`
+	Address      string `json:"address,omitempty"` // sen | siz
 	// Team — konuşmanın takımı (chat_team_state.go); TeamOwn: kullanıcının kendi
 	// takımı; TeamPick: kartta son görülen seçim (aynı seçim yazılanı ezmez);
 	// MyTeam: konuşma başka bir takıma geçtiyse kullanıcının kendi takımı.

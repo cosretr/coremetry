@@ -37,7 +37,7 @@ func TestNLPromptWindowDaysAndOpenEnds(t *testing.T) {
 		{"dünden beri hatalar", wed, "05.01 00:00–06.01 20:30"},
 		{"dün akşam 22:30 dan sonra hatalar", wed, "05.01 22:30–06.01 00:00"},
 		{"dün 14:00-15:00 arası hatalar", wed, "05.01 14:00–05.01 15:00"},
-		{"akşam 10'dan sabah 6'ya kadar hatalar", sat, ""},
+		{"akşam 10'dan sabah 6'ya kadar hatalar", sat, "01.01 22:00–02.01 06:00"},
 		{"sabah-batch servisinde dün akşam hataları", wed, "05.01 18:00–06.01 00:00"},
 		// Emin olunmayan biçimde modelin hazır penceresi kalır.
 		{"her gece çalışan batch hataları son 7 gün", wed, ""},

@@ -133,6 +133,9 @@ type stateResolveOut struct {
 	// KAYDIRILMAZ, compare_windows'un baseline'ı buradan gelir
 	// (compareAskBaseline; "" = kıyas deyişi yok).
 	CompareBaseline string
+	// BaseWin — kıyas tabanının soruda yazılan tam penceresi (sıfır = yazılmadı,
+	// taban yalnız kaymadır).
+	BaseWin stateWindow
 	// FutureWindow — 2027-01-02: istenen saat henüz gelmedi (etiketi); cevabı
 	// sunucu verir (chat_future_window.go). FutureBack dünün aynı saatleri.
 	FutureWindow string
@@ -206,6 +209,7 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 	wNorm, wToks := norm, toks
 	if in.ArgFill { // dilim 8 — tırnak içi metin pencere değildir; göreli gün ifadeleri önce
 		wNorm = quotedTextRe.ReplaceAllString(norm, " ")
+		wNorm = withoutDeniedTimes(wNorm)
 		wToks = dropMentionedWords(guidedTokens(wNorm))
 	}
 	w, ok := stateWindow{}, false
@@ -224,7 +228,7 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 	case clock.Future != "":
 		out.FutureWindow, out.FutureBack = clock.Future, clock.Back
 	case clock.Set && clock.Base != "":
-		w, ok, out.CompareBaseline = clock.Win, true, clock.Base
+		w, ok, out.CompareBaseline, out.BaseWin = clock.Win, true, clock.Base, clock.BaseWin
 	case clock.Set:
 		w, ok = clock.Win, true
 		if clock.Rest != "" {
@@ -233,6 +237,7 @@ func resolveChatState(in stateResolveIn) stateResolveOut {
 	default:
 		out.CompareBaseline = compareAskBaseline(wNorm, wToks, in.Now, in.Loc)
 	}
+	out.Next.CompareBase = out.CompareBaseline
 	known := ok || clock.Future != ""
 	if !known && out.CompareBaseline != "" {
 		w, ok = compareTurnWindow(out.CompareBaseline, wNorm, prev, in.Now, in.Loc)
@@ -410,6 +415,7 @@ type dayPart struct {
 
 var dayParts = map[string]dayPart{
 	"sabah":   {6, 12, "bu sabah", "dün sabah"},
+	"öğlen":   {12, 14, "bugün öğlen", "dün öğlen"},
 	"öğleden": {12, 18, "bugün öğleden sonra", "dün öğleden sonra"},
 	"akşam":   {18, 24, "bu akşam", "dün akşam"},
 	"gece":    {0, 6, "bu gece", "dün gece"},
@@ -425,8 +431,16 @@ func dayPartOf(toks []string) string {
 		switch {
 		case strings.HasPrefix(t, "sabah"):
 			return "sabah"
-		case strings.HasPrefix(t, "öğleden"), strings.HasPrefix(t, "ögleden"), t == "öğlen", t == "öğleden":
+		case strings.HasPrefix(t, "öğleden"), strings.HasPrefix(t, "ögleden"):
+			if i+1 < len(toks) && strings.HasPrefix(toks[i+1], "önce") {
+				return "sabah"
+			}
 			return "öğleden"
+		case t == "öğle", strings.HasPrefix(t, "öğlen"), strings.HasPrefix(t, "öğleyin"):
+			if strings.HasPrefix(t, "öğlenden") && i+1 < len(toks) && strings.HasPrefix(toks[i+1], "sonra") {
+				return "öğleden"
+			}
+			return "öğlen"
 		case strings.HasPrefix(t, "akşam"), strings.HasPrefix(t, "aksam"):
 			return "akşam"
 		case t == "gece", t == "geceki", t == "gecesi":
